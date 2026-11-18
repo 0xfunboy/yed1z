@@ -229,7 +229,7 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
     id, label: id, kind: 'openai-compatible', baseUrl: url, enabled: true,
     nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
     activation: { expectedModel: model, modelsUrl: url + '/models', switchUrl: url + '/switch' },
-    models: [{ model, label: model, contextWindow: 131072, capabilities: ['chat', 'tools'] }]
+    models: [{ model, label: id === 'cuda-glm' ? 'GLM-5.3 Flash · Project Maya' : model, contextWindow: 131072, capabilities: ['chat', 'tools'] }]
   })));
   const [qwen, glm] = engines.map(([providerId]) => f.catalog.accounts(f.owner).find(a => a.providerId === providerId)!);
   const initial = f.catalog.models(f.owner);
@@ -238,7 +238,7 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
   const discover = (a: Account) => f.catalog.discover(f.owner, a.id, signal());
 
   // Simulate persisted state left by discovery of the other engine before this fix.
-  f.store.put<ModelRoute>('model', { ...glmRoute, discoveryStatus: 'missing', enabled: false });
+  f.store.put<ModelRoute>('model', { ...glmRoute, label: glmRoute.model, discoveryStatus: 'missing', enabled: false });
   f.store.put<ModelRoute>('model', { ...qwenRoute, id: 'obsolete-sibling', providerId: glm.providerId, accountId: glm.id });
   const asleep = await discover(glm);
   assert.equal(asleep.standby, true);
@@ -246,6 +246,7 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
   assert.deepEqual(asleep.account.quota, glm.quota);
   assert.deepEqual(asleep.models.map(m => m.id), [glmRoute.id]);
   assert.equal(asleep.models[0].contextWindow, 131072);
+  assert.equal(asleep.models[0].label, 'GLM-5.3 Flash · Project Maya');
   assert.deepEqual(asleep.models[0].capabilities, ['chat', 'tools']);
   f.catalog.seed(f.owner);
   assert.equal(f.catalog.resolve(f.owner, glmRoute.id).route.model, 'glm-5.3-flash');
@@ -256,6 +257,7 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
   assert.equal((await discover(qwen)).standby, true);
   const awake = await discover(glm);
   assert.equal(awake.account.status, 'ready');
+  assert.equal(awake.models[0].label, 'GLM-5.3 Flash · Project Maya');
   assert.deepEqual(awake.models.map(m => m.id), [glmRoute.id]);
   listed = ['qwen-next', 'glm-5.3-flash'];
   assert.deepEqual((await discover(qwen)).models.map(m => m.id), [qwenRoute.id]);

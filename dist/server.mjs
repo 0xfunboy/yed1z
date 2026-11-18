@@ -5001,7 +5001,7 @@ var Catalog = class {
             id: old?.id ?? id("mdl"),
             providerId: provider.id,
             accountId,
-            label: old?.label ?? m.label,
+            label: old && old.label !== m.model ? old.label : m.label,
             model: m.model,
             nodeIds: provider.nodeIds,
             resourceGroupIds: provider.resourceGroupIds,
@@ -5039,7 +5039,9 @@ var Catalog = class {
       if (result2.models.length) {
         return result2.models.map((m) => {
           const old = known.find((k) => k.model === m.id), keepDeclaration = old?.capabilitySource === "operator" && !m.capabilities.length;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: m.label, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old.capabilities : m.capabilities, capabilitySource: keepDeclaration ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          const configured = seed?.models?.find((model) => model.model === m.id);
+          const label2 = m.label === m.id && configured ? configured.label : m.label;
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label2, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old.capabilities : m.capabilities, capabilitySource: keepDeclaration ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
