@@ -10,6 +10,8 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 | Un comando da terminale, un’opzione del servizio o il protocollo di nodo | [Riferimento CLI, nodi e VS Code](RIFERIMENTO-CLI.md) |
 | I risultati del collaudo e le verifiche da completare con i titolari degli account | [Handoff 1.0 RC1](CONSEGNA-1.0-RC1.md) |
 
+Per amministrare la porta condivisa 8090 di aireward-llm, consulta la [procedura installata per i client CUDA e il ripristino](OPERAZIONI-CUDA-8090.md).
+
 ## Indice delle funzioni
 
 ### Monitor e accesso

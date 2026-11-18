@@ -1,0 +1,75 @@
+{
+  "observedAt": "2026-11-18T19:23:02.679413+00:00",
+  "deployment": "shared CUDA lifecycle at aireward-llm:8090",
+  "coordinatorCodeCommit": "2054171ec64e91256e7e0edadc6b56f4e353ff35",
+  "coordinatorBundleSha256": "2448275b2440d2ec8b82265b43768e44b9bd1b669b4bb0343e2a0f0accd50d89",
+  "coordinatorVersion": "1.0.0-rc.1",
+  "controllerSourceReleaseCommit": "3e0c61bbd240e3bb88a7cbe2285e192b6df8d2ee",
+  "previousControllerSha256": "b8a946d3e0ec6b7218ab5639d48e9f2c0d12722c98a34703617c49dc47a95472",
+  "profiles": [
+    "cuda-qwen",
+    "cuda-deepseek",
+    "cuda-glm"
+  ],
+  "transport": "systemd --user, SSH pinned to known host, 127.0.0.1:28090 -> node loopback:8090",
+  "controller": {
+    "unit": "aireward-node-agent.service",
+    "controllerSha256": "13c4310fab88ba74103b80542e2db92f626e8e6271bc9790aeb1e076e00b9e7e",
+    "mainPid": "3865627",
+    "health": 200,
+    "unauthenticated": {
+      "/switch": 401,
+      "/api/switch": 401,
+      "/stop": 401,
+      "/api/stop": 401
+    },
+    "authorizedNoop": 200,
+    "alreadyActive": true,
+    "engineMainPid": 3584676,
+    "engineInvocationUnchanged": true
+  },
+  "clientCanary": {
+    "scope": "deployed coordinator binary in temporary state, actual SSH tunnel and shared CUDA controller",
+    "liveCoordinator8081": {
+      "status": "healthy",
+      "version": "1.0.0-rc.1"
+    },
+    "sharedLanUnauthenticated": 401,
+    "forcedReadinessMissInFixture": true,
+    "controllerAuthorizedSwitch": {
+      "http": 200,
+      "alreadyActive": true
+    },
+    "generation": {
+      "engine": "glm-5.3-flash",
+      "visibleReply": "OK",
+      "contextPerSlot": 131072,
+      "inputTokens": 16,
+      "outputTokens": 3
+    }
+  },
+  "public": {
+    "https://yed1z.ai/": {
+      "status": 200
+    },
+    "https://yed1z.ai/control": {
+      "status": 200
+    },
+    "https://yed1z.ai/api/health": {
+      "status": 200,
+      "version": "1.0.0-rc.1"
+    }
+  },
+  "productionInferenceServerPidBeforeAndAfter": 3584679,
+  "productionAuthenticatedStopExecuted": false,
+  "productionGatewayUserSessionUsed": false,
+  "directInferencePort": "8080 remains accessible independently of the management endpoint",
+  "coordinatorChecks": {
+    "typecheck": "pass",
+    "testsPassed": 264,
+    "testsFailed": 0,
+    "testsSkipped": 0,
+    "build": "pass",
+    "smoke": "pass"
+  }
+}
