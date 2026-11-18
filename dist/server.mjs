@@ -908,6 +908,7 @@ function loadConfig(file) {
   }
   for (const p of cfg.providers)
     if (p.activation) {
+      if (p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv), 400, "CONFIG", "Nome variabile lifecycle non valido.");
       if (p.activation.stop) {
         p.activation.stop.url = endpoint2(p.activation.stop.url);
         p.activation.stop.healthUrl = endpoint2(p.activation.stop.healthUrl);
@@ -3937,7 +3938,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     }
     if (switchUrl) {
       onStatus("switching");
-      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(spec.switchSecret), "content-type": "application/json" }, signal: scoped });
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(spec.switchSecret ?? lifecycleSecret(spec.switchSecretEnv)), "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
         await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
@@ -3954,10 +3955,16 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     throw error;
   }
 }
-async function stopStrataEngine(spec, signal) {
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
+}
+async function stopStrataEngine(spec, signal, secret) {
   const stop = url(spec.url), health = url(spec.healthUrl);
   const scope = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
-  const response = await pinnedFetch(stop, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: scope });
+  const response = await pinnedFetch(stop, { method: "POST", headers: { ...auth(secret), "content-type": "application/json" }, body: "{}", signal: scope });
   if (!response.ok) {
     await response.body?.cancel();
     throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
@@ -5095,7 +5102,7 @@ var Catalog = class {
     if (!spec)
       return;
     if (spec.switchUrl) {
-      await ensureHttpEngine(spec, signal, onStatus);
+      await ensureHttpEngine({ ...spec, switchSecretEnv: spec.lifecycleSecretEnv }, signal, onStatus);
       return;
     }
     if (await isEngineReady(spec, signal))
@@ -8473,7 +8480,8 @@ var Application = class {
       const target = input.target === "aireward" ? "cuda" : input.target;
       const stopping = input.action === "stop" || input.model === "stop";
       const providerId = input.providerId === void 0 ? stopping && target === "cuda" ? this.config.providers.find((p) => p.id.startsWith("cuda-") && p.activation?.stop)?.id : [target, input.model].join("-") : str(input.providerId, "Provider");
-      const stop = this.config.providers.find((p) => p.id === providerId)?.activation?.stop;
+      const activation = this.config.providers.find((p) => p.id === providerId)?.activation;
+      const stop = activation?.stop;
       if (stopping) assert(stop, 400, "ACTIVATION", "Arresto non configurato per questo motore.");
       assert(this.config.providers.some((p) => p.id === providerId && p.activation), 400, "ACTIVATION", "Nessuna attivazione configurata per il motore selezionato.");
       const route = this.catalog.models(user).find((m) => m.providerId === providerId && m.enabled);
@@ -8483,7 +8491,7 @@ var Application = class {
       const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(6e5)]);
       const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: "pinned", maxWaitMs: 1e4 });
       try {
-        if (stopping && stop) await stopStrataEngine(stop, signal);
+        if (stopping && stop) await stopStrataEngine(stop, signal, lifecycleSecret(activation?.lifecycleSecretEnv));
         else await this.catalog.activate(route.providerId, signal);
         await this.refreshEngines();
       } finally {

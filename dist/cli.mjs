@@ -1193,6 +1193,7 @@ function loadConfig(file) {
   }
   for (const p of cfg.providers)
     if (p.activation) {
+      if (p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv), 400, "CONFIG", "Nome variabile lifecycle non valido.");
       if (p.activation.stop) {
         p.activation.stop.url = endpoint(p.activation.stop.url);
         p.activation.stop.healthUrl = endpoint(p.activation.stop.healthUrl);
@@ -3431,7 +3432,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     }
     if (switchUrl) {
       onStatus("switching");
-      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(spec.switchSecret), "content-type": "application/json" }, signal: scoped });
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(spec.switchSecret ?? lifecycleSecret(spec.switchSecretEnv)), "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
         await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
@@ -3447,6 +3448,12 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
     throw error;
   }
+}
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
 }
 
 // src/adapters/antigravity-profile.ts
@@ -4446,7 +4453,7 @@ var Catalog = class {
     if (!spec)
       return;
     if (spec.switchUrl) {
-      await ensureHttpEngine(spec, signal, onStatus);
+      await ensureHttpEngine({ ...spec, switchSecretEnv: spec.lifecycleSecretEnv }, signal, onStatus);
       return;
     }
     if (await isEngineReady(spec, signal))
