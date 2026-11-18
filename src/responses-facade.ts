@@ -1,30 +1,30 @@
 import { assert, id, object, str } from './util.ts';
 import type { InferenceResult } from './adapters/types.ts';
 
-function content(value: unknown) {
+function content(value: unknown, maxMessageChars: number) {
     if (typeof value === 'string') return value;
     assert(Array.isArray(value),400,'RESPONSES','Contenuto Responses non valido.');
     return value.map(item => {
         const part=object(item);
         assert(['input_text','output_text','text'].includes(String(part.type)),400,'RESPONSES','Il modello richiede contenuti testuali.');
-        return str(part.text,'Testo',100000,true);
+        return str(part.text,'Testo',maxMessageChars,true);
     }).join('');
 }
 
-export function fromResponses(input: Record<string, unknown>) {
+export function fromResponses(input: Record<string, unknown>, maxMessageChars: number) {
     assert(!input.previous_response_id && input.store !== true,400,'RESPONSES','Invia i messaggi necessari in input e usa store=false.');
     const items=typeof input.input==='string' ? [{role:'user',content:input.input}] : input.input;
     assert(Array.isArray(items) && items.length <= 200,400,'RESPONSES','Input Responses non valido.');
     const messages: Record<string, unknown>[]=[];
-    if (input.instructions) messages.push({role:'system',content:str(input.instructions,'Istruzioni',100000)});
+    if (input.instructions) messages.push({role:'system',content:str(input.instructions,'Istruzioni',maxMessageChars)});
     for (const raw of items) {
         const item=object(raw);
-        if (item.type === 'function_call_output') messages.push({role:'tool',tool_call_id:item.call_id,content:content(item.output)});
+        if (item.type === 'function_call_output') messages.push({role:'tool',tool_call_id:item.call_id,content:content(item.output, maxMessageChars)});
         else if (item.type === 'function_call') messages.push({role:'assistant',content:null,tool_calls:[{id:item.call_id,function:{name:item.namespace ? str(item.namespace,'Namespace')+'__'+str(item.name,'Strumento') : item.name,arguments:item.arguments}}]});
         else if (item.type === 'reasoning' && !item.role) continue;
         else {
             assert(['developer','system','user','assistant'].includes(String(item.role)),400,'RESPONSES','Tipo di input non supportato.');
-            messages.push({role:item.role === 'developer' ? 'system' : item.role,content:content(item.content)});
+            messages.push({role:item.role === 'developer' ? 'system' : item.role,content:content(item.content, maxMessageChars)});
         }
     }
     const tools=input.tools ?? [];

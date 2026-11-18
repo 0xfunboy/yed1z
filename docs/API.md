@@ -249,9 +249,13 @@ delle sonde sono configurazione operatore, non campi accettati dal messaggio.
 }
 ```
 
-`mode` è `auto`, `chat` o `mission`, con default **`auto`**; `text` è limitato a
-100.000 caratteri. Gli allegati
-sono al massimo 12, dello stesso proprietario e progetto. `maxIterations` e
+`mode` accetta `auto` (predefinito), `chat` o `mission`. Il limite di `text` vale sia per il composer web sia per questo endpoint. Si applica alla rotta indicata da `routeId`, oppure alla rotta ereditata dalla conversazione e infine alla primaria del progetto.
+
+- Senza rotta, con finestra sconosciuta o sotto 128.000 token, il limite resta 100.000 unità UTF-16 per messaggio.
+- Da 128.000 token il limite per messaggio è tre volte la finestra dichiarata, fino a 1.000.000 di unità UTF-16. Per GLM da 131.072 token il composer ammette quindi 393.216 unità. Il server verifica separatamente il budget di contesto stimato, inclusi istruzioni, cronologia e spazio riservato alla risposta.
+- Le istruzioni di guida della missione e del singolo agente (`steer`) accettano fino a 12.000 unità UTF-16.
+
+Il corpo JSON completo è soggetto al limite HTTP di 7 MiB. Il pannello VS Code applica anche il limite di trasporto del proprio host di 3.000.000 byte per ogni richiesta HTTP. Gli allegati sono al massimo 12, dello stesso proprietario e progetto. `maxIterations` e
 `maxParallel` sono interi da 1 a 6, default 3. Le autorizzazioni omesse sono
 false. `write`/`commands` possono preautorizzare i tool previsti; `deploy` è il
 grant esplicito per la ricetta di rilascio della missione, mantenendo i gate
@@ -297,7 +301,7 @@ Una conversazione può avere una chat e una missione aperte contemporaneamente. 
 
 | Percorso | Budget e timeout |
 | --- | --- |
-| Chat | Una chiamata modello ordinaria. In Auto possono aggiungersi fino a due tentativi per limite di quota, secondo le alternative autorizzate. Budget di 4.096 token output e limite complessivo 120 secondi. La chiamata HTTP upstream ha timeout 90 secondi. La chat non acquisisce il lock esclusivo del workspace. |
+| Chat | Una chiamata modello ordinaria. In Auto possono aggiungersi fino a due tentativi per limite di quota, secondo le alternative autorizzate. Budget di 4.096 token di output. Il limite ordinario del turno è 120 secondi, di cui fino a 90 per la chiamata HTTP. Quando la rotta scelta dichiara almeno 128.000 token e il contesto compilato raggiunge 32.768 token stimati, la chiamata HTTP dispone di 600 secondi. Il turno dispone in tutto di 600 secondi più il maggiore fra 30 secondi e l’attesa di routing configurata. Il conteggio decorre dall’avvio del turno e comprende la coda e gli eventuali nuovi tentativi. La chat non acquisisce il lock esclusivo del workspace. |
 | Missione | Budget iniziale 48 chiamate modello e 64.000 token output; limite complessivo 60 minuti. |
 | Risposta del servizio | Zero chiamate modello consumate; risposta calcolata dal coordinator e salvata subito. |
 
@@ -535,16 +539,18 @@ catalogo. Il campo `endpoints` indica `conversation` per una CLI nativa. Per una
 
 - `model`: ID route, alias o nome sottostante univoco;
 - `messages`: massimo 200, ruoli `system`, `user`, `assistant`, `tool`;
-- `content`: testo o `null`, massimo 100.000 caratteri per messaggio;
+- `content`: testo o `null`, con i limiti di dimensione della rotta descritti sotto;
 - `tool_call_id` nei risultati `tool` e `tool_calls` nei messaggi `assistant`;
 - `tools`: massimo 32 definizioni `type:'function'` con `function.name`,
   `description` opzionale e oggetto `parameters`;
 - `stream:true` per SSE;
-- `max_completion_tokens` o `max_tokens`: 128–32.000, con precedenza del primo.
+- `max_completion_tokens` o `max_tokens`: da 1 a 32.000 token di risposta, con precedenza del primo.
 
-Messaggi e definizioni serializzati sono limitati a 500.000 caratteri. Occorrono
-route HTTP, account disponibile e ruolo non viewer. Il timeout massimo è dieci
-minuti; disconnessione e fine richiesta rilasciano la prenotazione.
+In `/v1/chat/completions` e `/v1/responses` il corpo JSON completo può occupare fino a **7 MiB in UTF-8**.
+Per una rotta con finestra dichiarata inferiore a 128.000 token o sconosciuta, il testo di ciascun messaggio può contenere fino a 100.000 unità UTF-16. Il JSON dei messaggi e degli strumenti normalizzati può contenerne fino a 500.000 in tutto.
+Per una rotta da almeno 128.000 token si possono inviare messaggi più lunghi entro il limite HTTP. Resta al motore il conteggio dei token effettivi di cronologia, strumenti, prompt e risposta. Se il testo o il totale supera le soglie ordinarie, anche un’eventuale rotta di fallback deve dichiarare almeno 128.000 token.
+
+Occorrono una rotta HTTP, un account disponibile e un ruolo abilitato alla generazione. Il timeout massimo è dieci minuti. La disconnessione e la fine della richiesta rilasciano la prenotazione.
 
 ```json
 {

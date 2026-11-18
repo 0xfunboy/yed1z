@@ -150,9 +150,10 @@ export class Catalog {
         const account = this.store.own<Account>(user, 'account', accountId), provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
         if (['codex', 'antigravity'].includes(provider.kind))
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'CLI riservate a operatori fidati.');
-        let result: Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean };
+        const seed = this.config.providers.find(p => p.id === provider.id);
+        let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean }) | undefined;
         try {
-            result = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
+            discovered = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
         }
         catch (error) {
             if (error instanceof AppError)
@@ -169,14 +170,25 @@ export class Catalog {
                 this.store.put('account', current);
                 throw Object.assign(new AppError(502, 'UPSTREAM', `Autenticazione rifiutata da ${provider.label} (HTTP ${details.status}). Controlla la credenziale di questo account.`), { upstreamStatus: details.status });
             }
-            // Standby is a configured lifecycle state, not evidence that a failed
-            // endpoint or an old cached model has authenticated successfully.
-            const configuredProvider = this.config.providers.find(p => p.id === provider.id);
-            const staticModels = configuredProvider?.models;
-            const existingModels = this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
-            if (configuredProvider?.activation && ((staticModels && staticModels.length) || existingModels.length)) {
-                const recovered = (staticModels ?? []).map(m => {
-                    const old = existingModels.find(k => k.model === m.model);
+            if (!seed?.activation || (!seed.models?.length && !this.store.all<ModelRoute>('model').some(m => m.accountId === accountId)))
+                throw new AppError(502, 'UPSTREAM', `Impossibile raggiungere ${provider.label} (${provider.baseUrl || 'endpoint'}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
+        }
+        const known = this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
+        const catalogUrl = seed?.activation?.modelsUrl.replace(/\/+$/, '');
+        const peers = catalogUrl ? this.config.providers.filter(p => p.id !== provider.id && p.activation?.modelsUrl.replace(/\/+$/, '') === catalogUrl) : [];
+        // Different switchable engines can serve the exact same /v1/models address.
+        // A successful response from a sibling says nothing about this model or its account quota.
+        const siblingIds = new Set(peers.flatMap(p => [p.activation!.expectedModel, ...(p.models ?? []).map(m => m.model)].flat()));
+        const expectedIds = [seed?.activation?.expectedModel].flat();
+        for (const own of [...expectedIds, ...(seed?.models ?? []).map(m => m.model)])
+            if (own) siblingIds.delete(own);
+        const otherEngine = peers.length > 0 && !discovered?.models.some(m => expectedIds.includes(m.id));
+        if (!discovered || otherEngine) {
+            return this.store.transaction(() => {
+                for (const old of known.filter(m => siblingIds.has(m.model)))
+                    this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'missing', enabled: false });
+                const recovered = (seed?.models ?? []).map(m => {
+                    const old = known.find(k => k.model === m.model);
                     return this.store.put<ModelRoute>('model', {
                         ...old,
                         id: old?.id ?? id('mdl'),
@@ -189,6 +201,7 @@ export class Catalog {
                         contextWindow: old?.contextWindow ?? m.contextWindow,
                         maxOutputTokens: old?.maxOutputTokens,
                         capabilities: old?.capabilities ?? m.capabilities ?? ['chat'],
+                        discoveryStatus: old?.discoveryStatus === 'missing' ? undefined : old?.discoveryStatus,
                         enabled: provider.enabled && !old?.archived
                     });
                 });
@@ -196,18 +209,18 @@ export class Catalog {
                 current.status = 'unknown';
                 this.store.put('account', current);
                 return {
-                    models: recovered.length ? recovered : existingModels,
+                    models: recovered.length ? recovered : known.filter(m => !siblingIds.has(m.model)),
                     account: current,
                     standby: true,
                     warnings: [
                         `Modelli configurati per ${provider.label}; motore non verificato. L'attivazione configurata sarà tentata quando le risorse saranno libere.`
                     ]
                 };
-            }
-            throw new AppError(502, 'UPSTREAM', `Impossibile raggiungere ${provider.label} (${provider.baseUrl || 'endpoint'}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
+            });
         }
+        const result = discovered;
+        if (peers.length) result.models = result.models.filter(m => !siblingIds.has(m.id));
         this.quota(account, result.quota);
-        const known = this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
         const reported = new Set(result.models.map(m => m.id));
         // Keep route identities for history, but an authoritative successful
         // catalog must not leave removed models available to the scheduler.

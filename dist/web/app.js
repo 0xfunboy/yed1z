@@ -765,6 +765,14 @@
     };
   }
 
+  // src/message-limits.ts
+  var LARGE_WINDOW_TOKENS = 128e3;
+  var STANDARD_MESSAGE_CHARS = 1e5;
+  function conversationMessageChars(contextWindow) {
+    if (!contextWindow || contextWindow < LARGE_WINDOW_TOKENS) return STANDARD_MESSAGE_CHARS;
+    return Math.min(contextWindow * 3, 1e6);
+  }
+
   // src/intent.ts
   function classifyRequest(text, options = {}) {
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
@@ -871,7 +879,7 @@
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="button subtle fx-toggle" id="fx-toggle" aria-label="Disattiva animazioni" aria-pressed="true">FX ON</button><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" hidden style="font-weight:700">Accedi</button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></header>
       <p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="100000" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Scegli modello e account</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="routing-policy" class="routing-button" type="button" title="Disponibilit\xE0 e alternative autorizzate">Routing</button><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Scegli modello e account</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="routing-policy" class="routing-button" type="button" title="Disponibilit\xE0 e alternative autorizzate">Routing</button><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
       <aside class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
       this.installIcons();
       this.bind();
@@ -1803,8 +1811,8 @@
       const active = this.activeChat ?? this.activeMission;
       const guide = mode.value === "steer" && !service;
       const route = this.route(this.routeId), account = this.account(route?.accountId), availability = this.availability(this.routeId);
+      input.maxLength = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
-      input.maxLength = guide ? 12e3 : 1e5;
       this.q("#mission-settings").disabled = !this.operator;
       mode.title = "Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.";
       this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : "Collega un modello";
@@ -1830,8 +1838,11 @@
     }
     composerBlocker(intent, guide) {
       if (!this.project) return { text: "Crea un progetto per iniziare.", label: "Crea progetto", action: this.canWrite ? () => this.projectDialog() : void 0 };
-      if (intent.kind === "service" || guide) return;
       const route = this.route(this.routeId);
+      const maxChars = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
+      if (this.q("#message-input").value.length > maxChars)
+        return { text: `Il testo supera il limite di ${maxChars.toLocaleString("it-IT")} caratteri per ${guide ? "questa istruzione" : "il modello selezionato"}.`, label: "" };
+      if (intent.kind === "service" || guide) return;
       if (!route || !this.usableRoute(route)) return { text: "Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili.", label: "Collega modello", action: this.canWrite ? () => this.connectionDialog() : void 0 };
       if (intent.mode === "mission" && this.activeMission) return { text: "In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta.", label: "Apri missione", action: () => this.openRun(this.activeMission, "control") };
       if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? "Scegli dove eseguire la missione." : "Scegli almeno una verifica per avviare la missione.", label: "Configura workspace e verifiche", action: () => this.projectDialog(this.project, "execution") };
@@ -3606,8 +3617,8 @@
       }
       if (this.sending || !this.canWrite || !this.project) return;
       const input = this.q("#message-input");
-      const text = input.value.trim();
-      if (!text) return;
+      const text = input.value;
+      if (!text.trim()) return;
       const mode = this.q("#mode-select").value;
       const intent = this.requestIntent();
       const mission = this.activeMission;
@@ -3644,13 +3655,13 @@
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         const draftKey = `${projectId}/${originalThread || "new"}`;
         const draft = this.drafts.get(draftKey);
-        if (draft?.text.trim() === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) this.drafts.delete(draftKey);
+        if (draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) this.drafts.delete(draftKey);
         if (viewing()) {
           if (run && (!mission || intent.mode === "mission")) {
             this.runId = run.id;
             this.taskId = "";
           }
-          if (input.value.trim() === text && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
+          if (input.value === text && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
             input.value = "";
             this.selectedAttachments = [];
           }

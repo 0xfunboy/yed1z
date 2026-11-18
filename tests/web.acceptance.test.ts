@@ -140,6 +140,37 @@ test('switch modello/account conserva conversazione e invia la route scelta al p
   assert.deepEqual(sent.body.permissions, { write: false, commands: false, deploy: false });
 });
 
+test('il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere', async t => {
+  const api = new FixtureApi();
+  api.state.models[0].contextWindow = 131072;
+  api.state.runs.push(runFixture());
+  const { root, click, dom, flush } = await setup(t, api);
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const mode = root.querySelector<HTMLSelectElement>('#mode-select')!;
+  const send = root.querySelector<HTMLButtonElement>('#send')!;
+  assert.equal(input.maxLength, 393216);
+  const prompt = ' a'.repeat(130980);
+  input.value = prompt;
+  input.dispatchEvent(new dom.window.Event('input'));
+  click('#model-picker'); click('[data-route-id="remote"]'); await flush();
+  assert.equal(input.maxLength, 100000);
+  assert.equal(send.disabled, true);
+  assert.ok(input.value === prompt);
+  click('#model-picker'); click('[data-route-id="qwen"]'); await flush();
+  mode.value = 'steer'; mode.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(input.maxLength, 12000);
+  assert.equal(send.disabled, true);
+  mode.value = 'chat'; mode.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(input.maxLength, 393216);
+  assert.equal(send.disabled, false);
+  root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+  await flush();
+  const sent = api.calls.find(call => call.path === '/api/conversations/c1/messages')!;
+  assert.equal(sent.body.routeId, 'qwen');
+  assert.ok(sent.body.text === prompt);
+  assert.equal(input.value, '');
+});
+
 test('l’istruzione esplicita alla squadra è persistente e non avvia una seconda missione', async t => {
   const api = new FixtureApi(); api.state.runs.push(runFixture());
   const { root, dom, flush } = await setup(t, api);

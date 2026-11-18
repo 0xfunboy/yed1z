@@ -41,8 +41,9 @@ senza interromperla. Le altre richieste entrano in una delle due modalità:
   configurato. Le CLI native hanno ulteriori limiti descritti più avanti.
 
 La chat ordinaria usa una sola completion, budget di contesto testuale e retrieval
-vettoriale opzionale entro 600 ms. Il timeout complessivo è 120 secondi; il modello
-HTTP ha un limite di 90 secondi. Il classificatore non autorizza tool o deploy.
+vettoriale opzionale entro 600 ms. Nel caso ordinario il limite è 120 secondi per il turno e 90 secondi per la chiamata HTTP. Su una rotta da almeno 128.000 token un contesto compilato di almeno 32.768 token stimati estende la chiamata HTTP a 600 secondi e riserva al turno anche un margine per la coda. Il calcolo include la cronologia effettivamente inviata al modello. [Limiti del turno](API.md#conversazioni-e-avvio-del-lavoro)
+
+Il classificatore non autorizza tool o deploy.
 Il passaggio manuale a Chat/Missione prevale sulla classificazione operativa.
 
 I tipi condivisi in [`src/contracts.ts`](../src/contracts.ts) definiscono gli

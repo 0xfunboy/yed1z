@@ -13,6 +13,7 @@ import type { ConnectionInput } from './connection-types.ts';
 import { routingPreferences } from './request-policy.ts';
 import { aliasRoutes } from './model-aliases.ts';
 import { accountUsage } from './usage.ts';
+import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
@@ -38,13 +39,16 @@ function json(res: ServerResponse, status: number, data: unknown): void {
     res.end(JSON.stringify(data));
 }
 
+const MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
+const STANDARD_CONTEXT_CHARS = 500_000;
+
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
     assert((req.headers['content-type'] ?? '').split(';')[0] === 'application/json', 415, 'CONTENT_TYPE', 'Usa application/json.');
     let bytes = 0;
     const parts: Buffer[] = [];
     for await (const part of req) {
         bytes += part.length;
-        assert(bytes <= 7 * 1024 * 1024, 413, 'SIZE', 'Richiesta troppo grande.');
+        assert(bytes <= MAX_HTTP_BODY_BYTES, 413, 'SIZE', 'Richiesta troppo grande.');
         parts.push(Buffer.from(part));
     }
     try {
@@ -564,7 +568,7 @@ export class Application {
             for (const field of ['write', 'commands', 'deploy'])
                 assert(p[field] === undefined || typeof p[field] === 'boolean', 400, 'INVALID', 'Permesso non valido.');
             const run = this.orchestrator.start(user, key, {
-                text: str(b.text, 'Messaggio', 100000),
+                text: b.text,
                 routeId: b.routeId ? str(b.routeId, 'Modello') : undefined,
                 mode: (b.mode ?? 'auto') as RequestedMode,
                 routing: b.routing === undefined ? undefined : routingPreferences(user, this.catalog, b.routing),
@@ -1060,8 +1064,8 @@ export class Application {
         const responses = pathname === '/v1/responses';
         assert((responses || pathname === '/v1/chat/completions') && req.method === 'POST', 404, 'NOT_FOUND', 'Endpoint non supportato.');
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
-        const input = await body(req), b: Record<string, unknown> = responses ? fromResponses(input) : input;
-        const selected = str(b.model, 'Modello'), available = this.catalog.models(user);
+        const input = await body(req);
+        const selected = str(input.model, 'Modello'), available = this.catalog.models(user);
         let route = available.find(m => m.id === selected);
         if (!route) {
             const matches = aliasRoutes(this.config, available).get(selected) ?? available.filter(m => m.model === selected && m.enabled);
@@ -1069,11 +1073,16 @@ export class Application {
             route = matches[0];
         }
         assert(route, 404, 'MODEL', 'Modello non trovato.');
+        const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
+        // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
+        // more UTF-16 code units than that envelope. Tokenization belongs to the engine.
+        const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
+        const b: Record<string, unknown> = responses ? fromResponses(input, maxMessageChars) : input;
         assert(Array.isArray(b.messages) && b.messages.length <= 200, 400, 'MESSAGES', 'Messaggi non validi.');
         const messages = b.messages.map(raw => {
             const m = object(raw);
             assert(['system', 'user', 'assistant', 'tool'].includes(String(m.role)), 400, 'ROLE', 'Ruolo messaggio non valido.');
-            const message: import('./adapters/types.ts').Message = { role: m.role as 'system' | 'user' | 'assistant' | 'tool', content: m.content === null ? '' : str(m.content, 'Messaggio', 100000, true) };
+            const message: import('./adapters/types.ts').Message = { role: m.role as 'system' | 'user' | 'assistant' | 'tool', content: m.content === null ? '' : str(m.content, 'Messaggio', maxMessageChars, true) };
             if (m.role === 'tool')
                 message.toolCallId = str(m.tool_call_id, 'Tool call ID', 200);
             if (m.tool_calls !== undefined) {
@@ -1083,7 +1092,9 @@ export class Application {
             return message;
         });
         const tools = b.tools === undefined ? [] : (() => { assert(Array.isArray(b.tools) && b.tools.length <= (responses ? 128 : 32), 400, 'TOOLS', 'Tool non validi.'); return b.tools.map(raw => { const t = object(raw); assert(t.type === 'function', 400, 'TOOLS', 'Sono supportati function tools.'); const fn = object(t.function); return { name: str(fn.name, 'Nome tool', 200), description: fn.description === undefined ? '' : str(fn.description, 'Descrizione tool', responses ? 100000 : 4000, true), parameters: object(fn.parameters) }; }); })();
-        assert(JSON.stringify({ messages, tools }).length <= 500000, 413, 'SIZE', 'Contesto troppo grande.');
+        const needsLargeWindow = messages.some(message => message.content.length > STANDARD_MESSAGE_CHARS) ||
+            JSON.stringify({ messages, tools }).length > STANDARD_CONTEXT_CHARS;
+        assert(largeWindow || !needsLargeWindow, 413, 'SIZE', 'Contesto troppo grande.');
         const controller = new AbortController();
         res.once('close', () => controller.abort());
         const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(10 * 60000)]);
@@ -1093,7 +1104,7 @@ export class Application {
         while (remaining.length) {
             const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: remaining[0], strategy: preferences.strategy,
                 alternativeRouteIds: remaining.slice(1), purpose: 'chat', requiredCapabilities: tools.length ? ['tools'] : [],
-                nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
+                minimumContextTokens: needsLargeWindow ? LARGE_WINDOW_TOKENS : undefined, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
             const release = lease.release;
             res.setHeader('X-Yed1z-Route', route.id);

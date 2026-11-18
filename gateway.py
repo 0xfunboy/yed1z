@@ -808,7 +808,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     "created": 1793760000,
                     "owned_by": "aireward-llm",
                     "name": "GLM-5.3 Flash Maya-XS (RTX 3090 @ 31 tok/s)",
-                    "context_length": 32768,
+                    "context_length": 131072,
                     "max_input_tokens": 32768,
                     "max_output_tokens": 8192
                 }

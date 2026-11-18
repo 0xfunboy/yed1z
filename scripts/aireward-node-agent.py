@@ -397,14 +397,14 @@ class NodeAgentHandler(BaseHTTPRequestHandler):
                         "object": "model",
                         "name": "GLM-5.3-Flash Maya-XS (RTX 3090 @ 32 tok/s · In-Memory 68GB)",
                         "status": "available",
-                        "context_tokens": 32768
+                        "context_tokens": 131072
                     },
                     {
                         "id": "glm53-flash",
                         "object": "model",
                         "name": "GLM-5.3-Flash Maya-XS (Strix Cluster Gateway Alias)",
                         "status": "available",
-                        "context_tokens": 32768
+                        "context_tokens": 131072
                     }
                 ]
             })

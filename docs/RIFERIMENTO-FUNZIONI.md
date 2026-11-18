@@ -153,6 +153,10 @@ Queste rotte richiedono sempre un header Bearer. Una rotta nativa Codex o Antigr
 | `cuda-deepseek` | `ds41-strata-cuda`, `ds41-strata`, `strata-ds41`, `deepseek-strata`, `deepseek-v4.1-flash-ist-das-2.00bpw`, `deepseek-rtx3090`, `kirei-strata-cuda3090`, `kirei-strata` |
 | `cuda-glm` | `glm-5.3-flash`, `glm53-flash`, `glm-5.3`, `glm5.3`, `glm`, `glm5`, `maya-glm`, `glm-rtx3090` |
 
+Sul nodo RTX 3090 di riferimento Project Maya usa una finestra totale di **131.072 token** per `glm-5.3-flash`. Il parametro di avvio del motore è `--max-context 131072`. La rotta `cuda-glm` dichiara lo stesso valore in `models[].contextWindow`. Dopo un cambio verifica `context_length` nel catalogo dell’engine sulla porta 8080, `n_ctx` nello slot di Maya e `contextWindow` nel bootstrap del coordinator. Prompt, cronologia, definizioni dei tool e risposta attingono alla stessa finestra. GLM e Qwen condividono la porta e la memoria della RTX. Durante la scoperta il modello dell’altro motore lascia la rotta richiesta in standby.
+
+Il 18 novembre 2026 una richiesta a `POST /v1/chat/completions` con l’alias `glm` ha inviato un singolo messaggio sintetico vicino al limite. Maya ha riportato 130.829 token di ingresso e 23 di uscita in `usage`. La risposta visibile è stata `OK` e il tempo complessivo misurato dal client sul coordinator è stato 106,8 secondi. Nella prova oltre il limite, Maya ha restituito HTTP 400 per 131.112 token di ingresso più un token di risposta richiesto.
+
 La configurazione può dichiarare `providers[].models[].aliases`. Due account accessibili che risolvono lo stesso alias o nome rendono la selezione ambigua. Scegli l’ID `mdl_…` del catalogo per fissare anche l’identità. [Risoluzione degli alias](../src/model-aliases.ts) · [Formato Responses implementato](../src/responses-facade.ts)
 
 ## Errori e recupero

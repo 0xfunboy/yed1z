@@ -216,6 +216,52 @@ test('configured lifecycle standby is distinct from authentication failure and n
   assert.equal(forbidden.status, 'unavailable'); assert.equal(forbidden.account.status, 'error'); assert.equal(switches, 0);
 });
 
+test('discovery keeps switchable Qwen and GLM routes and quotas on their own accounts at the same endpoint', async t => {
+  let listed = ['qwen-next'];
+  const url = await endpoint(t, (req, res) => {
+    assert.equal(req.method, 'GET');
+    assert.equal(req.url, '/v1/models');
+    res.setHeader('x-ratelimit-remaining-requests', '17');
+    res.end(JSON.stringify({ data: listed.map(id => ({ id })) }));
+  });
+  const engines = [['cuda-qwen', 'qwen-next'], ['cuda-glm', 'glm-5.3-flash']];
+  const f = await fixture(t, engines.map(([id, model]) => ({
+    id, label: id, kind: 'openai-compatible', baseUrl: url, enabled: true,
+    nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    activation: { expectedModel: model, modelsUrl: url + '/models', switchUrl: url + '/switch' },
+    models: [{ model, label: model, contextWindow: 131072, capabilities: ['chat', 'tools'] }]
+  })));
+  const [qwen, glm] = engines.map(([providerId]) => f.catalog.accounts(f.owner).find(a => a.providerId === providerId)!);
+  const initial = f.catalog.models(f.owner);
+  const qwenRoute = initial.find(m => m.accountId === qwen.id)!;
+  const glmRoute = initial.find(m => m.accountId === glm.id)!;
+  const discover = (a: Account) => f.catalog.discover(f.owner, a.id, signal());
+
+  // Simulate persisted state left by discovery of the other engine before this fix.
+  f.store.put<ModelRoute>('model', { ...glmRoute, discoveryStatus: 'missing', enabled: false });
+  f.store.put<ModelRoute>('model', { ...qwenRoute, id: 'obsolete-sibling', providerId: glm.providerId, accountId: glm.id });
+  const asleep = await discover(glm);
+  assert.equal(asleep.standby, true);
+  assert.equal(asleep.account.status, 'unknown');
+  assert.deepEqual(asleep.account.quota, glm.quota);
+  assert.deepEqual(asleep.models.map(m => m.id), [glmRoute.id]);
+  assert.equal(asleep.models[0].contextWindow, 131072);
+  assert.deepEqual(asleep.models[0].capabilities, ['chat', 'tools']);
+  f.catalog.seed(f.owner);
+  assert.equal(f.catalog.resolve(f.owner, glmRoute.id).route.model, 'glm-5.3-flash');
+  assert.equal(f.store.require<ModelRoute>('model', 'obsolete-sibling').enabled, false);
+  assert.deepEqual((await discover(qwen)).models.map(m => m.id), [qwenRoute.id]);
+
+  listed = ['glm-5.3-flash'];
+  assert.equal((await discover(qwen)).standby, true);
+  const awake = await discover(glm);
+  assert.equal(awake.account.status, 'ready');
+  assert.deepEqual(awake.models.map(m => m.id), [glmRoute.id]);
+  listed = ['qwen-next', 'glm-5.3-flash'];
+  assert.deepEqual((await discover(qwen)).models.map(m => m.id), [qwenRoute.id]);
+  assert.deepEqual((await discover(glm)).models.map(m => m.id), [glmRoute.id]);
+});
+
 test('new local endpoints inherit the known coordinator resource binding while GemRouter remains an inference provider', async t => {
   const url = await endpoint(t, (req, res) => { assert.ok(['/api/tags', '/api/show', '/v1/models'].includes(req.url!)); res.end(JSON.stringify(req.url === '/api/tags' ? { models: [{ name: 'local-fixture', capabilities: ['chat'] }] } : req.url === '/api/show' ? { capabilities: ['completion', 'tools'], parameters: 'num_ctx 4096' } : models)); });
   const f = await fixture(t);

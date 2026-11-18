@@ -106,6 +106,51 @@ test('model listing identifies account-specific routes and rejects an ambiguous 
   assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
 });
 
+test('long-context Chat Completions and Responses forward full messages only to eligible routes', { timeout: 15000 }, async t => {
+  const received: Array<{ model: string; messages: Array<{ role: string; content: string }> }> = [];
+  const upstream = await httpFixture(t, async (req, res) => {
+    assert.equal(req.url, '/v1/chat/completions');
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    received.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] }));
+  });
+  const f = await fixture(t, { baseUrl: upstream + '/v1' });
+  const largeAccount = f.app.catalog.addAccount(f.owner.user, f.route.providerId, 'Project Maya');
+  const large = f.app.store.put<ModelRoute>('model', { ...f.route, id: id('mdl'), model: 'glm-5.3-flash', accountId: largeAccount.id, contextWindow: 131072 });
+  const unknown = f.app.store.put<ModelRoute>('model', { ...f.route, id: id('mdl'), model: 'unknown-window', contextWindow: undefined });
+  const prompt = ' a'.repeat(130980);
+  const messages = [{ role: 'user', content: prompt }];
+  const input = [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }];
+  for (const [endpoint, payload] of [
+    ['/v1/chat/completions', { messages }],
+    ['/v1/responses', { input }],
+    ['/v1/responses', { instructions: prompt, input: 'OK' }],
+  ] as const) {
+    const response = await f.request(endpoint, { model: large.id, ...payload });
+    assert.equal(response.status, 200, await response.text());
+    const forwarded = received.at(-1)!;
+    assert.equal(forwarded.model, large.model);
+    assert.ok(forwarded.messages[0].content === prompt, 'Upstream must receive every character of the long prompt');
+    for (const route of [f.route, unknown]) {
+      const rejected = await f.request(endpoint, { model: route.id, ...payload });
+      assert.equal(rejected.status, 400);
+      assert.equal((await rejected.json()).code, 'INVALID');
+    }
+  }
+  const history = Array.from({ length: 6 }, (_, i) => ({ role: 'user', content: String(i).repeat(90000) }));
+  for (const [endpoint, payload] of [['/v1/chat/completions', { messages: history }], ['/v1/responses', { input: history }]] as const) {
+    assert.equal((await f.request(endpoint, { model: large.id, ...payload })).status, 200);
+    assert.deepEqual(received.at(-1)!.messages, history);
+    assert.equal((await f.request(endpoint, { model: f.route.id, ...payload })).status, 413);
+  }
+  f.app.catalog.quota(largeAccount, { state: 'limited', source: 'provider-headers', observedAt: now(), retryAfterMs: 60000 });
+  const fallback = await f.request('/v1/chat/completions', { model: large.id, messages, routing: { strategy: 'auto', fallbackRouteIds: [f.route.id], maxWaitMs: 0 } });
+  assert.notEqual(fallback.status, 200, 'Oversized inputs must never fall back to a short-context route');
+  assert.equal(received.length, 5);
+});
+
 test('facade streams tool calls and final usage, then forwards the canonical assistant/tool roundtrip without executing a tool', { timeout: 10000 }, async t => {
   const calls: InferenceRequest[] = [];
   const argumentsText = '{ "path": "must-not-exist.txt", "content": "client side only" }';

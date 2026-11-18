@@ -4960,9 +4960,10 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId), provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
     if (["codex", "antigravity"].includes(provider.kind))
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
-    let result2;
+    const seed = this.config.providers.find((p) => p.id === provider.id);
+    let discovered;
     try {
-      result2 = ["codex", "antigravity"].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
+      discovered = ["codex", "antigravity"].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
     } catch (error) {
       if (error instanceof AppError)
         throw error;
@@ -4978,12 +4979,23 @@ var Catalog = class {
         this.store.put("account", current2);
         throw Object.assign(new AppError(502, "UPSTREAM", `Autenticazione rifiutata da ${provider.label} (HTTP ${details.status}). Controlla la credenziale di questo account.`), { upstreamStatus: details.status });
       }
-      const configuredProvider = this.config.providers.find((p) => p.id === provider.id);
-      const staticModels = configuredProvider?.models;
-      const existingModels = this.store.all("model").filter((m) => m.accountId === accountId);
-      if (configuredProvider?.activation && (staticModels && staticModels.length || existingModels.length)) {
-        const recovered = (staticModels ?? []).map((m) => {
-          const old = existingModels.find((k) => k.model === m.model);
+      if (!seed?.activation || !seed.models?.length && !this.store.all("model").some((m) => m.accountId === accountId))
+        throw new AppError(502, "UPSTREAM", `Impossibile raggiungere ${provider.label} (${provider.baseUrl || "endpoint"}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
+    }
+    const known = this.store.all("model").filter((m) => m.accountId === accountId);
+    const catalogUrl = seed?.activation?.modelsUrl.replace(/\/+$/, "");
+    const peers = catalogUrl ? this.config.providers.filter((p) => p.id !== provider.id && p.activation?.modelsUrl.replace(/\/+$/, "") === catalogUrl) : [];
+    const siblingIds = new Set(peers.flatMap((p) => [p.activation.expectedModel, ...(p.models ?? []).map((m) => m.model)].flat()));
+    const expectedIds = [seed?.activation?.expectedModel].flat();
+    for (const own of [...expectedIds, ...(seed?.models ?? []).map((m) => m.model)])
+      if (own) siblingIds.delete(own);
+    const otherEngine = peers.length > 0 && !discovered?.models.some((m) => expectedIds.includes(m.id));
+    if (!discovered || otherEngine) {
+      return this.store.transaction(() => {
+        for (const old of known.filter((m) => siblingIds.has(m.model)))
+          this.store.put("model", { ...old, discoveryStatus: "missing", enabled: false });
+        const recovered = (seed?.models ?? []).map((m) => {
+          const old = known.find((k) => k.model === m.model);
           return this.store.put("model", {
             ...old,
             id: old?.id ?? id("mdl"),
@@ -4996,6 +5008,7 @@ var Catalog = class {
             contextWindow: old?.contextWindow ?? m.contextWindow,
             maxOutputTokens: old?.maxOutputTokens,
             capabilities: old?.capabilities ?? m.capabilities ?? ["chat"],
+            discoveryStatus: old?.discoveryStatus === "missing" ? void 0 : old?.discoveryStatus,
             enabled: provider.enabled && !old?.archived
           });
         });
@@ -5003,18 +5016,18 @@ var Catalog = class {
         current2.status = "unknown";
         this.store.put("account", current2);
         return {
-          models: recovered.length ? recovered : existingModels,
+          models: recovered.length ? recovered : known.filter((m) => !siblingIds.has(m.model)),
           account: current2,
           standby: true,
           warnings: [
             `Modelli configurati per ${provider.label}; motore non verificato. L'attivazione configurata sar\xE0 tentata quando le risorse saranno libere.`
           ]
         };
-      }
-      throw new AppError(502, "UPSTREAM", `Impossibile raggiungere ${provider.label} (${provider.baseUrl || "endpoint"}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
+      });
     }
+    const result2 = discovered;
+    if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota);
-    const known = this.store.all("model").filter((m) => m.accountId === accountId);
     const reported = new Set(result2.models.map((m) => m.id));
     const isAuthenticated = !("authenticated" in result2) || result2.authenticated === true;
     const models = this.store.transaction(() => {
@@ -6113,30 +6126,38 @@ function accountUsage(store, user) {
   return { gateway: rows, conversationTurns: [...turns.values()], missionCalls, legacy: legacy2 };
 }
 
+// src/message-limits.ts
+var LARGE_WINDOW_TOKENS = 128e3;
+var STANDARD_MESSAGE_CHARS = 1e5;
+function conversationMessageChars(contextWindow) {
+  if (!contextWindow || contextWindow < LARGE_WINDOW_TOKENS) return STANDARD_MESSAGE_CHARS;
+  return Math.min(contextWindow * 3, 1e6);
+}
+
 // src/responses-facade.ts
-function content(value2) {
+function content(value2, maxMessageChars) {
   if (typeof value2 === "string") return value2;
   assert(Array.isArray(value2), 400, "RESPONSES", "Contenuto Responses non valido.");
   return value2.map((item) => {
     const part = object(item);
     assert(["input_text", "output_text", "text"].includes(String(part.type)), 400, "RESPONSES", "Il modello richiede contenuti testuali.");
-    return str(part.text, "Testo", 1e5, true);
+    return str(part.text, "Testo", maxMessageChars, true);
   }).join("");
 }
-function fromResponses(input) {
+function fromResponses(input, maxMessageChars) {
   assert(!input.previous_response_id && input.store !== true, 400, "RESPONSES", "Invia i messaggi necessari in input e usa store=false.");
   const items = typeof input.input === "string" ? [{ role: "user", content: input.input }] : input.input;
   assert(Array.isArray(items) && items.length <= 200, 400, "RESPONSES", "Input Responses non valido.");
   const messages = [];
-  if (input.instructions) messages.push({ role: "system", content: str(input.instructions, "Istruzioni", 1e5) });
+  if (input.instructions) messages.push({ role: "system", content: str(input.instructions, "Istruzioni", maxMessageChars) });
   for (const raw of items) {
     const item = object(raw);
-    if (item.type === "function_call_output") messages.push({ role: "tool", tool_call_id: item.call_id, content: content(item.output) });
+    if (item.type === "function_call_output") messages.push({ role: "tool", tool_call_id: item.call_id, content: content(item.output, maxMessageChars) });
     else if (item.type === "function_call") messages.push({ role: "assistant", content: null, tool_calls: [{ id: item.call_id, function: { name: item.namespace ? str(item.namespace, "Namespace") + "__" + str(item.name, "Strumento") : item.name, arguments: item.arguments } }] });
     else if (item.type === "reasoning" && !item.role) continue;
     else {
       assert(["developer", "system", "user", "assistant"].includes(String(item.role)), 400, "RESPONSES", "Tipo di input non supportato.");
-      messages.push({ role: item.role === "developer" ? "system" : item.role, content: content(item.content) });
+      messages.push({ role: item.role === "developer" ? "system" : item.role, content: content(item.content, maxMessageChars) });
     }
   }
   const tools = input.tools ?? [];
@@ -6546,6 +6567,8 @@ var SYSTEM = `You are yed1z, the user's primary engineering orchestrator. Be pre
 var terminal = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var uncertainCodes = /* @__PURE__ */ new Set(["REMOTE_UNCERTAIN", "NATIVE_UNCERTAIN", "INFERENCE_INTERRUPTED", "EXECUTION_UNCERTAIN"]);
 var MAX_QUOTA_RESELECTIONS = 2;
+var SHORT_CHAT_HTTP_MS = 9e4;
+var LONG_CHAT_HTTP_MS = 6e5;
 var Orchestrator = class {
   store;
   knowledge;
@@ -6581,20 +6604,22 @@ var Orchestrator = class {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 avviare task.");
     const conversation = this.store.own(user, "conversation", conversationId);
     const project = this.store.projectFor(user, conversation.projectId);
-    const intent = classifyRequest(input.text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
+    const routeId = input.routeId || conversation.routeId || project.routes.primary || "";
+    const route = routeId ? this.catalog.models(user).find((model) => model.id === routeId) : void 0;
+    const text = str(input.text, "Messaggio", conversationMessageChars(route?.contextWindow));
+    const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
     assert(!parentRun || parentRun.projectId === project.id, 400, "PROJECT", "La missione di origine appartiene a un altro progetto.");
     for (const key of input.attachmentIds ?? []) {
       const artifact = this.store.own(user, "artifact", key);
       assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
     }
-    const routeId = input.routeId || conversation.routeId || project.routes.primary || "";
     const routing = intent.kind === "service" ? void 0 : routingPreferences(user, this.catalog, input.routing, project.routing);
     if (intent.kind !== "service") {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
-      assert(this.catalog.models(user).some((m) => m.id === routeId), 404, "NOT_FOUND", "Modello non disponibile.");
+      assert(route, 404, "NOT_FOUND", "Modello non disponibile.");
       if (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length) this.catalog.resolve(user, routeId);
     }
     if (intent.mode === "mission") {
@@ -6612,7 +6637,7 @@ var Orchestrator = class {
       projectId: project.id,
       conversationId,
       ownerId: user.id,
-      goal: input.text,
+      goal: text,
       sourceMessageId,
       parentRunId: parentRun?.id,
       spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation },
@@ -6634,8 +6659,8 @@ var Orchestrator = class {
     };
     if (routeId && intent.kind !== "service") conversation.routeId = routeId;
     conversation.updatedAt = now();
-    if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") conversation.title = input.text.slice(0, 70);
-    conversation.messages.push({ id: sourceMessageId, role: "user", text: input.text, createdAt: now(), ...routeId ? { routeId } : {}, runId: run.id, attachmentIds: input.attachmentIds, status: "complete" });
+    if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") conversation.title = text.slice(0, 70);
+    conversation.messages.push({ id: sourceMessageId, role: "user", text, createdAt: now(), ...routeId ? { routeId } : {}, runId: run.id, attachmentIds: input.attachmentIds, status: "complete" });
     if (intent.service) {
       const answer = this.serviceAnswer(user, project, intent.service);
       conversation.messages.push({ id: id("msg"), role: "assistant", text: answer, createdAt: now(), runId: run.id, source: "service", status: "complete" });
@@ -6760,9 +6785,18 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   async drive(user, run, signal) {
     const project = this.effectiveProject(user, run);
     let releaseWorkspace;
-    const deadlineMs = run.mode === "chat" ? 12e4 : 60 * 6e4;
-    const deadline = setTimeout(() => this.active.get(run.id)?.controller.abort(new Error(run.mode === "chat" ? "Risposta oltre il limite di due minuti. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti.")), deadlineMs);
-    deadline.unref();
+    const started = Date.now();
+    const active2 = this.active.get(run.id);
+    const abort = () => active2?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti."));
+    let deadline = setTimeout(abort, run.mode === "chat" ? 12e4 : 60 * 6e4).unref();
+    if (active2 && run.mode === "chat") {
+      active2.extendChatDeadline = () => {
+        const budget = LONG_CHAT_HTTP_MS + Math.max(3e4, run.routing?.maxWaitMs ?? 0);
+        clearTimeout(deadline);
+        deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
+        active2.extendChatDeadline = void 0;
+      };
+    }
     try {
       if (run.mode === "mission") {
         run.phase = "Attesa workspace esclusivo";
@@ -7123,6 +7157,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       const compileStarted = Date.now();
       const previousEvidence = task.evidenceIds.map((key) => this.store.get("evidence", key)).filter((e) => !!e).slice(-5).map((e) => `${e.title} ok=${e.ok}
 ${e.output.slice(0, 2e3)}`).join("\n");
+      let chatTimeoutMs;
       const compileForRoute = (chosen) => {
         const instructions = [SYSTEM, `Your role: ${task.role}.`];
         if (run.mode === "chat") instructions.push("Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.");
@@ -7132,7 +7167,7 @@ ${e.output.slice(0, 2e3)}`).join("\n");
         if (run.mode === "mission" && readOnly && !chosen.capabilities.includes("tools") && !["codex", "antigravity"].includes(provider.kind)) {
           instructions.push("This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.");
         }
-        return compileContext({
+        const context = compileContext({
           project,
           goal: task.role === "primary" ? task.instruction : `USER OBJECTIVE:
 ${run.goal}
@@ -7150,6 +7185,12 @@ ${task.instruction}`,
             return { id: key, name: artifact.name, content: content2, sha256: artifact.sha256 };
           })
         });
+        if (run.mode === "chat") {
+          const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && context.report.estimatedTokens >= 32768;
+          chatTimeoutMs = longContext ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
+          if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
+        }
+        return context;
       };
       const compiled = compileForRoute(route);
       task.context = compiled.report;
@@ -7272,7 +7313,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           const maximum = this.reserveOutput(run, run.mode === "chat" ? Math.min(route.maxOutputTokens ?? 4096, 4096) : route.maxOutputTokens ?? 4096);
           try {
             startedHttp = true;
-            result2 = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum }, secret, messages, tools, signal, timeoutMs: run.mode === "chat" ? 9e4 : void 0, onText: (delta) => {
+            result2 = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum }, secret, messages, tools, signal, timeoutMs: chatTimeoutMs, onText: (delta) => {
               checkpointText(delta);
               onText?.(delta);
               this.ephemeral(run, "task.delta", { delta }, task.id);
@@ -8060,13 +8101,15 @@ function json(res, status, data) {
   });
   res.end(JSON.stringify(data));
 }
+var MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
+var STANDARD_CONTEXT_CHARS = 5e5;
 async function body(req) {
   assert((req.headers["content-type"] ?? "").split(";")[0] === "application/json", 415, "CONTENT_TYPE", "Usa application/json.");
   let bytes = 0;
   const parts = [];
   for await (const part of req) {
     bytes += part.length;
-    assert(bytes <= 7 * 1024 * 1024, 413, "SIZE", "Richiesta troppo grande.");
+    assert(bytes <= MAX_HTTP_BODY_BYTES, 413, "SIZE", "Richiesta troppo grande.");
     parts.push(Buffer.from(part));
   }
   try {
@@ -8577,7 +8620,7 @@ var Application = class {
       for (const field of ["write", "commands", "deploy"])
         assert(p[field] === void 0 || typeof p[field] === "boolean", 400, "INVALID", "Permesso non valido.");
       const run = this.orchestrator.start(user, key, {
-        text: str(b.text, "Messaggio", 1e5),
+        text: b.text,
         routeId: b.routeId ? str(b.routeId, "Modello") : void 0,
         mode: b.mode ?? "auto",
         routing: b.routing === void 0 ? void 0 : routingPreferences(user, this.catalog, b.routing),
@@ -9056,8 +9099,8 @@ var Application = class {
     const responses = pathname === "/v1/responses";
     assert((responses || pathname === "/v1/chat/completions") && req.method === "POST", 404, "NOT_FOUND", "Endpoint non supportato.");
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Profilo lettore.");
-    const input = await body(req), b = responses ? fromResponses(input) : input;
-    const selected = str(b.model, "Modello"), available2 = this.catalog.models(user);
+    const input = await body(req);
+    const selected = str(input.model, "Modello"), available2 = this.catalog.models(user);
     let route = available2.find((m) => m.id === selected);
     if (!route) {
       const matches = aliasRoutes(this.config, available2).get(selected) ?? available2.filter((m) => m.model === selected && m.enabled);
@@ -9065,11 +9108,14 @@ var Application = class {
       route = matches[0];
     }
     assert(route, 404, "MODEL", "Modello non trovato.");
+    const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
+    const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
+    const b = responses ? fromResponses(input, maxMessageChars) : input;
     assert(Array.isArray(b.messages) && b.messages.length <= 200, 400, "MESSAGES", "Messaggi non validi.");
     const messages = b.messages.map((raw) => {
       const m = object(raw);
       assert(["system", "user", "assistant", "tool"].includes(String(m.role)), 400, "ROLE", "Ruolo messaggio non valido.");
-      const message = { role: m.role, content: m.content === null ? "" : str(m.content, "Messaggio", 1e5, true) };
+      const message = { role: m.role, content: m.content === null ? "" : str(m.content, "Messaggio", maxMessageChars, true) };
       if (m.role === "tool")
         message.toolCallId = str(m.tool_call_id, "Tool call ID", 200);
       if (m.tool_calls !== void 0) {
@@ -9090,7 +9136,8 @@ var Application = class {
         return { name: str(fn.name, "Nome tool", 200), description: fn.description === void 0 ? "" : str(fn.description, "Descrizione tool", responses ? 1e5 : 4e3, true), parameters: object(fn.parameters) };
       });
     })();
-    assert(JSON.stringify({ messages, tools }).length <= 5e5, 413, "SIZE", "Contesto troppo grande.");
+    const needsLargeWindow = messages.some((message) => message.content.length > STANDARD_MESSAGE_CHARS) || JSON.stringify({ messages, tools }).length > STANDARD_CONTEXT_CHARS;
+    assert(largeWindow || !needsLargeWindow, 413, "SIZE", "Contesto troppo grande.");
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(10 * 6e4)]);
@@ -9105,6 +9152,7 @@ var Application = class {
         alternativeRouteIds: remaining.slice(1),
         purpose: "chat",
         requiredCapabilities: tools.length ? ["tools"] : [],
+        minimumContextTokens: needsLargeWindow ? LARGE_WINDOW_TOKENS : void 0,
         nativeAllowed: false,
         priority: "interactive",
         maxWaitMs: Math.max(0, waitUntil - Date.now()),

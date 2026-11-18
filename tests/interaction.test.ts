@@ -67,6 +67,63 @@ test('auto greeting is an immediate terminal service reply with no connected mod
     assert.equal(persisted.data.messages.at(-1).metrics, undefined); assert.match(persisted.data.messages.at(-1).text, /ci sono/);
 });
 
+test('conversation messages reach the HTTP engine intact on explicit and inherited long-context routes', async t => {
+    const prompt = ' a'.repeat(130980);
+    const received: Array<{ model: string; messages: Array<{ role: string; content: string }> }> = [];
+    const endpoint = await http(t, async (req, res) => {
+        assert.equal(req.url, '/v1/chat/completions');
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        received.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] }));
+    });
+    const f = await fixture(t, { complete: request => completeHttp({ ...request, connection: { ...request.connection, baseUrl: endpoint + '/v1' } }) });
+    const large = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model: 'glm-5.3-flash', contextWindow: 131072 });
+    const small = f.routes['primary-provider'];
+    const thread = await f.conversation();
+    const sendLong = async (conversation: Conversation, routeId?: string) => {
+        const invitation = await f.send(conversation, { mode: 'chat', routeId, text: prompt });
+        assert.equal(invitation.status, 202);
+        const run = await f.done(invitation.data);
+        assert.equal(run.status, 'succeeded', run.error);
+        assert.equal(run.routeId, large.id);
+        assert.equal(f.calls.at(-1)?.timeoutMs, 600000);
+        assert.ok(run.tasks[0].context?.sources.some(source => source.id === 'goal' && source.included));
+        const stored = f.app.store.require<Conversation>('conversation', conversation.id).messages.find(m => m.id === run.sourceMessageId);
+        assert.ok(stored?.text === prompt);
+        const upstream = received.at(-1)!;
+        assert.equal(upstream.model, large.model);
+        assert.equal(upstream.messages.at(-1)?.role, 'user');
+        assert.ok(upstream.messages.at(-1)?.content === prompt);
+    };
+    await sendLong(thread, large.id);
+    await sendLong(thread);
+    const followup = await f.send(thread, { mode: 'chat', text: 'Continua con il contesto del turno precedente.' });
+    assert.equal((await f.done(followup.data)).status, 'succeeded');
+    assert.equal(f.calls.at(-1)?.timeoutMs, 600000, 'The retained long turn must count towards the prefill deadline');
+    assert.ok(received.at(-1)!.messages.some(message => message.content === prompt));
+    f.app.store.put<Project>('project', { ...f.project, routes: { primary: large.id } });
+    await sendLong(await f.conversation());
+    for (const routeId of [large.id, small.id]) {
+        const short = await f.send(await f.conversation(), { routeId, mode: 'chat', text: 'Quale colore?' });
+        assert.equal((await f.done(short.data)).status, 'succeeded');
+        assert.equal(f.calls.at(-1)?.timeoutMs, 90000);
+    }
+    const rejectLong = async (conversation: Conversation, text: string, routeId?: string) => {
+        const rejected = await f.send(conversation, { mode: 'chat', text, routeId });
+        assert.equal(rejected.status, 400);
+        assert.equal(rejected.data.code, 'INVALID');
+    };
+    await rejectLong(thread, 'x'.repeat(3 * large.contextWindow! + 1), large.id);
+    await rejectLong(thread, prompt, small.id);
+    f.app.store.put<ModelRoute>('model', { ...small, contextWindow: undefined });
+    await rejectLong(thread, prompt, small.id);
+    f.app.store.put<Project>('project', { ...f.project, routes: {} });
+    await rejectLong(await f.conversation(), prompt);
+    assert.equal(received.length, 6);
+});
+
 test('service greeting and status in a live mission do not pause, cancel or replace the working agent', async t => {
     let started!: () => void;
     const entered = new Promise<void>(resolve => { started = resolve; });
