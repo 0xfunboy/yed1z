@@ -19,7 +19,7 @@ import { RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
-import { stopStrataEngine } from './adapters/lifecycle.ts';
+import { lifecycleSecret, stopStrataEngine } from './adapters/lifecycle.ts';
 import { isEngineReady } from './adapters/index.ts';
 import { execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
@@ -419,7 +419,8 @@ export class Application {
             const target = input.target === 'aireward' ? 'cuda' : input.target;
             const stopping=input.action==='stop' || input.model==='stop';
             const providerId = input.providerId === undefined ? (stopping && target==='cuda' ? this.config.providers.find(p=>p.id.startsWith('cuda-') && p.activation?.stop)?.id : [target, input.model].join('-')) : str(input.providerId, 'Provider');
-            const stop=this.config.providers.find(p=>p.id===providerId)?.activation?.stop;
+            const activation=this.config.providers.find(p=>p.id===providerId)?.activation;
+            const stop=activation?.stop;
             if (stopping) assert(stop,400,'ACTIVATION','Arresto non configurato per questo motore.');
             assert(this.config.providers.some(p => p.id === providerId && p.activation), 400, 'ACTIVATION', 'Nessuna attivazione configurata per il motore selezionato.');
             const route = this.catalog.models(user).find(m => m.providerId === providerId && m.enabled);
@@ -429,7 +430,7 @@ export class Application {
             const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(600000)]);
             const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs: 10000 });
             try {
-                if (stopping && stop) await stopStrataEngine(stop,signal); else await this.catalog.activate(route.providerId,signal);
+                if (stopping && stop) await stopStrataEngine(stop,signal,lifecycleSecret(activation?.lifecycleSecretEnv)); else await this.catalog.activate(route.providerId,signal);
                 await this.refreshEngines();
             }
             finally { lease.release(); }

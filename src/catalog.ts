@@ -283,7 +283,7 @@ export class Catalog {
         if (!spec)
             return;
         if (spec.switchUrl) {
-            await ensureHttpEngine(spec, signal, onStatus);
+            await ensureHttpEngine({ ...spec, switchSecretEnv: spec.lifecycleSecretEnv }, signal, onStatus);
             return;
         }
         if (await isEngineReady(spec, signal))

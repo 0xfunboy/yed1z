@@ -351,3 +351,62 @@ test('account appearance merges between Web and VS Code and belongs to the signe
   assert.deepEqual((await patch(f.viewer.token, { theme: 'system' })).data, { theme: 'system', motion: 'off' });
   assert.equal((await f.api('/api/bootstrap')).data.user.appearance, undefined);
 });
+
+test('only an operator can use configured lifecycle credentials on the shared switch and stop endpoints', async t => {
+  const f = await fixture(t);
+  const name = 'YED1Z_TEST_OPERATOR_LIFECYCLE_KEY';
+  const previous = process.env[name];
+  const secret = 'only-for-the-lifecycle-fixture';
+  process.env[name] = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  let running = false;
+  const changes: string[] = [];
+  const reads: Array<string | undefined> = [];
+  const origin = await httpFixture(t, (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'POST') {
+      if (req.headers.authorization !== 'Bearer ' + secret) {
+        res.writeHead(401);
+        res.end('{}');
+        return;
+      }
+      changes.push(req.url!);
+      running = req.url === '/switch';
+      res.end(JSON.stringify({ok: true}));
+      return;
+    }
+    reads.push(req.headers.authorization);
+    res.end(JSON.stringify(req.url === '/health'
+      ? {strata_state: running ? 'running' : 'idle', active_model: running ? 'planner' : null}
+      : {data: running ? [{id: 'planner'}] : []}));
+  });
+  const provider = f.config.providers[0];
+  provider.activation = {
+    switchUrl: origin + '/switch', modelsUrl: origin + '/v1/models', expectedModel: 'planner',
+    stop: {url: origin + '/stop', healthUrl: origin + '/health'}, lifecycleSecretEnv: name, timeoutMs: 2000,
+  };
+  for (const op of ['switch', 'stop']) {
+    const body = {providerId: provider.id, action: op};
+    assert.equal((await f.api('/api/switch', {token: null, body})).status, 401);
+    assert.equal((await f.api('/api/switch', {token: f.viewer.token, body})).status, 403);
+    assert.equal((await f.api('/api/switch', {token: f.bob.token, body})).status, 403);
+  }
+  assert.deepEqual(changes, []);
+  for (const op of ['switch', 'stop']) {
+    const response = await f.api('/api/switch', {body: {providerId: provider.id, action: op, lifecycleSecretEnv: 'YED1Z_TEST_IGNORED'}});
+    assert.equal(response.status, 200);
+    assert.equal(response.data.stopped, op === 'stop');
+    assert.ok(!JSON.stringify(response.data).includes(secret));
+  }
+  assert.deepEqual(changes, ['/switch', '/stop']);
+  assert.ok(reads.length > 0 && reads.every(value => value === undefined));
+  delete process.env[name];
+  for (const action of ['switch', 'stop']) {
+    const response = await f.api('/api/switch', {body: {providerId: provider.id, action}});
+    assert.ok(response.status >= 400);
+  }
+  assert.deepEqual(changes, ['/switch', '/stop']);
+});

@@ -9,6 +9,7 @@ export interface Activation {
     targetId?: string;
     recipeId?: string;
     switchUrl?: string;
+    lifecycleSecretEnv?: string;
     stop?: { url: string; healthUrl: string };
     body?: Record<string, unknown>;
     modelsUrl: string;
@@ -105,6 +106,7 @@ export function loadConfig(file: string): Config {
     }
     for (const p of cfg.providers)
         if (p.activation) {
+            if(p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv),400,'CONFIG','Nome variabile lifecycle non valido.');
             if (p.activation.stop) {
                 p.activation.stop.url=endpoint(p.activation.stop.url);
                 p.activation.stop.healthUrl=endpoint(p.activation.stop.healthUrl);

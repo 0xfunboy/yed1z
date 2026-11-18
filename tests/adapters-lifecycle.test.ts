@@ -56,3 +56,17 @@ test('operator stop waits for a separately observed idle Strata engine',async t=
   await stopStrataEngine({url:base+'/stop',healthUrl:base+'/health'},AbortSignal.timeout(2000));
   assert.deepEqual(requests,['POST /stop','GET /health']);
 });
+
+test('lifecycle credentials reach mutation endpoints only; optional env binding fails closed', async t=>{
+  const { lifecycleSecret, stopStrataEngine } = await import('../src/adapters/lifecycle.ts');
+  assert.throws(()=>lifecycleSecret('YED1Z_TEST_MISSING_LIFECYCLE_BINDING'),/Credenziale lifecycle/);
+  const seen:Array<[string,string|undefined]> = [];
+  const server=createServer((req,res)=>{
+    seen.push([req.url!,req.headers.authorization]);res.setHeader('content-type','application/json');
+    res.end(req.url==='/stop'?'{"ok":true}':'{"strata_state":"idle","active_model":"none"}');
+  });
+  await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));t.after(()=>new Promise<void>(done=>server.close(()=>done())));
+  const address=server.address();assert(address && typeof address==='object');const origin='http://127.0.0.1:'+address.port;
+  await stopStrataEngine({url:origin+'/stop',healthUrl:origin+'/health'},AbortSignal.timeout(1000),'fixture-only-secret');
+  assert.deepEqual(seen,[['/stop','Bearer fixture-only-secret'],['/health',undefined]]);
+});

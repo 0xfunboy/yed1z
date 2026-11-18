@@ -14,6 +14,7 @@ export interface HttpEngineSpec extends EngineReadiness {
   switchUrl?: string;
   body?: Record<string, unknown>;
   switchSecret?: string;
+  switchSecretEnv?: string;
 }
 function url(value: string): URL {
   let parsed: URL; try { parsed = new URL(value); } catch { throw new AdapterError('Invalid engine endpoint.'); }
@@ -79,7 +80,7 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
     onStatus('checking'); if (await isEngineReady(spec, scoped)) { onStatus('ready'); return; }
     if (switchUrl) {
       onStatus('switching');
-      const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(spec.switchSecret), 'content-type': 'application/json' }, signal: scoped });
+      const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(spec.switchSecret ?? lifecycleSecret(spec.switchSecretEnv)), 'content-type': 'application/json' }, signal: scoped });
       if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status); }
       if (response.status !== 204) {
         const result = record(await readJSON(response, scoped, 1024 * 1024));
@@ -91,10 +92,15 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
 }
 
 /** The Strata node agent acknowledges the stop, then independently reports idle via health. */
-export async function stopStrataEngine(spec: { url:string; healthUrl:string },signal:AbortSignal):Promise<void> {
+export function lifecycleSecret(name?:string): string|undefined {
+  if (!name) return;
+  const value=process.env[name]; if(!value || value.length<24) throw new AdapterError('Credenziale lifecycle configurata assente o troppo corta.');
+  return value;
+}
+export async function stopStrataEngine(spec: { url:string; healthUrl:string },signal:AbortSignal,secret?:string):Promise<void> {
   const stop=url(spec.url), health=url(spec.healthUrl);
   const scope=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
-  const response=await pinnedFetch(stop,{method:'POST',headers:{'content-type':'application/json'},body:'{}',signal:scope});
+  const response=await pinnedFetch(stop,{method:'POST',headers:{...auth(secret),'content-type':'application/json'},body:'{}',signal:scope});
   if(!response.ok){await response.body?.cancel();throw new AdapterError('Il nodo non ha accettato l’arresto del motore.',response.status);}
   if(record(await readJSON(response,scope,65536)).ok!==true) throw new AdapterError('Arresto non confermato.');
   while(true) {
