@@ -2,9 +2,10 @@
 """
 aireward-node-agent - Hardware Telemetry & Strata Engine Manager
 Target: aireward-llm (i5-13500 / 64GB DDR5 / RTX 3090 24GB / 2TB Samsung NVMe)
-Exposes HTTP API on 0.0.0.0:8090 for Strix Halo Cluster Gateway integration.
+Exposes a loopback HTTP API on port 8090 by default.
 """
 
+import hmac
 import glob
 import http.client
 import json
@@ -18,7 +19,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PORT = 8090
+PORT = int(os.environ.get("YED1Z_LIFECYCLE_PORT", "8090"))
 STRATA_PORT = 8080
 STRATA_REPO = Path("/home/funboy/strata-repo")
 STRATA_VENV = STRATA_REPO / ".venv" / "bin" / "python"
@@ -325,7 +326,8 @@ def start_strata_engine(target_model: str) -> tuple[bool, str]:
 
 
 class NodeAgentHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    # HTTPServer processes one connection at a time. Finish each response so another client can be served.
+    protocol_version = "HTTP/1.0"
 
     def send_json(self, status: int, payload: dict):
         body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -414,6 +416,17 @@ class NodeAgentHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path in ("/switch", "/api/switch", "/stop", "/api/stop"):
+            token = os.environ.get("YED1Z_LIFECYCLE_TOKEN", "")
+            if len(token) < 24:
+                self.close_connection = True
+                self.send_json(503, {"error": "Lifecycle non configurato"})
+                return
+            expected = ("Bearer " + token).encode()
+            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected):
+                self.close_connection = True
+                self.send_json(401, {"error": "Credenziale lifecycle richiesta"})
+                return
         content_len = int(self.headers.get("Content-Length", 0))
         raw_body = self.rfile.read(content_len).decode("utf-8", errors="ignore") if content_len > 0 else "{}"
         try:
@@ -453,6 +466,7 @@ if __name__ == "__main__":
         print(json.dumps(data, indent=2))
         sys.exit(0)
 
-    print(f"[AIREWARD-AGENT] In ascolto su 0.0.0.0:{PORT}...")
-    server = HTTPServer(("0.0.0.0", PORT), NodeAgentHandler)
+    bind = os.environ.get("YED1Z_NODE_BIND", "127.0.0.1")
+    server = HTTPServer((bind, PORT), NodeAgentHandler)
+    print(f"[AIREWARD-AGENT] In ascolto su {bind}:{server.server_port}...", flush=True)
     server.serve_forever()
