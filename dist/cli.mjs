@@ -1195,6 +1195,21 @@ function loadConfig(file) {
       p.baseUrl = endpoint(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
       model.aliases = textList(model.aliases, 64).map((alias) => str(alias, "Alias modello", 200));
+    const profiles = p.models?.filter((m) => m.mayaAbliteration !== void 0) ?? [];
+    if (profiles.length) {
+      assert(p.kind === "openai-compatible" && (p.tag === "local" || p.tag === "cluster"), 400, "CONFIG", "I profili Project Maya richiedono un motore locale OpenAI-compatible.");
+      const models = p.models;
+      const names = models.map((m) => str(m.model, "ID modello", 1e3));
+      assert(new Set(names).size === names.length, 400, "CONFIG", "ID modello Project Maya duplicato.");
+      const bases = /* @__PURE__ */ new Set();
+      for (const m of profiles) {
+        const settings = object(m.mayaAbliteration);
+        assert(Object.keys(settings).length === 1 && typeof settings.baseModel === "string", 400, "CONFIG", "Il profilo Project Maya richiede baseModel.");
+        const base2 = models.find((candidate) => candidate.model === settings.baseModel);
+        assert(base2 && base2.mayaAbliteration === void 0 && !bases.has(base2.model), 400, "CONFIG", "Ogni profilo Maya deve riferirsi a un modello fisico distinto dello stesso provider.");
+        bases.add(base2.model);
+      }
+    }
     p.nodeIds = textList(p.nodeIds);
     p.resourceGroupIds = textList(p.resourceGroupIds);
     assert(p.nodeIds.every((n) => nodes.has(n)) && p.resourceGroupIds.every((g) => groups.has(g)), 400, "CONFIG", "Risorse provider non valide.");
@@ -1222,6 +1237,10 @@ function routeResources(model, config2) {
 }
 
 // src/routing.ts
+function compatibleModelProfile(original, candidate) {
+  if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
+  return candidate.mayaAbliteration?.baseModel !== original.model;
+}
 var RouteRouter = class {
   catalog;
   constructor(catalog) {
@@ -1372,10 +1391,12 @@ var RouteRouter = class {
     while (true) {
       signal.throwIfAborted();
       const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
-      if (!visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
+      const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
+      if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
       let candidates = ids.flatMap((id2) => {
         const route = visible.get(id2);
-        return route && !excluded.has(id2) ? [this.candidate(user, route, options)] : [];
+        if (!route || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
+        return [this.candidate(user, route, options)];
       });
       const immediate = candidates.some((candidate) => {
         if (candidate.unavailable) return false;
@@ -1847,15 +1868,21 @@ ${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)
 function requestBody(request, messages, url2) {
   const profile2 = request.profile;
   if (profile2.kind === "openai-compatible") {
-    const body2 = { model: profile2.model, messages: messages.map((message) => {
-      if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
-      return {
-        role: message.role,
-        content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
-        ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
-        ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}
-      };
-    }), stream: true, stream_options: { include_usage: true } };
+    const body2 = {
+      model: profile2.maya?.baseModel ?? profile2.model,
+      ...profile2.maya ? { ablate: profile2.maya.ablate } : {},
+      messages: messages.map((message) => {
+        if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+        return {
+          role: message.role,
+          content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
+          ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
+          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}
+        };
+      }),
+      stream: true,
+      stream_options: { include_usage: true }
+    };
     if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", function: {
       name: tool.name,
       description: tool.description,
@@ -2381,6 +2408,7 @@ function profile(connection, model) {
     kind,
     accountId: connection.accountId ?? connection.id,
     model: model.id,
+    ...connection.kind === "openai-compatible" && connection.maya ? { maya: connection.maya } : {},
     contextWindow: model.contextWindow,
     maxOutputTokens: model.maxOutputTokens,
     temperature: model.temperature,
@@ -4300,7 +4328,15 @@ var Catalog = class {
     this.config = config2;
     this.scheduler = scheduler;
   }
+  matchesMayaConfig(route) {
+    const configured = this.config.providers.find((p) => p.id === route.providerId)?.models?.find((m) => m.model === route.model);
+    return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
+  }
   seed(user) {
+    for (const route of this.store.all("model")) {
+      if (route.mayaAbliteration && route.enabled && !this.matchesMayaConfig(route))
+        this.store.put("model", { ...route, enabled: false });
+    }
     for (const seed of this.config.providers) {
       const previous = this.store.get("provider", seed.id);
       const { models, secretEnv, sharedAccount, activation, loadProbe, maxEmbeddingChars, ...rest } = seed;
@@ -4315,11 +4351,15 @@ var Catalog = class {
         this.store.put("account", a);
       }
       for (const route of this.store.all("model").filter((m) => m.providerId === p.id))
-        this.store.put("model", { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
+        this.store.put("model", { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
+      const accountRoutes = this.store.all("model").filter((r) => r.accountId === a.id);
       for (const m of models ?? []) {
-        const old = this.store.all("model").find((r) => r.accountId === a.id && r.model === m.model);
+        const old = accountRoutes.find((r) => r.model === m.model && this.matchesMayaConfig(r));
+        const baseModel = m.mayaAbliteration?.baseModel;
+        const physical = baseModel ? accountRoutes.find((r) => r.model === baseModel && !r.mayaAbliteration) : void 0;
+        const discoveryStatus = physical?.discoveryStatus === "missing" ? "missing" : old?.discoveryStatus ?? physical?.discoveryStatus;
         const useSeed = !old || !old.capabilitiesOverridden && old.capabilitySource === "operator" && old.discoveryStatus === void 0;
-        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== "missing" && (!native || old?.discoveryStatus === "present" || old?.discoveryStatus === void 0 && old?.enabled === true) });
+        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== "missing" && (!native || discoveryStatus === "present" || discoveryStatus === void 0 && old?.enabled === true) });
       }
     }
   }
@@ -4353,15 +4393,22 @@ var Catalog = class {
   }
   models(user) {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
-    return this.store.all("model").filter((m) => accounts.has(m.accountId));
+    return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m);
   }
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    assert(route.enabled && provider.enabled, 409, "DISABLED", "Connessione disabilitata.");
+    assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
     assert(!quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
-    return { route, provider, account: { ...account, quota }, connection: this.connection(provider, account), secret: this.store.secret(account.id) };
+    const connection = this.connection(provider, account);
+    const configured = this.config.providers.find((p) => p.id === route.providerId);
+    if (route.mayaAbliteration) {
+      connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
+    } else if (configured?.models?.some((m) => m.mayaAbliteration?.baseModel === route.model)) {
+      connection.maya = { baseModel: route.model, ablate: false };
+    }
+    return { route, provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
@@ -4442,7 +4489,8 @@ var Catalog = class {
       if (!seed?.activation || !seed.models?.length && !this.store.all("model").some((m) => m.accountId === accountId))
         throw new AppError(502, "UPSTREAM", `Impossibile raggiungere ${provider.label} (${provider.baseUrl || "endpoint"}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
     }
-    const known = this.store.all("model").filter((m) => m.accountId === accountId);
+    const providerRoutes = this.store.all("model").filter((m) => m.providerId === provider.id);
+    const known = providerRoutes.filter((m) => m.accountId === accountId);
     const catalogUrl = seed?.activation?.modelsUrl.replace(/\/+$/, "");
     const peers = catalogUrl ? this.config.providers.filter((p) => p.id !== provider.id && p.activation?.modelsUrl.replace(/\/+$/, "") === catalogUrl) : [];
     const siblingIds = new Set(peers.flatMap((p) => [p.activation.expectedModel, ...(p.models ?? []).map((m) => m.model)].flat()));
@@ -4452,10 +4500,10 @@ var Catalog = class {
     const otherEngine = peers.length > 0 && !discovered?.models.some((m) => expectedIds.includes(m.id));
     if (!discovered || otherEngine) {
       return this.store.transaction(() => {
-        for (const old of known.filter((m) => siblingIds.has(m.model)))
+        for (const old of known.filter((m) => siblingIds.has(m.model) || !this.matchesMayaConfig(m)))
           this.store.put("model", { ...old, discoveryStatus: "missing", enabled: false });
         const recovered = (seed?.models ?? []).map((m) => {
-          const old = known.find((k) => k.model === m.model);
+          const old = known.find((k) => k.model === m.model && this.matchesMayaConfig(k));
           return this.store.put("model", {
             ...old,
             id: old?.id ?? id("mdl"),
@@ -4463,6 +4511,7 @@ var Catalog = class {
             accountId,
             label: old && old.label !== m.model ? old.label : m.label,
             model: m.model,
+            mayaAbliteration: m.mayaAbliteration,
             nodeIds: provider.nodeIds,
             resourceGroupIds: provider.resourceGroupIds,
             contextWindow: old?.contextWindow ?? m.contextWindow,
@@ -4476,7 +4525,7 @@ var Catalog = class {
         current2.status = "unknown";
         this.store.put("account", current2);
         return {
-          models: recovered.length ? recovered : known.filter((m) => !siblingIds.has(m.model)),
+          models: recovered.length ? recovered : known.filter((m) => !siblingIds.has(m.model) && this.matchesMayaConfig(m)),
           account: current2,
           standby: true,
           warnings: [
@@ -4488,20 +4537,27 @@ var Catalog = class {
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota);
+    const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
+    const reservedNames = /* @__PURE__ */ new Set([...profiles.map((m) => m.model), ...providerRoutes.filter((m) => m.mayaAbliteration).map((m) => m.model)]);
+    result2.models = result2.models.filter((m) => !reservedNames.has(m.id)).flatMap((base) => [
+      base,
+      ...profiles.filter((p) => p.mayaAbliteration?.baseModel === base.id).map((p) => ({ ...base, id: p.model, label: p.label }))
+    ]);
     const reported = new Set(result2.models.map((m) => m.id));
     const isAuthenticated = !("authenticated" in result2) || result2.authenticated === true;
     const models = this.store.transaction(() => {
       if (isAuthenticated) {
-        for (const old of known) if (!reported.has(old.model)) this.store.put("model", { ...old, discoveryStatus: "missing", enabled: false });
+        for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put("model", { ...old, discoveryStatus: "missing", enabled: false });
       } else {
         for (const old of known) this.store.put("model", { ...old, discoveryStatus: "unverified", enabled: false });
       }
       if (result2.models.length) {
         return result2.models.map((m) => {
-          const old = known.find((k) => k.model === m.id), keepDeclaration = old?.capabilitiesOverridden || old?.capabilitySource === "operator" && !m.capabilities.length;
+          const old = known.find((k) => k.model === m.id && this.matchesMayaConfig(k)), keepDeclaration = old?.capabilitiesOverridden || old?.capabilitySource === "operator" && !m.capabilities.length;
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old.capabilities : m.capabilities, capabilitySource: keepDeclaration ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);

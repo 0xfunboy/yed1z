@@ -1,0 +1,95 @@
+[
+  {
+    "name": "Dual Strix - Qwen",
+    "vendor": "customendpoint",
+    "apiKey": "metti la tua",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "qwen38-uncensored-gufo",
+        "name": "Qwen 3.8 Flash Next Uncensored Gufo (Vision)",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true,
+        "supportsReasoningEffort": [
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "reasoningEffortFormat": "chat-completions",
+        "maxInputTokens": 187392,
+        "maxOutputTokens": 8192
+      }
+    ]
+  },
+  {
+    "name": "Dual Strix - DeepSeek",
+    "vendor": "customendpoint",
+    "apiKey": "metti la tua",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "ds41-abliterated-q2-imatrix",
+        "name": "DeepSeek V4.1 Flash Abliterated Q2 (Vision)",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true,
+        "supportsReasoningEffort": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "reasoningEffortFormat": "chat-completions",
+        "maxInputTokens": 124928,
+        "maxOutputTokens": 6144
+      }
+    ]
+  },
+  {
+    "name": "RTX 3090 - GLM",
+    "vendor": "customendpoint",
+    "apiKey": "metti la tua",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "glm-5.3-flash",
+        "name": "GLM-5.3 Flash · Project Maya",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true,
+        "supportsReasoningEffort": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "reasoningEffortFormat": "chat-completions",
+        "maxInputTokens": 122880,
+        "maxOutputTokens": 8192
+      },
+      {
+        "id": "glm-5.3-flash-abliterated",
+        "name": "GLM-5.3 Flash Abliterated · Project Maya",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true,
+        "supportsReasoningEffort": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "reasoningEffortFormat": "chat-completions",
+        "maxInputTokens": 122880,
+        "maxOutputTokens": 8192
+      }
+    ]
+  }
+]
