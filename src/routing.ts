@@ -18,6 +18,8 @@ export interface RouteRequirements {
 export interface RoutingRequest extends RouteRequirements {
     user: User;
     preferredRouteId: string;
+    /** Keep the original model profile when reselecting after an upstream quota error. */
+    originalRouteId?: string;
     /** Explicit user/project-approved pool. Never expanded to all visible models. */
     alternativeRouteIds?: string[];
     strategy?: 'auto' | 'pinned';
@@ -41,6 +43,12 @@ interface Candidate {
     groups: string[];
     load?: ProviderLoadObservation;
     unavailable?: { code: string; reason: string; status: RouteAvailability['status'] };
+}
+
+/** A Maya request can rotate accounts without changing its requested ablation setting. */
+export function compatibleModelProfile(original: ModelRoute, candidate: ModelRoute): boolean {
+    if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
+    return candidate.mayaAbliteration?.baseModel !== original.model;
 }
 
 /** Selects and reserves an allowed route. It never sends a prompt or retries inference. */
@@ -192,12 +200,14 @@ export class RouteRouter {
         while (true) {
             signal.throwIfAborted();
             const visible = new Map(this.catalog.models(user).map(route => [route.id, route]));
-            if (!visible.has(request.preferredRouteId)) throw new AppError(404, 'NOT_FOUND', 'Modello non disponibile.');
+            const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
+            if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, 'NOT_FOUND', 'Modello non disponibile.');
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
             let candidates = ids.flatMap(id => {
                 const route = visible.get(id);
-                return route && !excluded.has(id) ? [this.candidate(user, route, options)] : [];
+                if (!route || excluded.has(id) || !compatibleModelProfile(original, route)) return [];
+                return [this.candidate(user, route, options)];
             });
             // An already admissible approved alternative should not wait for a
             // different engine's reconciliation. Pinned work has no such escape.

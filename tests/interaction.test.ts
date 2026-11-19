@@ -643,3 +643,56 @@ test('legacy chat text parts and generation options reach Qwen and each streamed
     }
     assert.equal(sent.length,before);
 });
+
+test('Maya variants retain one CUDA account and physical model across public chat, Responses, and project conversations', async t => {
+    const upstream: Array<{model: string; ablate: boolean; max_tokens: number}> = [];
+    const endpoint = await http(t, async (req, res) => {
+        assert.equal(req.url, '/v1/chat/completions');
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        upstream.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        res.writeHead(200, {'content-type':'application/json'});
+        res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'42'},finish_reason:'stop'}]}));
+    });
+    const f = await fixture(t, {complete: request => completeHttp(request)});
+    const standard = 'glm-5.3-flash', variant = 'glm-5.3-flash-abliterated';
+    const base = {model:standard,label:'GLM',contextWindow:131072,capabilities:['chat','tools']};
+    f.config.providers.push({id:'cuda-glm',label:'Maya',kind:'openai-compatible',enabled:true,tag:'local',
+        baseUrl:endpoint+'/v1',nodeIds:[],resourceGroupIds:['alternate'],models:[base,
+            {...base,model:variant,label:'GLM Abliterated',mayaAbliteration:{baseModel:standard}}]});
+    f.app.catalog.seed(f.owner.user);
+    const catalog = (await f.api('/v1/models')).data.data as Array<{id:string; route_id?:string; underlying_model:string; max_output_tokens?:number; max_input_tokens?:number}>;
+    const a = catalog.find(m => m.id === standard)!, b = catalog.find(m => m.id === variant)!;
+    assert(a.route_id && b.route_id && a.route_id !== b.route_id);
+    assert.deepEqual([b.underlying_model, b.max_input_tokens, b.max_output_tokens], [standard,122880,8192]);
+    const chat = (model: string, extra: Record<string,unknown> = {}) => f.api('/v1/chat/completions', {model,messages:[{role:'user',content:'6 times 7?'}],...extra});
+    for (const [name,enabled] of [['GLM',false],[variant,true],['glm-abliterated',true],[a.route_id,false],[b.route_id,true]] as const) {
+        const reply = await chat(name);
+        assert.equal(reply.status,200);
+        assert.equal(reply.data.model,name);
+        assert.deepEqual([upstream.at(-1)?.model,upstream.at(-1)?.ablate,upstream.at(-1)?.max_tokens],[standard,enabled,8192]);
+    }
+    const before = upstream.length;
+    for (const [name,flag] of [[variant,false],[standard,true]] as const) {
+        const reply = await chat(name,{ablate:flag});
+        assert.equal(reply.status,400);
+        assert.equal(reply.data.error.code,'MODEL_VARIANT');
+    }
+    assert.equal(upstream.length,before);
+    const responses = await f.api('/v1/responses',{model:variant,input:'Six times seven?'});
+    assert.equal(responses.status,200);
+    assert.deepEqual([upstream.at(-1)?.model,upstream.at(-1)?.ablate],[standard,true]);
+    const turn = await f.send(await f.conversation(), {mode:'chat',routeId:b.route_id,text:'Calcola il prodotto di sei e sette.'});
+    assert.equal(turn.status,202);
+    const run = await f.done(turn.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.routeId,b.route_id);
+    assert.deepEqual([upstream.at(-1)?.model,upstream.at(-1)?.ablate],[standard,true]);
+
+    const account = f.app.catalog.resolve(f.owner.user,b.route_id).account;
+    f.app.catalog.quota(account,{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000});
+    const attempts = upstream.length;
+    const blocked = await chat(variant,{routing:{strategy:'auto',fallbackRouteIds:[f.routes['primary-provider'].id],maxWaitMs:0}});
+    assert.equal(blocked.status,429);
+    assert.equal(upstream.length,attempts);
+});

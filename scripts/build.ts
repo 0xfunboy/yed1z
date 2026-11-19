@@ -28,6 +28,7 @@ for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html'])
   }
   await writeFile(filename, html);
 }
+await cp(path.join(root,'examples/vscode-local-models.json'),path.join(root,'dist/vscode-local-models.json'));
 await cp(path.join(root,'dist/web'),path.join(root,'vscode/web'),{recursive:true});
 await cp(path.join(root,'LICENSE.md'),path.join(root,'vscode/LICENSE.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));

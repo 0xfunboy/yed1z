@@ -9,16 +9,26 @@ const legacy: Record<string,string[]> = {
     'cuda-deepseek':['ds41-strata-cuda','ds41-strata','strata-ds41','deepseek-strata','deepseek-v4.1-flash-ist-das-2.00bpw','deepseek-rtx3090','kirei-strata-cuda3090','kirei-strata'],
     'cuda-glm':['glm-5.3-flash','glm53-flash','glm-5.3','glm5.3','glm','glm5','maya-glm','glm-rtx3090']
 };
+const mayaVariantId = 'glm-5.3-flash-abliterated';
+const mayaVariantAliases = [mayaVariantId, 'glm-5.3-abliterated', 'glm-abliterated'];
+
 export function isLegacyModelName(providerId: string, model: string): boolean {
-    return Object.hasOwn(legacy, providerId) && legacy[providerId].includes(model.trim().toLowerCase());
+    const name = model.trim().toLowerCase();
+    return (Object.hasOwn(legacy, providerId) && legacy[providerId].includes(name))
+        || (providerId === 'cuda-glm' && mayaVariantAliases.includes(name));
 }
 
 export function aliasRoutes(config:Config,models:ModelRoute[]) {
     const aliases = new Map<string,ModelRoute[]>();
     for(const provider of config.providers) {
         const routes=models.filter(m=>m.providerId===provider.id && m.enabled);
-        for(const model of provider.models ?? []) {
-            const configured=model.aliases ?? (provider.models?.length===1 && provider.tag && ['cluster','local'].includes(provider.tag) ? legacy[provider.id] : []) ?? [];
+        const definitions = provider.models ?? [];
+        const singlePhysical = definitions.filter(m => !m.mayaAbliteration).length === 1;
+        for(const model of definitions) {
+            const defaults = model.mayaAbliteration
+                ? (provider.id === 'cuda-glm' && model.model === mayaVariantId ? mayaVariantAliases : [model.model])
+                : (singlePhysical && provider.tag && ['cluster','local'].includes(provider.tag) && Object.hasOwn(legacy, provider.id) ? legacy[provider.id] : []);
+            const configured = model.aliases ?? defaults;
             for(const alias of configured) {
                 const available=routes.filter(m=>m.model===model.model);
                 if(available.length) aliases.set(alias,[...(aliases.get(alias) ?? []), ...available]);
@@ -34,17 +44,23 @@ const historicalCatalog: Record<string, { names: string[]; outputBudget: number 
     'strix-deepseek': { names: ['ds41-abliterated-q2-imatrix', 'deepseek-v4.1-flash'], outputBudget: 6144 },
     'cuda-qwen': { names: ['qwen38-strata-100tps'], outputBudget: 8192 },
     'cuda-deepseek': { names: ['ds41-strata-cuda'], outputBudget: 6144 },
-    'cuda-glm': { names: ['glm-5.3-flash'], outputBudget: 8192 },
+    'cuda-glm': { names: ['glm-5.3-flash', mayaVariantId], outputBudget: 8192 },
 };
+
+export function historicalOutputBudget(route: ModelRoute): number | undefined {
+    const policy = Object.hasOwn(historicalCatalog, route.providerId) ? historicalCatalog[route.providerId] : undefined;
+    if (!policy) return undefined;
+    return Math.min(policy.outputBudget, route.maxOutputTokens ?? policy.outputBudget, route.contextWindow ?? policy.outputBudget);
+}
 
 export function legacyCatalogEntries(aliases: Map<string, ModelRoute[]>) {
     const entries = [];
-    for (const [providerId, { names, outputBudget }] of Object.entries(historicalCatalog)) {
+    for (const [providerId, { names }] of Object.entries(historicalCatalog)) {
         for (const name of names) {
             const routes = aliases.get(name);
             if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
             const route = routes[0];
-            const output = Math.min(route.maxOutputTokens ?? outputBudget, outputBudget, route.contextWindow ?? outputBudget);
+            const output = historicalOutputBudget(route)!;
             entries.push({ id: name, route, max_output_tokens: output,
                 max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output, providerId === 'strix-qwen' ? 187392 : Infinity) : undefined });
         }
@@ -61,6 +77,6 @@ export function matchApiModel(config: Config, available: ModelRoute[], selected:
     // Only the gateway's historical names were case-insensitive. Provider model IDs can be case-sensitive.
     const folded = name.toLowerCase();
     const historical = aliases.get(folded);
-    if (historical?.some(model => Object.hasOwn(legacy, model.providerId) && legacy[model.providerId].includes(folded))) return historical;
+    if (historical?.some(model => isLegacyModelName(model.providerId, folded))) return historical;
     return available.filter(model => model.enabled && model.model === name);
 }

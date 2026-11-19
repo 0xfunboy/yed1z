@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
-import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, Project, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
+import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
 import type { Config } from './config.ts';
 import { routeResources } from './config.ts';
 import { Catalog, resultMetrics } from './catalog.ts';
@@ -8,7 +8,7 @@ import { Store } from './store.ts';
 import { Knowledge } from './knowledge.ts';
 import { compileContext, estimateTokens } from './context.ts';
 import { Scheduler } from './scheduler.ts';
-import { RouteRouter, type RouteReservation } from './routing.ts';
+import { compatibleModelProfile, RouteRouter, type RouteReservation } from './routing.ts';
 import { conversationMessageChars, LARGE_WINDOW_TOKENS } from './message-limits.ts';
 import { classifyRequest, type ServiceIntent } from './intent.ts';
 import { routingPreferences } from './request-policy.ts';
@@ -553,7 +553,7 @@ export class Orchestrator {
             const initialRouteId = task.routeId;
             const selectRoute = async (preferredRouteId: string, allowFallback: boolean, httpAlternatives?: string[]) => {
                 const result = await router.reserve({
-                    user, preferredRouteId,
+                    user, preferredRouteId, originalRouteId:initialRouteId,
                     alternativeRouteIds: httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
                     strategy: allowFallback ? run.routing?.strategy ?? 'pinned' : 'pinned',
                     purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
@@ -746,7 +746,8 @@ export class Orchestrator {
                     if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
                     exhaustedAccounts.add(account.id);
                     if (!observation.quota) this.catalog.quota(account, { state: 'limited', source: 'provider-headers', observedAt: now() });
-                    const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId)).map(model => model.id));
+                    const original = this.store.require<ModelRoute>('model', initialRouteId);
+                    const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
                     fallbackRouteIds = [...new Set([initialRouteId, ...run.routing.fallbackRouteIds])].filter(key => available.has(key));
                     if (!fallbackRouteIds.length) throw error;
                     this.emit(run, 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);

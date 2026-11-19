@@ -11,12 +11,12 @@ import { Knowledge } from './knowledge.ts';
 import { Connections } from './connections.ts';
 import type { ConnectionInput } from './connection-types.ts';
 import { routingPreferences } from './request-policy.ts';
-import { aliasRoutes, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
+import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from './chat-wire.ts';
 import { accountUsage } from './usage.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
-import { RouteRouter } from './routing.ts';
+import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
@@ -1076,6 +1076,7 @@ export class Application {
             '/static/app.js': ['../classic/app.js', 'text/javascript; charset=utf-8'],
             '/static/assets/strix_halo_dual_cluster.jpg': ['../classic/assets/strix_halo_dual_cluster.jpg', 'image/jpeg'],
             '/static/assets/strix_halo_die_schematic.jpg': ['../classic/assets/strix_halo_die_schematic.jpg', 'image/jpeg'],
+            '/examples/vscode-local-models.json': ['../vscode-local-models.json', 'application/json; charset=utf-8'],
             '/assets/cockpit.js': ['cockpit.js', 'text/javascript; charset=utf-8'],
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
@@ -1106,7 +1107,8 @@ export class Application {
             const data = models.map(m => {
                 const provider = this.store.require<Provider>('provider', m.providerId);
                 return { id: m.id, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
-                    owned_by: m.providerId, name: m.label, underlying_model: m.model, context_length: m.contextWindow,
+                    owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
+                    ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
                     aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
                     endpoints: ['codex', 'antigravity'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
             });
@@ -1126,7 +1128,7 @@ export class Application {
         const selected = str(!responses && missingModel ? defaultChatModel : input.model, 'Modello'), available = this.catalog.models(user);
         const matches = matchApiModel(this.config, available, selected);
         assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
-        let route = matches[0];
+        const route = matches[0];
         assert(route, 404, 'MODEL', 'Modello non trovato.');
         const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
         // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
@@ -1156,11 +1158,12 @@ export class Application {
         const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: 'pinned', fallbackRouteIds: [] });
         const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
             ? Date.now() + 90_000 : undefined;
-        let remaining = [...new Set([route.id,...(preferences.strategy==='auto' ? preferences.fallbackRouteIds : [])])];
+        const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
+        let remaining = [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
         const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
         const created = Math.floor(Date.now() / 1000);
         while (remaining.length) {
-            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: remaining[0], strategy: preferences.strategy,
+            const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy,
                 alternativeRouteIds: remaining.slice(1), purpose: 'chat', requiredCapabilities,
                 minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
@@ -1197,6 +1200,8 @@ export class Application {
             try {
                 const kind = resolved.connection.kind;
                 const compatible = ['cluster', 'openai-compatible', 'gemrouter'].includes(kind);
+                if (b.ablate !== undefined)
+                    assert(typeof b.ablate === 'boolean' && b.ablate === resolved.connection.maya?.ablate, 400, 'MODEL_VARIANT', 'Il flag ablate deve corrispondere al profilo Maya selezionato. Scegli il modello dal catalogo.');
                 const toolControls = options.toolChoice !== undefined || options.parallelToolCalls !== undefined || tools.some(tool => tool.strict !== undefined);
                 assert(compatible || !(hasImages || messages.some(message => message.reasoningContent)), 400, 'CHAT_PROTOCOL', 'Questa rotta non accetta immagini o cronologia di ragionamento nel formato chat richiesto.');
                 assert(compatible || kind === 'openai-responses' || !toolControls, 400, 'CHAT_PROTOCOL', 'Questa rotta non supporta le opzioni per gli strumenti richieste.');
@@ -1227,13 +1232,13 @@ export class Application {
                 signal.throwIfAborted();
                 inferenceStarted = true;
                 const legacyProvider = isLegacyModelName(route.providerId, selected) ? route.providerId : undefined;
-                const legacyBudget = legacyProvider === 'strix-qwen' ? 8192 : legacyProvider === 'strix-deepseek' ? 6144 : 4096;
+                const defaultBudget = historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096;
                 const engineOptions = legacyProvider === 'strix-deepseek' ? { ...options,
                     enableThinking: options.enableThinking ?? (options.reasoningEffort !== 'none' && options.templateReasoningEffort !== 'none'),
                     templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? 'xhigh'
                 } : options;
                 const result = await this.orchestrator.completion({ connection: resolved.connection,
-                    model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? route.maxOutputTokens ?? legacyBudget },
+                    model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? defaultBudget },
                     secret: resolved.secret, messages, tools, signal, onText: text => {
                         receivedOutput ||= Boolean(text);
                         if (b.stream === true && responseOutput) responseOutput.text(text);
@@ -1276,7 +1281,7 @@ export class Application {
             }
             catch (error) {
                 if (repliedLoading || res.destroyed) return;
-                if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL'].includes(error.code)) throw error;
+                if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL','MODEL_VARIANT'].includes(error.code)) throw error;
                 const details = error as {
                     status?: number;
                     quota?: import('./adapters/types.ts').QuotaObservation;
