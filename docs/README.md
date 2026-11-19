@@ -12,6 +12,8 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 
 Per amministrare la porta condivisa 8090 di aireward-llm, consulta la [procedura installata per i client CUDA e il ripristino](OPERAZIONI-CUDA-8090.md).
 
+Per inviare subito una richiesta a Qwen, GLM o a un provider collegato, apri la [guida rapida con i link per modello](PROVA-MODELLI.md).
+
 ## Indice delle funzioni
 
 ### Monitor e accesso
