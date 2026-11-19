@@ -114,6 +114,8 @@ export interface Account {
     nativeProfile?: 'isolated' | 'service';
 }
 export interface ModelRoute {
+    /** Persisted identity of an operator-configured Project Maya request profile. */
+    mayaAbliteration?: { baseModel: string };
     capabilitiesOverridden?: boolean;
     archived?: boolean;
     id: string;

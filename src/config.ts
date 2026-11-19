@@ -20,6 +20,7 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     models?: Array<{
         model: string;
         label: string;
+        mayaAbliteration?: ModelRoute['mayaAbliteration'];
         aliases?: string[];
         contextWindow?: number;
         capabilities?: string[];
@@ -110,6 +111,21 @@ export function loadConfig(file: string): Config {
             p.baseUrl = endpoint(p.baseUrl);
         for (const model of p.models ?? []) if (model.aliases !== undefined)
             model.aliases = textList(model.aliases,64).map(alias=>str(alias,'Alias modello',200));
+        const profiles = p.models?.filter(m => m.mayaAbliteration !== undefined) ?? [];
+        if (profiles.length) {
+            assert(p.kind === 'openai-compatible' && (p.tag === 'local' || p.tag === 'cluster'), 400, 'CONFIG', 'I profili Project Maya richiedono un motore locale OpenAI-compatible.');
+            const models = p.models!;
+            const names = models.map(m => str(m.model, 'ID modello', 1000));
+            assert(new Set(names).size === names.length, 400, 'CONFIG', 'ID modello Project Maya duplicato.');
+            const bases = new Set<string>();
+            for (const m of profiles) {
+                const settings = object(m.mayaAbliteration);
+                assert(Object.keys(settings).length === 1 && typeof settings.baseModel === 'string', 400, 'CONFIG', 'Il profilo Project Maya richiede baseModel.');
+                const base = models.find(candidate => candidate.model === settings.baseModel);
+                assert(base && base.mayaAbliteration === undefined && !bases.has(base.model), 400, 'CONFIG', 'Ogni profilo Maya deve riferirsi a un modello fisico distinto dello stesso provider.');
+                bases.add(base.model);
+            }
+        }
         p.nodeIds = textList(p.nodeIds);
         p.resourceGroupIds = textList(p.resourceGroupIds);
         assert(p.nodeIds.every(n => nodes.has(n)) && p.resourceGroupIds.every(g => groups.has(g)), 400, 'CONFIG', 'Risorse provider non valide.');

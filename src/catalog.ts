@@ -22,7 +22,16 @@ export class Catalog {
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
     constructor(store: Store, config: Config, scheduler: Scheduler) { this.store = store; this.config = config; this.scheduler = scheduler; }
+    private matchesMayaConfig(route: ModelRoute): boolean {
+        const configured = this.config.providers.find(p => p.id === route.providerId)?.models?.find(m => m.model === route.model);
+        return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
+    }
     seed(user: User): void {
+        // A removed provider may still have account routes in the persistent store.
+        for (const route of this.store.all<ModelRoute>('model')) {
+            if (route.mayaAbliteration && route.enabled && !this.matchesMayaConfig(route))
+                this.store.put('model', { ...route, enabled: false });
+        }
         for (const seed of this.config.providers) {
             const previous = this.store.get<Provider>('provider', seed.id);
             const { models, secretEnv, sharedAccount, activation, loadProbe, maxEmbeddingChars, ...rest } = seed;
@@ -37,12 +46,16 @@ export class Catalog {
                 this.store.put('account', a);
             }
             for (const route of this.store.all<ModelRoute>('model').filter(m => m.providerId === p.id))
-                this.store.put('model', { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
+                this.store.put('model', { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
+            const accountRoutes = this.store.all<ModelRoute>('model').filter(r => r.accountId === a.id);
             for (const m of models ?? []) {
-                const old = this.store.all<ModelRoute>('model').find(r => r.accountId === a.id && r.model === m.model);
+                const old = accountRoutes.find(r => r.model === m.model && this.matchesMayaConfig(r));
+                const baseModel = m.mayaAbliteration?.baseModel;
+                const physical = baseModel ? accountRoutes.find(r => r.model === baseModel && !r.mayaAbliteration) : undefined;
+                const discoveryStatus = physical?.discoveryStatus === 'missing' ? 'missing' : old?.discoveryStatus ?? physical?.discoveryStatus;
                 // A seed can evolve until discovery or an operator takes ownership of the capabilities.
                 const useSeed = !old || (!old.capabilitiesOverridden && old.capabilitySource === 'operator' && old.discoveryStatus === undefined);
-                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== 'missing' && (!native || old?.discoveryStatus === 'present' || (old?.discoveryStatus === undefined && old?.enabled === true)) });
+                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
             }
         }
     }
@@ -77,7 +90,11 @@ export class Catalog {
         const route=this.models(user).find(m=>m.providerId===providerId && m.enabled && m.capabilities.includes('embedding'));
         return route ? {embedding:route.id} : {};
     }
-    models(user: User): ModelRoute[] { const accounts = new Set(this.accounts(user).map(a => a.id)); return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId)); }
+    models(user: User): ModelRoute[] {
+        const accounts = new Set(this.accounts(user).map(a => a.id));
+        return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId))
+            .map(m => m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m);
+    }
     resolve(user: User, routeId: string): {
         route: ModelRoute;
         provider: Provider;
@@ -87,10 +104,17 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
-        assert(route.enabled && provider.enabled, 409, 'DISABLED', 'Connessione disabilitata.');
+        assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
         const quota = this.effectiveQuota(account);
         assert(!quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
-        return { route, provider, account: { ...account, quota }, connection: this.connection(provider, account), secret: this.store.secret(account.id) };
+        const connection = this.connection(provider, account);
+        const configured = this.config.providers.find(p => p.id === route.providerId);
+        if (route.mayaAbliteration) {
+            connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
+        } else if (configured?.models?.some(m => m.mayaAbliteration?.baseModel === route.model)) {
+            connection.maya = { baseModel: route.model, ablate: false };
+        }
+        return { route, provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
     }
     connection(p: Provider, a: Account): AdapterConnection {
         const connection: AdapterConnection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : undefined };
@@ -174,7 +198,8 @@ export class Catalog {
             if (!seed?.activation || (!seed.models?.length && !this.store.all<ModelRoute>('model').some(m => m.accountId === accountId)))
                 throw new AppError(502, 'UPSTREAM', `Impossibile raggiungere ${provider.label} (${provider.baseUrl || 'endpoint'}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));
         }
-        const known = this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
+        const providerRoutes = this.store.all<ModelRoute>('model').filter(m => m.providerId === provider.id);
+        const known = providerRoutes.filter(m => m.accountId === accountId);
         const catalogUrl = seed?.activation?.modelsUrl.replace(/\/+$/, '');
         const peers = catalogUrl ? this.config.providers.filter(p => p.id !== provider.id && p.activation?.modelsUrl.replace(/\/+$/, '') === catalogUrl) : [];
         // Different switchable engines can serve the exact same /v1/models address.
@@ -186,10 +211,10 @@ export class Catalog {
         const otherEngine = peers.length > 0 && !discovered?.models.some(m => expectedIds.includes(m.id));
         if (!discovered || otherEngine) {
             return this.store.transaction(() => {
-                for (const old of known.filter(m => siblingIds.has(m.model)))
+                for (const old of known.filter(m => siblingIds.has(m.model) || !this.matchesMayaConfig(m)))
                     this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'missing', enabled: false });
                 const recovered = (seed?.models ?? []).map(m => {
-                    const old = known.find(k => k.model === m.model);
+                    const old = known.find(k => k.model === m.model && this.matchesMayaConfig(k));
                     return this.store.put<ModelRoute>('model', {
                         ...old,
                         id: old?.id ?? id('mdl'),
@@ -197,6 +222,7 @@ export class Catalog {
                         accountId,
                         label: old && old.label !== m.model ? old.label : m.label,
                         model: m.model,
+                        mayaAbliteration: m.mayaAbliteration,
                         nodeIds: provider.nodeIds,
                         resourceGroupIds: provider.resourceGroupIds,
                         contextWindow: old?.contextWindow ?? m.contextWindow,
@@ -210,7 +236,7 @@ export class Catalog {
                 current.status = 'unknown';
                 this.store.put('account', current);
                 return {
-                    models: recovered.length ? recovered : known.filter(m => !siblingIds.has(m.model)),
+                    models: recovered.length ? recovered : known.filter(m => !siblingIds.has(m.model) && this.matchesMayaConfig(m)),
                     account: current,
                     standby: true,
                     warnings: [
@@ -222,22 +248,31 @@ export class Catalog {
         const result = discovered;
         if (peers.length) result.models = result.models.filter(m => !siblingIds.has(m.id));
         this.quota(account, result.quota);
+        const profiles = seed?.models?.filter(m => m.mayaAbliteration) ?? [];
+        // Upstream can advertise physical models only. A stored virtual name cannot
+        // turn into a raw model merely because a later catalog lists that name.
+        const reservedNames = new Set([...profiles.map(m => m.model), ...providerRoutes.filter(m => m.mayaAbliteration).map(m => m.model)]);
+        result.models = result.models.filter(m => !reservedNames.has(m.id)).flatMap(base => [
+            base,
+            ...profiles.filter(p => p.mayaAbliteration?.baseModel === base.id).map(p => ({ ...base, id: p.model, label: p.label }))
+        ]);
         const reported = new Set(result.models.map(m => m.id));
         // Keep route identities for history, but an authoritative successful
         // catalog must not leave removed models available to the scheduler.
         const isAuthenticated = !('authenticated' in result) || result.authenticated === true;
         const models = this.store.transaction(() => {
             if (isAuthenticated) {
-                for (const old of known) if (!reported.has(old.model)) this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'missing', enabled: false });
+                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'missing', enabled: false });
             } else {
                 for (const old of known) this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'unverified', enabled: false });
             }
             if (result.models.length) {
                 return result.models.map(m => {
-                    const old = known.find(k => k.model === m.id), keepDeclaration = old?.capabilitiesOverridden || (old?.capabilitySource === 'operator' && !m.capabilities.length);
+                    const old = known.find(k => k.model === m.id && this.matchesMayaConfig(k)), keepDeclaration = old?.capabilitiesOverridden || (old?.capabilitySource === 'operator' && !m.capabilities.length);
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old!.capabilities : m.capabilities, capabilitySource: keepDeclaration ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

@@ -10,7 +10,7 @@ import { Catalog } from '../src/catalog.ts';
 import { Store } from '../src/store.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { RouteRouter } from '../src/routing.ts';
-import { defaultConfig, type Config } from '../src/config.ts';
+import { defaultConfig, loadConfig, type Config, type SeedProvider } from '../src/config.ts';
 import { loginNative, runNativeAgent } from '../src/adapters/native.ts';
 import { discoverModels } from '../src/adapters/inference.ts';
 import type { Account, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
@@ -262,6 +262,90 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
   listed = ['qwen-next', 'glm-5.3-flash'];
   assert.deepEqual((await discover(qwen)).models.map(m => m.id), [qwenRoute.id]);
   assert.deepEqual((await discover(glm)).models.map(m => m.id), [glmRoute.id]);
+});
+
+test('Maya profiles retain account grants, physical identity, resource leases and independent archive state across discovery and reseeding', async t => {
+  const base = 'glm-5.3-flash', variant = base + '-abliterated';
+  let listed = [base], status = 200;
+  const url = await endpoint(t, (req, res) => {
+    assert.equal(req.method, 'GET');
+    res.writeHead(status);
+    res.end(JSON.stringify({ data: listed.map(id => ({ id })) }));
+  });
+  const maya: SeedProvider = { id: 'cuda-glm', label: 'Maya', kind: 'openai-compatible', tag: 'local', baseUrl: url,
+    enabled: true, sharedAccount: false, nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    activation: { modelsUrl: url + '/models', expectedModel: base, switchUrl: url + '/switch' },
+    models: [{model: base, label: 'GLM', capabilities: ['chat','tools'], contextWindow: 131072},
+      {model: variant, label: 'GLM Abliterated', mayaAbliteration: {baseModel: base}, capabilities: ['chat','tools'], contextWindow: 131072}] };
+  const f = await fixture(t, [maya]);
+  const account = f.catalog.accounts(f.owner)[0];
+  const physical = f.catalog.models(f.owner).find(m => m.model === base)!;
+  const profile = f.catalog.models(f.owner).find(m => m.model === variant)!;
+  assert.deepEqual(f.catalog.resolve(f.owner, physical.id).connection.maya, { baseModel: base, ablate: false });
+  assert.deepEqual(f.catalog.resolve(f.owner, profile.id).connection.maya, { baseModel: base, ablate: true });
+  assert.throws(() => f.catalog.resolve(f.other, profile.id), isError('NOT_FOUND'));
+  const second = f.catalog.addAccount(f.other, maya.id, 'Second account');
+  const privateRoutes = (await f.catalog.discover(f.other, second.id, signal())).models;
+  assert.equal(privateRoutes.length, 2);
+  assert.ok(privateRoutes.every(m => m.accountId === second.id && m.contextWindow === 131072 && m.capabilities.includes('tools')));
+  assert.ok(privateRoutes.every(m => m.providerId === maya.id && m.resourceGroupIds.join() === 'cuda3090-memory'));
+  assert.deepEqual(f.catalog.models(f.other).map(m=>m.id).sort(), privateRoutes.map(m=>m.id).sort());
+  const router = new RouteRouter(f.catalog);
+  const lease = await router.reserve({ user: f.owner, preferredRouteId: physical.id, purpose: 'chat', maxWaitMs: 0, signal: signal() });
+  try {
+    await assert.rejects(router.reserve({ user: f.other, preferredRouteId: privateRoutes.find(m => m.model === variant)!.id, purpose: 'chat', maxWaitMs: 0, signal: signal() }), isError('QUEUE_TIMEOUT'));
+  } finally { lease.release(); }
+
+  status = 503;
+  const standby = await f.catalog.discover(f.owner, account.id, signal());
+  assert.equal(standby.standby, true);
+  assert.equal(standby.models.find(m => m.model === variant)?.id, profile.id);
+  status = 200;
+  listed = [variant]; // The adapter exposed a name, but never reported the backing physical model.
+  const missing = await f.catalog.discover(f.owner, account.id, signal());
+  assert.ok(missing.models.every(m => !m.enabled));
+  assert.throws(() => f.catalog.resolve(f.owner, profile.id), isError('DISABLED'));
+  listed = [base, variant];
+  const restored = await f.catalog.discover(f.owner, account.id, signal());
+  assert.deepEqual(restored.models.map(m=>m.id), [physical.id, profile.id]);
+  f.store.put<ModelRoute>('model', { ...profile, archived: true, enabled: false });
+  assert.equal((await f.catalog.discover(f.owner, account.id, signal())).models.find(m=>m.id === profile.id)?.enabled, false);
+  f.catalog.seed(f.owner);
+  assert.throws(() => f.catalog.resolve(f.owner, profile.id), isError('DISABLED'));
+  assert.equal(f.catalog.resolve(f.other, privateRoutes.find(m=>m.model === variant)!.id).connection.maya?.ablate, true);
+
+  maya.models = maya.models!.filter(m => !m.mayaAbliteration);
+  const retired = privateRoutes.find(m => m.model === variant)!;
+  assert.throws(() => f.catalog.resolve(f.other, retired.id), isError('DISABLED'));
+  f.catalog.seed(f.owner);
+  const refreshed = await f.catalog.discover(f.other, second.id, signal());
+  assert.deepEqual(refreshed.models.map(m => m.model), [base]);
+  assert.equal(f.store.require<ModelRoute>('model', retired.id).enabled, false);
+  const third = f.catalog.addAccount(f.member, maya.id, 'After removal');
+  assert.deepEqual((await f.catalog.discover(f.member, third.id, signal())).models.map(m => m.model), [base]);
+  assert.equal(f.catalog.resolve(f.owner, physical.id).connection.maya, undefined);
+});
+
+test('Maya profiles in server configuration require distinct local physical models and cannot chain or target another provider', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'maya-config-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'config.json');
+  const cfg = defaultConfig();
+  const base = { model: 'base', label: 'Physical' };
+  const variant = { model: 'virtual', label: 'Profile', mayaAbliteration: {baseModel: base.model} };
+  const provider: SeedProvider = { id:'fixture-maya', label:'Maya', kind:'openai-compatible', tag:'local',
+    enabled:true, nodeIds:[], resourceGroupIds:[], baseUrl:'http://127.0.0.1:1/v1', models:[base, variant] };
+  const write = (p: SeedProvider) => writeFile(file, JSON.stringify({...cfg, providers:[p]}));
+  await write(provider);
+  assert.deepEqual(loadConfig(file).providers[0].models?.[1].mayaAbliteration, {baseModel: 'base'});
+  for (const override of [
+    {tag:'cloud' as const}, {kind:'gemini' as const}, {models:[variant]}, {models:[base, variant, base]},
+    {models:[{...variant, mayaAbliteration:{baseModel:'virtual'}}]}, {models:[base,variant,{...variant,model:'again'}]},
+    {models:[base,variant,{...variant,model:'chained',mayaAbliteration:{baseModel:'virtual'}}]}
+  ]) {
+    await write({...provider, ...override});
+    assert.throws(() => loadConfig(file), isError('CONFIG'));
+  }
 });
 
 test('new local endpoints inherit the known coordinator resource binding while GemRouter remains an inference provider', async t => {
