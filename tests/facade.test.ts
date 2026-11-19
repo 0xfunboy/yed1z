@@ -33,10 +33,22 @@ interface ChatResponse {
   choices: Array<{
     index: number;
     finish_reason: string | null;
-    message?: { role: string; content: string | null; tool_calls?: PublicToolCall[] };
-    delta?: { content?: string; tool_calls?: PublicToolCall[] };
+    message?: { role: string; content: string | null; reasoning_content?: string; tool_calls?: PublicToolCall[] };
+    delta?: { content?: string; reasoning_content?: string; cot_id?: string; tool_calls?: PublicToolCall[] };
   }>;
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  error?: { code: number; message: string };
+}
+
+function eventStream(events: unknown[]): string {
+  return events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('') + 'data: [DONE]\n\n';
+}
+
+async function readChatStream(response: Response): Promise<ChatResponse[]> {
+  assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
+  const lines = (await response.text()).trimEnd().split(/\r?\n\r?\n/);
+  assert.equal(lines.pop(), 'data: [DONE]');
+  return lines.map(line => JSON.parse(line.slice('data: '.length)));
 }
 
 async function httpFixture(t: test.TestContext, handler: RequestListener): Promise<string> {
@@ -229,6 +241,98 @@ test('real upstream HTTP 429 preserves its status and Retry-After and persists t
   assert.equal((await second.json() as { code: string }).code, 'QUOTA');
   assert.equal(upstreamCalls, 1, 'The coordinator must not retry or rotate accounts silently');
   assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
+});
+
+test('the API never retries an inline quota failure after reasoning or tool fragments, in JSON and streaming modes', async t => {
+  const deltas = [
+    { reasoning_content: 'First observation' },
+    { tool_calls: [{ index: 0, id: 'call_sample', type: 'function', function: { name: 'lookup', arguments: '{' } }] },
+  ];
+  for (const delta of deltas) for (const stream of [false, true]) {
+    await t.test(Object.keys(delta)[0] + ' / stream=' + stream, async t => {
+      const attempted: string[] = [];
+      const upstream = await httpFixture(t, async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        attempted.push(body.model);
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.end(eventStream([
+          { choices: [{ index: 0, delta }] },
+          { error: { message: 'Fixture rate limit', code: 'rate_limit_exceeded' } },
+        ]));
+      });
+      const f = await fixture(t, { baseUrl: upstream + '/v1' });
+      const alternate = f.app.catalog.addAccount(f.owner.user, f.route.providerId, 'Second quota');
+      const fallback = f.app.store.put<ModelRoute>('model', { ...f.route, id: id('mdl'), model: 'fallback', accountId: alternate.id });
+      const response = await f.request('/v1/chat/completions', {
+        model: f.route.id, stream,
+        messages: [{ role: 'user', content: 'Look up a fixture.' }],
+        tools: [{ type: 'function', function: { name: 'lookup' } }],
+        routing: { strategy: 'auto', fallbackRouteIds: [fallback.id] },
+      });
+      assert.equal(response.headers.get('x-yed1z-route'), f.route.id);
+      if (stream) {
+        assert.equal(response.status, 200);
+        const frames = await readChatStream(response);
+        const first = frames[0].choices[0].delta!;
+        if (delta.reasoning_content) assert.equal(first.reasoning_content, delta.reasoning_content);
+        else assert.deepEqual(first.tool_calls, delta.tool_calls);
+        assert.equal(frames.at(-1)?.error?.code, 429);
+      } else {
+        assert.equal(response.status, 429);
+        assert.equal((await response.json()).code, 'UPSTREAM');
+      }
+      assert.deepEqual(attempted, [f.route.model]);
+      assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
+    });
+  }
+});
+
+test('an inline image reaches only a vision route and its actual output budget, reasoning and answer survive the public facade', async t => {
+  const received: Array<{ model: string; max_tokens: number; messages: unknown[] }> = [];
+  const upstream = await httpFixture(t, async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    received.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(eventStream([
+      { choices: [{ index: 0, delta: { reasoning_content: 'Inspect ' } }] },
+      { choices: [{ index: 0, delta: { reasoning_content: 'the dot.' } }] },
+      { choices: [{ index: 0, delta: { content: 'White.' }, finish_reason: 'stop' }] },
+    ]));
+  });
+  const f = await fixture(t, { baseUrl: upstream + '/v1' });
+  const alternate = f.app.catalog.addAccount(f.owner.user, f.route.providerId, 'Vision quota');
+  const vision = f.app.store.put<ModelRoute>('model', {
+    ...f.route, id: id('mdl'), model: 'fixture-vision', accountId: alternate.id, maxOutputTokens: 1234, capabilities: ['chat', 'vision'],
+  });
+  const messages = [{ role: 'user', content: [
+    { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=', detail: 'low' } },
+    { type: 'text', text: 'What colour is the dot?' },
+  ] }];
+  const endpoint = '/v1/chat/completions';
+  const blocked = await f.request(endpoint, { model: f.route.id, messages });
+  assert.equal(blocked.status, 409);
+  assert.equal(received.length, 0);
+  const input = { model: f.route.id, messages, routing: { strategy: 'auto', fallbackRouteIds: [vision.id] } };
+  const streamed = await f.request(endpoint, { ...input, stream: true });
+  assert.equal(streamed.status, 200);
+  assert.equal(streamed.headers.get('x-yed1z-route'), vision.id);
+  const frames = await readChatStream(streamed);
+  const thoughts = frames.map(frame => frame.choices[0].delta!).filter(delta => delta.reasoning_content);
+  assert.deepEqual(thoughts.map(delta => delta.reasoning_content), ['Inspect ', 'the dot.']);
+  assert.equal(typeof thoughts[0].cot_id, 'string');
+  assert.ok(thoughts[0].cot_id);
+  assert.equal(thoughts[1].cot_id, thoughts[0].cot_id);
+  assert.equal(frames.find(frame => frame.choices[0].delta?.content)?.choices[0].delta?.content, 'White.');
+  const one = await f.request(endpoint, { ...input, max_completion_tokens: 300 });
+  assert.equal(one.status, 200);
+  const json = await one.json() as ChatResponse;
+  assert.equal(json.choices[0].message?.reasoning_content, 'Inspect the dot.');
+  assert.equal(json.choices[0].message?.content, 'White.');
+  assert.deepEqual(received.map(body => [body.model, body.max_tokens]), [['fixture-vision', 1234], ['fixture-vision', 300]]);
+  for (const body of received) assert.deepEqual(body.messages, messages);
 });
 
 test('repeated catalog seeding applies configuration changes while preserving account IDs, secrets and discovered routes', { timeout: 10000 }, async t => {
