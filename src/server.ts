@@ -39,6 +39,22 @@ function json(res: ServerResponse, status: number, data: unknown): void {
     res.end(JSON.stringify(data));
 }
 
+function sendHttpError(res: ServerResponse, error: unknown, inference = false): void {
+    if (res.headersSent) {
+        res.end();
+        return;
+    }
+    const status = error instanceof AppError ? error.status : 500;
+    const code = error instanceof AppError ? error.code : 'INTERNAL';
+    const message = error instanceof AppError ? error.message : 'Errore interno. Controlla la configurazione e i log locali.';
+    if (inference) {
+        const types: Record<number, string> = {401: 'authentication_error', 403: 'permission_error', 429: 'rate_limit_error'};
+        const type = types[status] ?? (status >= 500 ? 'server_error' : 'invalid_request_error');
+        json(res, status, {error: {message, type, code}, code, message});
+    } else json(res, status, {error: message, code});
+    if (!(error instanceof AppError)) process.stderr.write('[yed1z] ' + safeError(error) + '\n');
+}
+
 const MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
 const STANDARD_CONTEXT_CHARS = 500_000;
 
@@ -57,6 +73,21 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
         if (e instanceof AppError) throw e;
         throw new AppError(400, 'JSON', 'JSON non valido.');
     }
+}
+
+/** Inference credentials are explicit and never fall back to the browser session. */
+function inferenceKey(req: IncomingMessage): string {
+    const fields = [...(req.headersDistinct.authorization ?? []), ...(req.headersDistinct['x-api-key'] ?? [])];
+    assert(fields.length <= 1, 400, 'AUTH', 'Indica una sola credenziale di inferenza.');
+    const token = req.headersDistinct.authorization
+        ? fields[0]?.match(/^Bearer +([a-z0-9_-]{1,1024})$/i)?.[1]
+        : fields[0]?.match(/^[a-zA-Z0-9_-]{1,1024}$/)?.[0];
+    assert(token, 401, 'UNAUTHORIZED', 'Fornisci una chiave del gateway con Authorization: Bearer oppure X-API-Key.');
+    return token;
+}
+
+function rejectCredentialQuery(url: URL): void {
+    assert(![...url.searchParams.keys()].some(k => /key|token|password|secret/i.test(k)), 400, 'AUTH', 'Credenziali nella query non ammesse.');
 }
 
 function operator(user: User): void {
@@ -139,18 +170,7 @@ export class Application {
 
     private createHttpServer(inferenceOnly: boolean): Server {
         const server = createServer((req, res) => {
-            this.handle(req, res, inferenceOnly).catch(error => {
-                if (res.headersSent) {
-                    res.end();
-                    return;
-                }
-                json(res, error instanceof AppError ? error.status : 500, {
-                    error: error instanceof AppError ? error.message : 'Errore interno. Controlla la configurazione e i log locali.',
-                    code: error instanceof AppError ? error.code : 'INTERNAL'
-                });
-                if (!(error instanceof AppError))
-                    process.stderr.write('[yed1z] ' + safeError(error) + '\n');
-            });
+            this.handle(req, res, inferenceOnly).catch(error => sendHttpError(res, error));
         });
         server.headersTimeout = 15000;
         server.requestTimeout = 30000;
@@ -302,13 +322,32 @@ export class Application {
     async handle(req: IncomingMessage, res: ServerResponse, inferenceOnly = false): Promise<void> {
         assert(this.acceptingRequests, 503, 'NOT_READY', 'Coordinator non disponibile.');
         const url = new URL(req.url ?? '/', 'http://yed1z.local'), pathname = url.pathname, method = req.method ?? 'GET';
-        assert(![...url.searchParams.keys()].some(k => /key|token|password|secret/i.test(k)), 400, 'AUTH', 'Credenziali nella query non ammesse.');
-
-        if (inferenceOnly) {
-            const allowed = ['/health', '/api/health', '/v1/models', '/v1/chat/completions', '/v1/responses'].includes(pathname);
-            assert(allowed, 404, 'NOT_FOUND', 'Endpoint non esposto sulla porta di inferenza.');
+        if (inferenceOnly && !['/health', '/api/health', '/v1/models', '/v1/chat/completions', '/v1/responses'].includes(pathname)) {
+            throw new AppError(404, 'NOT_FOUND', 'Endpoint non esposto sulla porta di inferenza.');
+        }
+        if (pathname.startsWith('/v1/')) {
+            // Cross-origin access is key-only. Cookies are never used for these routes.
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            try {
+                rejectCredentialQuery(url);
+                if (method === 'OPTIONS') {
+                    res.writeHead(204, {
+                        'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+                        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key'
+                    });
+                    res.end();
+                    return;
+                }
+                const user = this.store.authenticate(inferenceKey(req), 'key');
+                assert(user, 401, 'UNAUTHORIZED', 'Chiave del gateway non valida.');
+                await this.apiFacade(req, res, user, pathname, inferenceOnly ? this.config.inferenceListener?.defaultChatModel : this.config.defaultChatModel);
+            } catch (error) {
+                sendHttpError(res, error, true);
+            }
+            return;
         }
 
+        rejectCredentialQuery(url);
         if ((pathname === '/health' || pathname === '/api/health') && method === 'GET') {
             const active_model = this.activeEngines()[0]?.label ?? null;
             json(res, 200, { ok: true, status: 'healthy', version: VERSION, active_model });
@@ -348,7 +387,7 @@ export class Application {
             return;
         }
 
-        if (!pathname.startsWith('/api/') && !pathname.startsWith('/v1/')) {
+        if (!pathname.startsWith('/api/')) {
             this.static(pathname, method, res);
             return;
         }
@@ -390,12 +429,6 @@ export class Application {
 
         if (pathname === '/api/events' && method === 'GET') {
             this.events(req, res, user, Number(url.searchParams.get('after') ?? req.headers['last-event-id'] ?? 0));
-            return;
-        }
-
-        if (pathname.startsWith('/v1/')) {
-            assert(!isGuest, 401, 'UNAUTHORIZED', 'Le API compatibili richiedono Bearer.');
-            await this.apiFacade(req, res, user, pathname, inferenceOnly ? this.config.inferenceListener?.defaultChatModel : this.config.defaultChatModel);
             return;
         }
 
@@ -1066,8 +1099,7 @@ export class Application {
     }
 
     async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
-        assert(req.headers.authorization?.startsWith('Bearer '), 401, 'AUTH', 'Le API compatibili richiedono Bearer.');
-        if (pathname === '/v1/models' && req.method === 'GET') {
+        if (pathname === '/v1/models' && (req.method === 'GET' || req.method === 'HEAD')) {
             const models = this.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(this.config,models);
             const data = models.map(m => {
                 const provider = this.store.require<Provider>('provider', m.providerId);
