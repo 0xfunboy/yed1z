@@ -40,6 +40,7 @@ test('inference accepts gateway keys in either header and preserves roles, revoc
         assert.equal(denied.status,401);
         const details=await denied.json();
         assert.equal(details.error.type,'authentication_error');
+        assert.equal(details.error.code,'unauthorized');
         assert.equal(typeof details.error.message,'string');
         assert.equal(details.code,'UNAUTHORIZED');
     }

@@ -50,7 +50,8 @@ function sendHttpError(res: ServerResponse, error: unknown, inference = false): 
     if (inference) {
         const types: Record<number, string> = {401: 'authentication_error', 403: 'permission_error', 429: 'rate_limit_error'};
         const type = types[status] ?? (status >= 500 ? 'server_error' : 'invalid_request_error');
-        json(res, status, {error: {message, type, code}, code, message});
+        const apiCode = status === 401 ? 'unauthorized' : status === 429 ? 'rate_limit_exceeded' : code;
+        json(res, status, {error: {message, type, code: apiCode}, code, message});
     } else json(res, status, {error: message, code});
     if (!(error instanceof AppError)) process.stderr.write('[yed1z] ' + safeError(error) + '\n');
 }
