@@ -527,6 +527,7 @@ export class Orchestrator {
         const router = new RouteRouter(this.catalog);
         let queueMs = 0, loadMs = 0;
         let partialOutput = '', checkpointAt = 0;
+        let sawNonTextOutput = false;
         let mutatingToolCompleted = Boolean(run.operations?.some(op => op.taskId === task.id && ['write', 'command', 'native'].includes(op.kind) && (op.state === 'succeeded' || op.reconciliation?.outcome === 'applied')));
         const checkpointText = (delta: string) => {
             partialOutput += delta; task.output = partialOutput;
@@ -720,7 +721,6 @@ export class Orchestrator {
                 }
                 let result: InferenceResult | undefined;
                 let startedHttp = false;
-                let sawModelOutput = false;
                 let fallbackRouteIds: string[] = [];
                 try {
                     const activationStarted = Date.now();
@@ -733,7 +733,7 @@ export class Orchestrator {
                         startedHttp = true;
                         result = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
                             secret, messages, tools, signal, timeoutMs: chatTimeoutMs,
-                            onReasoning: () => { sawModelOutput = true; }, onToolDelta: () => { sawModelOutput = true; },
+                            onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                             onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } });
                     }
                     finally {
@@ -743,7 +743,7 @@ export class Orchestrator {
                 catch (error) {
                     const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
                     if (observation?.quota) this.catalog.quota(account, observation.quota);
-                    if (!startedHttp || observation?.status !== 429 || round !== 0 || sawModelOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                    if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
                     exhaustedAccounts.add(account.id);
                     if (!observation.quota) this.catalog.quota(account, { state: 'limited', source: 'provider-headers', observedAt: now() });
                     const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId)).map(model => model.id));
@@ -844,7 +844,7 @@ export class Orchestrator {
         catch (caught) {
             let error = caught;
             const code = String((caught as { code?: string })?.code);
-            if (!signal.aborted && (partialOutput.length > 0 || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+            if (!signal.aborted && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
                 error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
             }
             task.status = signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';
