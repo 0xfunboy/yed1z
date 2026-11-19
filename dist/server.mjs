@@ -9457,7 +9457,7 @@ var Application = class {
     const tools = chatTools(b.tools);
     const hasImages = messages.some((message) => message.contentParts?.some((part) => part.type === "image_url"));
     const requiredCapabilities = [...tools.length ? ["tools"] : [], ...hasImages ? ["vision"] : []];
-    const textSize = JSON.stringify({ messages, tools }, (key, value2) => key === "contentParts" ? void 0 : value2).length;
+    const textSize = JSON.stringify({ messages: messages.map(({ contentParts, ...textMessage }) => textMessage), tools }).length;
     const needsLargeWindow = messages.some((message) => message.content.length > STANDARD_MESSAGE_CHARS) || textSize > STANDARD_CONTEXT_CHARS;
     assert(largeWindow || !needsLargeWindow, 413, "SIZE", "Contesto troppo grande.");
     const controller = new AbortController();
@@ -9473,6 +9473,7 @@ var Application = class {
     const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
     const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || void 0;
     const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: "pinned", fallbackRouteIds: [] });
+    const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
     let remaining = [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds : []])];
     const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8e3);
     const created = Math.floor(Date.now() / 1e3);
@@ -9497,6 +9498,11 @@ var Application = class {
       res.setHeader("X-Yed1z-Queue-Ms", String(lease.waitMs));
       let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
       let heartbeat;
+      let loadingTimer;
+      let repliedLoading = false;
+      const stopLoadingTimer = () => {
+        if (loadingTimer) clearTimeout(loadingTimer);
+      };
       const stopHeartbeat = () => {
         if (heartbeat) clearInterval(heartbeat);
       };
@@ -9545,7 +9551,19 @@ var Application = class {
         }
         await this.catalog.activate(route2.providerId, signal, (status) => {
           if (!streamed && (status === "switching" || status === "loading" || status === "Attivazione del modello configurato")) comment();
+          if (status === "Attivazione del modello configurato" && coldJsonDeadline !== void 0 && !loadingTimer) {
+            loadingTimer = setTimeout(() => {
+              if (signal.aborted || res.destroyed || res.headersSent) return;
+              repliedLoading = true;
+              res.setHeader("Retry-After", "45");
+              sendHttpError(res, new AppError(503, "MODEL_LOADING", "Caricamento del modello in corso. Riprova tra 45 secondi."), true);
+            }, Math.max(0, coldJsonDeadline - Date.now()));
+            loadingTimer.unref();
+            signal.addEventListener("abort", stopLoadingTimer, { once: true });
+          }
         }, this.shutdown.signal);
+        stopLoadingTimer();
+        if (repliedLoading) return;
         signal.throwIfAborted();
         inferenceStarted = true;
         const legacyProvider = isLegacyModelName(route2.providerId, selected) ? route2.providerId : void 0;
@@ -9617,7 +9635,7 @@ var Application = class {
         } else
           json(res, 200, { ...envelope, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: result2.text || null, ...result2.reasoningContent ? { reasoning_content: result2.reasoningContent } : {}, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: finish }], usage });
       } catch (error) {
-        if (res.destroyed) return;
+        if (repliedLoading || res.destroyed) return;
         if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL"].includes(error.code)) throw error;
         const details = error;
         if (details.status === 429 && inferenceStarted)
@@ -9641,6 +9659,8 @@ var Application = class {
           throw new AppError(status, "UPSTREAM", safeError(error));
         }
       } finally {
+        stopLoadingTimer();
+        signal.removeEventListener("abort", stopLoadingTimer);
         stopHeartbeat();
         signal.removeEventListener("abort", stopHeartbeat);
         this.inFlightCount = Math.max(0, this.inFlightCount - 1);
