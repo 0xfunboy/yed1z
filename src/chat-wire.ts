@@ -1,19 +1,80 @@
-import type { GenerationOptions } from './adapters/vendor/core/types.ts';
+import type { ChatContentPart, GenerationOptions, Message, ToolDefinition } from './adapters/vendor/core/types.ts';
 import { assert, object, str } from './util.ts';
 
-/** Only text is representable by the coordinator's HTTP inference adapters. */
-export function chatContent(value: unknown, maxChars: number): string {
-    if (value === null) return '';
-    if (!Array.isArray(value)) return str(value, 'Messaggio', maxChars, true);
-    const parts = value.map(raw => {
-        const part = object(raw);
-        assert(part.type === 'text', 400, 'CONTENT', 'La chat accetta parti di contenuto di tipo text.');
-        return str(part.text, 'Testo del messaggio', maxChars, true);
-    });
-    return str(parts.join(''), 'Messaggio', maxChars, true);
+function imagePart(value: unknown): ChatContentPart {
+    const image = object(value);
+    const url = image.url;
+    assert(typeof url === 'string', 400, 'IMAGE', 'Immagine senza dati.');
+    const prefix = /^data:image\/(?:png|jpeg|webp|gif);base64,/i.exec(url)?.[0];
+    assert(prefix, 400, 'IMAGE', 'Invia un’immagine PNG, JPEG, WebP o GIF in una data URL base64.');
+    const encoded = url.slice(prefix.length);
+    assert(/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) && encoded.length % 4 !== 1 &&
+        (!encoded.endsWith('=') || encoded.length % 4 === 0), 400, 'IMAGE', 'Codifica base64 dell’immagine non valida.');
+    const detail = image.detail;
+    assert(detail === undefined || detail === 'auto' || detail === 'low' || detail === 'high', 400, 'IMAGE', 'Livello di dettaglio dell’immagine non valido.');
+    return { type: 'image_url', image_url: detail === undefined ? { url } : { url, detail } };
 }
 
-export function generationOptions(input: Record<string, unknown>): GenerationOptions {
+function messageContent(value: unknown, role: Message['role'], maxChars: number): Pick<Message, 'content' | 'contentParts'> {
+    if (value === null) return { content: '' };
+    if (!Array.isArray(value)) return { content: str(value, 'Messaggio', maxChars, true) };
+    const parts: ChatContentPart[] = value.map(raw => {
+        const part = object(raw);
+        if (part.type === 'text') return { type: 'text', text: str(part.text, 'Testo del messaggio', maxChars, true) };
+        assert(part.type === 'image_url' && role === 'user', 400, 'CONTENT', 'Contenuto non supportato per questo ruolo.');
+        return imagePart(part.image_url);
+    });
+    const content = str(parts.map(part => part.type === 'text' ? part.text : '').join(''), 'Messaggio', maxChars, true);
+    return parts.some(part => part.type === 'image_url') ? { content, contentParts: parts } : { content };
+}
+
+export function chatMessages(value: unknown, maxChars: number): Message[] {
+    assert(Array.isArray(value) && value.length <= 200, 400, 'MESSAGES', 'Messaggi non validi.');
+    return value.map(raw => {
+        const m = object(raw);
+        const role = m.role === 'developer' ? 'system' : m.role;
+        assert(role === 'system' || role === 'user' || role === 'assistant' || role === 'tool', 400, 'ROLE', 'Ruolo messaggio non valido.');
+        const hasCalls = role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
+        const message: Message = { role, ...messageContent(hasCalls ? m.content ?? null : m.content, role, maxChars) };
+        if (role === 'tool') message.toolCallId = str(m.tool_call_id, 'Tool call ID', 200);
+        if (m.tool_calls !== undefined) {
+            assert(role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length <= 128, 400, 'TOOLS', 'Tool calls non valide.');
+            message.toolCalls = m.tool_calls.map(rawCall => {
+                const call = object(rawCall);
+                assert(call.type === undefined || call.type === 'function', 400, 'TOOLS', 'Tipo di tool call non supportato.');
+                const fn = object(call.function);
+                return { id: str(call.id, 'Call ID', 200), name: str(fn.name, 'Nome tool', 200), arguments: str(fn.arguments, 'Argomenti tool', maxChars, true) };
+            });
+        }
+        if (m.reasoning_content != null) {
+            assert(role === 'assistant', 400, 'REASONING', 'reasoning_content richiede un messaggio assistant.');
+            message.reasoningContent = str(m.reasoning_content, 'Ragionamento', maxChars, true);
+        }
+        return message;
+    });
+}
+
+export function chatTools(value: unknown): ToolDefinition[] {
+    if (value === undefined) return [];
+    assert(Array.isArray(value) && value.length <= 128, 400, 'TOOLS', 'Sono ammessi fino a 128 strumenti.');
+    return value.map(raw => {
+        const tool = object(raw);
+        assert(tool.type === 'function', 400, 'TOOLS', 'Sono supportati function tools.');
+        const fn = object(tool.function);
+        const definition: ToolDefinition = {
+            name: str(fn.name, 'Nome tool', 200),
+            description: fn.description === undefined ? '' : str(fn.description, 'Descrizione tool', 100000, true),
+            parameters: fn.parameters === undefined ? { type: 'object', properties: {} } : object(fn.parameters),
+        };
+        if (fn.strict != null) {
+            assert(typeof fn.strict === 'boolean', 400, 'TOOLS', 'strict deve essere un booleano.');
+            definition.strict = fn.strict;
+        }
+        return definition;
+    });
+}
+
+export function generationOptions(input: Record<string, unknown>, tools: ToolDefinition[] = []): GenerationOptions {
     const options: GenerationOptions = {};
     if (input.temperature != null) {
         assert(typeof input.temperature === 'number' && input.temperature >= 0 && input.temperature <= 2, 400, 'TEMPERATURE', 'temperature deve essere compreso tra 0 e 2.');
@@ -47,5 +108,24 @@ export function generationOptions(input: Record<string, unknown>): GenerationOpt
     }
     if (input.n != null) assert(input.n === 1, 400, 'CHOICES', 'Questo gateway restituisce una scelta per richiesta.');
     if (input.stream != null) assert(typeof input.stream === 'boolean', 400, 'STREAM', 'stream deve essere un booleano.');
+    if (input.tool_choice != null) {
+        const choice = input.tool_choice;
+        if (choice === 'auto' || choice === 'none' || choice === 'required') {
+            assert(choice !== 'required' || tools.length > 0, 400, 'TOOLS', 'tool_choice required richiede almeno uno strumento.');
+            options.toolChoice = choice;
+        } else {
+            const spec = object(choice);
+            assert(spec.type === 'function', 400, 'TOOLS', 'tool_choice non supportato.');
+            const name = input.names instanceof Map
+                ? (spec.namespace ? str(spec.namespace, 'Namespace') + '__' : '') + str(spec.name, 'Nome tool')
+                : str(object(spec.function).name, 'Nome tool');
+            assert(tools.some(tool => tool.name === name), 400, 'TOOLS', 'Lo strumento richiesto manca in tools.');
+            options.toolChoice = { type: 'function', function: { name } };
+        }
+    }
+    if (input.parallel_tool_calls != null) {
+        assert(typeof input.parallel_tool_calls === 'boolean', 400, 'TOOLS', 'parallel_tool_calls deve essere un booleano.');
+        options.parallelToolCalls = input.parallel_tool_calls;
+    }
     return options;
 }
