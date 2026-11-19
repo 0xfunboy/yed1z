@@ -813,6 +813,8 @@
     projectId = "";
     conversationId = "";
     routeId = "";
+    shortcutProvider = "";
+    shortcutModel = "";
     runId = "";
     taskId = "";
     view = "control";
@@ -977,6 +979,11 @@
       this.q("#mobile-menu").setAttribute("aria-controls", "navigation-sidebar");
     }
     bind() {
+      const followHash = () => {
+        if (this.data) this.applyShortcut();
+      };
+      this.win.addEventListener("hashchange", followHash);
+      this.disposers.push(() => this.win.removeEventListener("hashchange", followHash));
       this.q(".brand").addEventListener("click", (event) => {
         event.preventDefault();
         this.setView("control");
@@ -1012,7 +1019,12 @@
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
-      this.q("#model-picker").addEventListener("click", () => this.data?.user.id === "guest" ? this.showLogin() : this.routeId ? this.modelDialog() : this.connectionDialog());
+      this.q("#model-picker").addEventListener("click", () => {
+        if (this.data?.user.id === "guest") this.showLogin();
+        else if (this.routeId) this.modelDialog();
+        else if (this.shortcutProvider) this.modelDialog(void 0, void 0, this.shortcutProvider);
+        else this.connectionDialog();
+      });
       this.q("#routing-policy").addEventListener("click", () => this.routingDialog());
       this.q("#quick-connect").addEventListener("click", () => this.data?.user.id === "guest" ? this.showLogin() : this.connectionDialog());
       this.q("#appearance-settings").addEventListener("click", () => this.appearanceDialog());
@@ -1345,7 +1357,8 @@
           if (previousUser !== data.user.id && data.user.id !== "guest") this.restorePosition();
           if (!data.projects.some((item) => item.id === this.projectId)) this.projectId = data.projects[0]?.id ?? "";
           this.chooseConversation();
-          if (!data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
+          if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
+          if (!this.shortcutProvider && !data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
             const suggested = this.conversation?.routeId ?? this.project?.routes.primary;
             this.routeId = data.models.find((item) => item.id === suggested && this.usableRoute(item))?.id ?? data.models.find((item) => this.usableRoute(item))?.id ?? "";
           }
@@ -1361,6 +1374,7 @@
             this.renderConnection();
             if (!connected) this.scheduleRefresh();
           });
+          if (previousUser !== data.user.id) this.applyShortcut();
           if (initial && data.demo) this.showBanner("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali.");
         } catch (error) {
           if (epoch !== this.identityEpoch) return;
@@ -1406,6 +1420,68 @@
         const views = ["control", "journey", "infrastructure", "knowledge", "connections", "releases"];
         if (views.some((view) => view === position.view)) this.view = position.view;
       }
+    }
+    shortcutRoutes(provider) {
+      if (!this.canWrite) return [];
+      return this.data.models.filter((model) => {
+        const owner = this.provider(model.providerId);
+        const account = this.account(model.accountId);
+        return owner?.enabled && (owner.id === provider || ["codex", "antigravity"].includes(provider) && owner.kind === provider || provider === "gemrouter-inference" && owner.tag === "gemrouter") && (!this.shortcutModel || model.model === this.shortcutModel) && account?.providerId === owner.id && account.status !== "error" && !model.archived && model.discoveryStatus !== "missing" && this.usableRoute(model) && this.routeCompatible(model);
+      });
+    }
+    applyShortcut() {
+      const hash = new URLSearchParams(this.win.location.hash.slice(1));
+      const view = hash.get("view"), provider = hash.get("provider") ?? "";
+      if (!provider && view !== "connections" && view !== "usage") return;
+      if (this.data?.user.id === "guest") {
+        this.showLogin();
+        return;
+      }
+      if (hash.has("project") && !this.data?.projects.some((project) => project.id === hash.get("project"))) {
+        this.setView("connections");
+        this.showBanner("Il progetto del collegamento non \xE8 disponibile per questo account.", true);
+        return;
+      }
+      if (hash.has("project") && this.projectId !== hash.get("project")) {
+        this.saveDraft();
+        this.restorePosition();
+        this.chooseConversation();
+        this.restoreDraft();
+        this.render();
+      }
+      for (const dialog of this.root.querySelectorAll("dialog[open]")) dialog.close();
+      if (view === "connections" || view === "usage") {
+        this.setView("connections");
+        if (view === "usage") void this.usageDialog();
+        return;
+      }
+      this.shortcutProvider = provider;
+      this.shortcutModel = hash.get("model") ?? "";
+      this.setView("control");
+      const routes = this.shortcutRoutes(provider);
+      const specified = hash.get("route");
+      const selected = specified ? routes.find((route) => route.id === specified) : routes.length === 1 ? routes[0] : void 0;
+      this.routeId = selected?.id ?? "";
+      this.pinShortcutRoute();
+      this.q("#mode-select").value = "chat";
+      this.updateComposer();
+      if (!selected && routes.length) this.modelDialog(void 0, void 0, provider);
+    }
+    pinShortcutRoute() {
+      this.routingOverrides.set(this.projectId, { strategy: "pinned", fallbackRouteIds: [] });
+    }
+    recordShortcutSelection(route) {
+      if (!this.shortcutProvider) return;
+      const hash = new URLSearchParams(this.win.location.hash.slice(1));
+      if (this.shortcutRoutes(this.shortcutProvider).some((allowed) => allowed.id === route.id)) hash.set("route", route.id);
+      else {
+        this.shortcutProvider = "";
+        this.shortcutModel = "";
+        hash.delete("provider");
+        hash.delete("route");
+        hash.delete("model");
+      }
+      this.win.history.replaceState(this.win.history.state, "", "#" + hash);
     }
     selectConversation(conversation) {
       this.saveDraft();
@@ -1815,7 +1891,7 @@
       const blocker = this.composerBlocker(intent, guide);
       this.q("#mission-settings").disabled = !this.operator;
       mode.title = "Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.";
-      this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : "Collega un modello";
+      this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : this.shortcutProvider ? "Scegli modello e account" : "Collega un modello";
       this.q("#routing-policy").textContent = this.routing.strategy === "pinned" ? "Modello fisso" : this.routing.fallbackRouteIds.length ? `Routing \xB7 ${this.routing.fallbackRouteIds.length} alternative` : "Routing";
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
@@ -1842,6 +1918,13 @@
       const maxChars = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
       if (this.q("#message-input").value.length > maxChars)
         return { text: `Il testo supera il limite di ${maxChars.toLocaleString("it-IT")} caratteri per ${guide ? "questa istruzione" : "il modello selezionato"}.`, label: "" };
+      if (this.shortcutProvider) {
+        const choices = this.shortcutRoutes(this.shortcutProvider);
+        if (!choices.some((choice) => choice.id === this.routeId)) {
+          if (choices.length) return { text: "Scegli il modello e l\u2019account per questo collegamento.", label: "Scegli modello e account", action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
+          return { text: `Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: "Apri Modelli e account", action: () => this.setView("connections") };
+        }
+      }
       if (intent.kind === "service" || guide) return;
       if (!route || !this.usableRoute(route)) return { text: "Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili.", label: "Collega modello", action: this.canWrite ? () => this.connectionDialog() : void 0 };
       if (intent.mode === "mission" && this.activeMission) return { text: "In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta.", label: "Apri missione", action: () => this.openRun(this.activeMission, "control") };
@@ -3131,6 +3214,8 @@
       this.runId = "";
       this.taskId = "";
       this.routeId = "";
+      this.shortcutProvider = "";
+      this.shortcutModel = "";
       this.renderedConversationId = "";
       this.view = "control";
       this.events = [];
@@ -3292,7 +3377,7 @@
       });
       (focus === "execution" && this.operator ? target : name).focus();
     }
-    modelDialog(task, accountId) {
+    modelDialog(task, accountId, providerFilter) {
       const { dialog, body } = this.modal(task ? `Modello per ${task.label}` : "Scegli modello e disponibilit\xE0", task ? "Riassegna un\u2019attivit\xE0 in coda o in pausa." : "Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate.");
       body.className = "";
       const searchWrap = this.el("div", "model-search");
@@ -3326,7 +3411,8 @@
         const scrollTop = list.scrollTop;
         list.replaceChildren();
         const query = search.value.toLocaleLowerCase();
-        const allModels = this.data?.models.filter((model) => (!accountId || model.accountId === accountId) && this.usableRoute(model, task?.role === "coder") && `${model.label} ${model.model} ${this.account(model.accountId)?.label} ${this.provider(model.providerId)?.label} ${model.nodeIds.join(" ")}`.toLocaleLowerCase().includes(query)) ?? [];
+        const candidates = providerFilter ? this.shortcutRoutes(providerFilter) : this.data?.models;
+        const allModels = candidates?.filter((model) => (!accountId || model.accountId === accountId) && this.usableRoute(model, task?.role === "coder") && `${model.label} ${model.model} ${this.account(model.accountId)?.label} ${this.provider(model.providerId)?.label} ${model.nodeIds.join(" ")}`.toLocaleLowerCase().includes(query)) ?? [];
         const rank = (model) => {
           if (!this.routeCompatible(model)) return 5;
           const avail = this.availability(model.id);
@@ -3382,6 +3468,7 @@
                   this.toast(`${model.label} impostato come modello predefinito del progetto.`);
                 }
                 this.routeId = model.id;
+                this.recordShortcutSelection(model);
                 this.saveDraft();
               }
               dialog.close();
@@ -3417,6 +3504,10 @@
       });
       render();
       const footer = this.el("footer", "dialog-footer");
+      if (providerFilter) footer.append(this.button("Tutti i modelli", () => {
+        dialog.close();
+        this.modelDialog();
+      }, { className: "text-button" }));
       footer.append(this.el("span", "", "Disponibilit\xE0 osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato."), this.button("Collega un account", () => {
         dialog.close();
         this.connectionDialog();
@@ -3440,6 +3531,7 @@
           const route = this.route(routeId);
           if (route && this.usableRoute(route) && this.routeCompatible(route)) {
             this.routeId = route.id;
+            this.recordShortcutSelection(route);
             this.saveDraft();
           }
           this.updateComposer();
@@ -3726,7 +3818,12 @@
       const draft = this.drafts.get(`${this.projectId}/${this.conversationId || "new"}`);
       this.q("#message-input").value = draft?.text ?? "";
       this.selectedAttachments = this.data?.artifacts.filter((item) => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
-      this.routeId = draft?.routeId ?? this.conversation?.routeId ?? this.project?.routes.primary ?? this.data?.models.find((item) => item.enabled)?.id ?? "";
+      if (this.shortcutProvider) {
+        this.pinShortcutRoute();
+        if (!this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
+      } else {
+        this.routeId = draft?.routeId ?? this.conversation?.routeId ?? this.project?.routes.primary ?? this.data?.models.find((item) => item.enabled)?.id ?? "";
+      }
     }
     steerDialog(run) {
       const { dialog, body } = this.modal("Guida la squadra", "L\u2019istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro.");

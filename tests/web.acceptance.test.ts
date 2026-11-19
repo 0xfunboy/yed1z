@@ -661,3 +661,77 @@ test('accesso account mantiene scelte esplicite e consumi mostrano valori misura
   assert.deepEqual(Array.from(tables[0]!.rows[1]!.cells).slice(-2).map(cell => cell.textContent), ['0', '15']);
   assert.deepEqual(Array.from(tables[1]!.rows[1]!.cells).slice(-2).map(cell => cell.textContent), ['—', '—']);
 });
+
+test('model links choose a visible route and pin an explicit chat only after login', async t => {
+  const api = new FixtureApi();
+  api.state.user = { ...api.state.user, id: 'guest', role: 'viewer' };
+  api.state.projects = []; api.state.models = []; api.state.accounts = []; api.state.providers = [];
+  const { root, app, dom, flush } = await setup(t, api, win => win.history.replaceState(null, '', '#view=control&provider=gemrouter-inference'));
+  assert.ok(root.querySelector('dialog.login-dialog'));
+  api.state = fixture();
+  const form = root.querySelector('dialog form')!;
+  form.querySelector('input')!.value = 'fixture-key';
+  form.dispatchEvent(new dom.window.Event('submit', {cancelable:true})); await flush();
+  assert.equal(root.querySelector('dialog'), null);
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini.*Lavoro/);
+  assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat');
+  assert.equal(root.querySelector('#routing-policy')!.textContent, 'Modello fisso');
+  await app.refresh();
+  assert.deepEqual(api.calls.filter(call => call.method !== 'GET').map(call => call.path), ['/api/login']);
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Quanto fa 17 per 23?'; input.dispatchEvent(new dom.window.Event('input'));
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', {cancelable:true})); await flush();
+  const sent = api.calls.find(call => call.path.endsWith('/messages'));
+  assert.equal(sent?.body.routeId, 'remote'); assert.equal(sent?.body.mode,'chat');
+  assert.deepEqual(sent?.body.routing,{strategy:'pinned',fallbackRouteIds:[]});
+});
+
+test('multi-account links offer only eligible accounts for the exact model, preserve the explicit choice and never fall back on revocation', async t => {
+  const api = new FixtureApi();
+  const original = api.state.models[1]!;
+  const account = api.state.accounts.find(a=>a.id===original.accountId)!;
+  api.state.accounts.push({...account,id:'second',label:'Secondo'});
+  api.state.models.push({...original,id:'second-route',accountId:'second'}, {...original,id:'other-model',model:'gemma-alt'}, {...original,id:'no-grant',accountId:'missing'});
+  const hash = '#view=control&provider=gemrouter-inference&model=gemini-test';
+  const {root,click,dom,app,flush} = await setup(t,api,win=>win.history.replaceState(null,'',hash));
+  assert.deepEqual([...root.querySelectorAll<HTMLElement>('dialog [data-route-id]')].map(el=>el.dataset.routeId),['remote','second-route']);
+  const message = root.querySelector<HTMLTextAreaElement>('#message-input')!;message.value = 'Quanto fa 17 per 23?';message.dispatchEvent(new dom.window.Event('input'));
+  assert(root.querySelector<HTMLButtonElement>('#send')!.disabled);
+  click('dialog [data-route-id="second-route"]');await flush();
+  assert.match(root.querySelector('#model-label')!.textContent!, /Secondo/);
+  assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('route'),'second-route');
+  const reload = await setup(t,api,win=>win.history.replaceState(null,'',dom.window.location.hash));
+  assert.match(reload.root.querySelector('#model-label')!.textContent!, /Secondo/);
+  assert.equal(reload.root.querySelector('dialog'),null);
+  api.state.accounts = api.state.accounts.filter(a=>a.id!=='second');
+  await app.refresh();
+  assert(!root.querySelector('#model-label')!.textContent!.includes('Gemini'));
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+  assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
+});
+
+test('missing or role-incompatible linked models leave no other model selected or available to send', async t => {
+  const api = new FixtureApi(); api.state.providers[1]!.kind = 'codex';
+  api.state.user.role = 'member';
+  const {root,dom,app,flush,buttonText} = await setup(t,api,win=>win.history.replaceState(null,'','#view=control&provider=codex'));
+  for (const hash of ['#view=control&provider=codex','#view=control&provider=cluster&model=absent']) {
+    dom.window.history.replaceState(null,'',hash);dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+    await app.refresh();
+    assert.match(root.querySelector('#composer-next')!.textContent!, /Nessun modello utilizzabile/);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='Ciao';input.dispatchEvent(new dom.window.Event('input'));
+    assert(root.querySelector<HTMLButtonElement>('#send')!.disabled);
+    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+  }
+  assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
+  buttonText('Apri Modelli e account').click(); assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+});
+
+test('connections and usage links open the personal views without a project ID', async t => {
+  const {root,api,dom,flush} = await setup(t,new FixtureApi(),win=>win.history.replaceState(null,'','#view=connections'));
+  assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+  dom.window.history.replaceState(null,'','#view=usage');
+  dom.window.dispatchEvent(new dom.window.Event('hashchange'));await flush();
+  assert.match(root.querySelector('dialog')!.textContent!, /Consumi/);
+  assert(api.calls.some(call=>call.path==='/api/usage'));assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
+});
