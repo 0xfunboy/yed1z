@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
@@ -46,7 +48,7 @@ function eventStream(events: unknown[]): string {
 
 async function readChatStream(response: Response): Promise<ChatResponse[]> {
   assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
-  const lines = (await response.text()).trimEnd().split(/\r?\n\r?\n/);
+  const lines = (await response.text()).trimEnd().split(/\r?\n\r?\n/).filter(block => !block.startsWith(':'));
   assert.equal(lines.pop(), 'data: [DONE]');
   return lines.map(line => JSON.parse(line.slice('data: '.length)));
 }
@@ -90,6 +92,60 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
   });
   return { app, config, owner, route, account, workspace, request };
 }
+
+test('pinned Chat streams send SSE comments during cold activation and idle generation without consuming the first role', { timeout: 10000 }, async t => {
+  const activated = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  const f = await fixture(t, { completion: async request => {
+    request.onReasoning?.('inspecting input');
+    await finish.promise;
+    request.onText('answer');
+    return result('answer');
+  } });
+  t.mock.method(f.app.catalog, 'activate', async (_provider: string, _signal: AbortSignal, status: (message: string) => void) => {
+    status('switching'); await activated.promise; status('ready');
+  });
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    const response = await f.request('/v1/chat/completions', { model: f.route.id, messages: [{ role: 'user', content: 'Hello' }], stream: true });
+    assert.equal(response.headers.get('x-yed1z-route'), f.route.id);
+    const reader = response.body!.getReader(), decoder = new TextDecoder();
+    const read = async () => decoder.decode((await reader.read()).value);
+    assert.match(await read(), /^: keepalive\n\n$/);
+    t.mock.timers.tick(10000);
+    assert.match(await read(), /^: keepalive\n\n$/);
+    activated.resolve();
+    const first = JSON.parse((await read()).trim().slice(6));
+    assert.equal(first.choices[0].delta.role, 'assistant');
+    assert.equal(first.choices[0].delta.reasoning_content, 'inspecting input');
+    assert.equal(first.choices[0].delta.cot_id, first.id + '-0');
+    t.mock.timers.tick(10000);
+    assert.match(await read(), /^: keepalive\n\n$/);
+    finish.resolve();
+    let tail = '';
+    for (;;) { const part = await reader.read(); if (part.done) break; tail += decoder.decode(part.value); }
+    assert.match(tail, /"content":"answer"/); assert.doesNotMatch(tail, /"role":"assistant"/);
+    assert.match(tail, /data: \[DONE\]\n\n$/);
+  } finally {
+    activated.resolve(); finish.resolve(); t.mock.timers.reset();
+  }
+});
+
+test('pinned stream activation errors use HTTP before output and SSE errors after a keepalive comment', async t => {
+  const f = await fixture(t, {});
+  let switching = false;
+  t.mock.method(f.app.catalog, 'activate', async (_provider: string, _signal: AbortSignal, status: (message: string) => void) => {
+    status(switching ? 'switching' : 'checking');
+    throw new AppError(503, 'ENGINE', 'Lifecycle fixture unavailable.');
+  });
+  const send = () => f.request('/v1/chat/completions', { model: f.route.id, stream: true, messages: [{ role: 'user', content: 'Hello' }] });
+  const early = await send();
+  assert.equal(early.status, 503); assert.match(early.headers.get('content-type') ?? '', /application\/json/);
+  switching = true;
+  const late = await send();
+  assert.equal(late.status, 200);
+  const [failure] = await readChatStream(late);
+  assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
+});
 
 test('model listing identifies account-specific routes and rejects an ambiguous underlying model without choosing a quota silently', { timeout: 10000 }, async t => {
   const calls: InferenceRequest[] = [];
@@ -462,4 +518,63 @@ test('successful discovery retires missing routes, preserves history IDs and ope
   assert.equal(restored.models[0].id, old.id);
   assert.equal(restored.models[0].enabled, true);
   assert.equal(restored.models[0].discoveryStatus, 'present');
+});
+
+test('disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client', { timeout: 12000 }, async t => {
+  const checkedAfterLaunch = Promise.withResolvers<void>(), ready = Promise.withResolvers<void>();
+  let probes = 0;
+  const engine = await httpFixture(t, async (_req, res) => {
+    const cold = probes++ === 0;
+    if (!cold) { checkedAfterLaunch.resolve(); await ready.promise; }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ data: cold ? [] : [{ id: 'fixture-model' }] }));
+  });
+  const inferred: string[] = [];
+  const f = await fixture(t, { completion: async request => {
+    inferred.push(request.messages[0].content);
+    return result('Ready');
+  } });
+  const started = path.join(f.workspace, 'started'), release = path.join(f.workspace, 'release');
+  const target = f.config.targets[0];
+  target.commands.push({ id: 'start-model', label: 'Launch fixture', controllerOnly: true, argv: [process.execPath, '--input-type=module', '-e', [
+    "import { existsSync, writeFileSync } from 'node:fs';",
+    "import { setTimeout as delay } from 'node:timers/promises';",
+    "writeFileSync('started', 'started', { flag: 'wx' });",
+    "while (!existsSync('release')) await delay(10);",
+  ].join('\n')] });
+  f.config.providers[0].activation = { targetId: target.id, recipeId: 'start-model', modelsUrl: engine + '/v1/models', expectedModel: f.route.model, timeoutMs: 8000 };
+  async function waitFor(check: () => boolean, description: string) {
+    const until = Date.now() + 2500;
+    while (!check() && Date.now() < until) await delay(10);
+    assert.ok(check(), description);
+  }
+  const request = (text: string, stream = false) => f.request('/v1/chat/completions', {
+    model: f.route.id, messages: [{ role: 'user', content: text }], stream, routing: { strategy: 'pinned', maxWaitMs: 8000 },
+  });
+  try {
+    const closed = Promise.withResolvers<void>();
+    f.app.server.once('request', (_req, res) => res.once('close', closed.resolve));
+    const first = await request('departed', true);
+    assert.equal(first.status, 200);
+    await waitFor(() => existsSync(started), 'The configured launch process must start');
+    await first.body!.cancel();
+    await closed.promise;
+    const second = request('waiting client');
+    await waitFor(() => f.app.scheduler.queue.length === 1, 'The next pinned request must wait for the same resource');
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 1);
+    await writeFile(release, 'release');
+    await checkedAfterLaunch.promise;
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 1);
+    assert.equal(f.app.scheduler.queue.length, 1);
+    assert.deepEqual(inferred, []);
+    ready.resolve();
+    const completed = await second;
+    assert.equal(completed.status, 200);
+    assert.equal((await completed.json()).choices[0].message.content, 'Ready');
+    assert.deepEqual(inferred, ['waiting client']);
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
+  } finally {
+    ready.resolve();
+    await writeFile(release, 'release');
+  }
 });
