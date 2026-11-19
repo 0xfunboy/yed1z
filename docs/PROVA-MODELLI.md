@@ -36,3 +36,16 @@ print(reply.choices[0].message.content)
 Sulla LAN lo stesso coordinator espone anche la porta storica 18561. Usa `/v1/chat/completions` per una generazione o `/v1/models` per la lista. Il profilo di cluster indica `qwen` come default chat sulla 18561 e `deepseek` sulla 8081 per le richieste senza selezione. Un modello esplicito mantiene la precedenza su entrambe. Questo ingresso condivide con la Control Room autenticazione, coda, utilizzo per utente e limiti delle risorse. Sul modello CUDA la selezione rivolta alla RTX è `qwen38-strata-100tps`; se il modello è in standby richiede lo switch del motore.
 
 Il 19 novembre 2026 il client ufficiale OpenAI Python ha verificato sul dominio pubblico il catalogo, la chat Qwen e lo streaming. Sullo stesso dominio il client `urllib` standard ha ricevuto un 403 Cloudflare con codice 1010 anche sull’health pubblico. Chi gestisce la zona può distinguere questo rifiuto dal 401 JSON che il gateway restituisce per una chiave assente o non valida. [Esiti del collaudo](evidence/operations/inference-api-2026-11-19.json) · [Cloudflare, errore 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+
+## Profili Dual Strix in VS Code
+
+Nel campo `models[].url` di un profilo `customendpoint` con `apiType: "chat-completions"` inserisci **l’URL completo** `https://inference.yed1z.ai/v1/chat/completions`. Usa la tua chiave personale del gateway nel profilo. Se usi già questi due profili, puoi aprire direttamente una nuova chat e sceglierne uno dal selettore.
+
+| Nome nel selettore | ID modello | Budget input | Budget output | Livelli di ragionamento del profilo |
+|---|---|---:|---:|---|
+| Dual Strix - Qwen | `qwen38-uncensored-gufo` | 187392 | 8192 | `none`, `low`, `medium`, `xhigh` |
+| Dual Strix - DeepSeek | `ds41-abliterated-q2-imatrix` | 124928 | 6144 | `none`, `low`, `medium`, `high`, `xhigh` |
+
+Per una prova visuale, allega un PNG di un colore uniforme e chiedi «Di che colore è questa immagine?». Per provare gli strumenti, seleziona la modalità agente dell’editor e chiedi di leggere il titolo di un README presente nel progetto. L’editor gestisce l’accesso al file e restituisce il risultato al modello. Per provare il ragionamento, scegli `low` e invia un calcolo breve. Entrambi i modelli usano la stessa coppia di nodi Strix. Passare da uno all’altro può richiedere il caricamento del motore.
+
+Il collaudo ha chiesto i budget di uscita indicati nella tabella usando prompt brevi. Ha verificato la lettura di due PNG di colori diversi e la continuazione dopo il risultato di uno strumento. In una prova con Qwen inizialmente attivo, la prima risposta DeepSeek in streaming è arrivata in circa 142 secondi. Per integrazioni JSON pubbliche, se ricevi `503 MODEL_LOADING`, segui l’intestazione `Retry-After` prima di ripetere la richiesta. [Risultati del collaudo dei profili Dual Strix](evidence/operations/dual-strix-customendpoint-2026-11-19.json)

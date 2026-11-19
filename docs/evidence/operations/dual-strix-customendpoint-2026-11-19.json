@@ -1,0 +1,226 @@
+{
+  "endpoint": "https://inference.yed1z.ai/v1/chat/completions",
+  "auth": "Existing gateway operator bearer",
+  "releaseCommit": "833555471e15424a9138097af1a963d74c4e691f",
+  "serverSha256": "ea38d9d11802fee97049c9d960bcbc145714b25641a028701adc842435b49668",
+  "publicCatalog": {
+    "node": "v24.18.0",
+    "status": 200,
+    "models": [
+      {
+        "id": "qwen38-uncensored-gufo",
+        "max_input_tokens": 187392,
+        "max_output_tokens": 8192
+      },
+      {
+        "id": "ds41-abliterated-q2-imatrix",
+        "max_input_tokens": 124928,
+        "max_output_tokens": 6144
+      }
+    ]
+  },
+  "qwen": {
+    "binaryCommit": "833555471e15424a9138097af1a963d74c4e691f",
+    "observedFrom": "2026-11-19T11:26:26.044034+00:00",
+    "finishedAt": "2026-11-19T11:26:35.092190+00:00",
+    "requestedModel": "qwen38-uncensored-gufo",
+    "catalog": {
+      "inputBudget": 187392,
+      "outputBudget": 8192
+    },
+    "efforts": [
+      {
+        "case": "reasoning-none",
+        "returned": "42",
+        "reasoningChars": 0,
+        "stableThinkingId": false,
+        "limitRequested": 8192
+      },
+      {
+        "case": "reasoning-low",
+        "returned": "42",
+        "reasoningChars": 82,
+        "stableThinkingId": true,
+        "limitRequested": 8192
+      },
+      {
+        "case": "reasoning-medium",
+        "returned": "42",
+        "reasoningChars": 83,
+        "stableThinkingId": true,
+        "limitRequested": 8192
+      },
+      {
+        "case": "reasoning-xhigh",
+        "returned": "42",
+        "reasoningChars": 134,
+        "stableThinkingId": true,
+        "limitRequested": 8192
+      }
+    ],
+    "images": [
+      {
+        "case": "image-blue",
+        "format": "image/png 128x128",
+        "returned": "blue"
+      },
+      {
+        "case": "image-red",
+        "format": "image/png 128x128",
+        "returned": "red"
+      }
+    ],
+    "toolCall": {
+      "name": "lookup_code",
+      "finish": "tool_calls",
+      "validArguments": true
+    },
+    "toolResult": "MAPLE-742"
+  },
+  "deepseek": {
+    "binaryCommit": "2168185c162175c644353b1e54b46cbfbecb8cbe",
+    "observedFrom": "2026-11-19T11:16:59.582068+00:00",
+    "finishedAt": "2026-11-19T11:19:48.105682+00:00",
+    "requestedModel": "ds41-abliterated-q2-imatrix",
+    "catalog": {
+      "inputBudget": 124928,
+      "outputBudget": 6144
+    },
+    "efforts": [
+      {
+        "case": "reasoning-none",
+        "returned": "42",
+        "reasoningChars": 0,
+        "stableThinkingId": false,
+        "limitRequested": 6144
+      },
+      {
+        "case": "reasoning-low",
+        "returned": "42",
+        "reasoningChars": 55,
+        "stableThinkingId": true,
+        "limitRequested": 6144
+      },
+      {
+        "case": "reasoning-medium",
+        "returned": "42",
+        "reasoningChars": 69,
+        "stableThinkingId": true,
+        "limitRequested": 6144
+      },
+      {
+        "case": "reasoning-high",
+        "returned": "42",
+        "reasoningChars": 21,
+        "stableThinkingId": true,
+        "limitRequested": 6144
+      },
+      {
+        "case": "reasoning-xhigh",
+        "returned": "42",
+        "reasoningChars": 116,
+        "stableThinkingId": true,
+        "limitRequested": 6144
+      }
+    ],
+    "images": [
+      {
+        "case": "image-blue",
+        "format": "image/png 128x128",
+        "returned": "blue"
+      },
+      {
+        "case": "image-red",
+        "format": "image/png 128x128",
+        "returned": "red"
+      }
+    ],
+    "toolCall": {
+      "name": "lookup_code",
+      "finish": "tool_calls",
+      "validArguments": true
+    },
+    "toolResult": "MAPLE-742"
+  },
+  "deepseekColdStream": {
+    "http": 200,
+    "elapsedMs": 141846,
+    "heartbeats": 15,
+    "firstWireMs": 188,
+    "firstContentMs": 141829,
+    "returned": "7"
+  },
+  "clientInspection": {
+    "vscode": "1.146.0",
+    "extension": "bundled Microsoft Copilot Chat 0.74.0",
+    "extensionBundleSha256": "030d2f4e1ff0eda5b4915a9836e48a1ecb5a58b3a83b6dfe0ee220f777a7cd58",
+    "serializerAndParserExercisedWithFixtureCredential": true,
+    "onUserWorkstation": false
+  },
+  "priorColdJSON": {
+    "observedHTTP": 524,
+    "elapsedMs": 125172
+  },
+  "validation": {
+    "mainTests": 293,
+    "mainSmoke": "pass",
+    "rc2WorkingBranch": "fix/rc2-legacy-inference",
+    "rc2Tests": 320,
+    "rc2Smoke": "pass",
+    "rc2CompatibilityCommit": "c867dd9dba8d410f18c8206fe6abc131378c275c"
+  },
+  "coverage": "Images were inline PNG. Short prompts requested the declared maximum output budget. A full-window prefill was not measured.",
+  "deepseekColdJSON": {
+    "binaryCommit": "833555471e15424a9138097af1a963d74c4e691f",
+    "finishedAt": "2026-11-19T11:25:21.067471+00:00",
+    "cases": [
+      {
+        "case": "cold-public-json",
+        "http": 503,
+        "code": "MODEL_LOADING",
+        "topLevelCode": "MODEL_LOADING",
+        "retryAfter": "45",
+        "elapsedMs": 90150,
+        "usageDelta": 0,
+        "active_strix": null,
+        "in_flight": 1,
+        "active_aireward": "glm-5.3-flash",
+        "reservedStrix": 2
+      },
+      {
+        "case": "engine-ready-no-cold-generation",
+        "sinceRequestMs": 144319,
+        "usageDelta": 0,
+        "reservedStrix": 0,
+        "nativeDeepSeek": true
+      },
+      {
+        "case": "distinct-warm-json",
+        "http": 200,
+        "returned": "64",
+        "completionTokens": 1,
+        "usageDelta": 1
+      }
+    ]
+  },
+  "lastRestore": {
+    "active_strix": "qwen",
+    "active_aireward": "glm-5.3-flash",
+    "in_flight": 0,
+    "reservedStrix": 0,
+    "nativeReady": true,
+    "finishedAt": "2026-11-19T11:26:25.963529+00:00"
+  },
+  "deepseekFinalReleaseCheck": {
+    "at": "2026-11-19T11:25:31.409982+00:00",
+    "model": "ds41-abliterated-q2-imatrix",
+    "case": "post-update-warm-vision-with-reasoning",
+    "answer": "red",
+    "reasoningChars": 159,
+    "stableCotId": true,
+    "finish": [
+      "stop"
+    ],
+    "usage": true
+  }
+}

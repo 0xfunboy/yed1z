@@ -535,19 +535,24 @@ Usare l'ID per scegliere la quota. Il nome sottostante è accettato solo se non
 ambiguo; altrimenti `400 AMBIGUOUS_MODEL`. Le route native possono comparire nel
 catalogo. Il campo `endpoints` indica `conversation` per una CLI nativa. Per una richiesta fissata a questa rotta la facciata HTTP rifiuta il target nativo (`409 NATIVE_TARGET` se questo è il vincolo che fallisce).
 
-`POST /v1/chat/completions` accetta:
+#### Parametri di `POST /v1/chat/completions`
 
 - `model`: ID route, alias o nome sottostante univoco;
 - Fino a 200 messaggi con ruolo `system`, `developer`, `user`, `assistant` o `tool`. Il coordinator tratta `developer` come istruzione di sistema.
-- Il contenuto accetta testo, `null` o una lista di parti `{"type":"text","text":"…"}` concatenate in ordine. Le parti multimediali ricevono HTTP 400.
-- `tool_call_id` nei risultati `tool` e `tool_calls` nei messaggi `assistant`;
-- `tools`: massimo 32 definizioni `type:'function'` con `function.name`,
-  `description` opzionale e oggetto `parameters`;
+- Il contenuto accetta testo, `null` e liste ordinate di parti. Nei messaggi utente delle rotte Chat Completions con capacità `vision`, si possono alternare parti `text` e parti `image_url`. Invia i byte dell’immagine in `image_url.url` come data URL base64 PNG, JPEG, WebP o GIF. Il motore deve supportare il formato scelto. Il dettaglio facoltativo è `auto`, `low` o `high`.
+- Il client può inviare fino a 128 definizioni di funzione con nome, descrizione facoltativa, schema JSON dei parametri e flag `strict`. Per scegliere lo strumento può usare `tool_choice` con `auto`, `none`, `required` o una funzione nominata. Il flag `parallel_tool_calls` viene inoltrato al motore compatibile.
+- Per proseguire dopo uno strumento, invia il messaggio `assistant` con `tool_calls` seguito dal messaggio `tool` con il risultato e lo stesso `tool_call_id`. L’esecuzione dello strumento spetta al client.
 - `stream:true` per SSE;
 - Il limite di uscita usa `max_completion_tokens` con precedenza su `max_tokens`. Il valore minimo è uno. Il tetto ordinario è di 32.000 token. Un motore locale configurato con una capacità maggiore usa il limite di uscita dichiarato oppure, se manca, la finestra di contesto. L’effettivo spazio di generazione dipende anche dall’input.
 - Temperatura tra 0 e 2, `top_p` tra 0 e 1, fino a quattro sequenze `stop`. La chat OpenAI-compatible accetta `reasoning_effort` e le opzioni di template `enable_thinking` e `reasoning_effort`. La compatibilità delle opzioni dipende dal motore. Il gateway respinge le opzioni del template che non riconosce.
 
+Quando il motore invia ragionamento separato, il JSON lo espone in `message.reasoning_content`. Lo streaming usa `delta.reasoning_content` e lo stesso `cot_id` lungo la risposta. Il testo finale arriva in `delta.content` e le richieste di strumenti in `delta.tool_calls`. Dopo il primo frammento di testo, ragionamento o chiamata a strumento, un errore termina il tentativo.
+
 Le risposte di Chat Completions e i chunk SSE identificano il modello, l’istante di creazione e la richiesta. Per una richiesta fissata a un nome storico, per esempio `qwen`, il campo `model` conserva il nome richiesto. `X-Yed1z-Route` identifica la rotta effettiva anche quando il client autorizza un fallback.
+
+Per una chat fissata a un modello, i commenti SSE `: keepalive` tengono aperta la connessione durante l’avvio e le pause del motore. Gli eventi `data:` trasportano i frammenti del modello, i dati di utilizzo o un errore. Una richiesta JSON pubblica che passa da Cloudflare e attende ancora l’avvio della ricetta dopo 90 secondi riceve HTTP 503 con codice `MODEL_LOADING` e `Retry-After: 45`. Il coordinator completa il caricamento sotto prenotazione e scarta il prompt di quella richiesta. Il client può riprovare dopo l’attesa indicata. Una richiesta JSON diretta sulla LAN può attendere l’avvio.
+
+Nel profilo di esempio i due avvii Dual Strix usano il bus systemd dell’utente di servizio e lo stesso lock del comando locale `cluster-model`. `flock --close` trattiene il lock durante lo switch e chiude il descrittore nei processi figli. Per installare l’esempio su un coordinator con UID diverso da 1000, usa il suo percorso `/run/user/<UID>` sia per il lock sia per `XDG_RUNTIME_DIR` nelle due ricette.
 
 In `/v1/chat/completions` e `/v1/responses` il corpo JSON completo può occupare fino a **7 MiB in UTF-8**.
 Per una rotta con finestra dichiarata inferiore a 128.000 token o sconosciuta, il testo di ciascun messaggio può contenere fino a 100.000 unità UTF-16. Il JSON dei messaggi e degli strumenti normalizzati può contenerne fino a 500.000 in tutto.
