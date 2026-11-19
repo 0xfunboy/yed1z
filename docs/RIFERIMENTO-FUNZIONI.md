@@ -135,11 +135,11 @@ La nota tecnica spiega come l’encoder locale, il recupero lessicale e la costr
 
 ## Inferenza compatibile OpenAI e alias
 
-Queste rotte richiedono sempre un header Bearer. Una rotta nativa Codex o Antigravity si invoca nelle conversazioni del progetto. I protocolli OpenAI-compatible, OpenAI Responses, Gemini e Ollama passano attraverso i rispettivi adapter.
+Le richieste di catalogo e generazione richiedono una chiave del gateway in un solo header, `Authorization: Bearer` oppure `X-API-Key`. Il preflight CORS consente ai client browser di usare questi header. Una rotta nativa Codex o Antigravity si invoca nelle conversazioni del progetto. I protocolli OpenAI-compatible, OpenAI Responses, Gemini e Ollama passano attraverso i rispettivi adapter.
 
 | Metodo e percorso | Richiesta e risposta |
 |---|---|
-| `GET /v1/models` | Elenca le rotte abilitate per il titolare. Ogni elemento include `id` della rotta, `name`, `underlying_model`, `owned_by`, `aliases`, eventuale `context_length` ed `endpoints`. Per generare scegliere una rotta con capacità chat e, se richiesti, strumenti. |
+| `GET /v1/models` | Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche `route_id`. Ogni elemento include `id` della rotta, `name`, `underlying_model`, `owned_by`, `aliases`, eventuale `context_length` ed `endpoints`. Per generare scegliere una rotta con capacità chat e, se richiesti, strumenti. |
 | `POST /v1/chat/completions` | `model`, `messages`, eventuali `tools` di tipo function, `stream`, `max_completion_tokens` (alias `max_tokens`) e opzioni yed1z `routing`. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con `tool_call_id`. |
 | `POST /v1/responses` | `model`, `input` stringa o lista di messaggi testuali, eventuali `instructions`, `max_output_tokens`, function tool e namespace. Supporta `function_call`, `function_call_output`, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in `input`. Usare `store:false` e omettere `previous_response_id`. |
 

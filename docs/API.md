@@ -28,7 +28,7 @@ significa attività accettata, non completamento o successo.
 
 Le mutazioni con cookie richiedono `Origin` uguale a `publicOrigin` o, se assente, all’origine HTTP del servizio. È ammessa anche un’origine loopback con host e porta corrispondenti quando la connessione stessa arriva da loopback. Anche il login controlla l'origine
 quando inviata dal client. Le credenziali nelle query URL sono rifiutate.
-Le API `/v1/` richiedono sempre Bearer.
+Le API `/v1/` richiedono una chiave personale nell’header `Authorization: Bearer` oppure `X-API-Key`. I preflight CORS sono disponibili per i client browser. Il cookie del sito è riservato alla Control Room.
 
 `publicDashboard` è `true` nella configurazione predefinita. Impostarlo a `false`
 richiede autenticazione anche per il monitor; `/api/health` resta pubblico.
@@ -530,7 +530,7 @@ La facade condivide account, quote, attivazioni e prenotazioni del prodotto.
 Non crea conversazioni, missioni, memorie o workspace e non esegue tool. Non è
 l'intera API OpenAI.
 
-`GET /v1/models` restituisce `object:'list'` con ID di **route specifiche dell’account**, `name`, `owned_by`, `underlying_model`, eventuale `context_length`, `aliases` ed `endpoints`.
+`GET /v1/models` restituisce `object:'list'` con ID di **route specifiche dell’account**. Gli ID storici non ambigui come `qwen38-uncensored-gufo` compaiono anche come voci autonome con il relativo `route_id`. I campi comprendono `name`, `owned_by`, `underlying_model`, eventuale `context_length`, `aliases` ed `endpoints`.
 Usare l'ID per scegliere la quota. Il nome sottostante è accettato solo se non
 ambiguo; altrimenti `400 AMBIGUOUS_MODEL`. Le route native possono comparire nel
 catalogo. Il campo `endpoints` indica `conversation` per una CLI nativa. Per una richiesta fissata a questa rotta la facciata HTTP rifiuta il target nativo (`409 NATIVE_TARGET` se questo è il vincolo che fallisce).
