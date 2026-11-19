@@ -1143,6 +1143,14 @@ function loadConfig(file) {
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer(cfg.port, 8081, 0, 65535);
+  if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
+  if (cfg.inferenceListener !== void 0) {
+    const listener = object(cfg.inferenceListener);
+    assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");
+    const port = integer(listener.port, 0, 0, 65535);
+    assert(port === 0 || port !== cfg.port, 400, "CONFIG", "Le porte del coordinator e di inferenza devono essere distinte.");
+    cfg.inferenceListener = { port, defaultChatModel: str(listener.defaultChatModel, "Modello chat della porta di inferenza").trim() };
+  }
   cfg.telemetryIntervalMs = integer(cfg.telemetryIntervalMs, 1e4, 1e3, 3e5);
   assert(typeof cfg.secureCookies === "boolean" && typeof cfg.demo === "boolean", 400, "CONFIG", "Flag configurazione non validi.");
   assert(cfg.publicDashboard === void 0 || typeof cfg.publicDashboard === "boolean", 400, "CONFIG", "publicDashboard deve essere booleano.");
@@ -1846,6 +1854,15 @@ function requestBody(request, messages, url2) {
     if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
     if (profile2.maxOutputTokens !== void 0) body2[url2.hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
+    if (profile2.topP !== void 0) body2.top_p = profile2.topP;
+    if (profile2.stop !== void 0) body2.stop = profile2.stop;
+    if (profile2.enableThinking !== void 0 || profile2.templateReasoningEffort !== void 0) {
+      body2.chat_template_kwargs = {
+        ...profile2.enableThinking !== void 0 ? { enable_thinking: profile2.enableThinking } : {},
+        ...profile2.templateReasoningEffort !== void 0 ? { reasoning_effort: profile2.templateReasoningEffort } : {}
+      };
+    }
+    if (profile2.reasoningEffort !== void 0) body2.reasoning_effort = profile2.reasoningEffort;
     return body2;
   }
   if (profile2.kind === "openai-responses") {
@@ -1860,6 +1877,8 @@ function requestBody(request, messages, url2) {
     }
     const body2 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
     if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: false }));
+    if (profile2.topP !== void 0) body2.top_p = profile2.topP;
+    if (profile2.reasoningEffort !== void 0) body2.reasoning = { effort: profile2.reasoningEffort };
     if (profile2.maxOutputTokens !== void 0) body2.max_output_tokens = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
     return body2;
@@ -1905,6 +1924,8 @@ function requestBody(request, messages, url2) {
   const config2 = {};
   if (profile2.maxOutputTokens !== void 0) config2.maxOutputTokens = profile2.maxOutputTokens;
   if (profile2.temperature !== void 0) config2.temperature = profile2.temperature;
+  if (profile2.topP !== void 0) config2.topP = profile2.topP;
+  if (profile2.stop !== void 0) config2.stopSequences = profile2.stop;
   if (Object.keys(config2).length) body.generationConfig = config2;
   return body;
 }
@@ -2222,7 +2243,13 @@ async function completeOllama(request) {
     messages: history(request.messages),
     stream: true,
     ...request.tools?.length ? { tools: request.tools.map((tool) => ({ type: "function", function: tool })) } : {},
-    options: { ...request.model.maxOutputTokens ? { num_predict: request.model.maxOutputTokens } : {}, ...request.model.temperature !== void 0 ? { temperature: request.model.temperature } : {} }
+    ...request.model.enableThinking !== void 0 ? { think: request.model.enableThinking } : {},
+    options: {
+      num_predict: request.model.maxOutputTokens,
+      temperature: request.model.temperature,
+      top_p: request.model.topP,
+      stop: request.model.stop
+    }
   });
   if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new AdapterError("The Ollama request exceeds 16 MiB.");
   const response = await pinnedFetch(endpoint2(request.connection, "/api/chat"), { method: "POST", body, headers: headers(request.connection, request.secret), signal });
@@ -2297,13 +2324,18 @@ function profile(connection, model) {
     kind,
     accountId: connection.accountId ?? connection.id,
     model: model.id,
+    contextWindow: model.contextWindow,
+    maxOutputTokens: model.maxOutputTokens,
+    temperature: model.temperature,
+    topP: model.topP,
+    stop: model.stop,
+    enableThinking: model.enableThinking,
+    reasoningEffort: model.reasoningEffort,
+    templateReasoningEffort: model.templateReasoningEffort,
     ...connection.baseUrl ? { baseUrl: connection.baseUrl } : {},
     ...connection.command ? { command: connection.command } : {},
     ...connection.args ? { args: connection.args } : {},
-    ...connection.env ? { env: connection.env } : {},
-    ...model.contextWindow ? { contextWindow: model.contextWindow } : {},
-    ...model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {},
-    ...model.temperature !== void 0 ? { temperature: model.temperature } : {}
+    ...connection.env ? { env: connection.env } : {}
   };
 }
 function baseMetrics(started, first, model) {

@@ -858,6 +858,14 @@ function loadConfig(file) {
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer2(cfg.port, 8081, 0, 65535);
+  if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
+  if (cfg.inferenceListener !== void 0) {
+    const listener = object(cfg.inferenceListener);
+    assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");
+    const port = integer2(listener.port, 0, 0, 65535);
+    assert(port === 0 || port !== cfg.port, 400, "CONFIG", "Le porte del coordinator e di inferenza devono essere distinte.");
+    cfg.inferenceListener = { port, defaultChatModel: str(listener.defaultChatModel, "Modello chat della porta di inferenza").trim() };
+  }
   cfg.telemetryIntervalMs = integer2(cfg.telemetryIntervalMs, 1e4, 1e3, 3e5);
   assert(typeof cfg.secureCookies === "boolean" && typeof cfg.demo === "boolean", 400, "CONFIG", "Flag configurazione non validi.");
   assert(cfg.publicDashboard === void 0 || typeof cfg.publicDashboard === "boolean", 400, "CONFIG", "publicDashboard deve essere booleano.");
@@ -1845,6 +1853,15 @@ function requestBody(request, messages, url2) {
     if (request.tools.length) body3.tools = request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
     if (profile2.maxOutputTokens !== void 0) body3[url2.hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body3.temperature = profile2.temperature;
+    if (profile2.topP !== void 0) body3.top_p = profile2.topP;
+    if (profile2.stop !== void 0) body3.stop = profile2.stop;
+    if (profile2.enableThinking !== void 0 || profile2.templateReasoningEffort !== void 0) {
+      body3.chat_template_kwargs = {
+        ...profile2.enableThinking !== void 0 ? { enable_thinking: profile2.enableThinking } : {},
+        ...profile2.templateReasoningEffort !== void 0 ? { reasoning_effort: profile2.templateReasoningEffort } : {}
+      };
+    }
+    if (profile2.reasoningEffort !== void 0) body3.reasoning_effort = profile2.reasoningEffort;
     return body3;
   }
   if (profile2.kind === "openai-responses") {
@@ -1859,6 +1876,8 @@ function requestBody(request, messages, url2) {
     }
     const body3 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
     if (request.tools.length) body3.tools = request.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: false }));
+    if (profile2.topP !== void 0) body3.top_p = profile2.topP;
+    if (profile2.reasoningEffort !== void 0) body3.reasoning = { effort: profile2.reasoningEffort };
     if (profile2.maxOutputTokens !== void 0) body3.max_output_tokens = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body3.temperature = profile2.temperature;
     return body3;
@@ -1904,6 +1923,8 @@ function requestBody(request, messages, url2) {
   const config2 = {};
   if (profile2.maxOutputTokens !== void 0) config2.maxOutputTokens = profile2.maxOutputTokens;
   if (profile2.temperature !== void 0) config2.temperature = profile2.temperature;
+  if (profile2.topP !== void 0) config2.topP = profile2.topP;
+  if (profile2.stop !== void 0) config2.stopSequences = profile2.stop;
   if (Object.keys(config2).length) body2.generationConfig = config2;
   return body2;
 }
@@ -2221,7 +2242,13 @@ async function completeOllama(request) {
     messages: history(request.messages),
     stream: true,
     ...request.tools?.length ? { tools: request.tools.map((tool) => ({ type: "function", function: tool })) } : {},
-    options: { ...request.model.maxOutputTokens ? { num_predict: request.model.maxOutputTokens } : {}, ...request.model.temperature !== void 0 ? { temperature: request.model.temperature } : {} }
+    ...request.model.enableThinking !== void 0 ? { think: request.model.enableThinking } : {},
+    options: {
+      num_predict: request.model.maxOutputTokens,
+      temperature: request.model.temperature,
+      top_p: request.model.topP,
+      stop: request.model.stop
+    }
   });
   if (Buffer.byteLength(body2) > 16 * 1024 * 1024) throw new AdapterError("The Ollama request exceeds 16 MiB.");
   const response = await pinnedFetch(endpoint(request.connection, "/api/chat"), { method: "POST", body: body2, headers: headers(request.connection, request.secret), signal });
@@ -2296,13 +2323,18 @@ function profile(connection, model) {
     kind,
     accountId: connection.accountId ?? connection.id,
     model: model.id,
+    contextWindow: model.contextWindow,
+    maxOutputTokens: model.maxOutputTokens,
+    temperature: model.temperature,
+    topP: model.topP,
+    stop: model.stop,
+    enableThinking: model.enableThinking,
+    reasoningEffort: model.reasoningEffort,
+    templateReasoningEffort: model.templateReasoningEffort,
     ...connection.baseUrl ? { baseUrl: connection.baseUrl } : {},
     ...connection.command ? { command: connection.command } : {},
     ...connection.args ? { args: connection.args } : {},
-    ...connection.env ? { env: connection.env } : {},
-    ...model.contextWindow ? { contextWindow: model.contextWindow } : {},
-    ...model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {},
-    ...model.temperature !== void 0 ? { temperature: model.temperature } : {}
+    ...connection.env ? { env: connection.env } : {}
   };
 }
 function baseMetrics(started, first, model) {
@@ -6082,6 +6114,9 @@ var legacy = {
   "cuda-deepseek": ["ds41-strata-cuda", "ds41-strata", "strata-ds41", "deepseek-strata", "deepseek-v4.1-flash-ist-das-2.00bpw", "deepseek-rtx3090", "kirei-strata-cuda3090", "kirei-strata"],
   "cuda-glm": ["glm-5.3-flash", "glm53-flash", "glm-5.3", "glm5.3", "glm", "glm5", "maya-glm", "glm-rtx3090"]
 };
+function isLegacyModelName(providerId, model) {
+  return Object.hasOwn(legacy, providerId) && legacy[providerId].includes(model.trim().toLowerCase());
+}
 function aliasRoutes(config2, models) {
   const aliases = /* @__PURE__ */ new Map();
   for (const provider of config2.providers) {
@@ -6095,6 +6130,90 @@ function aliasRoutes(config2, models) {
     }
   }
   return aliases;
+}
+var historicalCatalog = {
+  "strix-qwen": { names: ["qwen38-uncensored-gufo"], outputBudget: 8192 },
+  "strix-deepseek": { names: ["ds41-abliterated-q2-imatrix", "deepseek-v4.1-flash"], outputBudget: 6144 },
+  "cuda-qwen": { names: ["qwen38-strata-100tps"], outputBudget: 8192 },
+  "cuda-deepseek": { names: ["ds41-strata-cuda"], outputBudget: 6144 },
+  "cuda-glm": { names: ["glm-5.3-flash"], outputBudget: 8192 }
+};
+function legacyCatalogEntries(aliases) {
+  const entries = [];
+  for (const [providerId, { names, outputBudget }] of Object.entries(historicalCatalog)) {
+    for (const name of names) {
+      const routes = aliases.get(name);
+      if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
+      const route = routes[0];
+      const output = Math.min(route.maxOutputTokens ?? outputBudget, outputBudget, route.contextWindow ?? outputBudget);
+      entries.push({
+        id: name,
+        route,
+        max_output_tokens: output,
+        max_input_tokens: route.contextWindow ? route.contextWindow - output : void 0
+      });
+    }
+  }
+  return entries;
+}
+function matchApiModel(config2, available2, selected) {
+  const route = available2.find((model) => model.id === selected);
+  if (route) return [route];
+  const name = selected.trim(), aliases = aliasRoutes(config2, available2);
+  const exact = aliases.get(name);
+  if (exact) return exact;
+  const folded = name.toLowerCase();
+  const historical = aliases.get(folded);
+  if (historical?.some((model) => Object.hasOwn(legacy, model.providerId) && legacy[model.providerId].includes(folded))) return historical;
+  return available2.filter((model) => model.enabled && model.model === name);
+}
+
+// src/chat-wire.ts
+function chatContent(value2, maxChars) {
+  if (value2 === null) return "";
+  if (!Array.isArray(value2)) return str(value2, "Messaggio", maxChars, true);
+  const parts = value2.map((raw) => {
+    const part = object(raw);
+    assert(part.type === "text", 400, "CONTENT", "La chat accetta parti di contenuto di tipo text.");
+    return str(part.text, "Testo del messaggio", maxChars, true);
+  });
+  return str(parts.join(""), "Messaggio", maxChars, true);
+}
+function generationOptions(input) {
+  const options = {};
+  if (input.temperature != null) {
+    assert(typeof input.temperature === "number" && input.temperature >= 0 && input.temperature <= 2, 400, "TEMPERATURE", "temperature deve essere compreso tra 0 e 2.");
+    options.temperature = input.temperature;
+  }
+  if (input.top_p != null) {
+    assert(typeof input.top_p === "number" && input.top_p >= 0 && input.top_p <= 1, 400, "TOP_P", "top_p deve essere compreso tra 0 e 1.");
+    options.topP = input.top_p;
+  }
+  if (input.stop != null) {
+    const sequences = Array.isArray(input.stop) ? input.stop : [input.stop];
+    assert(sequences.length > 0 && sequences.length <= 4, 400, "STOP", "stop accetta da una a quattro sequenze di testo.");
+    options.stop = sequences.map((sequence) => {
+      const text = str(sequence, "Sequenza di stop", Number.MAX_SAFE_INTEGER, true);
+      assert(text.length > 0, 400, "STOP", "Sequenza di stop vuota.");
+      return text;
+    });
+  }
+  const template = input.chat_template_kwargs == null ? {} : object(input.chat_template_kwargs);
+  assert(Object.keys(template).every((k) => k === "enable_thinking" || k === "reasoning_effort"), 400, "TEMPLATE", "Opzione chat_template_kwargs non supportata.");
+  const thinking = template.enable_thinking ?? input.enable_thinking;
+  if (thinking != null) {
+    assert(typeof thinking === "boolean", 400, "TEMPLATE", "enable_thinking deve essere un booleano.");
+    options.enableThinking = thinking;
+  }
+  const effort = template.reasoning_effort ?? input.reasoning_effort;
+  if (effort != null) {
+    assert(typeof effort === "string" && ["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(effort), 400, "REASONING", "reasoning_effort non supportato.");
+    if (template.reasoning_effort != null) options.templateReasoningEffort = effort;
+    else options.reasoningEffort = effort;
+  }
+  if (input.n != null) assert(input.n === 1, 400, "CHOICES", "Questo gateway restituisce una scelta per richiesta.");
+  if (input.stream != null) assert(typeof input.stream === "boolean", 400, "STREAM", "stream deve essere un booleano.");
+  return options;
 }
 
 // src/usage.ts
@@ -8110,6 +8229,22 @@ function json(res, status, data) {
   });
   res.end(JSON.stringify(data));
 }
+function sendHttpError(res, error, inference = false) {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  const status = error instanceof AppError ? error.status : 500;
+  const code = error instanceof AppError ? error.code : "INTERNAL";
+  const message = error instanceof AppError ? error.message : "Errore interno. Controlla la configurazione e i log locali.";
+  if (inference) {
+    const types = { 401: "authentication_error", 403: "permission_error", 429: "rate_limit_error" };
+    const type = types[status] ?? (status >= 500 ? "server_error" : "invalid_request_error");
+    const apiCode = status === 401 ? "unauthorized" : status === 429 ? "rate_limit_exceeded" : code;
+    json(res, status, { error: { message, type, code: apiCode }, code, message });
+  } else json(res, status, { error: message, code });
+  if (!(error instanceof AppError)) process.stderr.write("[yed1z] " + safeError(error) + "\n");
+}
 var MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
 var STANDARD_CONTEXT_CHARS = 5e5;
 async function body(req) {
@@ -8128,6 +8263,16 @@ async function body(req) {
     throw new AppError(400, "JSON", "JSON non valido.");
   }
 }
+function inferenceKey(req) {
+  const fields = [...req.headersDistinct.authorization ?? [], ...req.headersDistinct["x-api-key"] ?? []];
+  assert(fields.length <= 1, 400, "AUTH", "Indica una sola credenziale di inferenza.");
+  const token = req.headersDistinct.authorization ? fields[0]?.match(/^Bearer +([a-z0-9_-]{1,1024})$/i)?.[1] : fields[0]?.match(/^[a-zA-Z0-9_-]{1,1024}$/)?.[0];
+  assert(token, 401, "UNAUTHORIZED", "Fornisci una chiave del gateway con Authorization: Bearer oppure X-API-Key.");
+  return token;
+}
+function rejectCredentialQuery(url2) {
+  assert(![...url2.searchParams.keys()].some((k) => /key|token|password|secret/i.test(k)), 400, "AUTH", "Credenziali nella query non ammesse.");
+}
 function operator2(user) {
   assert(["admin", "operator"].includes(user.role), 403, "FORBIDDEN", "Operazione riservata agli operatori.");
 }
@@ -8145,6 +8290,8 @@ var Application = class {
   scheduler;
   orchestrator;
   server;
+  inferenceServer;
+  acceptingRequests = false;
   staticDir;
   shutdown = new AbortController();
   timer;
@@ -8189,26 +8336,20 @@ var Application = class {
       complete: options.complete
     });
     this.staticDir = options.staticDir ?? path15.resolve("dist/web");
-    this.server = createServer((req, res) => {
-      this.handle(req, res).catch((error) => {
-        if (res.headersSent) {
-          res.end();
-          return;
-        }
-        json(res, error instanceof AppError ? error.status : 500, {
-          error: error instanceof AppError ? error.message : "Errore interno. Controlla la configurazione e i log locali.",
-          code: error instanceof AppError ? error.code : "INTERNAL"
-        });
-        if (!(error instanceof AppError))
-          process.stderr.write("[yed1z] " + safeError(error) + "\n");
-      });
-    });
-    this.server.headersTimeout = 15e3;
-    this.server.requestTimeout = 3e4;
-    this.server.keepAliveTimeout = 5e3;
+    this.server = this.createHttpServer(false);
+    if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
     if (administrator)
       this.catalog.seed(administrator);
+  }
+  createHttpServer(inferenceOnly) {
+    const server = createServer((req, res) => {
+      this.handle(req, res, inferenceOnly).catch((error) => sendHttpError(res, error));
+    });
+    server.headersTimeout = 15e3;
+    server.requestTimeout = 3e4;
+    server.keepAliveTimeout = 5e3;
+    return server;
   }
   user(req) {
     const authHeaders = req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === "authorization");
@@ -8359,9 +8500,33 @@ var Application = class {
       if (!this.shutdown.signal.aborted) this.store.emit({ ownerId: user.id, projectId, type: "knowledge.index_deferred", text: "Indicizzazione semantica da riprovare. Ricerca testuale disponibile." });
     }).finally(() => this.indexing.delete(key));
   }
-  async handle(req, res) {
+  async handle(req, res, inferenceOnly = false) {
+    assert(this.acceptingRequests, 503, "NOT_READY", "Coordinator non disponibile.");
     const url2 = new URL(req.url ?? "/", "http://yed1z.local"), pathname = url2.pathname, method = req.method ?? "GET";
-    assert(![...url2.searchParams.keys()].some((k) => /key|token|password|secret/i.test(k)), 400, "AUTH", "Credenziali nella query non ammesse.");
+    if (inferenceOnly && !["/health", "/api/health", "/v1/models", "/v1/chat/completions", "/v1/responses"].includes(pathname)) {
+      throw new AppError(404, "NOT_FOUND", "Endpoint non esposto sulla porta di inferenza.");
+    }
+    if (pathname.startsWith("/v1/")) {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      try {
+        rejectCredentialQuery(url2);
+        if (method === "OPTIONS") {
+          res.writeHead(204, {
+            "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key"
+          });
+          res.end();
+          return;
+        }
+        const user2 = this.store.authenticate(inferenceKey(req), "key");
+        assert(user2, 401, "UNAUTHORIZED", "Chiave del gateway non valida.");
+        await this.apiFacade(req, res, user2, pathname, inferenceOnly ? this.config.inferenceListener?.defaultChatModel : this.config.defaultChatModel);
+      } catch (error) {
+        sendHttpError(res, error, true);
+      }
+      return;
+    }
+    rejectCredentialQuery(url2);
     if ((pathname === "/health" || pathname === "/api/health") && method === "GET") {
       const active_model = this.activeEngines()[0]?.label ?? null;
       json(res, 200, { ok: true, status: "healthy", version: VERSION, active_model });
@@ -8404,7 +8569,7 @@ var Application = class {
       });
       return;
     }
-    if (!pathname.startsWith("/api/") && !pathname.startsWith("/v1/")) {
+    if (!pathname.startsWith("/api/")) {
       this.static(pathname, method, res);
       return;
     }
@@ -8441,11 +8606,6 @@ var Application = class {
     }
     if (pathname === "/api/events" && method === "GET") {
       this.events(req, res, user, Number(url2.searchParams.get("after") ?? req.headers["last-event-id"] ?? 0));
-      return;
-    }
-    if (pathname.startsWith("/v1/")) {
-      assert(!isGuest, 401, "UNAUTHORIZED", "Le API compatibili richiedono Bearer.");
-      await this.apiFacade(req, res, user, pathname);
       return;
     }
     assert(!isGuest, 401, "UNAUTHORIZED", "Accedi con una chiave personale per modificare o accedere a queste risorse.");
@@ -9089,34 +9249,43 @@ var Application = class {
     }
     throw new AppError(404, "NOT_FOUND", "Risorsa non trovata.");
   }
-  async apiFacade(req, res, user, pathname) {
-    assert(req.headers.authorization?.startsWith("Bearer "), 401, "AUTH", "Le API compatibili richiedono Bearer.");
-    if (pathname === "/v1/models" && req.method === "GET") {
+  async apiFacade(req, res, user, pathname, defaultChatModel) {
+    if (pathname === "/v1/models" && (req.method === "GET" || req.method === "HEAD")) {
       const models = this.catalog.models(user).filter((m) => m.enabled), aliases = aliasRoutes(this.config, models);
-      const data = models.map((m) => ({
-        id: m.id,
-        object: "model",
-        owned_by: m.providerId,
-        name: m.label,
-        underlying_model: m.model,
-        context_length: m.contextWindow,
-        aliases: [...aliases].filter(([, routes]) => routes.some((r) => r.id === m.id)).map(([name]) => name),
-        endpoints: ["codex", "antigravity"].includes(this.store.require("provider", m.providerId).kind) ? ["conversation"] : ["conversation", "chat/completions", "responses"]
+      const data = models.map((m) => {
+        const provider = this.store.require("provider", m.providerId);
+        return {
+          id: m.id,
+          object: "model",
+          created: Math.floor(Date.parse(provider.createdAt) / 1e3),
+          owned_by: m.providerId,
+          name: m.label,
+          underlying_model: m.model,
+          context_length: m.contextWindow,
+          aliases: [...aliases].filter(([, routes]) => routes.some((route2) => route2.id === m.id)).map(([name]) => name),
+          endpoints: ["codex", "antigravity"].includes(provider.kind) ? ["conversation"] : ["conversation", "chat/completions", "responses"]
+        };
+      });
+      const byId = new Map(data.map((record3) => [record3.id, record3]));
+      const stableIds = legacyCatalogEntries(aliases).filter((entry) => !byId.has(entry.id)).map(({ id: id2, route: route2, max_input_tokens, max_output_tokens }) => ({
+        ...byId.get(route2.id),
+        id: id2,
+        route_id: route2.id,
+        max_input_tokens,
+        max_output_tokens
       }));
-      json(res, 200, { object: "list", data });
+      json(res, 200, { object: "list", data: [...data, ...stableIds] });
       return;
     }
     const responses = pathname === "/v1/responses";
     assert((responses || pathname === "/v1/chat/completions") && req.method === "POST", 404, "NOT_FOUND", "Endpoint non supportato.");
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Profilo lettore.");
     const input = await body(req);
-    const selected = str(input.model, "Modello"), available2 = this.catalog.models(user);
-    let route = available2.find((m) => m.id === selected);
-    if (!route) {
-      const matches = aliasRoutes(this.config, available2).get(selected) ?? available2.filter((m) => m.model === selected && m.enabled);
-      assert(matches.length <= 1, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
-      route = matches[0];
-    }
+    const missingModel = input.model === void 0 || typeof input.model === "string" && !input.model.trim();
+    const selected = str(!responses && missingModel ? defaultChatModel : input.model, "Modello"), available2 = this.catalog.models(user);
+    const matches = matchApiModel(this.config, available2, selected);
+    assert(matches.length <= 1, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
+    let route = matches[0];
     assert(route, 404, "MODEL", "Modello non trovato.");
     const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
     const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
@@ -9124,8 +9293,9 @@ var Application = class {
     assert(Array.isArray(b.messages) && b.messages.length <= 200, 400, "MESSAGES", "Messaggi non validi.");
     const messages = b.messages.map((raw) => {
       const m = object(raw);
-      assert(["system", "user", "assistant", "tool"].includes(String(m.role)), 400, "ROLE", "Ruolo messaggio non valido.");
-      const message = { role: m.role, content: m.content === null ? "" : str(m.content, "Messaggio", maxMessageChars, true) };
+      assert(["system", "developer", "user", "assistant", "tool"].includes(String(m.role)), 400, "ROLE", "Ruolo messaggio non valido.");
+      const role = m.role === "developer" ? "system" : m.role;
+      const message = { role, content: chatContent(m.content, maxMessageChars) };
       if (m.role === "tool")
         message.toolCallId = str(m.tool_call_id, "Tool call ID", 200);
       if (m.tool_calls !== void 0) {
@@ -9151,9 +9321,19 @@ var Application = class {
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(10 * 6e4)]);
+    const options = generationOptions(b);
+    const preferredId = route.id;
+    const configured = this.config.providers.find((provider) => provider.id === route.providerId);
+    const local = configured?.tag === "local" || configured?.tag === "cluster";
+    const limit = local ? Math.max(32e3, route.maxOutputTokens ?? route.contextWindow ?? 32e3) : 32e3;
+    const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
+    const maxOutputTokens = requestedLimit == null ? void 0 : integer2(requestedLimit, 4096, 1, limit);
+    const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
+    const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || void 0;
     const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: "pinned", fallbackRouteIds: [] });
     let remaining = [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds : []])];
     const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8e3);
+    const created = Math.floor(Date.now() / 1e3);
     while (remaining.length) {
       const lease = await new RouteRouter(this.catalog).reserve({
         user,
@@ -9162,7 +9342,7 @@ var Application = class {
         alternativeRouteIds: remaining.slice(1),
         purpose: "chat",
         requiredCapabilities: tools.length ? ["tools"] : [],
-        minimumContextTokens: needsLargeWindow ? LARGE_WINDOW_TOKENS : void 0,
+        minimumContextTokens,
         nativeAllowed: false,
         priority: "interactive",
         maxWaitMs: Math.max(0, waitUntil - Date.now()),
@@ -9184,6 +9364,11 @@ var Application = class {
         begin();
         res.write("data: " + JSON.stringify(value2) + "\n\n");
       };
+      const responseModel = preferredId === route2.id && isLegacyModelName(route2.providerId, selected) ? selected : route2.id;
+      const envelope = { id: requestId, created, model: responseModel };
+      const chatChunk = (delta, finishReason, usage) => {
+        chunk({ ...envelope, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finishReason }], usage });
+      };
       const responseOutput2 = responses ? new ResponsesOutput(route2.id, (event) => {
         begin();
         res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
@@ -9192,14 +9377,26 @@ var Application = class {
       const tStart = Date.now();
       this.inFlightCount++;
       try {
+        const kind = resolved.connection.kind;
+        const compatible = ["cluster", "openai-compatible", "gemrouter"].includes(kind);
+        assert(compatible || options.templateReasoningEffort === void 0 && (options.enableThinking === void 0 || kind === "ollama"), 400, "TEMPLATE", "Il protocollo del modello non supporta queste opzioni di template.");
+        assert(options.stop === void 0 || kind !== "openai-responses", 400, "STOP", "Il protocollo Responses non supporta stop.");
+        assert(options.reasoningEffort === void 0 || compatible || kind === "openai-responses", 400, "REASONING", "Il protocollo del modello non supporta reasoning_effort.");
         await this.catalog.activate(route2.providerId, signal);
         inferenceStarted = true;
-        const result2 = await this.orchestrator.completion({ connection: resolved.connection, model: { id: route2.model, contextWindow: route2.contextWindow, maxOutputTokens: integer2(b.max_completion_tokens ?? b.max_tokens, route2.maxOutputTokens ?? 4096, 1, 32e3) }, secret: resolved.secret, messages, tools, signal, onText: (text) => {
-          receivedText ||= Boolean(text);
-          if (b.stream === true && responseOutput2) responseOutput2.text(text);
-          else if (b.stream === true)
-            chunk({ id: requestId, object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
-        } });
+        const result2 = await this.orchestrator.completion({
+          connection: resolved.connection,
+          model: { ...options, id: route2.model, contextWindow: route2.contextWindow, maxOutputTokens: maxOutputTokens ?? route2.maxOutputTokens ?? 4096 },
+          secret: resolved.secret,
+          messages,
+          tools,
+          signal,
+          onText: (text) => {
+            receivedText ||= Boolean(text);
+            if (b.stream === true && responseOutput2) responseOutput2.text(text);
+            else if (b.stream === true) chatChunk(streamed ? { content: text } : { role: "assistant", content: text }, null);
+          }
+        });
         this.catalog.succeeded(resolved.account, result2.quota);
         const toolCalls = result2.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } }));
         const usage = result2.usage ? { prompt_tokens: result2.usage.inputTokens, completion_tokens: result2.usage.outputTokens, total_tokens: result2.usage.inputTokens + result2.usage.outputTokens } : void 0;
@@ -9225,12 +9422,13 @@ var Application = class {
         }
         if (b.stream === true) {
           if (toolCalls.length)
-            chunk({ id: requestId, object: "chat.completion.chunk", choices: [{ index: 0, delta: { tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, finish_reason: null }] });
-          chunk({ id: requestId, object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: finish }], usage });
+            chatChunk({ ...!streamed ? { role: "assistant" } : {}, tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, null);
+          chatChunk(streamed ? {} : { role: "assistant" }, finish, usage);
           res.end("data: [DONE]\n\n");
         } else
-          json(res, 200, { id: requestId, object: "chat.completion", model: route2.id, choices: [{ index: 0, message: { role: "assistant", content: result2.text || null, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: finish }], usage });
+          json(res, 200, { ...envelope, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: result2.text || null, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: finish }], usage });
       } catch (error) {
+        if (error instanceof AppError && ["TEMPLATE", "STOP", "REASONING"].includes(error.code)) throw error;
         const details = error;
         if (details.status === 429 && inferenceStarted)
           this.catalog.quota(resolved.account, { ...details.quota, observedAt: details.quota?.observedAt ?? now(), source: details.quota?.source ?? "provider-headers", state: "limited" });
@@ -9287,10 +9485,21 @@ var Application = class {
     if (this.config.publicDashboard !== false && this.streams.has("guest")) this.store.events.emit("event", { id: 0, ownerId: "guest", type: "routing.updated", data: { resourceUsage }, createdAt: now() });
   }
   async listen() {
-    await new Promise((resolve, reject) => {
-      this.server.once("error", reject);
-      this.server.listen(this.config.port, this.config.bind, () => resolve());
+    const bind = (server, port) => new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, this.config.bind, () => {
+        server.off("error", reject);
+        resolve();
+      });
     });
+    try {
+      await bind(this.server, this.config.port);
+      if (this.inferenceServer) await bind(this.inferenceServer, this.config.inferenceListener.port);
+    } catch (error) {
+      await this.closeHttpServers();
+      throw error;
+    }
+    this.acceptingRequests = true;
     void this.refreshEngines();
     this.timer = setInterval(() => {
       void this.refreshEngines();
@@ -9312,7 +9521,12 @@ var Application = class {
     this.loadTimer.unref();
     return this.server.address().port;
   }
+  async closeHttpServers() {
+    const servers = this.inferenceServer ? [this.server, this.inferenceServer] : [this.server];
+    await Promise.all(servers.filter((server) => server.listening).map((server) => new Promise((resolve) => server.close(() => resolve()))));
+  }
   async close() {
+    this.acceptingRequests = false;
     clearInterval(this.timer);
     if (this.loadTimer) clearInterval(this.loadTimer);
     this.shutdown.abort();
@@ -9321,7 +9535,7 @@ var Application = class {
       for (const stream of set)
         stream.end();
     await this.orchestrator.close();
-    await new Promise((resolve) => this.server.close(() => resolve()));
+    await this.closeHttpServers();
     this.store.close();
   }
 };
@@ -9330,7 +9544,10 @@ async function main() {
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
   const app = new Application({ directory, config: loadConfig(file), staticDir: path15.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
-  const port = await app.listen();
+  const port = await app.listen().catch(async (error) => {
+    await app.close();
+    throw error;
+  });
   process.stdout.write(`yed1z ${VERSION} \xB7 http://${app.config.bind}:${port}
 `);
   let closing = false;
