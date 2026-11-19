@@ -29,8 +29,8 @@
       "commands":[
         {"id":"npm-test","label":"Test progetto","argv":["npm","test"],"verification":true,"timeoutMs":180000},
         {"id":"npm-build","label":"Build progetto","argv":["npm","run","build"],"verification":true,"timeoutMs":180000},
-        {"id":"strix-deepseek","label":"Attiva DeepSeek Strix","argv":["/home/funboy/.local/bin/cluster-model","deepseek"],"controllerOnly":true,"timeoutMs":300000},
-        {"id":"strix-qwen","label":"Attiva Qwen Strix","argv":["/home/funboy/.local/bin/cluster-model","qwen"],"controllerOnly":true,"timeoutMs":300000}
+        {"id":"strix-deepseek","label":"Attiva DeepSeek Strix","argv":["/usr/bin/flock","--wait","180","--close","/run/user/1000/strix-cluster-switch.lock","/usr/bin/env","XDG_RUNTIME_DIR=/run/user/1000","CLUSTER_SWITCH_LOCKED=1","/home/funboy/.local/bin/cluster-model","deepseek"],"controllerOnly":true,"timeoutMs":300000},
+        {"id":"strix-qwen","label":"Attiva Qwen Strix","argv":["/usr/bin/flock","--wait","180","--close","/run/user/1000/strix-cluster-switch.lock","/usr/bin/env","XDG_RUNTIME_DIR=/run/user/1000","CLUSTER_SWITCH_LOCKED=1","/home/funboy/.local/bin/cluster-model","qwen"],"controllerOnly":true,"timeoutMs":300000}
       ]
     },
     {

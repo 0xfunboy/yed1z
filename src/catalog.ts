@@ -279,7 +279,7 @@ export class Catalog {
             } finally { lease.release(); }
         };
     }
-    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }): Promise<void> {
+    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }, lifecycleSignal?: AbortSignal): Promise<void> {
         const spec = this.config.providers.find(p => p.id === providerId)?.activation;
         if (!spec)
             return;
@@ -292,10 +292,14 @@ export class Catalog {
         assert(spec.targetId && spec.recipeId, 409, 'ENGINE', 'Motore non pronto e attivazione non configurata.');
         const target = this.config.targets.find(t => t.id === spec.targetId);
         assert(target, 409, 'CONFIG', 'Target attivazione non trovato.');
+        signal.throwIfAborted();
+        // A launch recipe can have started the remote rank. Keep its lease through readiness
+        // even when the API client disconnects; the caller checks cancellation before inference.
+        const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
         onStatus('Attivazione del modello configurato');
-        const result = await execute({ target, operation: { kind: 'command', recipeId: spec.recipeId }, signal, approve: async () => true });
+        const result = await execute({ target, operation: { kind: 'command', recipeId: spec.recipeId }, signal: launch, approve: async () => true });
         assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
-        await waitEngineReady(spec, signal, onStatus);
+        await waitEngineReady(spec, launch, onStatus);
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {
         if (this.refreshing)
