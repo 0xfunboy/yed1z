@@ -4550,7 +4550,7 @@ var Catalog = class {
     };
   }
   async activate(providerId, signal, onStatus = () => {
-  }) {
+  }, lifecycleSignal) {
     const spec = this.config.providers.find((p) => p.id === providerId)?.activation;
     if (!spec)
       return;
@@ -4563,10 +4563,12 @@ var Catalog = class {
     assert(spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
     const target = this.config.targets.find((t) => t.id === spec.targetId);
     assert(target, 409, "CONFIG", "Target attivazione non trovato.");
+    signal.throwIfAborted();
+    const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
     onStatus("Attivazione del modello configurato");
-    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal, approve: async () => true });
+    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
     assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
-    await waitEngineReady(spec, signal, onStatus);
+    await waitEngineReady(spec, launch, onStatus);
   }
   async refresh(signal) {
     if (this.refreshing)

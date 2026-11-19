@@ -5199,7 +5199,7 @@ var Catalog = class {
     };
   }
   async activate(providerId, signal, onStatus = () => {
-  }) {
+  }, lifecycleSignal) {
     const spec = this.config.providers.find((p) => p.id === providerId)?.activation;
     if (!spec)
       return;
@@ -5212,10 +5212,12 @@ var Catalog = class {
     assert(spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
     const target = this.config.targets.find((t) => t.id === spec.targetId);
     assert(target, 409, "CONFIG", "Target attivazione non trovato.");
+    signal.throwIfAborted();
+    const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
     onStatus("Attivazione del modello configurato");
-    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal, approve: async () => true });
+    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
     assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
-    await waitEngineReady(spec, signal, onStatus);
+    await waitEngineReady(spec, launch, onStatus);
   }
   async refresh(signal) {
     if (this.refreshing)
@@ -9493,21 +9495,32 @@ var Application = class {
       const release = lease.release;
       res.setHeader("X-Yed1z-Route", route2.id);
       res.setHeader("X-Yed1z-Queue-Ms", String(lease.waitMs));
-      let streamed = false, receivedOutput = false, sentToolDeltas = false, inferenceStarted = false;
+      let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
+      let heartbeat;
+      const stopHeartbeat = () => {
+        if (heartbeat) clearInterval(heartbeat);
+      };
       const begin = () => {
         if (!streamed) {
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" });
           streamed = true;
         }
       };
+      const comment = () => {
+        if (!heartbeat || signal.aborted || res.destroyed || res.writableEnded) return;
+        begin();
+        res.write(": keepalive\n\n");
+      };
       const chunk = (value2) => {
         begin();
         res.write("data: " + JSON.stringify(value2) + "\n\n");
+        heartbeat?.refresh();
       };
       const responseModel = preferredId === route2.id && isLegacyModelName(route2.providerId, selected) ? selected : route2.id;
       const envelope = { id: requestId, created, model: responseModel };
       const chatChunk = (delta, finishReason, usage) => {
-        chunk({ ...envelope, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finishReason }], usage });
+        chunk({ ...envelope, object: "chat.completion.chunk", choices: [{ index: 0, delta: sentChatChunk ? delta : { role: "assistant", ...delta }, finish_reason: finishReason }], usage });
+        sentChatChunk = true;
       };
       const responseOutput2 = responses ? new ResponsesOutput(route2.id, (event) => {
         begin();
@@ -9525,7 +9538,15 @@ var Application = class {
         assert(compatible || options.templateReasoningEffort === void 0 && (options.enableThinking === void 0 || kind === "ollama"), 400, "TEMPLATE", "Il protocollo del modello non supporta queste opzioni di template.");
         assert(options.stop === void 0 || kind !== "openai-responses", 400, "STOP", "Il protocollo Responses non supporta stop.");
         assert(options.reasoningEffort === void 0 || compatible || kind === "openai-responses", 400, "REASONING", "Il protocollo del modello non supporta reasoning_effort.");
-        await this.catalog.activate(route2.providerId, signal);
+        if (b.stream === true && !responses && preferences.strategy === "pinned") {
+          heartbeat = setInterval(comment, 1e4);
+          heartbeat.unref();
+          signal.addEventListener("abort", stopHeartbeat, { once: true });
+        }
+        await this.catalog.activate(route2.providerId, signal, (status) => {
+          if (!streamed && (status === "switching" || status === "loading" || status === "Attivazione del modello configurato")) comment();
+        }, this.shutdown.signal);
+        signal.throwIfAborted();
         inferenceStarted = true;
         const legacyProvider = isLegacyModelName(route2.providerId, selected) ? route2.providerId : void 0;
         const legacyBudget = legacyProvider === "strix-qwen" ? 8192 : legacyProvider === "strix-deepseek" ? 6144 : 4096;
@@ -9544,17 +9565,17 @@ var Application = class {
           onText: (text) => {
             receivedOutput ||= Boolean(text);
             if (b.stream === true && responseOutput2) responseOutput2.text(text);
-            else if (b.stream === true) chatChunk(streamed ? { content: text } : { role: "assistant", content: text }, null);
+            else if (b.stream === true) chatChunk({ content: text }, null);
           },
           onReasoning: (reasoning) => {
             receivedOutput ||= Boolean(reasoning);
             if (reasoning && b.stream === true && !responses)
-              chatChunk({ ...!streamed ? { role: "assistant" } : {}, reasoning_content: reasoning, cot_id: requestId + "-0" }, null);
+              chatChunk({ reasoning_content: reasoning, cot_id: requestId + "-0" }, null);
           },
           onToolDelta: (delta) => {
             receivedOutput = true;
             if (b.stream === true && !responses) {
-              chatChunk({ ...!streamed ? { role: "assistant" } : {}, tool_calls: [delta] }, null);
+              chatChunk({ tool_calls: [delta] }, null);
               sentToolDeltas = true;
             }
           }
@@ -9590,13 +9611,14 @@ var Application = class {
         }
         if (b.stream === true) {
           if (toolCalls.length && !sentToolDeltas)
-            chatChunk({ ...!streamed ? { role: "assistant" } : {}, tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, null);
-          chatChunk(streamed ? {} : { role: "assistant" }, finish, usage);
+            chatChunk({ tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, null);
+          chatChunk({}, finish, usage);
           res.end("data: [DONE]\n\n");
         } else
           json(res, 200, { ...envelope, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: result2.text || null, ...result2.reasoningContent ? { reasoning_content: result2.reasoningContent } : {}, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: finish }], usage });
       } catch (error) {
-        if (error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL"].includes(error.code)) throw error;
+        if (res.destroyed) return;
+        if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL"].includes(error.code)) throw error;
         const details = error;
         if (details.status === 429 && inferenceStarted)
           this.catalog.quota(resolved.account, { ...details.quota, observedAt: details.quota?.observedAt ?? now(), source: details.quota?.source ?? "provider-headers", state: "limited" });
@@ -9619,6 +9641,8 @@ var Application = class {
           throw new AppError(status, "UPSTREAM", safeError(error));
         }
       } finally {
+        stopHeartbeat();
+        signal.removeEventListener("abort", stopHeartbeat);
         this.inFlightCount = Math.max(0, this.inFlightCount - 1);
         release();
       }
