@@ -23,3 +23,40 @@ export function aliasRoutes(config:Config,models:ModelRoute[]) {
     }
     return aliases;
 }
+
+/** Public model IDs from the model list of the original gateway. Other aliases remain valid inputs. */
+const historicalCatalog: Record<string, { names: string[]; outputBudget: number }> = {
+    'strix-qwen': { names: ['qwen38-uncensored-gufo'], outputBudget: 8192 },
+    'strix-deepseek': { names: ['ds41-abliterated-q2-imatrix', 'deepseek-v4.1-flash'], outputBudget: 6144 },
+    'cuda-qwen': { names: ['qwen38-strata-100tps'], outputBudget: 8192 },
+    'cuda-deepseek': { names: ['ds41-strata-cuda'], outputBudget: 6144 },
+    'cuda-glm': { names: ['glm-5.3-flash'], outputBudget: 8192 },
+};
+
+export function legacyCatalogEntries(aliases: Map<string, ModelRoute[]>) {
+    const entries = [];
+    for (const [providerId, { names, outputBudget }] of Object.entries(historicalCatalog)) {
+        for (const name of names) {
+            const routes = aliases.get(name);
+            if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
+            const route = routes[0];
+            const output = Math.min(route.maxOutputTokens ?? outputBudget, outputBudget, route.contextWindow ?? outputBudget);
+            entries.push({ id: name, route, max_output_tokens: output,
+                max_input_tokens: route.contextWindow ? route.contextWindow - output : undefined });
+        }
+    }
+    return entries;
+}
+
+export function matchApiModel(config: Config, available: ModelRoute[], selected: string): ModelRoute[] {
+    const route = available.find(model => model.id === selected);
+    if (route) return [route];
+    const name = selected.trim(), aliases = aliasRoutes(config, available);
+    const exact = aliases.get(name);
+    if (exact) return exact;
+    // Only the gateway's historical names were case-insensitive. Provider model IDs can be case-sensitive.
+    const folded = name.toLowerCase();
+    const historical = aliases.get(folded);
+    if (historical?.some(model => Object.hasOwn(legacy, model.providerId) && legacy[model.providerId].includes(folded))) return historical;
+    return available.filter(model => model.enabled && model.model === name);
+}

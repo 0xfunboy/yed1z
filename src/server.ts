@@ -11,7 +11,7 @@ import { Knowledge } from './knowledge.ts';
 import { Connections } from './connections.ts';
 import type { ConnectionInput } from './connection-types.ts';
 import { routingPreferences } from './request-policy.ts';
-import { aliasRoutes } from './model-aliases.ts';
+import { aliasRoutes, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
 import { accountUsage } from './usage.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
@@ -1055,11 +1055,19 @@ export class Application {
         assert(req.headers.authorization?.startsWith('Bearer '), 401, 'AUTH', 'Le API compatibili richiedono Bearer.');
         if (pathname === '/v1/models' && req.method === 'GET') {
             const models = this.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(this.config,models);
-            const data = models.map(m => ({ id: m.id, object: 'model', owned_by: m.providerId, name: m.label,
-                underlying_model: m.model, context_length: m.contextWindow, aliases:[...aliases].filter(([,routes])=>routes.some(r=>r.id===m.id)).map(([name])=>name),
-                endpoints:['codex','antigravity'].includes(this.store.require<Provider>('provider',m.providerId).kind)
-                    ? ['conversation'] : ['conversation','chat/completions','responses'] }));
-            json(res,200,{object:'list',data});
+            const data = models.map(m => {
+                const provider = this.store.require<Provider>('provider', m.providerId);
+                return { id: m.id, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
+                    owned_by: m.providerId, name: m.label, underlying_model: m.model, context_length: m.contextWindow,
+                    aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
+                    endpoints: ['codex', 'antigravity'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
+            });
+            const byId = new Map(data.map(record => [record.id, record]));
+            const stableIds = legacyCatalogEntries(aliases).filter(entry => !byId.has(entry.id))
+                .map(({ id, route, max_input_tokens, max_output_tokens }) => ({
+                    ...byId.get(route.id), id, route_id: route.id, max_input_tokens, max_output_tokens
+                }));
+            json(res, 200, { object: 'list', data: [...data, ...stableIds] });
             return;
         }
         const responses = pathname === '/v1/responses';
@@ -1067,12 +1075,9 @@ export class Application {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
         const input = await body(req);
         const selected = str(input.model, 'Modello'), available = this.catalog.models(user);
-        let route = available.find(m => m.id === selected);
-        if (!route) {
-            const matches = aliasRoutes(this.config, available).get(selected) ?? available.filter(m => m.model === selected && m.enabled);
-            assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
-            route = matches[0];
-        }
+        const matches = matchApiModel(this.config, available, selected);
+        assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
+        let route = matches[0];
         assert(route, 404, 'MODEL', 'Modello non trovato.');
         const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
         // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
