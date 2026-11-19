@@ -14,6 +14,7 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
     contextWindow: model.contextWindow, maxOutputTokens: model.maxOutputTokens, temperature: model.temperature,
     topP: model.topP, stop: model.stop, enableThinking: model.enableThinking,
     reasoningEffort: model.reasoningEffort, templateReasoningEffort: model.templateReasoningEffort,
+    toolChoice: model.toolChoice, parallelToolCalls: model.parallelToolCalls,
     ...(connection.baseUrl ? { baseUrl: connection.baseUrl } : {}), ...(connection.command ? { command: connection.command } : {}),
     ...(connection.args ? { args: connection.args } : {}), ...(connection.env ? { env: connection.env } : {}) };
 }
@@ -38,6 +39,7 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
   try {
     const result = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 60_000 }).complete({ profile: profile(request.connection, request.model), apiKey: request.secret,
       messages: request.messages, tools: request.tools ?? [], signal: request.signal,
+      onReasoning: request.onReasoning, onToolDelta: request.onToolDelta,
       onText: text => { first ??= performance.now(); request.onText(text); } });
     const metrics = baseMetrics(started, first, request.model);
     addUsageMetrics(metrics, result.usage); if (result.usage) metrics.sources.usage = 'provider';
@@ -48,7 +50,8 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
     }
     const quota = unknownQuota();
     if (result.remainingRequests !== undefined) Object.assign(quota, { state: result.remainingRequests === 0 ? 'limited' : 'known', source: 'provider-headers', remainingRequests: result.remainingRequests });
-    return { text: result.text, toolCalls: result.toolCalls, usage: result.usage, finishReason: result.finishReason, providerMetadata: result.providerMetadata, metrics, quota };
+    return { text: result.text, ...(result.reasoningContent !== undefined ? { reasoningContent: result.reasoningContent } : {}),
+      toolCalls: result.toolCalls, usage: result.usage, finishReason: result.finishReason, providerMetadata: result.providerMetadata, metrics, quota };
   } catch (error) {
     request.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {

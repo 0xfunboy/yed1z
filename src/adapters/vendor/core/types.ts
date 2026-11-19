@@ -7,6 +7,8 @@ export interface GenerationOptions {
   enableThinking?: boolean;
   reasoningEffort?: string;
   templateReasoningEffort?: string;
+  toolChoice?: 'none' | 'auto' | 'required' | { type: 'function'; function: { name: string } };
+  parallelToolCalls?: boolean;
 }
 
 export interface Profile extends GenerationOptions {
@@ -26,6 +28,15 @@ export interface Profile extends GenerationOptions {
 }
 
 export interface ToolCall { id: string; name: string; arguments: string; }
+export interface ChatToolDelta {
+  index: number;
+  id?: string;
+  type?: 'function';
+  function?: { name?: string; arguments?: string };
+}
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' } };
 export interface ProviderMetadata {
   kind: ProviderKind;
   model: string;
@@ -37,12 +48,14 @@ export interface ProviderMetadata {
 export interface Message {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  contentParts?: ChatContentPart[];
+  reasoningContent?: string;
   toolCalls?: ToolCall[];
   toolCallId?: string;
   providerMetadata?: ProviderMetadata;
 }
-export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
-export interface Usage { inputTokens: number; outputTokens: number; cachedInputTokens?: number; }
+export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; strict?: boolean; }
+export interface Usage { inputTokens: number; outputTokens: number; cachedInputTokens?: number; reasoningTokens?: number; }
 export interface CompletionRequest {
   profile: Profile;
   apiKey?: string;
@@ -50,9 +63,12 @@ export interface CompletionRequest {
   tools: ToolDefinition[];
   signal: AbortSignal;
   onText: (text: string) => void;
+  onReasoning?: (delta: string) => void;
+  onToolDelta?: (delta: ChatToolDelta) => void;
 }
 export interface CompletionResult {
   text: string;
+  reasoningContent?: string;
   toolCalls: ToolCall[];
   usage?: Usage;
   finishReason?: string;

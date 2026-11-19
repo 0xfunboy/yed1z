@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
-  CompletionRequest, CompletionResult, HttpCompleter, Message,
+  ChatToolDelta, CompletionRequest, CompletionResult, HttpCompleter, Message,
   Profile, ProviderMetadata, ToolCall, Usage,
 } from '../core/types.ts';
 import { parseSse } from './sse.ts';
@@ -255,9 +255,17 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
   if (profile.kind === 'openai-compatible') {
     const body: JsonObject = { model: profile.model, messages: messages.map(message => {
       if (message.role === 'tool') return { role: 'tool', tool_call_id: message.toolCallId, content: message.content };
-      return { role: message.role, content: message.content || (message.toolCalls?.length ? null : ''), ...(message.toolCalls?.length ? { tool_calls: message.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })) } : {}) };
+      return {
+        role: message.role, content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : '')),
+        ...(message.role === 'assistant' && message.reasoningContent !== undefined ? { reasoning_content: message.reasoningContent } : {}),
+        ...(message.toolCalls?.length ? { tool_calls: message.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })) } : {}),
+      };
     }), stream: true, stream_options: { include_usage: true } };
-    if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+    if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', function: {
+      name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict,
+    } }));
+    if (profile.toolChoice !== undefined) body.tool_choice = profile.toolChoice;
+    if (profile.parallelToolCalls !== undefined) body.parallel_tool_calls = profile.parallelToolCalls;
     if (profile.maxOutputTokens !== undefined) body[url.hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens'] = profile.maxOutputTokens;
     if (profile.temperature !== undefined) body.temperature = profile.temperature;
     if (profile.topP !== undefined) body.top_p = profile.topP;
@@ -282,7 +290,10 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
       }
     }
     const body: JsonObject = { model: profile.model, input, stream: true, store: false, include: ['reasoning.encrypted_content'] };
-    if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: false }));
+    if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? false }));
+    if (profile.toolChoice !== undefined) body.tool_choice = typeof profile.toolChoice === 'string'
+      ? profile.toolChoice : { type: 'function', name: profile.toolChoice.function.name };
+    if (profile.parallelToolCalls !== undefined) body.parallel_tool_calls = profile.parallelToolCalls;
     if (profile.topP !== undefined) body.top_p = profile.topP;
     if (profile.reasoningEffort !== undefined) body.reasoning = { effort: profile.reasoningEffort };
     if (profile.maxOutputTokens !== undefined) body.max_output_tokens = profile.maxOutputTokens;
@@ -350,7 +361,9 @@ function chatUsage(value: unknown): Usage | undefined {
   const usage = object(value);
   const inputTokens = count(usage.prompt_tokens), outputTokens = count(usage.completion_tokens);
   if (inputTokens === undefined || outputTokens === undefined) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count(object(usage.prompt_tokens_details).cached_tokens) };
+  const reasoningTokens = count(object(usage.completion_tokens_details).reasoning_tokens);
+  return { inputTokens, outputTokens, cachedInputTokens: count(object(usage.prompt_tokens_details).cached_tokens),
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : {}) };
 }
 function responsesUsage(value: unknown): Usage | undefined {
   const usage = object(value);
@@ -371,7 +384,11 @@ function contentText(value: unknown): string {
 function inlineError(value: JsonObject): void {
   if (value.error) {
     const error = object(value.error);
-    throw new HttpProviderError(string(error.message) || string(value.error) || 'The provider reported a stream error.', { code: string(error.code) || undefined });
+    const code = string(error.code);
+    const status = count(error.status) ?? count(error.code) ?? (code === 'rate_limit_exceeded' ? 429 : undefined);
+    throw new HttpProviderError(string(error.message) || string(value.error) || 'The provider reported a stream error.', {
+      code: code || undefined, status: status !== undefined && Number.isInteger(status) && status >= 400 && status <= 599 ? status : undefined,
+    });
   }
 }
 
@@ -389,6 +406,7 @@ function engineTiming(value: JsonObject): NonNullable<CompletionResult['engineTi
 
 async function chatStream(events: AsyncIterable<{ data: string }>, request: CompletionRequest): Promise<CompletionResult> {
   let text = '', finishReason: string | undefined, usage: Usage | undefined, done = false;
+  let reasoningContent = '';
   let timing: CompletionResult['engineTiming'] = {};
   const calls = new Map<number, ToolCall>();
   for await (const event of events) {
@@ -402,25 +420,48 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
     if (!choice) continue;
     if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
     const delta = object(choice.delta);
+    const reasoning = string(delta.reasoning_content);
+    if (reasoning) { reasoningContent = append(reasoningContent, reasoning); request.onReasoning?.(reasoning); }
     const added = contentText(delta.content) || string(delta.refusal);
     if (added) { text = append(text, added); request.onText(added); }
     for (const raw of array(delta.tool_calls)) {
       const part = object(raw), fn = object(part.function), index = count(part.index);
       if (index === undefined || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError('The provider returned an invalid tool-call index.');
       const call = calls.get(index) ?? { id: '', name: '', arguments: '' };
+      const outgoing: ChatToolDelta = { index };
+      if (!calls.has(index)) outgoing.type = 'function';
       const id = string(part.id);
       if (id) {
         if (call.id && call.id !== id) throw new HttpProviderError('A streamed tool-call identifier changed unexpectedly.');
+        if (!call.id) outgoing.id = id;
         call.id = id;
       }
-      call.name = append(call.name, string(fn.name), 256);
-      call.arguments = append(call.arguments, string(fn.arguments), MAX_ARGUMENT_CHARS);
+      if (typeof fn.name === 'string' || typeof fn.arguments === 'string') {
+        outgoing.function = {};
+        if (typeof fn.name === 'string') {
+          call.name = append(call.name, fn.name, 256);
+          outgoing.function.name = fn.name;
+        }
+        if (typeof fn.arguments === 'string') {
+          call.arguments = append(call.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
+          outgoing.function.arguments = fn.arguments;
+        }
+      }
       calls.set(index, call);
+      request.onToolDelta?.(outgoing);
     }
   }
   if (!done && !finishReason) throw new HttpProviderError('The provider stream ended before a completion marker. Retry the request.');
   if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.');
-  return { text, toolCalls: checkedCalls([...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call), finishReason), usage, finishReason, engineTiming: timing };
+  const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
+  const toolCalls = checkedCalls(ordered.map(([, call]) => call), finishReason);
+  for (const [offset, [index, call]] of ordered.entries()) {
+    const trailing: ChatToolDelta = { index };
+    if (!call.id) trailing.id = toolCalls[offset].id;
+    if (!call.arguments.trim()) trailing.function = { arguments: '{}' };
+    if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
+  }
+  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage, finishReason, engineTiming: timing };
 }
 function chatJson(value: JsonObject, request: CompletionRequest): CompletionResult {
   inlineError(value);
@@ -428,14 +469,19 @@ function chatJson(value: JsonObject, request: CompletionRequest): CompletionResu
   if (!Object.keys(choice).length) throw new HttpProviderError('The provider returned no completion choice.');
   const message = object(choice.message), finishReason = string(choice.finish_reason) || undefined;
   const text = contentText(message.content) || string(message.refusal);
-  if (text.length > MAX_TEXT_CHARS) throw new HttpProviderError('The provider output exceeds the size limit.');
+  const reasoningContent = string(message.reasoning_content);
+  if (text.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError('The provider output exceeds the size limit.');
   const toolCalls = checkedCalls(array(message.tool_calls).map(raw => {
     const call = object(raw), fn = object(call.function);
     return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
   }), finishReason);
   if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.');
+  if (reasoningContent) request.onReasoning?.(reasoningContent);
   if (text) request.onText(text);
-  return { text, toolCalls, usage: chatUsage(value.usage), finishReason, engineTiming: engineTiming(value) };
+  for (const [index, call] of toolCalls.entries()) {
+    request.onToolDelta?.({ index, id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } });
+  }
+  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage: chatUsage(value.usage), finishReason, engineTiming: engineTiming(value) };
 }
 
 function responseOutput(value: JsonObject): JsonObject[] {

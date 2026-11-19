@@ -1,6 +1,7 @@
-import type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest, GenerationOptions } from './vendor/core/types.ts';
+import type { Message, ToolDefinition, ToolCall, ChatToolDelta, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest, GenerationOptions } from './vendor/core/types.ts';
 
 export type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest };
+export type { ChatContentPart, ChatToolDelta } from './vendor/core/types.ts';
 export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity';
 
 /** Trusted server configuration. Secrets are supplied separately, never returned in catalog data. */
@@ -46,6 +47,7 @@ export interface InferenceMetrics {
 }
 export interface InferenceResult {
   text: string;
+  reasoningContent?: string;
   toolCalls: ToolCall[];
   usage?: Usage;
   metrics: InferenceMetrics;
@@ -61,6 +63,8 @@ export interface InferenceRequest {
   tools?: ToolDefinition[];
   signal: AbortSignal;
   onText: (text: string) => void;
+  onReasoning?: (delta: string) => void;
+  onToolDelta?: (delta: ChatToolDelta) => void;
   timeoutMs?: number;
 }
 export interface EmbedRequest {

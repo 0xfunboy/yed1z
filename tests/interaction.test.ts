@@ -386,6 +386,21 @@ test('provider failure after a partial chat response never replays the prompt on
     assert.equal(f.app.scheduler.queue.length, 0); assert.ok([...f.app.scheduler.used.values()].every(value => value === 0));
 });
 
+for (const phase of ['reasoning', 'tool']) {
+    test('a quota failure after streamed ' + phase + ' cannot start an alternate account', async t => {
+        const f = await fixture(t, { complete: async request => {
+            if (phase === 'reasoning') request.onReasoning?.('fixture reasoning');
+            else request.onToolDelta?.({ index: 0, id: 'test', function: { arguments: '{' } });
+            throw Object.assign(new Error('quota after first delta'), { status: 429 });
+        } });
+        const response = await f.send(await f.conversation(), { text: 'Spiegami una cache', mode: 'chat',
+            routing: { strategy: 'auto', fallbackRouteIds: [f.routes['alternate-provider'].id] } });
+        const run = await f.done(response.data);
+        assert.ok(['failed','interrupted'].includes(run.status));
+        assert.deepEqual(f.calls.map(call => call.model.id), ['primary-model']);
+    });
+}
+
 test('provider failure after a real tool side effect cannot replay that operation through a repair or fallback', async t => {
     let coderCalls = 0;
     const f = await fixture(t, { complete: async request => {

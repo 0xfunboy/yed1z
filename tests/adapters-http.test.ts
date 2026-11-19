@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import { complete, discoverModels, embed, AdapterError } from '../src/adapters/inference.ts';
 import { normalizeTelemetry, sampleTelemetry } from '../src/adapters/telemetry.ts';
-import type { AdapterConnection } from '../src/adapters/types.ts';
+import type { AdapterConnection, ChatContentPart, ChatToolDelta } from '../src/adapters/types.ts';
 
 async function server(handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>) {
   const instance = createServer((req, res) => { void Promise.resolve(handler(req, res)).catch(error => { res.writeHead(500); res.end(String(error)); }); });
@@ -16,6 +16,71 @@ async function body(request: IncomingMessage): Promise<Record<string, any>> { le
 const signal = () => AbortSignal.timeout(5000);
 function conn(url: string, kind: AdapterConnection['kind'] = 'openai-compatible'): AdapterConnection { return { id: 'connection', label: 'Account A', kind, baseUrl: url }; }
 function json(res: ServerResponse, value: unknown) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); }
+
+test('Chat Completions preserves image position, function selection and signed-in tool conversations', async () => {
+  const parts: ChatContentPart[] = [
+    { type: 'text', text: 'First' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==', detail: 'low' } }, { type: 'text', text: 'Last' },
+  ];
+  const choice = { type: 'function', function: { name: 'color' } } as const;
+  const app = await server(async (req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer fixture-provider-token');
+    assert.equal(req.url, '/v1/chat/completions');
+    const value = await body(req);
+    assert.deepEqual(value.messages[0].content, parts);
+    assert.equal(value.messages[1].reasoning_content, 'earlier rationale');
+    assert.equal(value.messages[1].tool_calls[0].id, 'call_old');
+    assert.equal(value.messages[2].tool_call_id, 'call_old');
+    assert.deepEqual(value.tool_choice, choice);
+    assert.equal(value.parallel_tool_calls, false);
+    assert.equal(value.tools[0].function.strict, true);
+    json(res, {
+      choices: [{ message: { reasoning_content: 'image observed', content: null, tool_calls: [
+        { id: 'call_new', type: 'function', function: { name: 'color', arguments: '{"color":"blue"}' } },
+      ] }, finish_reason: 'tool_calls' }],
+      usage: { prompt_tokens: 90, completion_tokens: 7, prompt_tokens_details: { cached_tokens: 8 }, completion_tokens_details: { reasoning_tokens: 2 } },
+    });
+  });
+  try {
+    const thinking: string[] = [], tools: ChatToolDelta[] = [];
+    const result = await complete({ connection: conn(app.url + '/v1'), secret: 'fixture-provider-token',
+      model: { id: 'qwen', toolChoice: choice, parallelToolCalls: false },
+      messages: [{ role: 'user', content: 'FirstLast', contentParts: parts },
+        { role: 'assistant', content: '', reasoningContent: 'earlier rationale', toolCalls: [{ id: 'call_old', name: 'color', arguments: '{}' }] },
+        { role: 'tool', content: 'blue', toolCallId: 'call_old' }],
+      tools: [{ name: 'color', description: 'Report color', parameters: { type: 'object' }, strict: true }],
+      signal: signal(), onText: () => assert.fail('no answer text expected'), onReasoning: d => thinking.push(d), onToolDelta: d => tools.push(d),
+    });
+    assert.deepEqual(thinking, ['image observed']);
+    assert.equal(result.reasoningContent, 'image observed');
+    assert.deepEqual(tools, [{ index: 0, id: 'call_new', type: 'function', function: { name: 'color', arguments: '{"color":"blue"}' } }]);
+    assert.equal(result.usage?.cachedInputTokens, 8); assert.equal(result.usage?.reasoningTokens, 2);
+    assert.equal(result.toolCalls[0].arguments, '{"color":"blue"}');
+  } finally { await app.close(); }
+});
+
+test('Chat Completions streams reasoning and distinct tool argument fragments before the final receipt', async () => {
+  const app = await server((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const emit = (delta: object, finish_reason: string | null = null) =>
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] }) + '\n\n');
+    emit({ reasoning_content: 'A' }); emit({ reasoning_content: 'B' });
+    emit({ tool_calls: [{ index: 0, id: 'call_split', type: 'function', function: { name: 'color', arguments: '{"color":' } }] });
+    emit({ tool_calls: [{ index: 0, function: { arguments: '"red"}' } }] });
+    emit({}, 'tool_calls');
+    res.end('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 9, completion_tokens: 3, completion_tokens_details: { reasoning_tokens: 1 } } }) + '\n\ndata: [DONE]\n\n');
+  });
+  try {
+    const thinking: string[] = [], chunks: ChatToolDelta[] = [];
+    const result = await complete({ connection: conn(app.url + '/v1'), model: { id: 'qwen' }, messages: [{ role: 'user', content: 'Go' }],
+      signal: signal(), onText: () => assert.fail('no answer text expected'), onReasoning: d => thinking.push(d), onToolDelta: d => chunks.push(d),
+    });
+    assert.deepEqual(thinking, ['A', 'B']); assert.equal(result.reasoningContent, 'AB');
+    assert.deepEqual(chunks, [{ index: 0, id: 'call_split', type: 'function', function: { name: 'color', arguments: '{"color":' } },
+      { index: 0, function: { arguments: '"red"}' } }]);
+    assert.deepEqual(result.toolCalls, [{ id: 'call_split', name: 'color', arguments: '{"color":"red"}' }]);
+    assert.equal(result.usage?.reasoningTokens, 1);
+  } finally { await app.close(); }
+});
 
 test('provider model discovery preserves unknown capabilities and exact IDs without returning credentials', async () => {
   const app = await server((req, res) => { assert.equal(req.url, '/v1/models'); assert.equal(req.headers.authorization, 'Bearer TEST_KEY'); json(res, { data: [{ id: 'local/qwen', context_length: 65536, api_key: 'DO_NOT_RETURN' }, { id: 'local/qwen' }] }); });
@@ -85,10 +150,16 @@ test('Gemini paginated discovery and native completion preserve provider usage',
 test('Responses native adapter retains structured context metadata for subsequent tool exchanges', async () => {
   const app = await server(async (req, res) => {
     assert.equal(req.url, '/v1/responses'); const payload = await body(req); assert.equal(payload.model, 'responses-fixture');
+    assert.deepEqual(payload.tool_choice, { type: 'function', name: 'colors' });
+    assert.equal(payload.parallel_tool_calls, false); assert.equal(payload.tools[0].strict, true);
     json(res, { id: 'resp-fixture', status: 'completed', output: [{ type: 'message', id: 'msg1', role: 'assistant', content: [{ type: 'output_text', text: 'Done' }] }], usage: { input_tokens: 5, output_tokens: 2 } });
   });
   try {
-    const result = await complete({ connection: conn(app.url + '/v1', 'openai-responses'), model: { id: 'responses-fixture' }, messages: [{ role: 'user', content: 'hi' }], signal: signal(), onText: () => {} }); assert.equal(result.text, 'Done'); assert.equal(result.providerMetadata?.kind, 'openai-responses'); assert.equal(result.usage?.inputTokens, 5);
+    const result = await complete({ connection: conn(app.url + '/v1', 'openai-responses'),
+      model: { id: 'responses-fixture', toolChoice: { type: 'function', function: { name: 'colors' } }, parallelToolCalls: false },
+      messages: [{ role: 'user', content: 'hi' }], tools: [{ name: 'colors', description: '', parameters: { type: 'object' }, strict: true }],
+      signal: signal(), onText: () => {} });
+    assert.equal(result.text, 'Done'); assert.equal(result.providerMetadata?.kind, 'openai-responses'); assert.equal(result.usage?.inputTokens, 5);
   } finally { await app.close(); }
 });
 

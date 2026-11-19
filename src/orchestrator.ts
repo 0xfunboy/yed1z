@@ -720,6 +720,7 @@ export class Orchestrator {
                 }
                 let result: InferenceResult | undefined;
                 let startedHttp = false;
+                let sawModelOutput = false;
                 let fallbackRouteIds: string[] = [];
                 try {
                     const activationStarted = Date.now();
@@ -730,7 +731,10 @@ export class Orchestrator {
                     const maximum = this.reserveOutput(run, run.mode === 'chat' ? Math.min(route.maxOutputTokens ?? 4096, 4096) : route.maxOutputTokens ?? 4096);
                     try {
                         startedHttp = true;
-                        result = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum }, secret, messages, tools, signal, timeoutMs: chatTimeoutMs, onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } });
+                        result = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+                            secret, messages, tools, signal, timeoutMs: chatTimeoutMs,
+                            onReasoning: () => { sawModelOutput = true; }, onToolDelta: () => { sawModelOutput = true; },
+                            onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } });
                     }
                     finally {
                         this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - maximum));
@@ -739,7 +743,7 @@ export class Orchestrator {
                 catch (error) {
                     const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
                     if (observation?.quota) this.catalog.quota(account, observation.quota);
-                    if (!startedHttp || observation?.status !== 429 || round !== 0 || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                    if (!startedHttp || observation?.status !== 429 || round !== 0 || sawModelOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
                     exhaustedAccounts.add(account.id);
                     if (!observation.quota) this.catalog.quota(account, { state: 'limited', source: 'provider-headers', observedAt: now() });
                     const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId)).map(model => model.id));
