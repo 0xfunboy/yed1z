@@ -1,0 +1,59 @@
+{
+  "observedAt": "2026-11-19T11:00:31.233339+00:00",
+  "release": "60bd94ee504262027fbc667dd42332da00245fbe",
+  "publicBase": "https://inference.yed1z.ai/v1",
+  "sdk": "openai-python 3.55.1",
+  "publicCatalogIds": [
+    "deepseek-v4.1-flash",
+    "ds41-abliterated-q2-imatrix",
+    "ds41-strata-cuda",
+    "glm-5.3-flash",
+    "qwen38-strata-100tps",
+    "qwen38-uncensored-gufo"
+  ],
+  "publicHeaders": [
+    "Authorization",
+    "X-API-Key"
+  ],
+  "publicJSON": {
+    "requested": "qwen38-uncensored-gufo",
+    "returned": "qwen38-uncensored-gufo",
+    "text": "42",
+    "outputTokens": 2
+  },
+  "publicSSE": {
+    "requested": "QWEN",
+    "text": "391",
+    "chunks": 4,
+    "consistentModelAndTimestamp": true
+  },
+  "secondarySocket": {
+    "port": 18561,
+    "omittedModelQwen": true,
+    "jsonText": "42",
+    "lanCatalog": 200,
+    "controlRoomIsolated": 404
+  },
+  "explicitModernRouteResponses": "56",
+  "missingKeyRejected": {
+    "public": 401,
+    "primary": 401,
+    "qwenListener": 401
+  },
+  "preflightStatus": 204,
+  "site": {
+    "/": 200,
+    "/control": 200,
+    "/api/health": 200
+  },
+  "lab": "1.0.0-rc.2",
+  "tests": 276,
+  "existingOperatorCredentialsVerified": true,
+  "requestsAccountedToOriginalOperator": 4,
+  "cloudflareDefaultPythonUrllib": {
+    "path": "/api/health",
+    "status": 403,
+    "edgeCode": 1010
+  },
+  "scope": "Real generation on Dual Strix Qwen. Other listed model IDs verified by discovery only."
+}
