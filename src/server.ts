@@ -11,7 +11,8 @@ import { Knowledge } from './knowledge.ts';
 import { Connections } from './connections.ts';
 import type { ConnectionInput } from './connection-types.ts';
 import { routingPreferences } from './request-policy.ts';
-import { aliasRoutes, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
+import { aliasRoutes, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
+import { chatContent, generationOptions } from './chat-wire.ts';
 import { accountUsage } from './usage.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
@@ -1135,8 +1136,9 @@ export class Application {
         assert(Array.isArray(b.messages) && b.messages.length <= 200, 400, 'MESSAGES', 'Messaggi non validi.');
         const messages = b.messages.map(raw => {
             const m = object(raw);
-            assert(['system', 'user', 'assistant', 'tool'].includes(String(m.role)), 400, 'ROLE', 'Ruolo messaggio non valido.');
-            const message: import('./adapters/types.ts').Message = { role: m.role as 'system' | 'user' | 'assistant' | 'tool', content: m.content === null ? '' : str(m.content, 'Messaggio', maxMessageChars, true) };
+            assert(['system', 'developer', 'user', 'assistant', 'tool'].includes(String(m.role)), 400, 'ROLE', 'Ruolo messaggio non valido.');
+            const role = m.role === 'developer' ? 'system' : m.role as 'system' | 'user' | 'assistant' | 'tool';
+            const message: import('./adapters/types.ts').Message = { role, content: chatContent(m.content, maxMessageChars) };
             if (m.role === 'tool')
                 message.toolCallId = str(m.tool_call_id, 'Tool call ID', 200);
             if (m.tool_calls !== undefined) {
@@ -1152,13 +1154,23 @@ export class Application {
         const controller = new AbortController();
         res.once('close', () => controller.abort());
         const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(10 * 60000)]);
+        const options = generationOptions(b);
+        const preferredId = route.id;
+        const configured = this.config.providers.find(provider => provider.id === route.providerId);
+        const local = configured?.tag === 'local' || configured?.tag === 'cluster';
+        const limit = local ? Math.max(32000, route.maxOutputTokens ?? route.contextWindow ?? 32000) : 32000;
+        const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
+        const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
+        const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
+        const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
         const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: 'pinned', fallbackRouteIds: [] });
         let remaining = [...new Set([route.id,...(preferences.strategy==='auto' ? preferences.fallbackRouteIds : [])])];
         const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
+        const created = Math.floor(Date.now() / 1000);
         while (remaining.length) {
             const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: remaining[0], strategy: preferences.strategy,
                 alternativeRouteIds: remaining.slice(1), purpose: 'chat', requiredCapabilities: tools.length ? ['tools'] : [],
-                minimumContextTokens: needsLargeWindow ? LARGE_WINDOW_TOKENS : undefined, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
+                minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
             const release = lease.release;
             res.setHeader('X-Yed1z-Route', route.id);
@@ -1169,6 +1181,11 @@ export class Application {
                 streamed = true;
             } };
             const chunk = (value: unknown) => { begin(); res.write('data: ' + JSON.stringify(value) + '\n\n'); };
+            const responseModel = preferredId === route.id && isLegacyModelName(route.providerId, selected) ? selected : route.id;
+            const envelope = { id: requestId, created, model: responseModel };
+            const chatChunk = (delta: object, finishReason: string | null, usage?: object) => {
+                chunk({ ...envelope, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: finishReason }], usage });
+            };
             const responseOutput = responses ? new ResponsesOutput(route.id, event => {
                 begin(); res.write('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
             }) : undefined;
@@ -1176,10 +1193,20 @@ export class Application {
             const tStart = Date.now();
             this.inFlightCount++;
             try {
+                const kind = resolved.connection.kind;
+                const compatible = ['cluster', 'openai-compatible', 'gemrouter'].includes(kind);
+                assert(compatible || (options.templateReasoningEffort === undefined && (options.enableThinking === undefined || kind === 'ollama')), 400, 'TEMPLATE', 'Il protocollo del modello non supporta queste opzioni di template.');
+                assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
+                assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
                 await this.catalog.activate(route.providerId, signal);
                 inferenceStarted = true;
-                const result = await this.orchestrator.completion({ connection: resolved.connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: integer(b.max_completion_tokens ?? b.max_tokens, route.maxOutputTokens ?? 4096, 1, 32000) }, secret: resolved.secret, messages, tools, signal, onText: text => { receivedText ||= Boolean(text); if (b.stream === true && responseOutput) responseOutput.text(text); else if (b.stream === true)
-                        chunk({ id: requestId, object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: text }, finish_reason: null }] }); } });
+                const result = await this.orchestrator.completion({ connection: resolved.connection,
+                    model: { ...options, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? route.maxOutputTokens ?? 4096 },
+                    secret: resolved.secret, messages, tools, signal, onText: text => {
+                        receivedText ||= Boolean(text);
+                        if (b.stream === true && responseOutput) responseOutput.text(text);
+                        else if (b.stream === true) chatChunk(streamed ? {content:text} : {role:'assistant',content:text}, null);
+                    } });
                 this.catalog.succeeded(resolved.account, result.quota);
                 const toolCalls = result.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } }));
                 const usage = result.usage ? { prompt_tokens: result.usage.inputTokens, completion_tokens: result.usage.outputTokens, total_tokens: result.usage.inputTokens + result.usage.outputTokens } : undefined;
@@ -1196,14 +1223,15 @@ export class Application {
                 }
                 if (b.stream === true) {
                     if (toolCalls.length)
-                        chunk({ id: requestId, object: 'chat.completion.chunk', choices: [{ index: 0, delta: { tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, finish_reason: null }] });
-                    chunk({ id: requestId, object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: finish }], usage });
+                        chatChunk({ ...(!streamed ? {role:'assistant'} : {}), tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, null);
+                    chatChunk(streamed ? {} : {role:'assistant'}, finish, usage);
                     res.end('data: [DONE]\n\n');
                 }
                 else
-                    json(res, 200, { id: requestId, object: 'chat.completion', model: route.id, choices: [{ index: 0, message: { role: 'assistant', content: result.text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finish }], usage });
+                    json(res, 200, { ...envelope, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: result.text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finish }], usage });
             }
             catch (error) {
+                if (error instanceof AppError && ['TEMPLATE','STOP','REASONING'].includes(error.code)) throw error;
                 const details = error as {
                     status?: number;
                     quota?: import('./adapters/types.ts').QuotaObservation;

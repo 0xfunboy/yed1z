@@ -53,7 +53,9 @@ export async function completeOllama(request: InferenceRequest): Promise<Inferen
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 15 * 60_000)]);
   const body = JSON.stringify({ model: request.model.id, messages: history(request.messages), stream: true,
     ...(request.tools?.length ? { tools: request.tools.map(tool => ({ type: 'function', function: tool })) } : {}),
-    options: { ...(request.model.maxOutputTokens ? { num_predict: request.model.maxOutputTokens } : {}), ...(request.model.temperature !== undefined ? { temperature: request.model.temperature } : {}) } });
+    ...(request.model.enableThinking !== undefined ? { think: request.model.enableThinking } : {}),
+    options: { num_predict: request.model.maxOutputTokens, temperature: request.model.temperature,
+      top_p: request.model.topP, stop: request.model.stop } });
   if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new AdapterError('The Ollama request exceeds 16 MiB.');
   const response = await pinnedFetch(endpoint(request.connection, '/api/chat'), { method: 'POST', body, headers: headers(request.connection, request.secret), signal });
   const quota = quotaHeaders(response.headers, response.status);

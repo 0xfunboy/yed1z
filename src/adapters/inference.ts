@@ -11,10 +11,11 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
   const kind = connection.kind === 'cluster' || connection.kind === 'gemrouter' ? 'openai-compatible' : connection.kind;
   if (kind === 'ollama') throw new Error('Ollama uses its native adapter.');
   return { id: connection.id, name: connection.label, kind, accountId: connection.accountId ?? connection.id, model: model.id,
+    contextWindow: model.contextWindow, maxOutputTokens: model.maxOutputTokens, temperature: model.temperature,
+    topP: model.topP, stop: model.stop, enableThinking: model.enableThinking,
+    reasoningEffort: model.reasoningEffort, templateReasoningEffort: model.templateReasoningEffort,
     ...(connection.baseUrl ? { baseUrl: connection.baseUrl } : {}), ...(connection.command ? { command: connection.command } : {}),
-    ...(connection.args ? { args: connection.args } : {}), ...(connection.env ? { env: connection.env } : {}),
-    ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}), ...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}),
-    ...(model.temperature !== undefined ? { temperature: model.temperature } : {}) };
+    ...(connection.args ? { args: connection.args } : {}), ...(connection.env ? { env: connection.env } : {}) };
 }
 export function baseMetrics(started: number, first: number | undefined, model: ModelSelection): InferenceMetrics {
   return { totalMs: performance.now() - started, ...(first !== undefined ? { ttftMs: first - started } : {}),

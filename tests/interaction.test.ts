@@ -579,3 +579,52 @@ test('new projects inherit the configured visible encoder and local uploads acqu
  let count=0;for(let n=0;n<100&&!count;n++){await new Promise(r=>setTimeout(r,10));count=Number(f.app.store.db.prepare('SELECT count(*) AS n FROM knowledge_vectors WHERE encoder=?').get(created.data.routes.embedding)?.n);}
  assert.ok(count>0);
 });
+
+test('legacy chat text parts and generation options reach Qwen and each streamed chunk identifies the requested model', async t => {
+    const sent: Array<Record<string, any>> = [];
+    const endpoint = await http(t, async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        sent.push(JSON.parse(Buffer.concat(chunks).toString()));
+        res.writeHead(200, {'content-type': 'text/event-stream'});
+        res.end('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    });
+    const f = await fixture(t, {complete: request => completeHttp({...request, connection: {...request.connection, baseUrl: endpoint + '/v1'}})});
+    const engine = 'qwen38-uncensored-gufo';
+    f.config.providers.push({...f.config.providers[0], id: 'strix-qwen', models: [{model: engine, label: 'Qwen Strix', contextWindow: 131072, capabilities: ['chat']}]});
+    f.app.catalog.seed(f.owner.user);
+    const route = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'strix-qwen')!;
+    const messages = [{role:'developer',content:[{type:'text',text:'Return '},{type:'text',text:'one word.'}]},
+        {role:'user',content:[{type:'text',text:'Say OK'}]}];
+    const parameters = {model:'qwen',messages,temperature:0,top_p:0.95,stop:['\n\n'],max_tokens:20,max_completion_tokens:32768,
+        chat_template_kwargs:{enable_thinking:false,reasoning_effort:'low'}};
+    const nonStream = await f.api('/v1/chat/completions', parameters);
+    assert.equal(nonStream.status,200);
+    assert.equal(nonStream.data.model,'qwen');
+    assert(Number.isInteger(nonStream.data.created));
+    const payload = sent[0];
+    assert.deepEqual(payload.messages,[{role:'system',content:'Return one word.'},{role:'user',content:'Say OK'}]);
+    assert.equal(payload.model,engine);assert.equal(payload.max_tokens,32768);
+    assert.equal(payload.temperature,0);assert.equal(payload.top_p,0.95);assert.deepEqual(payload.stop,['\n\n']);
+    assert.deepEqual(payload.chat_template_kwargs,{enable_thinking:false,reasoning_effort:'low'});
+    const stream = await fetch(f.url+'/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer '+f.owner.token,'content-type':'application/json'},
+        body:JSON.stringify({...parameters,stream:true,model:engine})});
+    assert.equal(stream.status,200);assert.equal(stream.headers.get('x-yed1z-route'),route.id);
+    const content=await stream.text();
+    assert.match(content,/data: \[DONE\]/);
+    const frames=content.split('\n').filter(line=>line.startsWith('data: {')).map(line=>JSON.parse(line.slice(6)));
+    assert(frames.length>=2);
+    for(const frame of frames){
+        assert.equal(frame.model,engine);assert.equal(frame.created,frames[0].created);assert(Number.isInteger(frame.created));
+        assert.equal(frame.id,frames[0].id);assert.equal(frame.object,'chat.completion.chunk');
+    }
+    assert.equal(frames[0].choices[0].delta.role,'assistant');
+    assert.equal(frames.at(-1).choices[0].finish_reason,'stop');
+    assert.equal((await f.api('/v1/chat/completions',{...parameters,model:route.id})).data.model,route.id);
+    const before=sent.length;
+    for(const invalid of [{messages:[{role:'user',content:[{type:'image_url',image_url:{url:'fixture'}}]}]},
+        {chat_template_kwargs:{unexpected:true}},{top_p:2},{temperature:-2},{stop:[]},{n:2},{max_completion_tokens:131073}]) {
+        assert.equal((await f.api('/v1/chat/completions',{...parameters,...invalid})).status,400);
+    }
+    assert.equal(sent.length,before);
+});

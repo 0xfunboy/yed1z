@@ -1,6 +1,15 @@
 export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity';
 
-export interface Profile {
+export interface GenerationOptions {
+  temperature?: number;
+  topP?: number;
+  stop?: string[];
+  enableThinking?: boolean;
+  reasoningEffort?: string;
+  templateReasoningEffort?: string;
+}
+
+export interface Profile extends GenerationOptions {
   id: string;
   name: string;
   kind: ProviderKind;
@@ -11,7 +20,6 @@ export interface Profile {
   args?: string[];
   contextWindow?: number;
   maxOutputTokens?: number;
-  temperature?: number;
   headers?: Record<string, string>;
   /** Non-secret environment overrides for CLI processes. */
   env?: Record<string, string>;

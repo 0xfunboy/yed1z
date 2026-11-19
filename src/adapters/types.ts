@@ -1,4 +1,4 @@
-import type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest } from './vendor/core/types.ts';
+import type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest, GenerationOptions } from './vendor/core/types.ts';
 
 export type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest };
 export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity';
@@ -16,7 +16,7 @@ export interface AdapterConnection {
   /** Service-managed native profile directory, never supplied by a client. */
   isolatedProfilePath?: string;
 }
-export interface ModelSelection { id: string; contextWindow?: number; maxOutputTokens?: number; temperature?: number; }
+export interface ModelSelection extends GenerationOptions { id: string; contextWindow?: number; maxOutputTokens?: number; }
 export interface DiscoveredModel {
   id: string;
   label: string;

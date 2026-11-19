@@ -9,6 +9,10 @@ const legacy: Record<string,string[]> = {
     'cuda-deepseek':['ds41-strata-cuda','ds41-strata','strata-ds41','deepseek-strata','deepseek-v4.1-flash-ist-das-2.00bpw','deepseek-rtx3090','kirei-strata-cuda3090','kirei-strata'],
     'cuda-glm':['glm-5.3-flash','glm53-flash','glm-5.3','glm5.3','glm','glm5','maya-glm','glm-rtx3090']
 };
+export function isLegacyModelName(providerId: string, model: string): boolean {
+    return Object.hasOwn(legacy, providerId) && legacy[providerId].includes(model.trim().toLowerCase());
+}
+
 export function aliasRoutes(config:Config,models:ModelRoute[]) {
     const aliases = new Map<string,ModelRoute[]>();
     for(const provider of config.providers) {

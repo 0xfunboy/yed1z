@@ -260,6 +260,15 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
     if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
     if (profile.maxOutputTokens !== undefined) body[url.hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens'] = profile.maxOutputTokens;
     if (profile.temperature !== undefined) body.temperature = profile.temperature;
+    if (profile.topP !== undefined) body.top_p = profile.topP;
+    if (profile.stop !== undefined) body.stop = profile.stop;
+    if (profile.enableThinking !== undefined || profile.templateReasoningEffort !== undefined) {
+      body.chat_template_kwargs = {
+        ...(profile.enableThinking !== undefined ? { enable_thinking: profile.enableThinking } : {}),
+        ...(profile.templateReasoningEffort !== undefined ? { reasoning_effort: profile.templateReasoningEffort } : {}),
+      };
+    }
+    if (profile.reasoningEffort !== undefined) body.reasoning_effort = profile.reasoningEffort;
     return body;
   }
   if (profile.kind === 'openai-responses') {
@@ -274,6 +283,8 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
     }
     const body: JsonObject = { model: profile.model, input, stream: true, store: false, include: ['reasoning.encrypted_content'] };
     if (request.tools.length) body.tools = request.tools.map(tool => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: false }));
+    if (profile.topP !== undefined) body.top_p = profile.topP;
+    if (profile.reasoningEffort !== undefined) body.reasoning = { effort: profile.reasoningEffort };
     if (profile.maxOutputTokens !== undefined) body.max_output_tokens = profile.maxOutputTokens;
     if (profile.temperature !== undefined) body.temperature = profile.temperature;
     return body;
@@ -313,6 +324,8 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
   const config: JsonObject = {};
   if (profile.maxOutputTokens !== undefined) config.maxOutputTokens = profile.maxOutputTokens;
   if (profile.temperature !== undefined) config.temperature = profile.temperature;
+  if (profile.topP !== undefined) config.topP = profile.topP;
+  if (profile.stop !== undefined) config.stopSequences = profile.stop;
   if (Object.keys(config).length) body.generationConfig = config;
   return body;
 }

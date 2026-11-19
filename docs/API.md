@@ -538,13 +538,16 @@ catalogo. Il campo `endpoints` indica `conversation` per una CLI nativa. Per una
 `POST /v1/chat/completions` accetta:
 
 - `model`: ID route, alias o nome sottostante univoco;
-- `messages`: massimo 200, ruoli `system`, `user`, `assistant`, `tool`;
-- `content`: testo o `null`, con i limiti di dimensione della rotta descritti sotto;
+- Fino a 200 messaggi con ruolo `system`, `developer`, `user`, `assistant` o `tool`. Il coordinator tratta `developer` come istruzione di sistema.
+- Il contenuto accetta testo, `null` o una lista di parti `{"type":"text","text":"…"}` concatenate in ordine. Le parti multimediali ricevono HTTP 400.
 - `tool_call_id` nei risultati `tool` e `tool_calls` nei messaggi `assistant`;
 - `tools`: massimo 32 definizioni `type:'function'` con `function.name`,
   `description` opzionale e oggetto `parameters`;
 - `stream:true` per SSE;
-- `max_completion_tokens` o `max_tokens`: da 1 a 32.000 token di risposta, con precedenza del primo.
+- Il limite di uscita usa `max_completion_tokens` con precedenza su `max_tokens`. Il valore minimo è uno. Il tetto ordinario è di 32.000 token. Un motore locale configurato con una capacità maggiore usa il limite di uscita dichiarato oppure, se manca, la finestra di contesto. L’effettivo spazio di generazione dipende anche dall’input.
+- Temperatura tra 0 e 2, `top_p` tra 0 e 1, fino a quattro sequenze `stop`. La chat OpenAI-compatible accetta `reasoning_effort` e le opzioni di template `enable_thinking` e `reasoning_effort`. La compatibilità delle opzioni dipende dal motore. Il gateway respinge le opzioni del template che non riconosce.
+
+Le risposte di Chat Completions e i chunk SSE identificano il modello, l’istante di creazione e la richiesta. Per una richiesta fissata a un nome storico, per esempio `qwen`, il campo `model` conserva il nome richiesto. `X-Yed1z-Route` identifica la rotta effettiva anche quando il client autorizza un fallback.
 
 In `/v1/chat/completions` e `/v1/responses` il corpo JSON completo può occupare fino a **7 MiB in UTF-8**.
 Per una rotta con finestra dichiarata inferiore a 128.000 token o sconosciuta, il testo di ciascun messaggio può contenere fino a 100.000 unità UTF-16. Il JSON dei messaggi e degli strumenti normalizzati può contenerne fino a 500.000 in tutto.
