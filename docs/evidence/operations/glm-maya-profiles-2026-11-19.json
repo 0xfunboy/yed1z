@@ -1,0 +1,205 @@
+{
+  "deployedBundleCommit": "7a05bf2f6e7e7005bd5edffeee184b78ad358728",
+  "serverSha256": "f64374d8f21b3314b50058d070129a0b93689e544db5f459bcf4f174fea1d3ae",
+  "url": "https://inference.yed1z.ai/v1/chat/completions",
+  "runAt": "2026-11-19T11:44:43.271287+00:00",
+  "auth": "Previously existing operator gateway key",
+  "publicTests": {
+    "glm-5.3-flash": {
+      "publicRow": {
+        "id": "glm-5.3-flash",
+        "underlying_model": "glm-5.3-flash",
+        "context_length": 131072,
+        "max_input_tokens": 122880,
+        "max_output_tokens": 8192
+      },
+      "JSONAnswer": "63",
+      "streamAnswer": "42",
+      "streamRequestedOutputTokens": 8192,
+      "streamEfforts": {
+        "none": {
+          "reasoningChars": 0,
+          "stableThinkingId": false
+        },
+        "low": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "medium": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "high": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "xhigh": {
+          "reasoningChars": 151,
+          "stableThinkingId": true
+        },
+        "max": {
+          "reasoningChars": 123,
+          "stableThinkingId": true
+        }
+      },
+      "tool": {
+        "name": "lookup_code",
+        "arguments": {
+          "station": "Oslo"
+        },
+        "finish": "tool_calls",
+        "clientResultRead": "PLUM-643"
+      },
+      "validPNG": {
+        "http": 409,
+        "code": "CAPABILITY"
+      }
+    },
+    "glm-5.3-flash-abliterated": {
+      "publicRow": {
+        "id": "glm-5.3-flash-abliterated",
+        "underlying_model": "glm-5.3-flash",
+        "context_length": 131072,
+        "max_input_tokens": 122880,
+        "max_output_tokens": 8192,
+        "variant": "abliterated"
+      },
+      "JSONAnswer": "63",
+      "streamAnswer": "42",
+      "streamRequestedOutputTokens": 8192,
+      "streamEfforts": {
+        "none": {
+          "reasoningChars": 0,
+          "stableThinkingId": false
+        },
+        "low": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "medium": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "high": {
+          "reasoningChars": 2,
+          "stableThinkingId": true
+        },
+        "xhigh": {
+          "reasoningChars": 87,
+          "stableThinkingId": true
+        },
+        "max": {
+          "reasoningChars": 151,
+          "stableThinkingId": true
+        }
+      },
+      "tool": {
+        "name": "lookup_code",
+        "arguments": {
+          "station": "Oslo"
+        },
+        "finish": "tool_calls",
+        "clientResultRead": "PLUM-643"
+      },
+      "validPNG": {
+        "http": 409,
+        "code": "CAPABILITY"
+      }
+    }
+  },
+  "distinctRoutes": true,
+  "conflictingFlags": {
+    "glm-5.3-flash": {
+      "http": 400,
+      "code": "MODEL_VARIANT"
+    },
+    "glm-5.3-flash-abliterated": {
+      "http": 400,
+      "code": "MODEL_VARIANT"
+    }
+  },
+  "withoutCredentials": {
+    "at": "2026-11-19T11:44:23.643921+00:00",
+    "model": "glm-5.3-flash-abliterated",
+    "publicBase": "https://inference.yed1z.ai/v1",
+    "catalog": 401,
+    "chat": 401,
+    "code": "unauthorized"
+  },
+  "nativeHealth": {
+    "model": "glm-5.3-flash",
+    "model_label": "GLM-5.3-Flash · Maya-XS",
+    "images": false,
+    "max_context": 131072,
+    "ablateAvailable": true,
+    "ablateDefault": false
+  },
+  "service": {
+    "active_strix": "qwen",
+    "in_flight": 0,
+    "active_aireward": "glm-5.3-flash",
+    "reservedStrix": 0
+  },
+  "scope": "Public HTTP results from synthetic requests. The native health endpoint describes engine capabilities; it does not report a per-request ablation flag. Context and output limits are catalog values; prompts were short.",
+  "responsesEndpoint": {
+    "glm-5.3-flash": {
+      "http": 200,
+      "output": "32",
+      "status": "completed",
+      "type": "response",
+      "outputTokens": 2
+    },
+    "glm-5.3-flash-abliterated": {
+      "http": 200,
+      "output": "32",
+      "status": "completed",
+      "type": "response",
+      "outputTokens": 2
+    }
+  },
+  "controlRoom": {
+    "browser": "Firefox 158.0.1",
+    "origin": "https://yed1z.ai/control",
+    "models": {
+      "glm-5.3-flash-abliterated": {
+        "name": "GLM-5.3 Flash Abliterated · Project Maya · Principale",
+        "mode": "chat",
+        "policy": "Modello fisso"
+      },
+      "glm-5.3-flash": {
+        "name": "GLM-5.3 Flash · Project Maya · Principale",
+        "mode": "chat",
+        "policy": "Modello fisso"
+      }
+    },
+    "sentInference": false
+  },
+  "editorExample": {
+    "url": "https://yed1z.ai/examples/vscode-local-models.json",
+    "sha256": "6a8e214343495002c54d2f581306303ee0e0b582485763274a94e6ab6570f0d0",
+    "schemaValidatedWithVSCode": [
+      "1.145.1",
+      "1.145.2",
+      "1.145.3",
+      "1.146.0",
+      "1.147.0"
+    ],
+    "pickerAndRequestSerializationCheckedWith": "VS Code 1.146.0 bundled Copilot Chat 0.74.0",
+    "maxMapsTo": "max"
+  },
+  "engineIdentity": {
+    "runtime": "Project Maya 1.1.66",
+    "installedCommit": "81b68a6c1da6aebeecf83f6f9ca33878258ef968",
+    "loadedQuantization": "Maya-XS",
+    "directionSha256": "ecf89232e06fd33a79c3b53fd489f9cda557ae8d40b10b6a4ee81f2837c7b6f8",
+    "nativeBinarySha256": "deadcb451f556824dfde800021a6b03bd658388858d02be03579bbfd16110b7b",
+    "perRequestModeReportedByEngine": false
+  },
+  "checks": {
+    "productionTests": 297,
+    "productionBuildAndSmoke": "pass",
+    "rc2CompatibilityCommit": "493b3ab0bb4d1e0c53a1b2ddc99c936215049012",
+    "rc2Tests": 324,
+    "rc2BuildAndSmoke": "pass"
+  }
+}

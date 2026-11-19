@@ -1,6 +1,6 @@
 # Provare i modelli nella Control Room
 
-Apri uno dei due modelli che il cluster segnalava come pronti il 19 novembre. Accedi con la tua chiave personale yed1z. In **Chat e squadra**, controlla il modello e l’account accanto al campo di testo e invia `Quanto fa 17 × 23? Rispondi solo con il numero.` La risposta attesa è **391**. Una nuova conversazione per ogni modello rende il confronto ripetibile. [Qwen · Dual Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM-5.3 Flash · RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm)
+Scegli il modello da provare. I due profili GLM condividono il motore Project Maya sulla RTX 3090. Accedi con la tua chiave personale yed1z. In **Chat e squadra**, controlla il modello e l’account accanto al campo di testo e invia `Quanto fa 17 × 23? Rispondi solo con il numero.` La risposta attesa è **391**. Una nuova conversazione per ogni modello rende il confronto ripetibile. [Qwen · Dual Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM-5.3 Flash standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM-5.3 Flash abliterato](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)
 
 | Che cosa vuoi provare | Apri |
 |---|---|
@@ -37,15 +37,21 @@ Sulla LAN lo stesso coordinator espone anche la porta storica 18561. Usa `/v1/ch
 
 Il 19 novembre 2026 il client ufficiale OpenAI Python ha verificato sul dominio pubblico il catalogo, la chat Qwen e lo streaming. Sullo stesso dominio il client `urllib` standard ha ricevuto un 403 Cloudflare con codice 1010 anche sull’health pubblico. Chi gestisce la zona può distinguere questo rifiuto dal 401 JSON che il gateway restituisce per una chiave assente o non valida. [Esiti del collaudo](evidence/operations/inference-api-2026-11-19.json) · [Cloudflare, errore 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
 
-## Profili Dual Strix in VS Code
+## Profili locali in VS Code
 
-Nel campo `models[].url` di un profilo `customendpoint` con `apiType: "chat-completions"` inserisci **l’URL completo** `https://inference.yed1z.ai/v1/chat/completions`. Usa la tua chiave personale del gateway nel profilo. Se usi già questi due profili, puoi aprire direttamente una nuova chat e sceglierne uno dal selettore.
+Nel campo `models[].url` di un profilo `customendpoint` con `apiType: "chat-completions"` inserisci **l’URL completo** `https://inference.yed1z.ai/v1/chat/completions`. Usa la tua chiave personale del gateway nel profilo. Se hai già Qwen e DeepSeek configurati, aggiungi all’array esistente il solo gruppo `RTX 3090 - GLM` e sostituisci `metti la tua` con la stessa chiave yed1z. Per una nuova installazione puoi copiare tutti e tre i gruppi. [Configurazione JSON per VS Code](https://yed1z.ai/examples/vscode-local-models.json)
 
 | Nome nel selettore | ID modello | Budget input | Budget output | Livelli di ragionamento del profilo |
 |---|---|---:|---:|---|
 | Dual Strix - Qwen | `qwen38-uncensored-gufo` | 187392 | 8192 | `none`, `low`, `medium`, `xhigh` |
 | Dual Strix - DeepSeek | `ds41-abliterated-q2-imatrix` | 124928 | 6144 | `none`, `low`, `medium`, `high`, `xhigh` |
+| RTX 3090 - GLM · standard | `glm-5.3-flash` | 122880 | 8192 | `none`, `low`, `high`, `max` |
+| RTX 3090 - GLM · abliterato | `glm-5.3-flash-abliterated` | 122880 | 8192 | `none`, `low`, `high`, `max` |
 
-Per una prova visuale, allega un PNG di un colore uniforme e chiedi «Di che colore è questa immagine?». Per provare gli strumenti, seleziona la modalità agente dell’editor e chiedi di leggere il titolo di un README presente nel progetto. L’editor gestisce l’accesso al file e restituisce il risultato al modello. Per provare il ragionamento, scegli `low` e invia un calcolo breve. Entrambi i modelli usano la stessa coppia di nodi Strix. Passare da uno all’altro può richiedere il caricamento del motore.
+GLM ha una finestra totale di 131072 token. Entrambe le voci supportano testo, streaming e strumenti del client. Sul motore installato `medium` corrisponde a `high` e `xhigh` a `max`. Per provare entrambi, seleziona la voce desiderata e chiedi «Quanto fa 7 × 9? Rispondi solo con il numero». Il profilo abliterato applica a ogni richiesta la direzione di abliterazione caricata da Maya. I due profili condividono i pesi, l’account, la quota e la prenotazione della GPU.
 
-Il collaudo ha chiesto i budget di uscita indicati nella tabella usando prompt brevi. Ha verificato la lettura di due PNG di colori diversi e la continuazione dopo il risultato di uno strumento. In una prova con Qwen inizialmente attivo, la prima risposta DeepSeek in streaming è arrivata in circa 142 secondi. Per integrazioni JSON pubbliche, se ricevi `503 MODEL_LOADING`, segui l’intestazione `Retry-After` prima di ripetere la richiesta. [Risultati del collaudo dei profili Dual Strix](evidence/operations/dual-strix-customendpoint-2026-11-19.json)
+Per una prova visuale con Qwen o DeepSeek, allega un PNG di un colore uniforme e chiedi «Di che colore è questa immagine?». Per provare gli strumenti, seleziona la modalità agente dell’editor e chiedi di leggere il titolo di un README presente nel progetto. L’editor gestisce l’accesso al file e restituisce il risultato al modello. Per provare il ragionamento, scegli `low` e invia un calcolo breve. Qwen e DeepSeek usano la stessa coppia di nodi Strix. Passare da uno all’altro può richiedere il caricamento del motore.
+
+Il collaudo Dual Strix ha chiesto i budget di uscita indicati nella tabella usando prompt brevi. Ha verificato la lettura di due PNG di colori diversi e la continuazione dopo il risultato di uno strumento. In una prova con Qwen inizialmente attivo, la prima risposta DeepSeek in streaming è arrivata in circa 142 secondi. Per integrazioni JSON pubbliche, se ricevi `503 MODEL_LOADING`, segui l’intestazione `Retry-After` prima di ripetere la richiesta. [Risultati del collaudo dei profili Dual Strix](evidence/operations/dual-strix-customendpoint-2026-11-19.json)
+
+Sul gateway pubblico entrambi i profili GLM hanno completato richieste JSON e streaming, una chiamata a strumento con il risultato restituito al modello e una richiesta Responses. La prova in Firefox ha verificato il modello selezionato da ciascun collegamento. Nel JSON di esempio il selettore di ragionamento GLM parte da `none`. Il motore usa `max` se il client omette il campo. [Risultati del collaudo GLM su RTX 3090](evidence/operations/glm-maya-profiles-2026-11-19.json)

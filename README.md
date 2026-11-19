@@ -1,6 +1,6 @@
 # yed1z · Control Room
 
-[Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm)
+[Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM abliterato su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 

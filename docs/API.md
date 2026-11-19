@@ -535,6 +535,12 @@ Usare l'ID per scegliere la quota. Il nome sottostante è accettato solo se non
 ambiguo; altrimenti `400 AMBIGUOUS_MODEL`. Le route native possono comparire nel
 catalogo. Il campo `endpoints` indica `conversation` per una CLI nativa. Per una richiesta fissata a questa rotta la facciata HTTP rifiuta il target nativo (`409 NATIVE_TARGET` se questo è il vincolo che fallisce).
 
+#### Profili GLM di Project Maya
+
+Per GLM su RTX 3090, `model: "glm-5.3-flash"` seleziona il profilo standard e `model: "glm-5.3-flash-abliterated"` quello abliterato. Il catalogo restituisce due ID di rotta e lo stesso `underlying_model`. Il campo `variant: "abliterated"` identifica il secondo profilo. Il coordinator invia al motore fisico `glm-5.3-flash` con `ablate: false` oppure `ablate: true` per la singola richiesta. La selezione funziona anche tramite `/v1/responses` e nel selettore di una conversazione di progetto.
+
+La richiesta può omettere `ablate`. Un valore esplicito incompatibile con il modello scelto riceve `400 MODEL_VARIANT`. Una richiesta che seleziona il modello abliterato può ruotare tra account autorizzati con lo stesso profilo. I due profili usano la medesima risorsa CUDA. Le chiavi storiche, l’alias `glm` e gli ID di rotta standard continuano a selezionare la modalità ordinaria. [Profili per VS Code](https://yed1z.ai/examples/vscode-local-models.json)
+
 #### Parametri di `POST /v1/chat/completions`
 
 - `model`: ID route, alias o nome sottostante univoco;
