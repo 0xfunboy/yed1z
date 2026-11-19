@@ -32,6 +32,8 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
 }
 export interface Config {
     defaultEmbeddingProviderId?: string;
+    defaultChatModel?: string;
+    inferenceListener?: { port: number; defaultChatModel: string };
     bind: string;
     port: number;
     publicOrigin?: string;
@@ -57,6 +59,14 @@ export function loadConfig(file: string): Config {
     const cfg = { ...base, ...raw } as Config;
     str(cfg.bind, 'Bind', 200);
     cfg.port = integer(cfg.port, 8081, 0, 65535);
+    if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
+    if (cfg.inferenceListener !== undefined) {
+        const listener = object(cfg.inferenceListener);
+        assert(typeof listener.port === 'number', 400, 'CONFIG', 'Porta di inferenza mancante.');
+        const port = integer(listener.port, 0, 0, 65535);
+        assert(port === 0 || port !== cfg.port, 400, 'CONFIG', 'Le porte del coordinator e di inferenza devono essere distinte.');
+        cfg.inferenceListener = { port, defaultChatModel: str(listener.defaultChatModel, 'Modello chat della porta di inferenza').trim() };
+    }
     cfg.telemetryIntervalMs = integer(cfg.telemetryIntervalMs, 10000, 1000, 300000);
     assert(typeof cfg.secureCookies === 'boolean' && typeof cfg.demo === 'boolean', 400, 'CONFIG', 'Flag configurazione non validi.');
     assert(cfg.publicDashboard === undefined || typeof cfg.publicDashboard === 'boolean', 400, 'CONFIG', 'publicDashboard deve essere booleano.');

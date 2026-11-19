@@ -78,6 +78,8 @@ export class Application {
     scheduler: Scheduler;
     orchestrator: Orchestrator;
     server: Server;
+    inferenceServer?: Server;
+    private acceptingRequests = false;
     staticDir: string;
     shutdown = new AbortController();
     timer?: NodeJS.Timeout;
@@ -128,8 +130,16 @@ export class Application {
             complete: options.complete
         });
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
-        this.server = createServer((req, res) => {
-            this.handle(req, res).catch(error => {
+        this.server = this.createHttpServer(false);
+        if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
+        const administrator = this.store.all<User>('user').find(u => u.role === 'admin');
+        if (administrator)
+            this.catalog.seed(administrator);
+    }
+
+    private createHttpServer(inferenceOnly: boolean): Server {
+        const server = createServer((req, res) => {
+            this.handle(req, res, inferenceOnly).catch(error => {
                 if (res.headersSent) {
                     res.end();
                     return;
@@ -142,12 +152,10 @@ export class Application {
                     process.stderr.write('[yed1z] ' + safeError(error) + '\n');
             });
         });
-        this.server.headersTimeout = 15000;
-        this.server.requestTimeout = 30000;
-        this.server.keepAliveTimeout = 5000;
-        const administrator = this.store.all<User>('user').find(u => u.role === 'admin');
-        if (administrator)
-            this.catalog.seed(administrator);
+        server.headersTimeout = 15000;
+        server.requestTimeout = 30000;
+        server.keepAliveTimeout = 5000;
+        return server;
     }
 
     user(req: IncomingMessage): { user: User; session?: string } {
@@ -291,9 +299,15 @@ export class Application {
         }).finally(()=>this.indexing.delete(key));
     }
 
-    async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    async handle(req: IncomingMessage, res: ServerResponse, inferenceOnly = false): Promise<void> {
+        assert(this.acceptingRequests, 503, 'NOT_READY', 'Coordinator non disponibile.');
         const url = new URL(req.url ?? '/', 'http://yed1z.local'), pathname = url.pathname, method = req.method ?? 'GET';
         assert(![...url.searchParams.keys()].some(k => /key|token|password|secret/i.test(k)), 400, 'AUTH', 'Credenziali nella query non ammesse.');
+
+        if (inferenceOnly) {
+            const allowed = ['/health', '/api/health', '/v1/models', '/v1/chat/completions', '/v1/responses'].includes(pathname);
+            assert(allowed, 404, 'NOT_FOUND', 'Endpoint non esposto sulla porta di inferenza.');
+        }
 
         if ((pathname === '/health' || pathname === '/api/health') && method === 'GET') {
             const active_model = this.activeEngines()[0]?.label ?? null;
@@ -381,7 +395,7 @@ export class Application {
 
         if (pathname.startsWith('/v1/')) {
             assert(!isGuest, 401, 'UNAUTHORIZED', 'Le API compatibili richiedono Bearer.');
-            await this.apiFacade(req, res, user, pathname);
+            await this.apiFacade(req, res, user, pathname, inferenceOnly ? this.config.inferenceListener?.defaultChatModel : this.config.defaultChatModel);
             return;
         }
 
@@ -1051,7 +1065,7 @@ export class Application {
         throw new AppError(404, 'NOT_FOUND', 'Risorsa non trovata.');
     }
 
-    async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string): Promise<void> {
+    async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
         assert(req.headers.authorization?.startsWith('Bearer '), 401, 'AUTH', 'Le API compatibili richiedono Bearer.');
         if (pathname === '/v1/models' && req.method === 'GET') {
             const models = this.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(this.config,models);
@@ -1074,7 +1088,8 @@ export class Application {
         assert((responses || pathname === '/v1/chat/completions') && req.method === 'POST', 404, 'NOT_FOUND', 'Endpoint non supportato.');
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
         const input = await body(req);
-        const selected = str(input.model, 'Modello'), available = this.catalog.models(user);
+        const missingModel = input.model === undefined || (typeof input.model === 'string' && !input.model.trim());
+        const selected = str(!responses && missingModel ? defaultChatModel : input.model, 'Modello'), available = this.catalog.models(user);
         const matches = matchApiModel(this.config, available, selected);
         assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
         let route = matches[0];
@@ -1215,10 +1230,21 @@ export class Application {
     }
 
     async listen(): Promise<number> {
-        await new Promise<void>((resolve, reject) => {
-            this.server.once('error', reject);
-            this.server.listen(this.config.port, this.config.bind, () => resolve());
+        const bind = (server: Server, port: number) => new Promise<void>((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(port, this.config.bind, () => {
+                server.off('error', reject);
+                resolve();
+            });
         });
+        try {
+            await bind(this.server, this.config.port);
+            if (this.inferenceServer) await bind(this.inferenceServer, this.config.inferenceListener!.port);
+        } catch (error) {
+            await this.closeHttpServers();
+            throw error;
+        }
+        this.acceptingRequests = true;
         void this.refreshEngines();
         this.timer = setInterval(() => {
             void this.refreshEngines();
@@ -1240,7 +1266,14 @@ export class Application {
         return (this.server.address() as { port: number }).port;
     }
 
+    private async closeHttpServers(): Promise<void> {
+        const servers = this.inferenceServer ? [this.server, this.inferenceServer] : [this.server];
+        await Promise.all(servers.filter(server => server.listening).map(server =>
+            new Promise<void>(resolve => server.close(() => resolve()))));
+    }
+
     async close(): Promise<void> {
+        this.acceptingRequests = false;
         clearInterval(this.timer);
         if (this.loadTimer) clearInterval(this.loadTimer);
         this.shutdown.abort();
@@ -1249,7 +1282,7 @@ export class Application {
             for (const stream of set)
                 stream.end();
         await this.orchestrator.close();
-        await new Promise<void>(resolve => this.server.close(() => resolve()));
+        await this.closeHttpServers();
         this.store.close();
     }
 }
@@ -1259,7 +1292,10 @@ async function main(): Promise<void> {
     assert(existsSync(file), 500, 'SETUP', 'Esegui prima node dist/cli.mjs init.');
     const app = new Application({ directory, config: loadConfig(file), staticDir: path.resolve(process.env.YED1Z_WEB_DIR ?? 'dist/web') });
     assert(app.store.all<User>('user').length, 500, 'SETUP', 'Nessun utente: esegui setup.');
-    const port = await app.listen();
+    const port = await app.listen().catch(async error => {
+        await app.close();
+        throw error;
+    });
     process.stdout.write(`yed1z ${VERSION} · http://${app.config.bind}:${port}\n`);
     let closing = false;
     const close = () => { if (closing) return; closing = true; void app.close().then(() => process.exit(0)); };
