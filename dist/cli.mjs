@@ -1849,9 +1849,21 @@ function requestBody(request, messages, url2) {
   if (profile2.kind === "openai-compatible") {
     const body2 = { model: profile2.model, messages: messages.map((message) => {
       if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
-      return { role: message.role, content: message.content || (message.toolCalls?.length ? null : ""), ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {} };
+      return {
+        role: message.role,
+        content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
+        ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
+        ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}
+      };
     }), stream: true, stream_options: { include_usage: true } };
-    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters,
+      strict: tool.strict
+    } }));
+    if (profile2.toolChoice !== void 0) body2.tool_choice = profile2.toolChoice;
+    if (profile2.parallelToolCalls !== void 0) body2.parallel_tool_calls = profile2.parallelToolCalls;
     if (profile2.maxOutputTokens !== void 0) body2[url2.hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
     if (profile2.topP !== void 0) body2.top_p = profile2.topP;
@@ -1876,7 +1888,9 @@ function requestBody(request, messages, url2) {
       }
     }
     const body2 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
-    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: false }));
+    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? false }));
+    if (profile2.toolChoice !== void 0) body2.tool_choice = typeof profile2.toolChoice === "string" ? profile2.toolChoice : { type: "function", name: profile2.toolChoice.function.name };
+    if (profile2.parallelToolCalls !== void 0) body2.parallel_tool_calls = profile2.parallelToolCalls;
     if (profile2.topP !== void 0) body2.top_p = profile2.topP;
     if (profile2.reasoningEffort !== void 0) body2.reasoning = { effort: profile2.reasoningEffort };
     if (profile2.maxOutputTokens !== void 0) body2.max_output_tokens = profile2.maxOutputTokens;
@@ -1949,7 +1963,13 @@ function chatUsage(value2) {
   const usage2 = object2(value2);
   const inputTokens = count2(usage2.prompt_tokens), outputTokens = count2(usage2.completion_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count2(object2(usage2.prompt_tokens_details).cached_tokens) };
+  const reasoningTokens = count2(object2(usage2.completion_tokens_details).reasoning_tokens);
+  return {
+    inputTokens,
+    outputTokens,
+    cachedInputTokens: count2(object2(usage2.prompt_tokens_details).cached_tokens),
+    ...reasoningTokens !== void 0 ? { reasoningTokens } : {}
+  };
 }
 function responsesUsage(value2) {
   const usage2 = object2(value2);
@@ -1970,7 +1990,12 @@ function contentText(value2) {
 function inlineError(value2) {
   if (value2.error) {
     const error = object2(value2.error);
-    throw new HttpProviderError(string(error.message) || string(value2.error) || "The provider reported a stream error.", { code: string(error.code) || void 0 });
+    const code = string(error.code);
+    const status2 = count2(error.status) ?? count2(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
+    throw new HttpProviderError(string(error.message) || string(value2.error) || "The provider reported a stream error.", {
+      code: code || void 0,
+      status: status2 !== void 0 && Number.isInteger(status2) && status2 >= 400 && status2 <= 599 ? status2 : void 0
+    });
   }
 }
 function engineTiming(value2) {
@@ -1986,6 +2011,7 @@ function engineTiming(value2) {
 }
 async function chatStream(events, request) {
   let text2 = "", finishReason, usage2, done = false;
+  let reasoningContent = "";
   let timing = {};
   const calls = /* @__PURE__ */ new Map();
   for await (const event of events) {
@@ -2002,6 +2028,11 @@ async function chatStream(events, request) {
     if (!choice) continue;
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
     const delta = object2(choice.delta);
+    const reasoning = string(delta.reasoning_content);
+    if (reasoning) {
+      reasoningContent = append(reasoningContent, reasoning);
+      request.onReasoning?.(reasoning);
+    }
     const added = contentText(delta.content) || string(delta.refusal);
     if (added) {
       text2 = append(text2, added);
@@ -2011,19 +2042,40 @@ async function chatStream(events, request) {
       const part = object2(raw), fn = object2(part.function), index = count2(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
       const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
+      const outgoing = { index };
+      if (!calls.has(index)) outgoing.type = "function";
       const id2 = string(part.id);
       if (id2) {
         if (call.id && call.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
+        if (!call.id) outgoing.id = id2;
         call.id = id2;
       }
-      call.name = append(call.name, string(fn.name), 256);
-      call.arguments = append(call.arguments, string(fn.arguments), MAX_ARGUMENT_CHARS);
+      if (typeof fn.name === "string" || typeof fn.arguments === "string") {
+        outgoing.function = {};
+        if (typeof fn.name === "string") {
+          call.name = append(call.name, fn.name, 256);
+          outgoing.function.name = fn.name;
+        }
+        if (typeof fn.arguments === "string") {
+          call.arguments = append(call.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
+          outgoing.function.arguments = fn.arguments;
+        }
+      }
       calls.set(index, call);
+      request.onToolDelta?.(outgoing);
     }
   }
   if (!done && !finishReason) throw new HttpProviderError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
-  return { text: text2, toolCalls: checkedCalls([...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call), finishReason), usage: usage2, finishReason, engineTiming: timing };
+  const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
+  const toolCalls = checkedCalls(ordered.map(([, call]) => call), finishReason);
+  for (const [offset, [index, call]] of ordered.entries()) {
+    const trailing = { index };
+    if (!call.id) trailing.id = toolCalls[offset].id;
+    if (!call.arguments.trim()) trailing.function = { arguments: "{}" };
+    if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
+  }
+  return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage2, finishReason, engineTiming: timing };
 }
 function chatJson(value2, request) {
   inlineError(value2);
@@ -2031,14 +2083,19 @@ function chatJson(value2, request) {
   if (!Object.keys(choice).length) throw new HttpProviderError("The provider returned no completion choice.");
   const message = object2(choice.message), finishReason = string(choice.finish_reason) || void 0;
   const text2 = contentText(message.content) || string(message.refusal);
-  if (text2.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
+  const reasoningContent = string(message.reasoning_content);
+  if (text2.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
     const call = object2(raw), fn = object2(call.function);
     return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
+  if (reasoningContent) request.onReasoning?.(reasoningContent);
   if (text2) request.onText(text2);
-  return { text: text2, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
+  for (const [index, call] of toolCalls.entries()) {
+    request.onToolDelta?.({ index, id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } });
+  }
+  return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
 function responseOutput(value2) {
   return array(value2.output).map(object2).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
@@ -2332,6 +2389,8 @@ function profile(connection, model) {
     enableThinking: model.enableThinking,
     reasoningEffort: model.reasoningEffort,
     templateReasoningEffort: model.templateReasoningEffort,
+    toolChoice: model.toolChoice,
+    parallelToolCalls: model.parallelToolCalls,
     ...connection.baseUrl ? { baseUrl: connection.baseUrl } : {},
     ...connection.command ? { command: connection.command } : {},
     ...connection.args ? { args: connection.args } : {},
@@ -2365,6 +2424,8 @@ async function complete(request) {
       messages: request.messages,
       tools: request.tools ?? [],
       signal: request.signal,
+      onReasoning: request.onReasoning,
+      onToolDelta: request.onToolDelta,
       onText: (text2) => {
         first ??= performance3.now();
         request.onText(text2);
@@ -2380,7 +2441,16 @@ async function complete(request) {
     }
     const quota = unknownQuota();
     if (result2.remainingRequests !== void 0) Object.assign(quota, { state: result2.remainingRequests === 0 ? "limited" : "known", source: "provider-headers", remainingRequests: result2.remainingRequests });
-    return { text: result2.text, toolCalls: result2.toolCalls, usage: result2.usage, finishReason: result2.finishReason, providerMetadata: result2.providerMetadata, metrics, quota };
+    return {
+      text: result2.text,
+      ...result2.reasoningContent !== void 0 ? { reasoningContent: result2.reasoningContent } : {},
+      toolCalls: result2.toolCalls,
+      usage: result2.usage,
+      finishReason: result2.finishReason,
+      providerMetadata: result2.providerMetadata,
+      metrics,
+      quota
+    };
   } catch (error) {
     request.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {
@@ -4248,8 +4318,8 @@ var Catalog = class {
         this.store.put("model", { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
       for (const m of models ?? []) {
         const old = this.store.all("model").find((r) => r.accountId === a.id && r.model === m.model);
-        const legacyEmpty = old && !old.capabilitiesOverridden && old.capabilitySource === "operator" && old.discoveryStatus === void 0 && !old.capabilities.length;
-        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (legacyEmpty ? void 0 : old?.capabilities) ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== "missing" && (!native || old?.discoveryStatus === "present" || old?.discoveryStatus === void 0 && old?.enabled === true) });
+        const useSeed = !old || !old.capabilitiesOverridden && old.capabilitySource === "operator" && old.discoveryStatus === void 0;
+        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== "missing" && (!native || old?.discoveryStatus === "present" || old?.discoveryStatus === void 0 && old?.enabled === true) });
       }
     }
   }
@@ -4428,7 +4498,7 @@ var Catalog = class {
       }
       if (result2.models.length) {
         return result2.models.map((m) => {
-          const old = known.find((k) => k.model === m.id), keepDeclaration = old?.capabilitySource === "operator" && !m.capabilities.length;
+          const old = known.find((k) => k.model === m.id), keepDeclaration = old?.capabilitiesOverridden || old?.capabilitySource === "operator" && !m.capabilities.length;
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old.capabilities : m.capabilities, capabilitySource: keepDeclaration ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
