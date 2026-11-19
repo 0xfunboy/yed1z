@@ -90,7 +90,7 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
     headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { app, config, owner, route, account, workspace, request };
+  return { app, config, owner, route, account, workspace, url, request };
 }
 
 test('pinned Chat streams send SSE comments during cold activation and idle generation without consuming the first role', { timeout: 10000 }, async t => {
@@ -145,6 +145,56 @@ test('pinned stream activation errors use HTTP before output and SSE errors afte
   assert.equal(late.status, 200);
   const [failure] = await readChatStream(late);
   assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
+});
+
+test('slow pinned Cloudflare JSON cold starts return a retry receipt and hold the lease without running the old prompt', { timeout: 10000 }, async t => {
+  const prompts: string[] = [];
+  const f = await fixture(t, { completion: async request => {
+    prompts.push(request.messages[0].content);
+    return result('Ready');
+  } });
+  let started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>(), cold = true;
+  t.mock.method(f.app.catalog, 'activate', async (_provider: string, _signal: AbortSignal, status: (message: string) => void) => {
+    status(cold ? 'Attivazione del modello configurato' : 'ready');
+    started.resolve();
+    await release.promise;
+  });
+  const send = (text: string, edge: boolean) => fetch(f.url + '/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + f.owner.token, 'Content-Type': 'application/json', Connection: 'close', ...(edge ? { 'CF-Ray': '1234567890123456-MXP' } : {}) },
+    body: JSON.stringify({ model: f.route.id, messages: [{ role: 'user', content: text }] }),
+  });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  try {
+    const pending = send('original', true);
+    await started.promise;
+    t.mock.timers.tick(89_999);
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 1);
+    t.mock.timers.tick(1);
+    const loading = await pending;
+    assert.equal(loading.status, 503); assert.equal(loading.headers.get('retry-after'), '45');
+    assert.equal((await loading.json()).error.code, 'MODEL_LOADING');
+    assert.deepEqual(prompts, []); assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 1);
+    release.resolve();
+    await new Promise<void>(done => setImmediate(done));
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0); assert.deepEqual(prompts, []);
+    for (const [label, edge, needsLaunch, elapsed] of [
+      ['explicit warm retry', true, false, 100_000],
+      ['fast cold launch', true, true, 30_000],
+      ['direct cold client', false, true, 110_000],
+    ] as const) {
+      started = Promise.withResolvers<void>(); release = Promise.withResolvers<void>(); cold = needsLaunch;
+      const retry = send(label, edge);
+      await started.promise;
+      t.mock.timers.tick(elapsed);
+      release.resolve();
+      const response = await retry;
+      assert.equal(response.status, 200); assert.equal((await response.json()).choices[0].message.content, 'Ready');
+    }
+    assert.deepEqual(prompts, ['explicit warm retry', 'fast cold launch', 'direct cold client']);
+  } finally {
+    release.resolve(); t.mock.timers.reset();
+  }
 });
 
 test('model listing identifies account-specific routes and rejects an ambiguous underlying model without choosing a quota silently', { timeout: 10000 }, async t => {
@@ -216,6 +266,10 @@ test('long-context Chat Completions and Responses forward full messages only to 
   f.app.catalog.quota(largeAccount, { state: 'limited', source: 'provider-headers', observedAt: now(), retryAfterMs: 60000 });
   const fallback = await f.request('/v1/chat/completions', { model: large.id, messages, routing: { strategy: 'auto', fallbackRouteIds: [f.route.id], maxWaitMs: 0 } });
   assert.notEqual(fallback.status, 200, 'Oversized inputs must never fall back to a short-context route');
+  const largeSchema = { type: 'object', properties: { contentParts: { type: 'string', description: 'x'.repeat(520000) } } };
+  const schemaRequest = await f.request('/v1/chat/completions', {model: f.route.id, messages: [{role: 'user', content: 'Hello'}],
+    tools: [{type: 'function', function: {name: 'lookup', parameters: largeSchema}}]});
+  assert.equal(schemaRequest.status, 413);
   assert.equal(received.length, 5);
 });
 

@@ -1138,7 +1138,7 @@ export class Application {
         const hasImages = messages.some(message => message.contentParts?.some(part => part.type === 'image_url'));
         const requiredCapabilities = [...(tools.length ? ['tools'] : []), ...(hasImages ? ['vision'] : [])];
         // Text, tool arguments and schemas consume context. Image bytes have a separate HTTP size limit.
-        const textSize = JSON.stringify({ messages, tools }, (key, value) => key === 'contentParts' ? undefined : value).length;
+        const textSize = JSON.stringify({ messages: messages.map(({contentParts, ...textMessage}) => textMessage), tools }).length;
         const needsLargeWindow = messages.some(message => message.content.length > STANDARD_MESSAGE_CHARS) || textSize > STANDARD_CONTEXT_CHARS;
         assert(largeWindow || !needsLargeWindow, 413, 'SIZE', 'Contesto troppo grande.');
         const controller = new AbortController();
@@ -1154,6 +1154,8 @@ export class Application {
         const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
         const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
         const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: 'pinned', fallbackRouteIds: [] });
+        const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
+            ? Date.now() + 90_000 : undefined;
         let remaining = [...new Set([route.id,...(preferences.strategy==='auto' ? preferences.fallbackRouteIds : [])])];
         const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
         const created = Math.floor(Date.now() / 1000);
@@ -1167,6 +1169,9 @@ export class Application {
             res.setHeader('X-Yed1z-Queue-Ms', String(lease.waitMs));
             let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
             let heartbeat: NodeJS.Timeout | undefined;
+            let loadingTimer: NodeJS.Timeout | undefined;
+            let repliedLoading = false;
+            const stopLoadingTimer = () => { if (loadingTimer) clearTimeout(loadingTimer); };
             const stopHeartbeat = () => { if (heartbeat) clearInterval(heartbeat); };
             const begin = () => { if (!streamed) {
                 res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
@@ -1205,7 +1210,20 @@ export class Application {
                 }
                 await this.catalog.activate(route.providerId, signal, status => {
                     if (!streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();
+                    // Only the controller recipe holds this lease through a disconnected client's launch.
+                    if (status === 'Attivazione del modello configurato' && coldJsonDeadline !== undefined && !loadingTimer) {
+                        loadingTimer = setTimeout(() => {
+                            if (signal.aborted || res.destroyed || res.headersSent) return;
+                            repliedLoading = true;
+                            res.setHeader('Retry-After', '45');
+                            sendHttpError(res, new AppError(503, 'MODEL_LOADING', 'Caricamento del modello in corso. Riprova tra 45 secondi.'), true);
+                        }, Math.max(0, coldJsonDeadline - Date.now()));
+                        loadingTimer.unref();
+                        signal.addEventListener('abort', stopLoadingTimer, { once: true });
+                    }
                 }, this.shutdown.signal);
+                stopLoadingTimer();
+                if (repliedLoading) return;
                 signal.throwIfAborted();
                 inferenceStarted = true;
                 const legacyProvider = isLegacyModelName(route.providerId, selected) ? route.providerId : undefined;
@@ -1257,7 +1275,7 @@ export class Application {
                     json(res, 200, { ...envelope, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: result.text || null, ...(result.reasoningContent ? {reasoning_content:result.reasoningContent} : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finish }], usage });
             }
             catch (error) {
-                if (res.destroyed) return;
+                if (repliedLoading || res.destroyed) return;
                 if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL'].includes(error.code)) throw error;
                 const details = error as {
                     status?: number;
@@ -1285,6 +1303,8 @@ export class Application {
                 }
             }
             finally {
+                stopLoadingTimer();
+                signal.removeEventListener('abort', stopLoadingTimer);
                 stopHeartbeat();
                 signal.removeEventListener('abort', stopHeartbeat);
                 this.inFlightCount = Math.max(0, this.inFlightCount - 1);
