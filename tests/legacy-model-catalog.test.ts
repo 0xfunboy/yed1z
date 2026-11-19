@@ -29,7 +29,7 @@ test('historical model IDs survive catalog discovery, account delegation and cas
     const models = async () => {
         const response = await fetch('http://127.0.0.1:'+port+'/v1/models',{headers:{authorization:'Bearer '+peer.token}});
         assert.equal(response.status,200);
-        return (await response.json()).data as {id:string; route_id?:string; created:number; max_output_tokens?:number}[];
+        return (await response.json()).data as {id:string; route_id?:string; created:number; max_output_tokens?:number; max_input_tokens?:number}[];
     };
     const chat = (model:string) => fetch('http://127.0.0.1:'+port+'/v1/chat/completions',{method:'POST',
         headers:{authorization:'Bearer '+peer.token,'content-type':'application/json'},
@@ -40,6 +40,7 @@ test('historical model IDs survive catalog discovery, account delegation and cas
     const legacy = rows.find(record=>record.id==='qwen38-uncensored-gufo');
     assert.equal(legacy?.route_id,route.id);
     assert.equal(legacy?.max_output_tokens,8192);
+    assert.equal(legacy?.max_input_tokens,187392);
     assert(rows.some(record=>record.id===route.id));
     assert(rows.every(record=>Number.isInteger(record.created)));
     assert.equal((await chat('  QWEN38  ')).status,200);

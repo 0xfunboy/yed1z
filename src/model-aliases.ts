@@ -46,7 +46,7 @@ export function legacyCatalogEntries(aliases: Map<string, ModelRoute[]>) {
             const route = routes[0];
             const output = Math.min(route.maxOutputTokens ?? outputBudget, outputBudget, route.contextWindow ?? outputBudget);
             entries.push({ id: name, route, max_output_tokens: output,
-                max_input_tokens: route.contextWindow ? route.contextWindow - output : undefined });
+                max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output, providerId === 'strix-qwen' ? 187392 : Infinity) : undefined });
         }
     }
     return entries;

@@ -58,13 +58,13 @@
     {
       "id":"strix-deepseek","label":"DeepSeek · Dual Strix","kind":"openai-compatible","tag":"cluster","baseUrl":"http://127.0.0.1:18231/v1","enabled":true,
       "nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
-      "models":[{"model":"deepseek-v4.1-flash","label":"DeepSeek V4.1 · Dual Strix","contextWindow":131072,"capabilities":["chat","tools"]}],
+      "models":[{"model":"deepseek-v4.1-flash","label":"DeepSeek V4.1 · Dual Strix","contextWindow":131072,"capabilities":["chat","tools","vision"]}],
       "activation":{"targetId":"coordinator","recipeId":"strix-deepseek","modelsUrl":"http://127.0.0.1:18231/v1/models","expectedModel":"deepseek-v4.1-flash","timeoutMs":300000}
     },
     {
       "id":"strix-qwen","label":"Qwen · Strix","kind":"openai-compatible","tag":"cluster","baseUrl":"http://127.0.0.1:18562/v1","enabled":true,
       "nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
-      "models":[{"model":"qwen38-uncensored-gufo","label":"Qwen · Gufo Strix 01","contextWindow":187392,"capabilities":["chat","tools"]}],
+      "models":[{"model":"qwen38-uncensored-gufo","label":"Qwen · Gufo Strix 01","contextWindow":196608,"capabilities":["chat","tools","vision"]}],
       "activation":{"targetId":"coordinator","recipeId":"strix-qwen","modelsUrl":"http://127.0.0.1:18562/v1/models","expectedModel":"qwen38-uncensored-gufo","timeoutMs":300000}
     },
     {

@@ -40,8 +40,9 @@ export class Catalog {
                 this.store.put('model', { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
             for (const m of models ?? []) {
                 const old = this.store.all<ModelRoute>('model').find(r => r.accountId === a.id && r.model === m.model);
-                const legacyEmpty = old && !old.capabilitiesOverridden && old.capabilitySource==='operator' && old.discoveryStatus===undefined && !old.capabilities.length;
-                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (legacyEmpty ? undefined : old?.capabilities) ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== 'missing' && (!native || old?.discoveryStatus === 'present' || (old?.discoveryStatus === undefined && old?.enabled === true)) });
+                // A seed can evolve until discovery or an operator takes ownership of the capabilities.
+                const useSeed = !old || (!old.capabilitiesOverridden && old.capabilitySource === 'operator' && old.discoveryStatus === undefined);
+                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus: old?.discoveryStatus, enabled: p.enabled && !old?.archived && old?.discoveryStatus !== 'missing' && (!native || old?.discoveryStatus === 'present' || (old?.discoveryStatus === undefined && old?.enabled === true)) });
             }
         }
     }
@@ -233,7 +234,7 @@ export class Catalog {
             }
             if (result.models.length) {
                 return result.models.map(m => {
-                    const old = known.find(k => k.model === m.id), keepDeclaration = old?.capabilitySource === 'operator' && !m.capabilities.length;
+                    const old = known.find(k => k.model === m.id), keepDeclaration = old?.capabilitiesOverridden || (old?.capabilitySource === 'operator' && !m.capabilities.length);
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: keepDeclaration ? old!.capabilities : m.capabilities, capabilitySource: keepDeclaration ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
