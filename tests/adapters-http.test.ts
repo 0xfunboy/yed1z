@@ -17,6 +17,27 @@ const signal = () => AbortSignal.timeout(5000);
 function conn(url: string, kind: AdapterConnection['kind'] = 'openai-compatible'): AdapterConnection { return { id: 'connection', label: 'Account A', kind, baseUrl: url }; }
 function json(res: ServerResponse, value: unknown) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); }
 
+test('Maya profiles send the native model and their own explicit mode on each request', async () => {
+  const upstream: Array<Record<string, unknown>> = [];
+  const app = await server(async (req, res) => {
+    assert.equal(req.url, '/v1/chat/completions');
+    upstream.push(await body(req));
+    json(res, { choices: [{ message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] });
+  });
+  try {
+    const base = conn(app.url + '/v1', 'openai-compatible');
+    const baseModel = 'glm-5.3-flash', variant = baseModel + '-abliterated';
+    const call = (connection: AdapterConnection, id: string) => complete({ connection, model: { id },
+      messages: [{role: 'user', content: 'Say OK.'}], signal: signal(), onText: () => {} });
+    for (const ablate of [true, false, true]) {
+      assert.equal((await call({...base, maya: {baseModel, ablate}}, ablate ? variant : baseModel)).text, 'OK');
+    }
+    await call(base, variant);
+    assert.deepEqual(upstream.map(req => [req.model, Object.hasOwn(req, 'ablate'), req.ablate]),
+      [[baseModel, true, true], [baseModel, true, false], [baseModel, true, true], [variant, false, undefined]]);
+  } finally { await app.close(); }
+});
+
 test('Chat Completions preserves image position, function selection and signed-in tool conversations', async () => {
   const parts: ChatContentPart[] = [
     { type: 'text', text: 'First' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==', detail: 'low' } }, { type: 'text', text: 'Last' },

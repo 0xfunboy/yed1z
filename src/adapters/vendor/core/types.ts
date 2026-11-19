@@ -11,11 +11,15 @@ export interface GenerationOptions {
   parallelToolCalls?: boolean;
 }
 
+/** Server-selected operating mode of a Project Maya model. */
+export interface MayaModel { baseModel: string; ablate: boolean; }
+
 export interface Profile extends GenerationOptions {
   id: string;
   name: string;
   kind: ProviderKind;
   model: string;
+  maya?: MayaModel;
   accountId: string;
   baseUrl?: string;
   command?: string;

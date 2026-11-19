@@ -253,7 +253,8 @@ function prepareHistory(request: CompletionRequest, url: URL): Message[] {
 function requestBody(request: CompletionRequest, messages: Message[], url: URL): JsonObject {
   const profile = request.profile;
   if (profile.kind === 'openai-compatible') {
-    const body: JsonObject = { model: profile.model, messages: messages.map(message => {
+    const body: JsonObject = { model: profile.maya?.baseModel ?? profile.model,
+      ...(profile.maya ? { ablate: profile.maya.ablate } : {}), messages: messages.map(message => {
       if (message.role === 'tool') return { role: 'tool', tool_call_id: message.toolCallId, content: message.content };
       return {
         role: message.role, content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : '')),

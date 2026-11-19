@@ -1,4 +1,4 @@
-import type { Message, ToolDefinition, ToolCall, ChatToolDelta, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest, GenerationOptions } from './vendor/core/types.ts';
+import type { Message, ToolDefinition, ToolCall, ChatToolDelta, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest, GenerationOptions, MayaModel } from './vendor/core/types.ts';
 
 export type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest };
 export type { ChatContentPart, ChatToolDelta } from './vendor/core/types.ts';
@@ -11,6 +11,7 @@ export interface AdapterConnection {
   kind: AdapterKind;
   baseUrl?: string;
   accountId?: string;
+  maya?: MayaModel;
   command?: string;
   args?: string[];
   env?: Record<string, string>;

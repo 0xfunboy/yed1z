@@ -11,6 +11,7 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
   const kind = connection.kind === 'cluster' || connection.kind === 'gemrouter' ? 'openai-compatible' : connection.kind;
   if (kind === 'ollama') throw new Error('Ollama uses its native adapter.');
   return { id: connection.id, name: connection.label, kind, accountId: connection.accountId ?? connection.id, model: model.id,
+    ...(connection.kind === 'openai-compatible' && connection.maya ? { maya: connection.maya } : {}),
     contextWindow: model.contextWindow, maxOutputTokens: model.maxOutputTokens, temperature: model.temperature,
     topP: model.topP, stop: model.stop, enableThinking: model.enableThinking,
     reasoningEffort: model.reasoningEffort, templateReasoningEffort: model.templateReasoningEffort,
