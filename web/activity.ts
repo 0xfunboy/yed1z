@@ -1,3 +1,4 @@
+import { translator } from './language.ts';
 import type { Bootstrap, Project, Run } from '../src/contracts.ts';
 
 export type ActivityDestination = 'knowledge' | 'orchestrator' | 'models' | 'team' | 'evidence';
@@ -20,6 +21,7 @@ const phases: Record<string, string> = {
 
 /** A view of observed state, never a simulated progress indicator. */
 export function activityView(document: Document, data: Bootstrap, options: ActivityOptions): HTMLElement {
+  const t = translator(document);
   const create = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] => {
     const element = document.createElement(tag); element.className = className;
     if (text !== undefined) element.textContent = text;
@@ -35,22 +37,22 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const done = run?.tasks.filter(task => task.status === 'succeeded').length ?? 0;
   const evidence = data.evidence.filter(item => item.runId === run?.id);
   const usedRoutes = [...new Set(run?.tasks.filter(task => task.status === 'running').map(task => task.routeId) ?? [])];
-  const modelLabels = usedRoutes.map(id => data.models.find(model => model.id === id)?.label ?? 'Modello precedente');
-  const title = waiting ? run!.phase : run ? phases[run.status] ?? run.phase : 'Il tuo sistema, pronto a lavorare';
+  const modelLabels = usedRoutes.map(id => data.models.find(model => model.id === id)?.label ?? t('Modello precedente'));
+  const title = waiting ? run!.phase : run ? phases[run.status] ? t(phases[run.status]!) : run.phase : t('Il tuo sistema, pronto a lavorare');
   const section = create('section', `hud-activity ${options.expanded ? 'expanded' : ''}`);
   section.dataset.phase = waiting ? 'queued' : run?.status ?? 'idle';
-  section.setAttribute('aria-label', 'Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze');
+  section.setAttribute('aria-label', t('Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze'));
   const head = create('header', 'hud-section-head');
   const caption = create('span', 'hud-section-label', options.expanded ? 'SEC.01 / COMMAND FABRIC' : 'LIVE / COMMAND FABRIC');
   const state = create('span', 'hud-phase', title); state.prepend(create('i', `status-dot ${active ? 'active' : run?.status === 'failed' ? 'error' : ''}`));
   head.append(caption, state);
   const flow = create('div', 'activity-flow');
   const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: string }> = [
-    { id: 'knowledge', index: '01', label: 'KNOWLEDGE', value: sources.size ? `${sources.size} fonti incluse` : `${memories + files} risorse`, detail: `${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: '▤' },
-    { id: 'orchestrator', index: '02', label: 'ORCHESTRATORE', value: options.serviceReply ? 'Risposta del servizio' : waiting ? 'Attende una risorsa' : run ? run.mode === 'chat' ? 'Risposta diretta' : 'Coordina la squadra' : 'In ascolto', detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: '◈' },
-    { id: 'models', index: '03', label: 'INFERENZA', value: options.serviceReply ? 'Nessuna inferenza' : modelLabels[0] ?? options.routeLabel ?? 'Scegli un modello', detail: options.serviceReply ? 'Risposta deterministica del servizio' : modelLabels.length > 1 ? `${modelLabels.length} modelli coinvolti` : 'Modello e account selezionati', state: '', glyph: '⬡' },
-    { id: 'team', index: '04', label: 'AGENTI', value: running ? `${running} al lavoro` : run?.tasks.length ? `${done}/${run.tasks.length} completati` : 'Su richiesta', detail: run?.mode === 'chat' ? 'Chat diretta, senza pianificazione' : 'Dipendenze e controllo dei task', state: active && running ? 'live' : '', glyph: '⌘' },
-    { id: 'evidence', index: '05', label: 'EVIDENZE', value: evidence.length ? `${evidence.filter(item => item.ok).length}/${evidence.length} positive` : 'Nessuna verifica', detail: run?.releasedAt ? 'Rilascio registrato' : 'Test, review e risultati reali', state: run?.status === 'verifying' || run?.status === 'deploying' ? 'live' : '', glyph: '✓' },
+    { id: 'knowledge', index: '01', label: 'KNOWLEDGE', value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: '▤' },
+    { id: 'orchestrator', index: '02', label: t('ORCHESTRATORE'), value: options.serviceReply ? t('Risposta del servizio') : waiting ? t('Attende una risorsa') : run ? run.mode === 'chat' ? t('Risposta diretta') : t('Coordina la squadra') : t('In ascolto'), detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: '◈' },
+    { id: 'models', index: '03', label: t('INFERENZA'), value: options.serviceReply ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: options.serviceReply ? t('Risposta deterministica del servizio') : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: '⬡' },
+    { id: 'team', index: '04', label: t('AGENTI'), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t('Su richiesta'), detail: run?.mode === 'chat' ? t('Chat diretta, senza pianificazione') : t('Dipendenze e controllo dei task'), state: active && running ? 'live' : '', glyph: '⌘' },
+    { id: 'evidence', index: '05', label: t('EVIDENZE'), value: evidence.length ? t`${evidence.filter(item => item.ok).length}/${evidence.length} positive` : t('Nessuna verifica'), detail: run?.releasedAt ? t('Rilascio registrato') : t('Test, review e risultati reali'), state: run?.status === 'verifying' || run?.status === 'deploying' ? 'live' : '', glyph: '✓' },
   ];
   for (const node of nodes) {
     const button = create('button', `activity-node ${node.state}`);
@@ -64,7 +66,7 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
     flow.append(button);
   }
   const footer = create('footer', 'activity-caption');
-  footer.append(create('span', '', data.demo ? 'DATI DI ESEMPIO' : 'STATO OSSERVATO DAL COORDINATOR'), create('span', '', run ? `RUN ${run.id.slice(-8).toUpperCase()}` : 'L’attività compare quando avvii una richiesta'));
+  footer.append(create('span', '', data.demo ? t('DATI DI ESEMPIO') : t('STATO OSSERVATO DAL COORDINATOR')), create('span', '', run ? `RUN ${run.id.slice(-8).toUpperCase()}` : t('L’attività compare quando avvii una richiesta')));
   section.append(head, flow, footer);
   return section;
 }

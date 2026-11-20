@@ -391,7 +391,11 @@ test('il flusso HUD distingue attesa e attività, gli impulsi arrivano dagli eve
   assert.match(root.querySelector('#activity-strip')!.textContent!, /In attesa di risorse/);
   api.emit({ type: 'task.delta', taskId: 't2', data: { delta: 'test', offset: 0 } });
   assert.equal(root.querySelector('#activity-strip [data-activity-node="models"]')!.classList.contains('packet'), true);
-  click('#fx-toggle'); assert.equal(root.dataset.motion, 'off');
+  click('#appearance-settings');
+  const form = root.querySelector<HTMLFormElement>('.appearance-dialog form')!;
+  form.querySelector<HTMLSelectElement>('#appearance-motion')!.value = 'off';
+  form.requestSubmit();
+  assert.equal(root.dataset.motion, 'off');
   api.emit({ type: 'context.warning', taskId: 't2', message: 'Ricerca lessicale' });
   assert.equal(root.querySelector('#activity-strip [data-activity-node="knowledge"]')!.classList.contains('packet'), false);
 });
@@ -430,6 +434,64 @@ test('l’aspetto sincronizza preferenze parziali e rispetta il movimento ridott
   themeOnly.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
   await flush();
   assert.deepEqual(api.calls.filter(call => call.path === '/api/me/appearance').at(-1)?.body, { theme: 'light' });
+});
+
+test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etichette senza modificare progetto, messaggi o bozze', async t => {
+  const api = new FixtureApi();
+  api.state.projects[0]!.name = 'Conoscenza';
+  api.state.conversations[0]!.messages[0]!.text = 'Squadra';
+  const { root, dom, click } = await setup(t, api, win => win.localStorage.setItem('yed1z_lang', 'en'));
+  assert.equal(dom.window.document.documentElement.lang, 'en');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Chat and team');
+  assert.equal(root.querySelector('#project-select option')!.textContent, 'Conoscenza');
+  assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
+  const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value = 'Conoscenza';
+  assert.equal(draft.placeholder, 'Message your orchestrator…');
+  click('[data-view=knowledge]');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Project knowledge');
+  click('#language-switch');
+  assert.equal(dom.window.localStorage.getItem('yed1z_lang'), 'it');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Conoscenza del progetto');
+  assert.equal(draft.value, 'Conoscenza');
+  dom.window.localStorage.setItem('yed1z_lang', 'en');
+  dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: 'yed1z_lang', newValue: 'en' }));
+  click('#quick-connect');
+  assert.equal(root.querySelector('dialog')?.getAttribute('aria-label'), 'Connect a model');
+  assert.equal(root.querySelector('dialog [data-preset=codex] small')?.textContent, 'Sign in with your account');
+  assert.equal(root.querySelector('dialog button[type=submit]')?.textContent, 'Sign in with Codex');
+  assert.equal(root.querySelector('dialog .provider-select')?.getAttribute('aria-label'), 'Service to connect');
+});
+
+test('il pulsante tema torna a seguire il sistema quando viene scelto il colore del sistema', async t => {
+  const { root, dom, click, flush } = await setup(t, new FixtureApi(), win => {
+    win.matchMedia = query => ({matches: query.includes('color-scheme'), addEventListener() {}, removeEventListener() {}}) as unknown as MediaQueryList;
+  });
+  assert.equal(dom.window.document.documentElement.dataset.theme, 'dark');
+  assert.equal(root.querySelector('#theme-switch')?.getAttribute('aria-label'), 'Usa tema chiaro');
+  click('#theme-switch'); await flush();
+  assert.equal(dom.window.localStorage.getItem('theme'), 'light');
+  click('#theme-switch'); await flush();
+  assert.equal(dom.window.localStorage.getItem('theme'), 'system');
+  assert.equal(dom.window.document.documentElement.dataset.theme, 'dark');
+  assert.equal(root.querySelector('.topbar #fx-toggle'), null);
+});
+
+test('il webview di VS Code ritrova la lingua quando il pannello viene ricreato', () => {
+  const dom = new JSDOM('<body></body>');
+  let state: Record<string, unknown> = { retained: 'workspace' };
+  const host = {
+    postMessage() {},
+    getState: () => state,
+    setState: (next: Record<string, unknown>) => { state = next; }
+  };
+  const first = createNativeApi(dom.window as unknown as Window, host);
+  assert.equal(first.getLanguage?.(), undefined);
+  first.saveLanguage?.('en'); first.dispose?.();
+  const second = createNativeApi(dom.window as unknown as Window, host);
+  assert.equal(second.getLanguage?.(), 'en');
+  assert.equal(state.retained, 'workspace');
+  second.dispose?.(); dom.window.close();
 });
 
 test('gli ospiti usano le preferenze esistenti del cockpit senza modificare il coordinator', async t => {
@@ -501,6 +563,26 @@ test('gli aggiornamenti di occupazione preservano form e focus e separano coordi
   const calls = api.calls.length;
   api.emit({ type: 'telemetry', data: { ...observation, telemetry: [{ ...api.state.telemetry[0], gpuPercent: 73 }] } });
   assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /73% GPU/); assert.equal(api.calls.length, calls);
+});
+
+test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventare campioni sul grafico', async t => {
+  const api = new FixtureApi();
+  const sensor = api.state.telemetry[0]!;
+  const first = '2026-01-01T01:00:00.000Z', second = '2026-01-01T01:00:02.000Z';
+  Object.assign(sensor, { observedAt: first, gpuPercent: 23, metricObservedAt: {gpuPercent: first} });
+  const { root, click } = await setup(t, api);
+  click('[data-view=infrastructure]');
+  const card = () => root.querySelector('#cluster-node-strix01')!;
+  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  api.emit({type: 'telemetry', data: {telemetry: [{...sensor, observedAt: second}]}});
+  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  assert.equal(card().querySelector('time[datetime]')?.getAttribute('datetime'), first);
+  api.emit({type: 'telemetry', data: {telemetry: [{...sensor, status: 'offline', observedAt: second}]}});
+  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /23% GPU/);
+  api.emit({type: 'telemetry', data: {telemetry: [{...sensor, observedAt: second, gpuPercent: 0, metricObservedAt: {gpuPercent: second}}]}});
+  assert.equal(card().querySelector('.telemetry-history polyline')?.getAttribute('points')?.split(' ').length, 2);
+  assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /0% GPU/);
 });
 
 test('un ospite può annullare il login e riprendere il monitor live, una sessione privata scaduta richiede accesso', async t => {

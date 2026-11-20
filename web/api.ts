@@ -1,4 +1,5 @@
 import type { RunEvent } from '../src/contracts.ts';
+import { translator, type Language } from './language.ts';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -8,6 +9,8 @@ export class ApiError extends Error {
 
 export interface ClientApi {
   readonly native: boolean;
+  getLanguage?(): Language | undefined;
+  saveLanguage?(language: Language): void;
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
   subscribe(onEvent: (event: RunEvent) => void, onState?: (connected: boolean) => void): () => void;
   configure?(): void;
@@ -25,7 +28,11 @@ export interface ClientApi {
 
 interface HostContext { endpoint: string; host: string; workspace?: string; }
 
-type VsCodeHandle = { postMessage(message: unknown): void };
+type VsCodeHandle = {
+  postMessage(message: unknown): void;
+  getState?(): { language?: unknown; [key: string]: unknown } | undefined;
+  setState?(state: Record<string, unknown>): void;
+};
 type NativeWindow = Window & { acquireVsCodeApi?: () => VsCodeHandle };
 
 export function createApi(win: Window = window): ClientApi {
@@ -35,6 +42,7 @@ export function createApi(win: Window = window): ClientApi {
 }
 
 export function createBrowserApi(win: Window): ClientApi {
+  const t = translator(win.document);
   return {
     native: false,
     async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -43,7 +51,7 @@ export function createBrowserApi(win: Window): ClientApi {
         headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       const data = await response.json() as Record<string, unknown>;
-      if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : `Richiesta non riuscita (${response.status}).`, response.status,
+      if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : t`Richiesta non riuscita (${response.status}).`, response.status,
         typeof data.code === 'string' ? data.code : undefined);
       return data as T;
     },
@@ -68,6 +76,7 @@ export function createBrowserApi(win: Window): ClientApi {
 }
 
 export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
+  const t = translator(win.document);
   let sequence = 0;
   const requests = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }>();
   const events = new Set<(event: RunEvent) => void>();
@@ -84,7 +93,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       const pending = requests.get(value.id); if (!pending) return;
       requests.delete(value.id); clearTimeout(pending.timeout);
       if (value.ok) pending.resolve(value.data);
-      else pending.reject(new ApiError(value.data?.error ?? value.error ?? 'Richiesta non riuscita.', Number(value.status) || 500, value.data?.code));
+      else pending.reject(new ApiError(value.data?.error ?? value.error ?? t('Richiesta non riuscita.'), Number(value.status) || 500, value.data?.code));
     } else if (value.type === 'event' && value.event && typeof value.event.type === 'string') {
       for (const handler of events) handler(value.event as RunEvent);
       for (const handler of states) handler(true);
@@ -99,17 +108,22 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       for (const handler of hosts) handler(hostContext);
     } else if (value.type === 'savedFile' && saving) {
       const pending = saving; saving = undefined;
-      if (value.ok) pending.resolve(); else pending.reject(new Error(value.error ?? 'Esportazione non riuscita.'));
+      if (value.ok) pending.resolve(); else pending.reject(new Error(value.error ?? t('Esportazione non riuscita.')));
     }
   };
   win.addEventListener('message', listener);
   return {
     native: true,
+    getLanguage() {
+      const language = host.getState?.()?.language;
+      return language === 'it' || language === 'en' ? language : undefined;
+    },
+    saveLanguage(language) { host.setState?.({ ...host.getState?.(), language }); },
     request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
       const id = `ui-${++sequence}`;
       return new Promise<T>((resolve, reject) => {
-        const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.', 504, 'timeout')); }, 120_000);
+        const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'), 504, 'timeout')); }, 120_000);
         requests.set(id, { resolve: value => resolve(value as T), reject, timeout });
         host.postMessage({ type: 'api', id, method, path, ...(body === undefined ? {} : { body }) });
       });
@@ -126,7 +140,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     copyText: text => host.postMessage({ type: 'copyText', text }),
     openDiff: text => host.postMessage({ type: 'openDiff', text }),
     saveFile(name, content, mime) {
-      if (saving) return Promise.reject(new Error('Completa prima l’esportazione in corso.'));
+      if (saving) return Promise.reject(new Error(t('Completa prima l’esportazione in corso.')));
       return new Promise<void>((resolve, reject) => { saving = { resolve, reject }; host.postMessage({ type: 'saveFile', name, content, mime }); });
     },
     onSelection(handler) { selections.add(handler); return () => selections.delete(handler); },
@@ -134,9 +148,9 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     onHost(handler) { hosts.add(handler); if (hostContext) handler(hostContext); else host.postMessage({ type: 'host-context' }); return () => hosts.delete(handler); },
     dispose() {
       win.removeEventListener('message', listener);
-      for (const request of requests.values()) { clearTimeout(request.timeout); request.reject(new ApiError('La vista è stata chiusa.', 499, 'closed')); }
+      for (const request of requests.values()) { clearTimeout(request.timeout); request.reject(new ApiError(t('La vista è stata chiusa.'), 499, 'closed')); }
       requests.clear(); events.clear(); selections.clear(); states.clear(); configured.clear(); hosts.clear();
-      saving?.reject(new Error('La vista è stata chiusa.')); saving = undefined;
+      saving?.reject(new Error(t('La vista è stata chiusa.'))); saving = undefined;
       host.postMessage({ type: 'unsubscribe' });
     },
   };
