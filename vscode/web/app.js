@@ -1,11 +1,895 @@
 "use strict";
 (() => {
+  // web/en.json
+  var en_default = {
+    "In coda": "Queued",
+    Pianificazione: "Planning",
+    "In esecuzione": "Running",
+    Revisione: "Review",
+    Verifica: "Verification",
+    "Pronto al rilascio": "Ready for release",
+    "Rilascio in corso": "Deploying",
+    Completato: "Completed",
+    Errore: "Error",
+    "In pausa": "Paused",
+    Annullato: "Cancelled",
+    Interrotto: "Interrupted",
+    Bloccato: "Blocked",
+    "Al lavoro": "Working",
+    "Dato non recente": "Stale",
+    "Non rilevato": "Unknown",
+    Disponibile: "Available",
+    "In attesa quota": "Waiting for quota",
+    Approvata: "Approved",
+    "Da confermare": "Awaiting confirmation",
+    Archiviata: "Archived",
+    "Da approvare": "Awaiting approval",
+    Negata: "Denied",
+    Scaduta: "Expired",
+    Orchestratore: "Orchestrator",
+    Sviluppatore: "Developer",
+    Ricercatore: "Researcher",
+    Revisore: "Reviewer",
+    Verificatore: "Tester",
+    Amministratore: "Administrator",
+    Operatore: "Operator",
+    Membro: "Member",
+    Osservatore: "Viewer",
+    "Collega un modello": "Connect a model",
+    "Impostazioni del progetto": "Project settings",
+    "Apri squadra": "Open team",
+    "Configura connessione": "Configure connection",
+    "Il contesto sar\xE0 visibile dopo la prima chiamata a un agente.": "Context will appear after the first agent call.",
+    "Preferenze attive qui. Il salvataggio sul tuo account non \xE8 riuscito.": "Preferences are active here. Saving them to your account failed.",
+    Aspetto: "Appearance",
+    "Come il sistema": "Use system setting",
+    Chiaro: "Light",
+    Scuro: "Dark",
+    Attivi: "On",
+    Disattivati: "Off",
+    Salva: "Save",
+    Tema: "Theme",
+    "Effetti visivi": "Visual effects",
+    "Il sistema richiede movimento ridotto e limita gli effetti.": "Your system requests reduced motion and limits visual effects.",
+    "Inferenza di questa attivit\xE0": "Inference for this activity",
+    "Modelli, account e destinazioni osservati.": "Observed models, accounts and targets.",
+    "Provider remoto": "Remote provider",
+    "{0} \xB7 Attesa {1}": "{0} \xB7 Wait {1}",
+    "Risorsa occupata": "Resource busy",
+    "Scegli modello per la conversazione": "Select the conversation model",
+    "Se il modello \xE8 occupato": "When the model is busy",
+    "Usa un\u2019alternativa autorizzata disponibile": "Use an available authorized alternative",
+    "Attendi il modello selezionato": "Wait for the selected model",
+    "Instradamento quando il modello \xE8 occupato": "Routing when the model is busy",
+    Comportamento: "Behavior",
+    Automatico: "Automatic",
+    "Attesa massima (secondi)": "Maximum wait (seconds)",
+    "Vuoto usa il limite della modalit\xE0. Zero prova la disponibilit\xE0 immediata.": "Leave blank to use the mode\u2019s limit. Zero checks for immediate availability.",
+    "Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.": "Only models you authorize here can receive context on another provider.",
+    "Alternative autorizzate": "Authorized alternatives",
+    "Routing della richiesta": "Request routing",
+    "Le alternative autorizzate possono ricevere il contesto della richiesta.": "Authorized alternatives can receive the request context.",
+    "Usa regole del progetto": "Use project rules",
+    "Usa in questa sessione": "Use for this session",
+    "MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali.": "DEMO MODE \xB7 Sample data. No live node connections.",
+    "Il progetto del collegamento non \xE8 disponibile per questo account.": "This account cannot access the linked project.",
+    "{0}/{1} slot occupati nel coordinator. Le attivit\xE0 in eccesso attendono la disponibilit\xE0 delle risorse.": "{0}/{1} coordinator slots occupied. Other tasks wait for resources.",
+    "Modalit\xE0 ospite": "Guest mode",
+    "Crea un progetto": "Create a project",
+    "Ospite (Cluster)": "Guest (Cluster)",
+    "Sola lettura \xB7 v{0}": "Read only \xB7 v{0}",
+    "Configura gateway VS Code": "Configure VS Code gateway",
+    Accedi: "Sign in",
+    Esci: "Sign out",
+    "Accedi alla control room": "Sign in to the control room",
+    "infrastruttura cluster": "cluster infrastructure",
+    "il tuo workspace": "your workspace",
+    "{0} elementi in attesa": "{0} pending items",
+    RICONNESSIONE: "RECONNECTING",
+    "Apri infrastruttura: {0}": "Open infrastructure: {0}",
+    "{0} \xB7 ultimo dato {1}": "{0} \xB7 last sample {1}",
+    "missione attiva": "active mission",
+    "missioni attive": "active missions",
+    "{0} modelli \xB7 {1} approvazioni": "{0} models \xB7 {1} approvals",
+    "{0}{1} \xB7 {2} messaggi": "{0}{1} \xB7 {2} messages",
+    "Ramo \xB7 ": "Branch \xB7 ",
+    "Nessuna conversazione trovata.": "No conversations found.",
+    "Le conversazioni di questo progetto compariranno qui.": "Conversations in this project will appear here.",
+    "Nuova conversazione": "New conversation",
+    "Origine del ramo \xB7 {0}": "Branch origin \xB7 {0}",
+    "Il tuo primo progetto": "Your first project",
+    "Scrivi una domanda o descrivi il lavoro da fare.": "Ask a question or describe the work to do.",
+    "Riunisci conversazioni, fonti e missioni in un progetto.": "Keep conversations, sources and missions together in one project.",
+    "Costruiamo una funzionalit\xE0": "Build a feature",
+    "Definisci il risultato e i criteri di verifica.": "Define the result and how to verify it.",
+    "Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.": "I want to build a new feature in this project. Help me define the result, then organize development and verification.",
+    "Analizziamo il progetto": "Analyze the project",
+    "Comprendi il codice, trova ci\xF2 che manca.": "Understand the code and find what is missing.",
+    "Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.": "Analyze this project. Identify its architecture, problems and priorities, then give me a verifiable plan.",
+    "Risolviamo un problema": "Solve a problem",
+    "Diagnosi, correzione e test di regressione.": "Diagnose, fix and test for regressions.",
+    "Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.": "Help me diagnose and solve this problem. Find the cause first, then prepare a fix with a reproducible check.",
+    "Prepariamo una consegna": "Prepare a delivery",
+    "Revisione, evidenze e rilascio controllato.": "Review, evidence and controlled release.",
+    "Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.": "Check what remains before delivering this project. Verify the work and identify any release blockers.",
+    "Crea il primo progetto": "Create your first project",
+    "Mostra {0} messaggi precedenti": "Show {0} earlier messages",
+    Progetto: "Project",
+    "Servizio yed1z": "yed1z service",
+    "Nessuna inferenza": "No inference",
+    "Modello precedente": "Previous model",
+    "\u26A1 AZIONI & COMANDI ({0})": "\u26A1 ACTIONS & COMMANDS ({0})",
+    "Preparazione della risposta\u2026": "Preparing the response\u2026",
+    Allegato: "Attachment",
+    Squadra: "Team",
+    Attivit\u00E0: "Activity",
+    "Risposta incompleta": "Incomplete response",
+    "Risposta interrotta": "Response interrupted",
+    "contesto {0} / {1}{2}": "context {0} / {1}{2}",
+    " \xB7 stimato": " \xB7 estimated",
+    Misure: "Measurements",
+    "Fonte {0}": "Source {0}",
+    "non disponibile": "unavailable",
+    "Squadra \xB7 solo operatori": "Team \xB7 operators only",
+    "Istruzione alla squadra": "Instruction for the team",
+    "Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.": "Auto distinguishes questions from tasks. Chat replies directly. Team plans and executes work.",
+    "Scegli modello e account": "Select model and account",
+    "Modello fisso": "Fixed model",
+    "Routing \xB7 {0} alternative": "Routing \xB7 {0} alternatives",
+    "Invia una nuova istruzione alla squadra": "Send a new instruction to the team",
+    "Invia al servizio yed1z": "Send to the yed1z service",
+    "Invia all\u2019orchestratore": "Send to the orchestrator",
+    "Richiesta ricevuta, avvio\u2026": "Request received, starting\u2026",
+    "Risposta immediata del servizio \xB7 nessuna inferenza.": "Immediate service response \xB7 no inference.",
+    "Questa istruzione mette in pausa la missione per ripianificare.": "This instruction pauses the mission for replanning.",
+    " \xB7 alternative autorizzate attive": " \xB7 authorized alternatives enabled",
+    " \xB7 attesa limitata, annullabile": " \xB7 bounded, cancellable wait",
+    "Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa.": "Waiting for quota. Select another account or authorize an alternative.",
+    "Squadra \xB7 Esecuzione su {0}": "Team \xB7 Running on {0}",
+    "Chat diretta \xB7 la missione continua in parallelo.": "Direct chat \xB7 the mission continues in parallel.",
+    "Chat diretta \xB7 una risposta dal modello selezionato.": "Direct chat \xB7 a response from the selected model.",
+    "Crea un progetto per iniziare.": "Create a project to get started.",
+    "Crea progetto": "Create project",
+    "Il testo supera il limite di {0} caratteri per {1}.": "The text exceeds the {0}-character limit for {1}.",
+    "questa istruzione": "this instruction",
+    "il modello selezionato": "the selected model",
+    "Scegli il modello e l\u2019account per questo collegamento.": "Select the model and account for this link.",
+    "Nessun modello utilizzabile per {0} in questo progetto. Controlla connessione, accesso e workspace.": "No usable model for {0} in this project. Check the connection, access and workspace.",
+    "Apri Modelli e account": "Open models and accounts",
+    "Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili.": "Connect a model for your first chat. Greetings, help and status are already available.",
+    "In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta.": "This conversation already has an open mission.",
+    "Collega modello": "Connect model",
+    "Apri missione": "Open mission",
+    "Scegli dove eseguire la missione.": "Select where to run the mission.",
+    "Scegli almeno una verifica per avviare la missione.": "Select at least one check to start the mission.",
+    "Configura workspace e verifiche": "Configure workspace and checks",
+    "Una risposta \xE8 gi\xE0 in corso in questa conversazione.": "A response is already in progress in this conversation.",
+    "Mostra attivit\xE0": "Show activity",
+    "Questo modello CLI richiede un workspace locale autorizzato.": "This CLI model requires an authorized local workspace.",
+    "Scegli modello": "Select model",
+    "Dai una direzione alla squadra.": "Give your team a goal.",
+    "Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.": "When you start a mission, see who is working, which model is in use, what each task depends on and what it produced.",
+    "Nessuna attivit\xE0 in corso": "No activity in progress",
+    MISSIONE: "MISSION",
+    CONVERSAZIONE: "CONVERSATION",
+    "{0}/{1} attivit\xE0": "{0}/{1} tasks",
+    "Iterazione {0}/{1}": "Iteration {0}/{1}",
+    "Interrompi risposta": "Stop response",
+    Pausa: "Pause",
+    Guida: "Steer",
+    Riprendi: "Resume",
+    Annulla: "Cancel",
+    "Esamina la consegna": "Review delivery",
+    "Metti in pausa": "Pause",
+    "AGENTI E DIPENDENZE": "AGENTS AND DEPENDENCIES",
+    "max {0} in parallelo": "up to {0} in parallel",
+    "Verifiche eseguibili": "Executable checks",
+    "Ricetta di rilascio": "Release recipe",
+    "Dopo: {0}": "After: {0}",
+    "Risposta diretta. Nessuna squadra avviata.": "Direct response. No team started.",
+    "Risposta diretta, senza pianificazione della squadra.": "Direct response without team planning.",
+    "L\u2019orchestratore sta preparando il piano di lavoro.": "The orchestrator is preparing the work plan.",
+    "{0}/{1} chiamate": "{0}/{1} calls",
+    "{0} token output": "{0} output tokens",
+    "Chiudi dettaglio agente": "Close agent details",
+    Agente: "Agent",
+    Motore: "Engine",
+    Modello: "Model",
+    "Verifica eseguibile": "Executable check",
+    "Controller di rilascio": "Release controller",
+    Inferenza: "Inference",
+    Stato: "Status",
+    "{0} \xB7 {1} \xB7 attesa osservata {2}": "{0} \xB7 {1} \xB7 observed wait {2}",
+    "Alternativa selezionata": "Alternative selected",
+    "Modello selezionato": "Selected model",
+    "Cambia modello / account": "Change model / account",
+    "Riprendi agente": "Resume agent",
+    "Pausa agente": "Pause agent",
+    Istruzione: "Instruction",
+    "Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti": "Cancel this task and stop dependent tasks",
+    Risultato: "Result",
+    Contesto: "Context",
+    "Consultazione storica. Apri le evidenze registrate.": "Historical view. Open the recorded evidence.",
+    "Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0.": "The result will be available when the task finishes.",
+    "Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine.": "Stream resumed after a disconnection. The full result will be available when the task finishes.",
+    "Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.": "No events received for this agent. The stream includes only authorized events.",
+    "Il contesto viene compilato quando l\u2019agente parte.": "Context is compiled when the agent starts.",
+    Tentativi: "Attempts",
+    "Tentativo {0} \xB7 {1} \xB7 {2}": "Attempt {0} \xB7 {1} \xB7 {2}",
+    "Modello non disponibile": "Model unavailable",
+    EVIDENZE: "EVIDENCE",
+    "{0} in attesa \xB7 scade {1}": "{0} pending \xB7 expires {1}",
+    Rilascio: "Release",
+    Azione: "Action",
+    Approva: "Approve",
+    Nega: "Deny",
+    "Mappa delle dipendenze della squadra": "Team dependency map",
+    "Chat e squadra": "Chat and team",
+    "Percorso del progetto": "Project journey",
+    "Dashboard cluster": "Cluster dashboard",
+    "Conoscenza del progetto": "Project knowledge",
+    "Modelli e account": "Models and accounts",
+    "Consegne e rilasci": "Deliveries and releases",
+    "Missioni, rami e risultati dello stesso progetto.": "Missions, branches and results for this project.",
+    PERCORSO: "JOURNEY",
+    "Torna alla chat": "Back to chat",
+    "Cronologia del progetto": "Project history",
+    "Cerca missione, file o agente": "Find a mission, file or agent",
+    "Cerca nella cronologia del progetto": "Search project history",
+    "Ramo da {0}": "Branch from {0}",
+    "Nessun risultato.": "No results.",
+    "Le conversazioni e le missioni del progetto appariranno qui.": "Project conversations and missions will appear here.",
+    "Dettaglio del percorso": "Journey details",
+    "Seleziona una missione o un\u2019attivit\xE0": "Select a mission or task",
+    "Apri conversazione": "Open conversation",
+    "Copia collegamento": "Copy link",
+    "Crea ramo dalla richiesta": "Branch from request",
+    "Leggi la richiesta e gli allegati": "Read request and attachments",
+    "Richiesta alla base del percorso": "Request that started this journey",
+    "Precedente \xB7 {0}": "Previous \xB7 {0}",
+    "Dipendenze e rami": "Dependencies and branches",
+    Adesso: "Now",
+    "Torna adesso": "Return to present",
+    "Nessuna attivit\xE0 documentata a questo punto.": "No tasks documented at this point.",
+    "Non ci sono attivit\xE0 registrate.": "No tasks recorded.",
+    "Verifiche ed evidenze": "Checks and evidence",
+    "Segui percorso": "Follow journey",
+    "Candidato Git isolato": "Isolated Git candidate",
+    " \xB7 Candidato {0}": " \xB7 Candidate {0}",
+    " \xB7 Pubblicato come {0}": " \xB7 Published as {0}",
+    "Apri differenze verificate": "Open verified diff",
+    "File modificati ({0})": "Changed files ({0})",
+    "Verifica promozione Git": "Verify Git promotion",
+    "Promuovi candidato": "Promote candidate",
+    "Pubblica il candidato Git?": "Publish the Git candidate?",
+    "Crea un ramo gestito a partire dal candidato verificato.": "Create a managed branch from the verified candidate.",
+    "Verifica pulizia Git": "Verify Git cleanup",
+    "Rimuovi checkout temporaneo": "Remove temporary checkout",
+    "Rimuovi il checkout temporaneo?": "Remove the temporary checkout?",
+    "Il coordinator verifica che il checkout sia pulito prima di rimuoverlo.": "The coordinator checks that the checkout is clean before removing it.",
+    "Registro attivit\xE0": "Activity log",
+    "Caricamento del registro\u2026": "Loading log\u2026",
+    "Ricarica registro": "Reload log",
+    "Transizioni registrate": "Recorded transitions",
+    "Nessuna transizione registrata.": "No recorded transitions.",
+    "Carica altri eventi": "Load more events",
+    "Collegamento alla missione": "Mission link",
+    "Per aprire il percorso serve un account autorizzato a leggere la missione.": "Opening this journey requires an account with read access to the mission.",
+    Indirizzo: "Address",
+    Copia: "Copy",
+    "Collegamento copiato.": "Link copied.",
+    "Effetti da verificare": "Effects to verify",
+    "Effetti registrati": "Recorded effects",
+    Avviamento: "Starting",
+    "Attende approvazione": "Awaiting approval",
+    "In corso": "In progress",
+    Riuscito: "Succeeded",
+    Fallito: "Failed",
+    Negato: "Denied",
+    "Esito da verificare": "Outcome to verify",
+    "Esito riconciliato": "Outcome reconciled",
+    "Apri evidenza": "Open evidence",
+    "Apri candidato Git": "Open Git candidate",
+    "Usa la verifica specifica nella scheda del candidato Git.": "Use the specific check in the Git candidate panel.",
+    "Registra esito verificato": "Record verified outcome",
+    "Riconcilia l\u2019effetto": "Reconcile effect",
+    "Verifica l\u2019operazione \xAB{0}\xBB sul target e registra ci\xF2 che hai osservato.": "Check \u201C{0}\u201D on the target and record what you observed.",
+    "Scegli un esito": "Select an outcome",
+    "Registra esito": "Record outcome",
+    "Esito verificato": "Verified outcome",
+    "Evidenza osservata": "Observed evidence",
+    "Indica ci\xF2 che hai controllato sul target.": "Describe what you checked on the target.",
+    "Crea ramo della conversazione": "Branch the conversation",
+    "Scegli il punto da cui esplorare un\u2019alternativa. Dal nuovo ramo puoi tornare al messaggio di origine.": "Choose where to explore an alternative. The new branch links back to the original message.",
+    "Es. Una seconda implementazione": "e.g. A second implementation",
+    Tu: "You",
+    "Crea ramo": "Create branch",
+    "Da quale messaggio?": "From which message?",
+    "Titolo del nuovo ramo": "Title for the new branch",
+    "Nodi, collegamenti, motori e risorse condivise.": "Nodes, links, engines and shared resources.",
+    "INFRASTRUTTURA DISTRIBUITA": "DISTRIBUTED INFRASTRUCTURE",
+    "Aggiorna telemetria": "Refresh telemetry",
+    Consumi: "Usage",
+    "Dashboard hardware": "Hardware dashboard",
+    "Indirizzo gestito dal server": "Server-managed address",
+    "AMD Strix Halo \xB7 inferenza distribuita": "AMD Strix Halo \xB7 distributed inference",
+    "NVIDIA CUDA \xB7 nodo di accelerazione": "NVIDIA CUDA \xB7 accelerator node",
+    "Provider esterno \xB7 metriche fornite dal servizio": "External provider \xB7 service-reported metrics",
+    "Nodo di coordinamento / esecuzione": "Coordination / execution node",
+    "Utilizzo GPU": "GPU utilization",
+    "Temperatura GPU": "GPU temperature",
+    "Potenza GPU": "GPU power",
+    "Utilizzo CPU": "CPU utilization",
+    "Utilizzo GPU: ultime {0} misure della sessione": "GPU utilization: last {0} session samples",
+    "GPU \xB7 {0} misure di questa sessione \xB7 scala 0\u2013100%": "GPU \xB7 {0} session samples \xB7 0\u2013100% scale",
+    "Il grafico GPU compare dopo due misure reali.": "The GPU chart appears after two measured samples.",
+    "Memoria GPU": "GPU memory",
+    "Capacit\xE0 non dichiarate": "No declared capabilities",
+    "Sono mostrate le ultime misure disponibili, non uno stato live.": "Showing the latest available samples. Live data is unavailable.",
+    "Fonte legacy: alcune misure non sono verificate.": "Legacy source: some measurements are unverified.",
+    "Osservato: {0} \xB7 {1}": "Observed: {0} \xB7 {1}",
+    "non verificato": "unverified",
+    "Interfacce e traffico di rete": "Network interfaces and traffic",
+    Interfaccia: "Interface",
+    Indirizzi: "Addresses",
+    "Errori RX/TX": "RX/TX errors",
+    "Nessun campione di rete disponibile per questo nodo.": "No network sample available for this node.",
+    "Tempo della richiesta di telemetria: {0}. Include servizio e trasporto.": "Telemetry request time: {0}, including service and transport.",
+    "Nessun nodo configurato. L\u2019operatore registra i nodi e gli endpoint nel file di configurazione del servizio.": "No nodes configured. An operator registers nodes and endpoints in the service configuration.",
+    "Risorse condivise e parallelismo": "Shared resources and parallelism",
+    "Un modello distribuito riserva tutti i nodi dichiarati": "A distributed model reserves all declared nodes",
+    "Nessun gruppo di risorse configurato.": "No resource groups configured.",
+    "Collegamenti di rete": "Network links",
+    Da: "From",
+    Collegamento: "Connection",
+    Fonte: "Source",
+    Osservato: "Observed",
+    "Configurato, da verificare": "Configured, awaiting verification",
+    "Da verificare": "Needs verification",
+    "Dove vengono eseguiti i modelli": "Where models run",
+    "Fornitore / account": "Provider / account",
+    Nodi: "Nodes",
+    Risorse: "Resources",
+    "Nessuna risorsa locale riservata": "No local resources reserved",
+    "Non dichiarato": "Undeclared",
+    "Le connessioni di rete mostrate descrivono la topologia configurata. Non vengono dedotte latenza, banda o raggiungibilit\xE0 da un semplice nome host. Una metrica assente resta sconosciuta.": "Links reflect the configured topology. Hostnames alone do not establish latency, bandwidth or reachability. Missing measurements remain unknown.",
+    "Disponibilit\xE0 di inferenza": "Inference availability",
+    "Modello / account": "Model / account",
+    "Coordinator \xB7 attive / in coda": "Coordinator \xB7 active / queued",
+    "Motore \xB7 attive / in coda": "Engine \xB7 active / queued",
+    Motivo: "Reason",
+    "Slot libero": "Free slot",
+    Occupato: "Busy",
+    "Quota in attesa": "Waiting for quota",
+    Disabilitato: "Disabled",
+    "Non disponibile": "Unavailable",
+    Configurazione: "Configuration",
+    "Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato.": "Engine measurements may include requests started by the coordinator. Counts overlap. A dash indicates an unobserved value.",
+    "Documenti, conversazioni, metodi e decisioni con le relative fonti.": "Documents, conversations, methods and decisions with their sources.",
+    "MEMORIA E CONTESTO": "MEMORY AND CONTEXT",
+    "Aggiungi conoscenza": "Add knowledge",
+    "Metodi e decisioni": "Methods and decisions",
+    "Allegati e documenti": "Attachments and documents",
+    "Cerca nel contesto": "Search context",
+    "Scegli o crea un progetto per gestirne la conoscenza.": "Select or create a project to manage its knowledge.",
+    "Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.": "Add a procedure, decision or project brief. New entries start as candidates and become available to agents when you approve them.",
+    "Testo e Markdown \xB7 massimo 1 MiB per documento": "Text and Markdown \xB7 up to 1 MiB per document",
+    "Carica documenti": "Upload documents",
+    Documento: "Document",
+    Evidenza: "Evidence",
+    Consegna: "Delivery",
+    "Apri documento": "Open document",
+    "Scarica documento": "Download document",
+    "Dimentica questo allegato?": "Forget this attachment?",
+    "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
+    "Elimina documento": "Delete document",
+    "Nessun documento. Carica un Markdown, un brief o un file di testo.": "No documents. Upload Markdown, a brief or a text file.",
+    "Cerca una procedura, un file o una decisione\u2026": "Find a procedure, file or decision\u2026",
+    "Cerca nella conoscenza del progetto": "Search project knowledge",
+    Cerca: "Search",
+    "Aggiorna indice vettoriale": "Update vector index",
+    "{0} voci indicizzate \xB7 {1} saltate.": "{0} entries indexed \xB7 {1} skipped.",
+    "Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto.": "Lexical search. Select an embedding model in project settings to enable vector search.",
+    "{0} risultati \xB7 {1} fonti esaminate \xB7 {2}/{3} caratteri": "{0} results \xB7 {1} sources examined \xB7 {2}/{3} characters",
+    "Il limite della ricerca ha escluso altre fonti o passaggi.": "The search limit excluded additional sources or passages.",
+    Memoria: "Memory",
+    "{0} \xB7 {1} \xB7 {2}{3} \xB7 caratteri {4}\u2013{5}": "{0} \xB7 {1} \xB7 {2}{3} \xB7 characters {4}\u2013{5}",
+    "revisione {0} \xB7 ": "revision {0} \xB7 ",
+    "Termini corrispondenti \xB7 {0}": "Matching terms \xB7 {0}",
+    "Apri fonte citata": "Open cited source",
+    "Nessuna fonte pertinente trovata.": "No relevant source found.",
+    "embedding da configurare": "embedding needs configuration",
+    "indice vettoriale assente": "no vector index",
+    "modello di embedding non disponibile": "embedding model unavailable",
+    "indice vettoriale incompatibile": "incompatible vector index",
+    "indice vettoriale usato": "vector index used",
+    "Ricerca {0} \xB7 {1} passaggi{2}": "{0} search \xB7 {1} passages{2}",
+    "lessicale e vettoriale": "lexical and vector",
+    "Fonte citata": "Cited source",
+    "Fonte citata \xB7 revisione {0}": "Cited source \xB7 revision {0}",
+    "Revisione {0} \xB7 {1} \xB7 {2}{3}": "Revision {0} \xB7 {1} \xB7 {2}{3}",
+    "Metodo di lavoro": "Working method",
+    Decisione: "Decision",
+    Indicizzata: "Indexed",
+    "Indice lessicale": "Lexical index",
+    " \xB7 Fonti: {0}": " \xB7 Sources: {0}",
+    " \xB7 Fonte: inserimento esplicito": " \xB7 Source: explicit entry",
+    "Approva per il contesto": "Approve for context",
+    "Ritira dal contesto": "Withdraw from context",
+    Modifica: "Edit",
+    Dimentica: "Forget",
+    "Dimentica questa memoria?": "Forget this memory?",
+    "Testo, revisioni e vettori di questa voce verranno rimossi. La cronologia della conversazione resta separata.": "This entry\u2019s text, revisions and vectors will be removed. Conversation history is stored separately.",
+    "Condivisa nel progetto": "Shared with project",
+    Privata: "Private",
+    "Collega un provider, verifica un account e consulta quote e disponibilit\xE0.": "Connect a provider, verify an account and inspect quotas and availability.",
+    CONNESSIONI: "CONNECTIONS",
+    "Collega un account": "Connect an account",
+    "Cerca provider, account o modello\u2026": "Search providers, accounts or models\u2026",
+    "Cerca nelle connessioni": "Search connections",
+    Configurato: "Configured",
+    "CLI ufficiale sul server \xB7 configurazione dell\u2019operatore": "Official CLI on server \xB7 operator configuration",
+    "Dominio quota \xB7 {0}": "Quota domain \xB7 {0}",
+    "Profilo CLI dedicato sui processi del coordinator.": "Dedicated CLI profile on coordinator processes.",
+    "Profilo CLI del servizio.": "Service CLI profile.",
+    "Configura capacit\xE0 del modello": "Configure model capabilities",
+    "Verifica account": "Verify account",
+    "Accedi a {0}": "Sign in to {0}",
+    Accesso: "Access",
+    "Nessun account collegato.": "No connected accounts.",
+    "Aggiungi account": "Add account",
+    "Nessuna connessione corrisponde alla ricerca.": "No connections match this search.",
+    "Collega il primo provider.": "Connect your first provider.",
+    "Le quote sono quelle osservate dal provider, con la data dell\u2019ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni gi\xE0 eseguite.": "Quotas come from the provider, with the last observation time. An unknown quota has no confirmed limit. Switching accounts preserves the conversation and does not replay previous actions.",
+    "Utenti della control room": "Control Room users",
+    "Gestisci utenti": "Manage users",
+    "Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.": "The server verifies identity, access and roles. Personal conversations are stored separately.",
+    "Accesso a {0}": "Access to {0}",
+    "Scegli quali identit\xE0 possono usare la connessione. La gestione delle credenziali rimane al proprietario.": "Select who can use this connection. Its owner manages the credentials.",
+    "Caricamento degli accessi\u2026": "Loading access\u2026",
+    "Accesso per tutti gli utenti abilitati del coordinator": "Access for all enabled coordinator users",
+    "Cerca nome o ruolo": "Search name or role",
+    "Cerca un utente da autorizzare": "Find a user to authorize",
+    "Persone autorizzate esplicitamente": "Explicitly authorized people",
+    "Non ci sono altri utenti autorizzabili.": "No other users to authorize.",
+    "Salva accesso": "Save access",
+    "Riepilogo del gateway, delle conversazioni e degli archivi importati.": "Gateway, conversation and imported archive usage.",
+    "Caricamento consumi\u2026": "Loading usage\u2026",
+    Conversazioni: "Conversations",
+    "Chiamate degli agenti nelle missioni": "Agent calls in missions",
+    Richieste: "Requests",
+    "Input misurati": "Measured inputs",
+    "Input token": "Input tokens",
+    "Output token": "Output tokens",
+    "I token si riferiscono alle richieste misurate. \u2014 indica un dato assente.": "Tokens cover measured requests. A dash indicates a missing value.",
+    "Storico importato \xB7 {0}": "Imported history \xB7 {0}",
+    "Misura nell\u2019archivio": "Archived metric",
+    Valore: "Value",
+    "{0} giorni registrati": "{0} days recorded",
+    "Quota: non comunicata dal provider": "Quota: not reported by provider",
+    "{0} disponibile": "{0} available",
+    "{0} richieste residue": "{0} requests remaining",
+    "{0} token residui": "{0} tokens remaining",
+    "Nuovo tentativo {0}": "Next attempt {0}",
+    "Osservata {0}{1}": "Observed {0}{1}",
+    " \xB7 dato non recente": " \xB7 stale",
+    "Una consegna dimostrabile.": "Verifiable deliveries",
+    "Risultati, verifiche e rilascio sono passi distinti. Ogni missione conserva le evidenze che permettono di decidere cosa portare in produzione.": "Review each mission\u2019s results and checks to decide what to release to production.",
+    "CONSEGNE E PRODUZIONE": "DELIVERIES AND PRODUCTION",
+    "Leggi risultato": "Read result",
+    "Nessuna evidenza registrata. La consegna non \xE8 ancora verificata.": "No evidence recorded. Delivery has yet to be verified.",
+    "Esamina e rilascia": "Review and release",
+    "Rilascio registrato {0}": "Release recorded {0}",
+    "Verifica superata": "Check passed",
+    "Verifica di produzione non superata": "Production check failed",
+    "Le missioni del progetto compariranno qui con i risultati e le verifiche.": "Project missions will appear here with their results and checks.",
+    "Ricetta di rilascio configurata: {0}. Il rilascio richiede verifiche riuscite e un\u2019autorizzazione esplicita.": "Configured release recipe: {0}. Release requires successful checks and explicit authorization.",
+    "Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.": "No release recipe is configured for this project. You can prepare and verify the work. An operator must define deployment and health checks.",
+    "Nessun dato disponibile.": "No data available.",
+    Chiudi: "Close",
+    "La tua control room.": "Your control room.",
+    "Tutto il lavoro, connesso.": "All your work, connected.",
+    "Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.": "Sign in to access your projects, conversations and team of agents.",
+    "Torna al monitor pubblico": "Return to the public monitor",
+    "Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.": "Set the gateway address and key in the secure VS Code window.",
+    "Chiave personale del gateway": "Personal gateway key",
+    "Chiave di accesso": "Access key",
+    "Il tuo spazio": "Your workspace",
+    "Non connesso": "Disconnected",
+    "Un posto per il tuo prossimo risultato.": "A workspace for your next project.",
+    "Obiettivo, squadra e destinazione restano legati al progetto.": "The goal, team and target stay with the project.",
+    "Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare.": "Start with a name and an orchestrator. Configure advanced settings later.",
+    "Per esempio: AIR3, Portale clienti, Nuova API": "e.g. AIR3, Client portal, New API",
+    "Scopo, convenzioni e criteri di riuscita del progetto": "Project scope, conventions and success criteria",
+    "Scegli al primo messaggio": "Choose on first message",
+    "Nome del progetto": "Project name",
+    "Orchestratore primario (chat & pianificazione)": "Primary orchestrator (chat and planning)",
+    "Sviluppatore (scrittura codice)": "Developer (code changes)",
+    "Revisore (ispezione verifiche)": "Reviewer (verification review)",
+    "Ricercatore (analisi & doc)": "Researcher (analysis and documentation)",
+    "Embedding memoria": "Memory embeddings",
+    "Solo ricerca lessicale": "Lexical search only",
+    "Come l\u2019orchestratore": "Same as orchestrator",
+    "Squadra e modelli specializzati": "Team and specialist models",
+    "Workspace, verifiche e destinazione": "Workspace, checks and target",
+    "Obiettivo e convenzioni": "Goal and conventions",
+    "Nessuna esecuzione su filesystem": "No filesystem execution",
+    "Percorso relativo alla radice autorizzata": "Path relative to the authorized root",
+    "Workspace del progetto": "Project workspace",
+    "Checkout Git separato per missione": "Separate Git checkout for each mission",
+    "Macchina di esecuzione": "Execution machine",
+    "La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.": "The machine that runs tools can differ from the inference provider.",
+    "Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.": "Path relative to the root configured by the operator. Leave blank for the target root.",
+    "Isolamento Git": "Git isolation",
+    "Il checkout separato richiede un repository sul target locale.": "A separate checkout requires a repository on the local target.",
+    "La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.": "An operator manages this project\u2019s execution target and checks.",
+    "Nessun rilascio configurato": "No release configured",
+    "Verifiche obbligatorie": "Required checks",
+    "ID utenti separati da virgola": "Comma-separated user IDs",
+    "Membri del progetto": "Project members",
+    "I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.": "Members share project resources and published memories. Personal conversations are stored separately.",
+    "Salva progetto": "Save project",
+    "Modello per {0}": "Model for {0}",
+    "Scegli modello e disponibilit\xE0": "Select model and availability",
+    "Riassegna un\u2019attivit\xE0 in coda o in pausa.": "Reassign a queued or paused task.",
+    "Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate.": "Context stays in the project. Review occupied resources and authorized alternatives.",
+    "Cerca modello, account o macchina\u2026": "Search model, account or machine\u2026",
+    "Cerca un modello o un account": "Find a model or account",
+    " Salva anche come modello predefinito di \xAB{0}\xBB": " Also save as the default model for \u201C{0}\u201D",
+    Predefinito: "Default",
+    "La CLI richiede un workspace locale autorizzato.": "The CLI requires an authorized local workspace.",
+    "{0} in coda": "{0} queued",
+    "Motore: {0} attive \xB7 {1} in coda": "Engine: {0} active \xB7 {1} queued",
+    "Quota \xB7 {0}": "Quota \xB7 {0}",
+    "{0} impostato come modello predefinito del progetto.": "{0} is now the default model for this project.",
+    "Altri modelli non collegati o da verificare ({0})": "Other unconnected or unverified models ({0})",
+    "Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.": "No connected model for this role. Add one to start guided sign-in and discovery.",
+    "Tutti i modelli": "All models",
+    "Disponibilit\xE0 osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato.": "Availability observed by the coordinator or configured engine. The reason identifies the data source and its limits.",
+    "Verifica {0}": "Verify {0}",
+    "Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.": "The coordinator verifies access and the catalog. The conversation keeps its selected model.",
+    "{0}: {1} modelli nel catalogo.": "{0}: {1} models in the catalog.",
+    "Capacit\xE0 del modello": "Model capabilities",
+    "Dichiara soltanto limiti e funzionalit\xE0 verificati sul motore.": "Declare only limits and features verified on the engine.",
+    Conversazione: "Conversation",
+    "Chiamata di tool verificata": "Verified tool calling",
+    "Visione dichiarata dal provider": "Provider-declared vision support",
+    "Nome visibile": "Display name",
+    "Finestra di contesto, token": "Context window, tokens",
+    "Salva capacit\xE0": "Save capabilities",
+    "Aggiorna conoscenza": "Update knowledge",
+    "Le nuove voci sono candidate. L\u2019approvazione le rende disponibili al contesto degli agenti.": "New entries start as candidates. Approval makes them available to agents.",
+    "Per esempio: Come prepariamo una release": "e.g. How we prepare a release",
+    "Procedura, decisione o regola di lavoro con informazioni verificabili\u2026": "Procedure, decision or working rule with verifiable information\u2026",
+    "Brief del progetto": "Project brief",
+    "Solo per me": "Only me",
+    Titolo: "Title",
+    Contenuto: "Content",
+    Tipo: "Type",
+    Visibilit\u00E0: "Visibility",
+    "La condivisione richiede i permessi del progetto. Nessun dato viene promosso a memoria personale in modo nascosto.": "Sharing requires project permissions. Personal memory requires explicit action.",
+    "Inserimento esplicito": "Explicit entry",
+    "Conversazione \xB7 {0}": "Conversation \xB7 {0}",
+    "Fonte della proposta": "Proposal source",
+    "Salva revisione": "Save revision",
+    "Crea proposta": "Create proposal",
+    "Autonomia della prossima missione": "Autonomy for the next mission",
+    "La squadra lavora entro questi limiti. Puoi intervenire in ogni momento.": "The team works within these limits. You can intervene at any time.",
+    "Autorizza modifiche nel workspace del progetto": "Allow changes to the project workspace",
+    "Autorizza le ricette di comando configurate": "Allow configured command recipes",
+    "Consenti il percorso di rilascio configurato": "Allow the configured release workflow",
+    "Le azioni non gi\xE0 autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.": "Other actions require individual authorization. Release depends on the checks and configured recipe.",
+    "Agenti in parallelo": "Parallel agents",
+    "La capacit\xE0 dei nodi pu\xF2 ridurre il parallelismo effettivo.": "Node capacity can reduce actual parallelism.",
+    "Iterazioni massime": "Maximum iterations",
+    "Quando raggiunge il limite, la squadra si ferma con un resoconto.": "At the limit, the team stops and reports its progress.",
+    "Usa configurazione del progetto": "Use project configuration",
+    "Checkout Git separato": "Separate Git checkout",
+    "Workspace della prossima missione": "Workspace for the next mission",
+    "L\u2019isolamento usa un checkout Git dedicato sul target locale.": "Isolation uses a dedicated Git checkout on the local target.",
+    "Usa questi limiti": "Apply these limits",
+    "Limiti aggiornati per la prossima missione.": "Limits updated for the next mission.",
+    "Le tue missioni": "Your missions",
+    "Tutti i progetti, gli agenti attivi e le decisioni in attesa.": "All projects, active agents and pending decisions.",
+    "{0} \xB7 {1} attivit\xE0 \xB7 {2}": "{0} \xB7 {1} tasks \xB7 {2}",
+    "Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.": "No mission started. Describe a goal to your orchestrator to get started.",
+    "Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare.": "Instruction saved. The mission is pausing. Select Resume to replan.",
+    "Guida {0}": "Steer {0}",
+    "L\u2019istruzione riguarda questa attivit\xE0. Se l\u2019agente \xE8 al lavoro viene messo in pausa; gli altri rami indipendenti possono continuare.": "This instruction applies to this task. An active agent pauses. Independent branches can continue.",
+    "Indica cosa deve cambiare in questa attivit\xE0\u2026": "Describe what should change in this task\u2026",
+    "Invia all\u2019agente": "Send to agent",
+    "Guida la squadra": "Steer the team",
+    "L\u2019istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro.": "Your instruction will be saved and the mission will pause. Select Resume to replan the work.",
+    "Invia istruzione": "Send instruction",
+    "Nuova indicazione": "New instruction",
+    "Rilascio in produzione": "Production release",
+    "Approvi questa consegna e la ricetta configurata, con le evidenze registrate.": "Approve this delivery and its configured recipe using the recorded evidence.",
+    "Target {0} \xB7 Ricetta {1}": "Target {0} \xB7 Recipe {1}",
+    "non configurato": "unconfigured",
+    "non configurata": "unconfigured",
+    "Il servizio eseguir\xE0 la ricetta autorizzata sul target indicato e ne registrer\xE0 l\u2019esito. La produzione sar\xE0 dichiarata riuscita soltanto dopo i controlli previsti.": "The service will run the authorized recipe on the target and record its outcome. Production succeeds after the required checks pass.",
+    "Autorizza questo rilascio": "Authorize this release",
+    "Aggiungi contesto al messaggio": "Add context to message",
+    "Carica un documento o riutilizza un allegato del progetto.": "Upload a document or reuse a project attachment.",
+    "Carica file di testo o Markdown": "Upload text or Markdown",
+    "Allega la selezione di VS Code": "Attach VS Code selection",
+    "Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.": "Up to 1 MiB per document. Documents stay with the project and are accessible only to authorized users.",
+    "{0}: supera il limite di 1 MiB.": "{0}: exceeds the 1 MiB limit.",
+    "{0}: usa un file di testo UTF-8.": "{0}: use a UTF-8 text file.",
+    "Scegli prima un progetto.": "Select a project first.",
+    "Documento aggiunto: {0}": "Document added: {0}",
+    "Rimuovi {0} dal prossimo messaggio": "Remove {0} from the next message",
+    "{0} token stimati / {1} disponibili \xB7 {2} riservati alla risposta.": "{0} estimated tokens / {1} available \xB7 {2} reserved for reply.",
+    "{0} Alcune fonti sono state escluse o ridotte.": "{0} Some sources were excluded or shortened.",
+    " \xB7 revisione {0}": " \xB7 revision {0}",
+    "Metodo di stima \xB7 {0}": "Estimation method \xB7 {0}",
+    "Il contesto dell\u2019agente": "Agent context",
+    "Fonti incluse, esclusioni e budget della richiesta.": "Included sources, exclusions and request budget.",
+    "Ogni persona ha una chiave distinta e un ruolo verificato sul server.": "Each person has a distinct key and a server-verified role.",
+    Nome: "Name",
+    Ruolo: "Role",
+    "Nome della persona": "Person\u2019s name",
+    "Membro \xB7 progetti e agenti": "Member \xB7 projects and agents",
+    "Osservatore \xB7 sola lettura": "Viewer \xB7 read only",
+    "Operatore \xB7 infrastruttura e rilasci": "Operator \xB7 infrastructure and releases",
+    "Crea utente": "Create user",
+    "Chiave del nuovo utente": "New user\u2019s key",
+    "Chiave di {0}. Copiala ora e consegnala alla persona tramite un canale appropriato.": "Key for {0}. Copy it now and deliver it through an appropriate channel.",
+    "Chiave personale mostrata una sola volta": "Personal key shown once",
+    "Questa chiave viene mostrata una sola volta e non sar\xE0 inclusa nello storico della chat.": "This key appears only once and will stay out of chat history.",
+    "Accesso completato. Scegli il modello dell\u2019account.": "Sign-in complete. Select the account\u2019s model.",
+    "Accedi con il servizio ufficiale": "Sign in through the official service",
+    "Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Modelli e account.": "Complete authorization on the provider\u2019s site. You can resume from Models and accounts.",
+    "Codice temporaneo di accesso": "Temporary sign-in code",
+    "Codice temporaneo": "Temporary code",
+    "Apri autorizzazione ufficiale": "Open official authorization",
+    "Accesso non riuscito.": "Sign-in failed.",
+    Riprova: "Retry",
+    "Attendo le istruzioni di autorizzazione\u2026": "Waiting for authorization instructions\u2026",
+    "Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider.": "Complete sign-in in your browser, then send the provider\u2019s code.",
+    "Attendo la conferma del servizio.": "Waiting for confirmation from the service.",
+    "Annulla richiesta di accesso": "Cancel sign-in request",
+    "Usa il terminale del coordinator": "Use the coordinator terminal",
+    "Conserva il comando, annulla la richiesta guidata ed eseguilo con l\u2019utente del servizio. Poi riapri Verifica account.": "Copy the command, cancel guided sign-in and run the command as the service user. Then open Verify account again.",
+    "Codice o URL di reindirizzamento": "Code or redirect URL",
+    "Risposta di autorizzazione": "Authorization response",
+    "Invia codice da VS Code": "Send code from VS Code",
+    "Invia codice": "Send code",
+    Conferma: "Confirm",
+    "Esportazione salvata.": "Export saved.",
+    "Operazione non riuscita.": "Operation failed.",
+    "Approvazione aggiornata": "Approval updated",
+    "Tentativo avviato": "Attempt started",
+    "Tentativo concluso": "Attempt finished",
+    "Operazione avviata": "Operation started",
+    "Operazione aggiornata": "Operation updated",
+    "Effetto riconciliato": "Effect reconciled",
+    "Attivit\xE0 recuperata": "Activity recovered",
+    "Piano registrato": "Plan recorded",
+    "Effetto applicato": "Effect applied",
+    "Effetto non applicato": "Effect not applied",
+    "Effetto annullato sul target": "Effect rolled back on target",
+    "tra poco": "shortly",
+    "In attesa di risorse": "Waiting for resources",
+    "Organizza il lavoro": "Planning work",
+    "Attivit\xE0 in esecuzione": "Tasks in progress",
+    "Revisione del risultato": "Reviewing result",
+    "Verifiche in corso": "Checks running",
+    "Consegna pronta": "Delivery ready",
+    "Attivit\xE0 completata": "Activity completed",
+    "Serve un intervento": "Intervention needed",
+    "Attivit\xE0 in pausa": "Activity paused",
+    "Attivit\xE0 interrotta": "Activity interrupted",
+    "Attivit\xE0 annullata": "Activity cancelled",
+    "Il tuo sistema, pronto a lavorare": "Your system is ready",
+    "Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze": "Observed flow of context, orchestrator, models, agents and evidence",
+    "{0} fonti incluse": "{0} included sources",
+    "{0} risorse": "{0} resources",
+    "{0} metodi \xB7 {1} documenti": "{0} methods \xB7 {1} documents",
+    ORCHESTRATORE: "ORCHESTRATOR",
+    "Risposta del servizio": "Service reply",
+    "Attende una risorsa": "Waiting for a resource",
+    "Risposta diretta": "Direct response",
+    "Coordina la squadra": "Coordinating the team",
+    "In ascolto": "Listening",
+    INFERENZA: "INFERENCE",
+    "Scegli un modello": "Choose a model",
+    "Risposta deterministica del servizio": "Deterministic service response",
+    "{0} modelli coinvolti": "{0} models involved",
+    "Modello e account selezionati": "Selected model and account",
+    AGENTI: "AGENTS",
+    "{0} al lavoro": "{0} working",
+    "{0}/{1} completati": "{0}/{1} complete",
+    "Su richiesta": "On demand",
+    "Chat diretta, senza pianificazione": "Direct chat without planning",
+    "Dipendenze e controllo dei task": "Task dependencies and controls",
+    "{0}/{1} positive": "{0}/{1} passed",
+    "Nessuna verifica": "No checks",
+    "Rilascio registrato": "Release recorded",
+    "Test, review e risultati reali": "Tests, review and results",
+    "DATI DI ESEMPIO": "SAMPLE DATA",
+    "STATO OSSERVATO DAL COORDINATOR": "STATE OBSERVED BY COORDINATOR",
+    "L\u2019attivit\xE0 compare quando avvii una richiesta": "Activity appears when you submit a request",
+    "Accedi con il tuo account": "Sign in with your account",
+    "Collega la CLI ufficiale": "Connect the official CLI",
+    "Basta la tua API key": "Use your API key",
+    "Modelli sulla tua rete": "Models on your network",
+    "Un altro fornitore di inferenza": "Another inference provider",
+    "Altro endpoint": "Other endpoint",
+    "API compatibile OpenAI": "OpenAI-compatible API",
+    "Servizio da collegare": "Service to connect",
+    "{0} \xB7 altro account": "{0} \xB7 another account",
+    "Scegli il provider": "Choose a provider",
+    "Usa una connessione gi\xE0 configurata": "Use an existing connection",
+    Connessione: "Connection",
+    "Scegli la connessione": "Choose a connection",
+    "Rileva servizi locali e configurati": "Detect local and configured services",
+    "Indirizzo del servizio": "Service address",
+    "Raggiungibile dal coordinator yed1z, anche quando usi VS Code.": "Reachable from the yed1z coordinator, including when using VS Code.",
+    "Incolla la API key": "Paste API key",
+    "Richiedi la chiave nella finestra protetta di VS Code.": "Request the key in the secure VS Code window.",
+    "API key, se richiesta": "API key, if required",
+    "Salvata in forma cifrata sul coordinator.": "Stored encrypted on the coordinator.",
+    "Personale, Lavoro, Account 2\u2026": "Personal, Work, Account 2\u2026",
+    "Es. Team API": "e.g. Team API",
+    "modello-a, modello-b": "model-a, model-b",
+    "Personalizza nome, modelli e risorse": "Customize name, models and resources",
+    "Nome account facoltativo": "Optional account name",
+    "Se lo lasci vuoto viene creato un nome automatico.": "Leave blank to generate a name automatically.",
+    "Nome connessione": "Connection name",
+    "ID modelli manuali, facoltativi": "Optional manual model IDs",
+    "Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.": "For services without discovery. Manual IDs are declared and await verification.",
+    "Dominio quota condiviso": "Shared quota domain",
+    "Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.": "Use the same name only for credentials whose shared quota the provider has confirmed.",
+    "Account condiviso con gli utenti autorizzati": "Account shared with authorized users",
+    "Nodi di inferenza": "Inference nodes",
+    "Risorse esclusive da prenotare": "Exclusive resources to reserve",
+    Continua: "Continue",
+    "Scegli un servizio": "Choose a service",
+    "Usa il login ufficiale. Non servono URL o API key.": "Use official sign-in. No URL or API key is required.",
+    "Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.": "We check the CLI and profile on the coordinator. If sign-in is required, the official command appears here.",
+    "Puoi verificare la chiave salvata o inserirne una nuova per questo account.": "Verify the saved key or enter a new one for this account.",
+    "Il coordinator verifica la connessione e legge il catalogo.": "The coordinator verifies the connection and reads the catalog.",
+    "Accedi con Codex": "Sign in with Codex",
+    "Collega Antigravity": "Connect Antigravity",
+    "Collega e trova modelli": "Connect and discover models",
+    "Verifico gli indirizzi locali noti e le connessioni configurate dal coordinator\u2026": "Checking known local addresses and connections configured by the coordinator\u2026",
+    "Nessun servizio rilevato. Puoi inserire l\u2019indirizzo del tuo nodo scegliendo un provider locale.": "No service found. Select a local provider and enter your node\u2019s address.",
+    "Servizi da verificare": "Services to verify",
+    "{0} modelli collegati": "{0} connected models",
+    "Completa il collegamento": "Complete connection",
+    "Comando da eseguire con l\u2019utente del servizio sul coordinator": "Command to run as the service user on the coordinator",
+    "Copia comando": "Copy command",
+    "Istruzioni ufficiali": "Official instructions",
+    "Non disponibile per questa chat": "Unavailable for this chat",
+    "Dichiarato \xB7 da verificare": "Declared \xB7 needs verification",
+    "Usa nella conversazione": "Use in conversation",
+    "Fatto, torna al progetto": "Done, return to project",
+    "Verifica dopo l\u2019accesso": "Verify after sign-in",
+    "Verifica di nuovo": "Verify again",
+    "Controllo della CLI e dell\u2019accesso in corso\u2026": "Checking CLI and sign-in\u2026",
+    "Verifica della connessione e ricerca dei modelli\u2026": "Verifying the connection and discovering models\u2026",
+    "Collegamento non riuscito.": "Connection failed.",
+    "Progetti e conversazioni": "Projects and conversations",
+    "Nuovo progetto": "New project",
+    Sezioni: "Sections",
+    "Cerca nelle tue conversazioni\u2026": "Search your conversations\u2026",
+    "Chiudi navigazione": "Close navigation",
+    "Apri navigazione": "Open navigation",
+    "Stato dell'infrastruttura": "Infrastructure status",
+    "Chiudi avviso": "Close notification",
+    "Orchestratore e conversazione": "Orchestrator and conversation",
+    "Esporta conversazione": "Export conversation",
+    "Contesto dell'ultima attivit\xE0": "Last activity context",
+    "Dettagli del progetto": "Project details",
+    Messaggi: "Messages",
+    "Scrivi al tuo orchestratore\u2026": "Message your orchestrator\u2026",
+    "Allega un documento": "Attach a document",
+    "Disponibilit\xE0 e alternative autorizzate": "Availability and authorized alternatives",
+    "Autonomia e limiti": "Autonomy and limits",
+    "Invia all'orchestratore": "Send to the orchestrator",
+    "Interrompi attivit\xE0": "Stop activity",
+    "Squadra di agenti": "Agent team",
+    "Chiudi squadra": "Close team",
+    "All'orchestratore": "Skip to orchestrator",
+    "IL TUO PROGETTO": "YOUR PROJECT",
+    "Progetto attivo": "Active project",
+    "Scegli un progetto": "Select a project",
+    Conoscenza: "Knowledge",
+    CONVERSAZIONI: "CONVERSATIONS",
+    "Cerca una conversazione": "Find a conversation",
+    "Connessione\u2026": "Connecting\u2026",
+    COLLEGAMENTO: "CONNECTING",
+    "Il tuo orchestratore": "Your orchestrator",
+    "Un obiettivo. Una squadra. Tutto sotto controllo.": "One goal. One team. You\u2019re in control.",
+    Percorso: "Journey",
+    "Parla con il tuo orchestratore": "Talk to your orchestrator",
+    Modalit\u00E0: "Mode",
+    "Chat diretta": "Direct chat",
+    "Il contesto resta nel progetto.": "Context stays in the project.",
+    "Invio \u21B5 \xB7 A capo \u21E7\u21B5": "Enter \u21B5 \xB7 New line \u21E7\u21B5",
+    "La tua squadra": "Your team",
+    "Agenti, modelli e avanzamento in tempo reale.": "Agents, models and progress in real time.",
+    "Zoom avanti": "Zoom in",
+    "Zoom indietro": "Zoom out",
+    completato: "completed",
+    totale: "total",
+    coda: "queue",
+    contesto: "context",
+    caricamento: "loading",
+    durata: "duration",
+    mai: "never",
+    ora: "now",
+    misurato: "measured",
+    personale: "personal",
+    delegato: "delegated",
+    condiviso: "shared",
+    lessicale: "lexical",
+    "l\u2019agente": "the agent",
+    "Usa tema chiaro": "Switch to light theme",
+    "Usa tema scuro": "Switch to dark theme",
+    "Collegamento alla control room\u2026": "Connecting to the control room\u2026",
+    A: "To",
+    "Fonte completa": "Full source",
+    "RX/TX derivano da contatori osservati. Il valore Link \xE8 la velocit\xE0 dichiarata dall\u2019interfaccia, non un test di banda.": "RX/TX come from observed counters. Link is the interface-reported speed.",
+    "Ultima misura: {0}": "Last reading: {0}",
+    "Richiesta non riuscita.": "Request failed.",
+    "Richiesta non riuscita ({0}).": "Request failed ({0}).",
+    "Esportazione non riuscita.": "Export failed.",
+    "Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione.": "The server timed out. Check the operation status before retrying.",
+    "Completa prima l\u2019esportazione in corso.": "Finish the current export first.",
+    "La vista \xE8 stata chiusa.": "The view was closed."
+  };
+
+  // web/language.ts
+  var LANGUAGE_KEY = "yed1z_lang";
+  var messages = en_default;
+  function readLanguage(win) {
+    try {
+      return win.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "it";
+    } catch {
+      return "it";
+    }
+  }
+  function translator(doc) {
+    return (text, ...values) => {
+      if (typeof text === "string") return doc.documentElement.lang === "en" ? messages[text] ?? text : text;
+      const key = text.reduce((result, segment, index) => result + (index ? `{${index - 1}}` : "") + segment, "");
+      const template = doc.documentElement.lang === "en" ? messages[key] ?? key : key;
+      return template.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]));
+    };
+  }
+  function bindShellLanguage(root, t) {
+    const bindings = [];
+    const walker = root.ownerDocument.createTreeWalker(
+      root,
+      4
+      /* NodeFilter.SHOW_TEXT */
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const target = node;
+      const original = target.nodeValue ?? "";
+      if (Object.hasOwn(messages, original)) bindings.push(() => {
+        target.nodeValue = t(original);
+      });
+    }
+    for (const element of root.querySelectorAll("[title],[aria-label],[placeholder]")) {
+      for (const attr of ["title", "aria-label", "placeholder"]) {
+        const original = element.getAttribute(attr);
+        if (original && Object.hasOwn(messages, original)) bindings.push(() => element.setAttribute(attr, t(original)));
+      }
+    }
+    return () => {
+      for (const update of bindings) update();
+    };
+  }
+
   // web/api.ts
   var ApiError = class extends Error {
     status;
     code;
-    constructor(message2, status, code = "request_failed") {
-      super(message2);
+    constructor(message, status, code = "request_failed") {
+      super(message);
       this.status = status;
       this.code = code;
     }
@@ -16,6 +900,7 @@
     return createBrowserApi(win);
   }
   function createBrowserApi(win) {
+    const t = translator(win.document);
     return {
       native: false,
       async request(method, path, body) {
@@ -29,7 +914,7 @@
         });
         const data = await response.json();
         if (!response.ok) throw new ApiError(
-          typeof data.error === "string" ? data.error : `Richiesta non riuscita (${response.status}).`,
+          typeof data.error === "string" ? data.error : t`Richiesta non riuscita (${response.status}).`,
           response.status,
           typeof data.code === "string" ? data.code : void 0
         );
@@ -61,6 +946,7 @@
     };
   }
   function createNativeApi(win, host) {
+    const t = translator(win.document);
     let sequence = 0;
     const requests = /* @__PURE__ */ new Map();
     const events = /* @__PURE__ */ new Set();
@@ -70,47 +956,54 @@
     const hosts = /* @__PURE__ */ new Set();
     let hostContext;
     let saving;
-    const listener = (message2) => {
-      const value2 = message2.data;
-      if (!value2 || typeof value2 !== "object") return;
-      if (value2.type === "api.result" && typeof value2.id === "string") {
-        const pending = requests.get(value2.id);
+    const listener = (message) => {
+      const value = message.data;
+      if (!value || typeof value !== "object") return;
+      if (value.type === "api.result" && typeof value.id === "string") {
+        const pending = requests.get(value.id);
         if (!pending) return;
-        requests.delete(value2.id);
+        requests.delete(value.id);
         clearTimeout(pending.timeout);
-        if (value2.ok) pending.resolve(value2.data);
-        else pending.reject(new ApiError(value2.data?.error ?? value2.error ?? "Richiesta non riuscita.", Number(value2.status) || 500, value2.data?.code));
-      } else if (value2.type === "event" && value2.event && typeof value2.event.type === "string") {
-        for (const handler of events) handler(value2.event);
+        if (value.ok) pending.resolve(value.data);
+        else pending.reject(new ApiError(value.data?.error ?? value.error ?? t("Richiesta non riuscita."), Number(value.status) || 500, value.data?.code));
+      } else if (value.type === "event" && value.event && typeof value.event.type === "string") {
+        for (const handler of events) handler(value.event);
         for (const handler of states) handler(true);
-      } else if (value2.type === "configured") {
+      } else if (value.type === "configured") {
         for (const handler of configured) handler();
-      } else if (value2.type === "selection" && typeof value2.name === "string" && typeof value2.content === "string") {
-        for (const handler of selections) handler({ name: value2.name, content: value2.content });
-      } else if (value2.type === "connection" && typeof value2.connected === "boolean") {
-        for (const handler of states) handler(value2.connected);
-      } else if (value2.type === "host-context" && typeof value2.host === "string" && typeof value2.endpoint === "string") {
-        hostContext = { endpoint: value2.endpoint, host: value2.host, ...typeof value2.workspace === "string" ? { workspace: value2.workspace } : {} };
+      } else if (value.type === "selection" && typeof value.name === "string" && typeof value.content === "string") {
+        for (const handler of selections) handler({ name: value.name, content: value.content });
+      } else if (value.type === "connection" && typeof value.connected === "boolean") {
+        for (const handler of states) handler(value.connected);
+      } else if (value.type === "host-context" && typeof value.host === "string" && typeof value.endpoint === "string") {
+        hostContext = { endpoint: value.endpoint, host: value.host, ...typeof value.workspace === "string" ? { workspace: value.workspace } : {} };
         for (const handler of hosts) handler(hostContext);
-      } else if (value2.type === "savedFile" && saving) {
+      } else if (value.type === "savedFile" && saving) {
         const pending = saving;
         saving = void 0;
-        if (value2.ok) pending.resolve();
-        else pending.reject(new Error(value2.error ?? "Esportazione non riuscita."));
+        if (value.ok) pending.resolve();
+        else pending.reject(new Error(value.error ?? t("Esportazione non riuscita.")));
       }
     };
     win.addEventListener("message", listener);
     return {
       native: true,
+      getLanguage() {
+        const language = host.getState?.()?.language;
+        return language === "it" || language === "en" ? language : void 0;
+      },
+      saveLanguage(language) {
+        host.setState?.({ ...host.getState?.(), language });
+      },
       request(method, path, body) {
         assertApiPath(path);
         const id = `ui-${++sequence}`;
         return new Promise((resolve, reject) => {
           const timeout = setTimeout(() => {
             requests.delete(id);
-            reject(new ApiError("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione.", 504, "timeout"));
+            reject(new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout"));
           }, 12e4);
-          requests.set(id, { resolve: (value2) => resolve(value2), reject, timeout });
+          requests.set(id, { resolve: (value) => resolve(value), reject, timeout });
           host.postMessage({ type: "api", id, method, path, ...body === void 0 ? {} : { body } });
         });
       },
@@ -131,7 +1024,7 @@
       copyText: (text) => host.postMessage({ type: "copyText", text }),
       openDiff: (text) => host.postMessage({ type: "openDiff", text }),
       saveFile(name, content, mime) {
-        if (saving) return Promise.reject(new Error("Completa prima l\u2019esportazione in corso."));
+        if (saving) return Promise.reject(new Error(t("Completa prima l\u2019esportazione in corso.")));
         return new Promise((resolve, reject) => {
           saving = { resolve, reject };
           host.postMessage({ type: "saveFile", name, content, mime });
@@ -155,7 +1048,7 @@
         win.removeEventListener("message", listener);
         for (const request of requests.values()) {
           clearTimeout(request.timeout);
-          request.reject(new ApiError("La vista \xE8 stata chiusa.", 499, "closed"));
+          request.reject(new ApiError(t("La vista \xE8 stata chiusa."), 499, "closed"));
         }
         requests.clear();
         events.clear();
@@ -163,7 +1056,7 @@
         states.clear();
         configured.clear();
         hosts.clear();
-        saving?.reject(new Error("La vista \xE8 stata chiusa."));
+        saving?.reject(new Error(t("La vista \xE8 stata chiusa.")));
         saving = void 0;
         host.postMessage({ type: "unsubscribe" });
       }
@@ -289,6 +1182,7 @@
     cancelled: "Attivit\xE0 annullata"
   };
   function activityView(document2, data, options) {
+    const t = translator(document2);
     const create = (tag, className = "", text) => {
       const element = document2.createElement(tag);
       element.className = className;
@@ -305,11 +1199,11 @@
     const done = run?.tasks.filter((task) => task.status === "succeeded").length ?? 0;
     const evidence = data.evidence.filter((item) => item.runId === run?.id);
     const usedRoutes = [...new Set(run?.tasks.filter((task) => task.status === "running").map((task) => task.routeId) ?? [])];
-    const modelLabels = usedRoutes.map((id) => data.models.find((model) => model.id === id)?.label ?? "Modello precedente");
-    const title = waiting ? run.phase : run ? phases[run.status] ?? run.phase : "Il tuo sistema, pronto a lavorare";
+    const modelLabels = usedRoutes.map((id) => data.models.find((model) => model.id === id)?.label ?? t("Modello precedente"));
+    const title = waiting ? run.phase : run ? phases[run.status] ? t(phases[run.status]) : run.phase : t("Il tuo sistema, pronto a lavorare");
     const section = create("section", `hud-activity ${options.expanded ? "expanded" : ""}`);
     section.dataset.phase = waiting ? "queued" : run?.status ?? "idle";
-    section.setAttribute("aria-label", "Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze");
+    section.setAttribute("aria-label", t("Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze"));
     const head = create("header", "hud-section-head");
     const caption = create("span", "hud-section-label", options.expanded ? "SEC.01 / COMMAND FABRIC" : "LIVE / COMMAND FABRIC");
     const state = create("span", "hud-phase", title);
@@ -317,11 +1211,11 @@
     head.append(caption, state);
     const flow = create("div", "activity-flow");
     const nodes = [
-      { id: "knowledge", index: "01", label: "KNOWLEDGE", value: sources.size ? `${sources.size} fonti incluse` : `${memories + files} risorse`, detail: `${memories} metodi \xB7 ${files} documenti`, state: sources.size ? "linked" : "", glyph: "\u25A4" },
-      { id: "orchestrator", index: "02", label: "ORCHESTRATORE", value: options.serviceReply ? "Risposta del servizio" : waiting ? "Attende una risorsa" : run ? run.mode === "chat" ? "Risposta diretta" : "Coordina la squadra" : "In ascolto", detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "\u25C8" },
-      { id: "models", index: "03", label: "INFERENZA", value: options.serviceReply ? "Nessuna inferenza" : modelLabels[0] ?? options.routeLabel ?? "Scegli un modello", detail: options.serviceReply ? "Risposta deterministica del servizio" : modelLabels.length > 1 ? `${modelLabels.length} modelli coinvolti` : "Modello e account selezionati", state: "", glyph: "\u2B21" },
-      { id: "team", index: "04", label: "AGENTI", value: running ? `${running} al lavoro` : run?.tasks.length ? `${done}/${run.tasks.length} completati` : "Su richiesta", detail: run?.mode === "chat" ? "Chat diretta, senza pianificazione" : "Dipendenze e controllo dei task", state: active && running ? "live" : "", glyph: "\u2318" },
-      { id: "evidence", index: "05", label: "EVIDENZE", value: evidence.length ? `${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : "Nessuna verifica", detail: run?.releasedAt ? "Rilascio registrato" : "Test, review e risultati reali", state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "\u2713" }
+      { id: "knowledge", index: "01", label: "KNOWLEDGE", value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? "linked" : "", glyph: "\u25A4" },
+      { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run ? run.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "\u25C8" },
+      { id: "models", index: "03", label: t("INFERENZA"), value: options.serviceReply ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: options.serviceReply ? t("Risposta deterministica del servizio") : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "\u2B21" },
+      { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t("Su richiesta"), detail: run?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "\u2318" },
+      { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "\u2713" }
     ];
     for (const node of nodes) {
       const button = create("button", `activity-node ${node.state}`);
@@ -339,24 +1233,26 @@
       flow.append(button);
     }
     const footer = create("footer", "activity-caption");
-    footer.append(create("span", "", data.demo ? "DATI DI ESEMPIO" : "STATO OSSERVATO DAL COORDINATOR"), create("span", "", run ? `RUN ${run.id.slice(-8).toUpperCase()}` : "L\u2019attivit\xE0 compare quando avvii una richiesta"));
+    footer.append(create("span", "", data.demo ? t("DATI DI ESEMPIO") : t("STATO OSSERVATO DAL COORDINATOR")), create("span", "", run ? `RUN ${run.id.slice(-8).toUpperCase()}` : t("L\u2019attivit\xE0 compare quando avvii una richiesta")));
     section.append(head, flow, footer);
     return section;
   }
 
   // web/connections.ts
-  var presets = [
-    { id: "codex", label: "Codex", detail: "Accedi con il tuo account", mark: ">_", url: "" },
-    { id: "antigravity", label: "Antigravity", detail: "Collega la CLI ufficiale", mark: "A", url: "" },
-    { id: "openai", label: "OpenAI API", detail: "Basta la tua API key", mark: "OAI", url: "https://api.openai.com/v1" },
-    { id: "gemini", label: "Gemini API", detail: "Basta la tua API key", mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
-    { id: "ollama", label: "Ollama", detail: "Modelli sulla tua rete", mark: "OL", url: "http://127.0.0.1:11434" },
-    { id: "lmstudio", label: "LM Studio", detail: "Modelli sulla tua rete", mark: "LM", url: "http://127.0.0.1:1234/v1" },
-    { id: "gemrouter", label: "GemRouter", detail: "Un altro fornitore di inferenza", mark: "GR", url: "" },
-    { id: "custom", label: "Altro endpoint", detail: "API compatibile OpenAI", mark: "API", url: "" }
-  ];
   function mountConnectionWizard(options) {
     const { body, dialog, api, data } = options, document2 = body.ownerDocument;
+    const t = translator(document2);
+    const presets = [
+      { id: "codex", label: "Codex", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
+      { id: "antigravity", label: "Antigravity", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
+      { id: "openai", label: "OpenAI API", detail: t("Basta la tua API key"), mark: "OAI", url: "https://api.openai.com/v1" },
+      { id: "gemini", label: "Gemini API", detail: t("Basta la tua API key"), mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
+      { id: "ollama", label: "Ollama", detail: t("Modelli sulla tua rete"), mark: "OL", url: "http://127.0.0.1:11434" },
+      { id: "lmstudio", label: "LM Studio", detail: t("Modelli sulla tua rete"), mark: "LM", url: "http://127.0.0.1:1234/v1" },
+      { id: "gemrouter", label: "GemRouter", detail: t("Un altro fornitore di inferenza"), mark: "GR", url: "" },
+      { id: "custom", label: t("Altro endpoint"), detail: t("API compatibile OpenAI"), mark: "API", url: "" }
+    ];
+    const message = (error2) => error2 instanceof Error ? error2.message : t("Collegamento non riuscito.");
     const operator = ["admin", "operator"].includes(data.user.role);
     const element = (tag, className = "", text) => {
       const node = document2.createElement(tag);
@@ -379,9 +1275,9 @@
     const form = element("form", "connection-wizard");
     body.append(form);
     const choice = element("select", "provider-select");
-    choice.setAttribute("aria-label", "Servizio da collegare");
+    choice.setAttribute("aria-label", t("Servizio da collegare"));
     for (const provider of data.providers.filter((item) => operator || !["codex", "antigravity"].includes(item.kind))) {
-      const option = element("option", "", `${provider.label} \xB7 altro account`);
+      const option = element("option", "", t`${provider.label} · altro account`);
       option.value = `existing:${provider.id}`;
       choice.append(option);
     }
@@ -391,7 +1287,7 @@
       choice.append(option);
     }
     const choices = element("div", "provider-tiles");
-    choices.setAttribute("aria-label", "Scegli il provider");
+    choices.setAttribute("aria-label", t("Scegli il provider"));
     if (operator) for (const preset of presets) {
       const button = element("button", "provider-tile");
       button.type = "button";
@@ -409,12 +1305,12 @@
     choice.value = options.existing ? `existing:${options.existing.id}` : operator ? "codex" : choice.options[0]?.value ?? "";
     const selected = element("div", "connect-selected");
     const existingChoices = element("details", "advanced existing-connections");
-    existingChoices.append(element("summary", "", "Usa una connessione gi\xE0 configurata"), field("Connessione", choice));
+    existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
     existingChoices.open = !!options.existing || !operator;
     if (!data.providers.length && operator) existingChoices.hidden = true;
-    form.append(element("p", "wizard-step", "Scegli la connessione"), choices, existingChoices, selected);
+    form.append(element("p", "wizard-step", t("Scegli la connessione")), choices, existingChoices, selected);
     const detection = element("div", "connection-detection");
-    const detect = element("button", "button subtle full", "Rileva servizi locali e configurati");
+    const detect = element("button", "button subtle full", t("Rileva servizi locali e configurati"));
     detect.type = "button";
     const detected = element("div", "detected-services");
     detected.setAttribute("aria-live", "polite");
@@ -423,26 +1319,26 @@
       selected.before(detection);
     }
     const url = input("url", "http://macchina:porta/v1");
-    url.setAttribute("aria-label", "Indirizzo del servizio");
-    const urlField = field("Indirizzo del servizio", url, "Raggiungibile dal coordinator yed1z, anche quando usi VS Code.");
-    const secret = input("password", "Incolla la API key");
+    url.setAttribute("aria-label", t("Indirizzo del servizio"));
+    const urlField = field(t("Indirizzo del servizio"), url, t("Raggiungibile dal coordinator yed1z, anche quando usi VS Code."));
+    const secret = input("password", t("Incolla la API key"));
     secret.autocomplete = "off";
     secret.setAttribute("aria-label", "API key");
     const requestSecret = input("checkbox");
     requestSecret.checked = api.native;
-    const secretField = api.native ? field("API key", requestSecret, "Richiedi la chiave nella finestra protetta di VS Code.") : field("API key, se richiesta", secret, "Salvata in forma cifrata sul coordinator.");
-    const accountLabel = input("text", "Personale, Lavoro, Account 2\u2026");
+    const secretField = api.native ? field("API key", requestSecret, t("Richiedi la chiave nella finestra protetta di VS Code.")) : field(t("API key, se richiesta"), secret, t("Salvata in forma cifrata sul coordinator."));
+    const accountLabel = input("text", t("Personale, Lavoro, Account 2\u2026"));
     accountLabel.maxLength = 80;
-    const quotaDomain = input("text", "Es. Team API");
+    const quotaDomain = input("text", t("Es. Team API"));
     quotaDomain.maxLength = 120;
     const providerLabel = input("text");
     providerLabel.maxLength = 120;
-    const modelIds = input("text", "modello-a, modello-b");
+    const modelIds = input("text", t("modello-a, modello-b"));
     const shared = input("checkbox");
     const advanced = element("details", "advanced connect-advanced");
-    advanced.append(element("summary", "", "Personalizza nome, modelli e risorse"));
-    advanced.append(field("Nome account facoltativo", accountLabel, "Se lo lasci vuoto viene creato un nome automatico."), field("Nome connessione", providerLabel), field("ID modelli manuali, facoltativi", modelIds, "Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati."));
-    if (operator) advanced.append(field("Dominio quota condiviso", quotaDomain, "Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider."));
+    advanced.append(element("summary", "", t("Personalizza nome, modelli e risorse")));
+    advanced.append(field(t("Nome account facoltativo"), accountLabel, t("Se lo lasci vuoto viene creato un nome automatico.")), field(t("Nome connessione"), providerLabel), field(t("ID modelli manuali, facoltativi"), modelIds, t("Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.")));
+    if (operator) advanced.append(field(t("Dominio quota condiviso"), quotaDomain, t("Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.")));
     const nodeChecks = element("div", "resource-checkboxes");
     const groupChecks = element("div", "resource-checkboxes");
     for (const node of data.nodes) {
@@ -455,7 +1351,7 @@
       check.value = group.id;
       groupChecks.append(field(group.label, check));
     }
-    if (operator) advanced.append(field("Account condiviso con gli utenti autorizzati", shared), element("p", "fine-print", "Nodi di inferenza"), nodeChecks, element("p", "fine-print", "Risorse esclusive da prenotare"), groupChecks);
+    if (operator) advanced.append(field(t("Account condiviso con gli utenti autorizzati"), shared), element("p", "fine-print", t("Nodi di inferenza")), nodeChecks, element("p", "fine-print", t("Risorse esclusive da prenotare")), groupChecks);
     const error = element("p", "form-error");
     error.hidden = true;
     error.setAttribute("role", "alert");
@@ -465,7 +1361,7 @@
     const resultPanel = element("section", "connection-result");
     resultPanel.hidden = true;
     resultPanel.setAttribute("aria-live", "polite");
-    const submit = element("button", "button primary full", "Continua");
+    const submit = element("button", "button primary full", t("Continua"));
     submit.type = "submit";
     form.append(urlField, secretField, advanced, progress, resultPanel, error, submit);
     let requestId = newId(), accountId, providerId, pending = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
@@ -504,7 +1400,7 @@
         tile.classList.toggle("selected", active);
         tile.setAttribute("aria-pressed", String(active));
       }
-      selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? "Scegli un servizio"), element("p", "", kind === "codex" ? "Usa il login ufficiale. Non servono URL o API key." : kind === "antigravity" ? "Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale." : repairing ? "Puoi verificare la chiave salvata o inserirne una nuova per questo account." : "Il coordinator verifica la connessione e legge il catalogo."));
+      selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? t("Scegli un servizio")), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
       url.value = existing?.baseUrl ?? preset?.url ?? "";
       url.required = !native && !existing;
       urlField.hidden = native || !!existing || ["openai", "gemini"].includes(choice.value);
@@ -524,7 +1420,7 @@
       choices.hidden = !!repairing;
       existingChoices.hidden = !!repairing || !data.providers.length && operator;
       detection.hidden = !!repairing;
-      submit.textContent = kind === "codex" ? "Accedi con Codex" : kind === "antigravity" ? "Collega Antigravity" : "Collega e trova modelli";
+      submit.textContent = kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Collega Antigravity") : t("Collega e trova modelli");
       submit.disabled = !choice.value;
     }
     choice.addEventListener("change", apply);
@@ -542,7 +1438,7 @@
       detecting = true;
       const attempt = generation;
       detect.disabled = true;
-      detected.replaceChildren(element("p", "fine-print", "Verifico gli indirizzi locali noti e le connessioni configurate dal coordinator\u2026"));
+      detected.replaceChildren(element("p", "fine-print", t("Verifico gli indirizzi locali noti e le connessioni configurate dal coordinator\u2026")));
       void api.request("POST", "/api/connections/detect", {}).then((result) => {
         if (!current(attempt) || pending) return;
         detected.replaceChildren(element("p", "fine-print", result.scope));
@@ -559,11 +1455,11 @@
           });
           detected.append(button);
         }
-        if (!result.candidates.some((candidate) => candidate.status !== "unavailable")) detected.append(element("p", "fine-print", "Nessun servizio rilevato. Puoi inserire l\u2019indirizzo del tuo nodo scegliendo un provider locale."));
+        if (!result.candidates.some((candidate) => candidate.status !== "unavailable")) detected.append(element("p", "fine-print", t("Nessun servizio rilevato. Puoi inserire l\u2019indirizzo del tuo nodo scegliendo un provider locale.")));
         const unavailable = result.candidates.filter((candidate) => candidate.status === "unavailable");
         if (unavailable.length) {
           const details = element("details", "advanced");
-          details.append(element("summary", "", "Servizi da verificare"));
+          details.append(element("summary", "", t("Servizi da verificare")));
           for (const candidate of unavailable) details.append(element("p", "fine-print", `${candidate.label} \xB7 ${candidate.baseUrl} \xB7 ${candidate.message}`));
           detected.append(details);
         }
@@ -581,7 +1477,7 @@
       resultPanel.hidden = false;
       const success = result.status === "ready" || result.status === "standby";
       resultPanel.classList.toggle("success", success);
-      resultPanel.append(element("h3", "", success ? `${result.models.length} modelli collegati` : "Completa il collegamento"), element("p", "", result.message));
+      resultPanel.append(element("h3", "", success ? t`${result.models.length} modelli collegati` : t("Completa il collegamento")), element("p", "", result.message));
       for (const warning of result.warnings ?? []) resultPanel.append(element("p", "fine-print", warning));
       if (result.status === "login-required" && result.nextAction?.kind === "login") {
         dialog.close();
@@ -591,9 +1487,9 @@
       if (result.nextAction?.command) {
         const command = result.nextAction.command;
         const code = element("pre", "connect-command", command);
-        code.setAttribute("aria-label", "Comando da eseguire con l\u2019utente del servizio sul coordinator");
+        code.setAttribute("aria-label", t("Comando da eseguire con l\u2019utente del servizio sul coordinator"));
         resultPanel.append(code);
-        const copy = element("button", "button small subtle", "Copia comando");
+        const copy = element("button", "button small subtle", t("Copia comando"));
         copy.type = "button";
         copy.addEventListener("click", () => {
           if (api.copyText) api.copyText(command);
@@ -612,7 +1508,7 @@
         try {
           const url2 = new URL(result.nextAction.docsUrl);
           if (url2.protocol === "https:" && !url2.username && !url2.password) {
-            const link = element("a", "text-button", "Istruzioni ufficiali");
+            const link = element("a", "text-button", t("Istruzioni ufficiali"));
             link.href = url2.href;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
@@ -629,7 +1525,7 @@
           button.dataset.connectedModel = model.id;
           const usable = model.enabled && options.canUse(model, result.provider) && (success || result.status === "unverified");
           button.disabled = !usable;
-          button.append(element("span", "", model.label), element("small", "", !usable ? "Non disponibile per questa chat" : result.status === "unverified" ? "Dichiarato \xB7 da verificare" : "Usa nella conversazione"));
+          button.append(element("span", "", model.label), element("small", "", !usable ? t("Non disponibile per questa chat") : result.status === "unverified" ? t("Dichiarato \xB7 da verificare") : t("Usa nella conversazione")));
           button.addEventListener("click", () => {
             button.disabled = true;
             void options.connected(result, model.id).then(() => dialog.close()).catch((reason) => {
@@ -641,7 +1537,7 @@
           list.append(button);
         }
         resultPanel.append(list);
-        const done = element("button", "button full", "Fatto, torna al progetto");
+        const done = element("button", "button full", t("Fatto, torna al progetto"));
         done.type = "button";
         done.addEventListener("click", () => {
           done.disabled = true;
@@ -653,7 +1549,7 @@
         });
         resultPanel.append(done);
       }
-      submit.textContent = result.status === "login-required" ? "Verifica dopo l\u2019accesso" : result.nextAction?.label ?? "Verifica di nuovo";
+      submit.textContent = result.status === "login-required" ? t("Verifica dopo l\u2019accesso") : result.nextAction?.label ?? t("Verifica di nuovo");
       resultPanel.scrollIntoView?.({ block: "nearest" });
     }
     form.addEventListener("submit", (event) => {
@@ -665,13 +1561,13 @@
       for (const { control } of controls) control.disabled = true;
       error.hidden = true;
       progress.hidden = false;
-      progress.textContent = ["codex", "antigravity"].includes(choice.value) ? "Controllo della CLI e dell\u2019accesso in corso\u2026" : "Verifica della connessione e ricerca dei modelli\u2026";
+      progress.textContent = ["codex", "antigravity"].includes(choice.value) ? t("Controllo della CLI e dell\u2019accesso in corso\u2026") : t("Verifica della connessione e ricerca dei modelli\u2026");
       for (const button of choices.querySelectorAll("button")) button.disabled = true;
       choice.disabled = true;
       const existing = data.providers.find((provider) => choice.value === `existing:${provider.id}`);
       const preset = existing ? existing.kind === "openai-responses" ? "openai" : ["openai-compatible", "cluster"].includes(existing.kind) ? existing.tag === "gemrouter" ? "gemrouter" : "custom" : existing.kind : choice.value;
       const native = ["codex", "antigravity"].includes(preset);
-      const payload = { preset, requestId, ...providerId ? { providerId } : {}, ...accountId ? { accountId } : {}, label: providerLabel.value.trim(), accountLabel: accountLabel.value.trim(), ...!native ? { baseUrl: url.value.trim(), modelIds: modelIds.value.split(",").map((value2) => value2.trim()).filter(Boolean) } : {}, shared: operator && !native && shared.checked };
+      const payload = { preset, requestId, ...providerId ? { providerId } : {}, ...accountId ? { accountId } : {}, label: providerLabel.value.trim(), accountLabel: accountLabel.value.trim(), ...!native ? { baseUrl: url.value.trim(), modelIds: modelIds.value.split(",").map((value) => value.trim()).filter(Boolean) } : {}, shared: operator && !native && shared.checked };
       if (operator && !nodeChecks.hidden && nodesChanged) payload.nodeIds = Array.from(nodeChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && !groupChecks.hidden && groupsChanged) payload.resourceGroupIds = Array.from(groupChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && (domainChanged || quotaDomain.value.trim())) payload.quotaDomain = quotaDomain.value.trim();
@@ -694,9 +1590,6 @@
   }
   function newId() {
     return globalThis.crypto?.randomUUID?.() ?? `connect-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
-  function message(error) {
-    return error instanceof Error ? error.message : "Collegamento non riuscito.";
   }
 
   // web/appearance.ts
@@ -776,8 +1669,8 @@
   // src/intent.ts
   function classifyRequest(text, options = {}) {
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
-    const value2 = text.normalize("NFKC").trim().toLocaleLowerCase("it-IT").replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ");
-    if (!options.attachmentCount && value2.length < 160) {
+    const value = text.normalize("NFKC").trim().toLocaleLowerCase("it-IT").replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ");
+    if (!options.attachmentCount && value.length < 160) {
       const patterns = [
         ["greeting", /^(?:(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)(?: yed1z)?(?:[,! ]+)?(?:come (?:stai|va)|how are you)?|come (?:stai|va)|how are you)$/u],
         ["thanks", /^(?:grazie(?: mille| di tutto)?|thank you|thanks|perfetto grazie)$/u],
@@ -786,25 +1679,29 @@
         ["status", /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
         ["models", /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
       ];
-      for (const [service, pattern] of patterns) if (pattern.test(value2)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
+      for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
     }
     if (options.mode === "chat") return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
     const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
-    if (directive.test(value2) || desiredWork.test(value2)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
+    if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
   }
 
   // web/app.ts
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
-  var paths = { grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", activity: "M2 12h4l3-8 5 16 3-8h5", layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6", plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5", rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01", plus: "M12 5v14M5 12h14", close: "m6 6 12 12M6 18 18 6", menu: "M4 6h16M4 12h16M4 18h16", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6M12 9v12", arrow: "M5 12h14m-6-6 6 6-6 6", refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16", server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6", chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z", people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8", code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18", check: "m5 12 4 4L19 6", checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12", file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6", upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5", download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5", search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4", paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9", pause: "M7 4v16M17 4v16", play: "m6 3 15 9-15 9z", stop: "M5 5h14v14H5z", edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z", terminal: "m4 5 6 7-6 7M12 19h8", share: "M6 12h12M12 6v12M6 3h.01M18 3h.01", shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6", appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18" };
+  var paths = { grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", activity: "M2 12h4l3-8 5 16 3-8h5", layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6", plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5", rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01", plus: "M12 5v14M5 12h14", sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5", moon: "M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z", close: "m6 6 12 12M6 18 18 6", menu: "M4 6h16M4 12h16M4 18h16", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6M12 9v12", arrow: "M5 12h14m-6-6 6 6-6 6", refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16", server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6", chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z", people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8", code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18", check: "m5 12 4 4L19 6", checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12", file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6", upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5", download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5", search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4", paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9", pause: "M7 4v16M17 4v16", play: "m6 3 15 9-15 9z", stop: "M5 5h14v14H5z", edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z", terminal: "m4 5 6 7-6 7M12 19h8", share: "M6 12h12M12 6v12M6 3h.01M18 3h.01", shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6", appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18" };
   var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
   var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
   function mountApp(root, api) {
     return new ControlRoom(root, api);
   }
   var ControlRoom = class {
+    t;
+    labels = {};
+    roleLabels = {};
+    updateShellLanguage;
     root;
     api;
     document;
@@ -868,6 +1765,7 @@
       this.api = api;
       this.document = root.ownerDocument;
       this.win = this.document.defaultView;
+      this.t = translator(this.document);
       root.innerHTML = `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span></div>
@@ -876,15 +1774,17 @@
       <nav class="nav" aria-label="Sezioni"><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item" data-view="connections">Modelli e account</button><button class="nav-item" data-view="releases">Consegne e rilasci</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div>
-      <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
+      <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
       <button class="sidebar-backdrop" id="sidebar-backdrop" aria-label="Chiudi navigazione"></button>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="button subtle fx-toggle" id="fx-toggle" aria-label="Disattiva animazioni" aria-pressed="true">FX ON</button><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" hidden style="font-weight:700">Accedi</button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></header>
+      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
       <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Scegli modello e account</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="routing-policy" class="routing-button" type="button" title="Disponibilit\xE0 e alternative autorizzate">Routing</button><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
       <aside class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
       this.installIcons();
       this.bind();
+      this.updateShellLanguage = bindShellLanguage(root, this.t);
+      this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
       this.syncNavigation();
       this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled));
       this.disposers.push(() => this.appearance.dispose());
@@ -900,6 +1800,49 @@
         void this.refresh(true);
       }));
       void this.refresh(true);
+    }
+    errorMessage(error) {
+      return error instanceof Error ? error.message : this.t("Operazione non riuscita.");
+    }
+    value(input, suffix = "", digits = 1) {
+      return typeof input === "number" && Number.isFinite(input) ? `${this.formatNumber(input, digits)}${suffix}` : "\u2014";
+    }
+    formatNumber(input, digits = 0) {
+      return input.toLocaleString(this.document.documentElement.lang, { maximumFractionDigits: digits });
+    }
+    bytes(input) {
+      if (input === void 0 || !Number.isFinite(input)) return "\u2014";
+      if (input < 1024) return `${input} B`;
+      if (input < 1024 ** 2) return `${this.formatNumber(input / 1024, 1)} KB`;
+      if (input < 1024 ** 3) return `${this.formatNumber(input / 1024 ** 2, 1)} MB`;
+      return `${this.formatNumber(input / 1024 ** 3, 1)} GB`;
+    }
+    time(date) {
+      if (!date) return "\u2014";
+      const value = new Date(date);
+      return Number.isFinite(value.getTime()) ? value.toLocaleTimeString(this.document.documentElement.lang, { hour: "2-digit", minute: "2-digit" }) : "\u2014";
+    }
+    dateTime(date) {
+      const value = new Date(date);
+      return Number.isFinite(value.getTime()) ? value.toLocaleString(this.document.documentElement.lang, { dateStyle: "short", timeStyle: "short" }) : "\u2014";
+    }
+    eventTitle(type) {
+      const titles = { "approval.decided": this.t("Approvazione aggiornata"), "task.attempt_started": this.t("Tentativo avviato"), "task.attempt_finished": this.t("Tentativo concluso"), "operation.started": this.t("Operazione avviata"), "operation.updated": this.t("Operazione aggiornata"), "operation.reconciled": this.t("Effetto riconciliato"), "run.recovered": this.t("Attivit\xE0 recuperata"), "plan.created": this.t("Piano registrato") };
+      return titles[type] ?? type;
+    }
+    reconciliationLabel(outcome) {
+      return { applied: this.t("Effetto applicato"), not_applied: this.t("Effetto non applicato"), rolled_back: this.t("Effetto annullato sul target") }[outcome];
+    }
+    relativeTime(date) {
+      if (!date) return this.t("mai");
+      const timestamp = new Date(date).getTime();
+      if (!Number.isFinite(timestamp)) return "\u2014";
+      const seconds = Math.round((timestamp - Date.now()) / 1e3);
+      const relative = new Intl.RelativeTimeFormat(this.document.documentElement.lang, { numeric: "auto" });
+      if (Math.abs(seconds) < 60) return seconds > 0 ? this.t("tra poco") : this.t("ora");
+      if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), "minute");
+      if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), "hour");
+      return relative.format(Math.round(seconds / 86400), "day");
     }
     q(selector) {
       const node = this.root.querySelector(selector);
@@ -937,7 +1880,7 @@
       return button;
     }
     pill(status, text) {
-      return this.el("span", `pill ${statusTone(status)}`, text ?? labels[status] ?? status);
+      return this.el("span", `pill ${statusTone(status)}`, text ?? this.labels[status] ?? status);
     }
     field(label, input, note) {
       const field = this.el("div", "form-field");
@@ -948,21 +1891,21 @@
       if (note) field.append(this.el("p", "fine-print", note));
       return field;
     }
-    input(type, value2 = "", placeholder = "") {
+    input(type, value = "", placeholder = "") {
       const input = this.el("input");
       input.type = type;
-      input.value = value2;
+      input.value = value;
       input.placeholder = placeholder;
       return input;
     }
-    select(options, value2 = "") {
+    select(options, value = "") {
       const select = this.el("select");
       for (const item of options) {
         const option = this.el("option", "", item.label);
         option.value = item.value;
         select.append(option);
       }
-      select.value = value2;
+      select.value = value;
       return select;
     }
     installIcons() {
@@ -972,9 +1915,9 @@
       const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket" };
       for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
       this.q("#model-picker").append(this.icon("down"));
-      this.q("#quick-connect").setAttribute("aria-label", "Collega un modello");
-      this.q("#project-settings").setAttribute("aria-label", "Impostazioni del progetto");
-      this.q("#show-team").setAttribute("aria-label", "Apri squadra");
+      this.q("#quick-connect").setAttribute("aria-label", this.t("Collega un modello"));
+      this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
+      this.q("#show-team").setAttribute("aria-label", this.t("Apri squadra"));
       this.q(".sidebar").id = "navigation-sidebar";
       this.q("#mobile-menu").setAttribute("aria-controls", "navigation-sidebar");
     }
@@ -994,8 +1937,8 @@
         this.q("#message-input").focus();
       });
       if (this.api.native) {
-        this.q("#user-action").setAttribute("aria-label", "Configura connessione");
-        this.q("#user-action").title = "Configura connessione";
+        this.q("#user-action").setAttribute("aria-label", this.t("Configura connessione"));
+        this.q("#user-action").title = this.t("Configura connessione");
       }
       for (const item of this.root.querySelectorAll("[data-view]")) item.addEventListener("click", () => this.setView(item.dataset.view));
       this.q("#project-select").addEventListener("change", (event) => {
@@ -1028,7 +1971,21 @@
       this.q("#routing-policy").addEventListener("click", () => this.routingDialog());
       this.q("#quick-connect").addEventListener("click", () => this.data?.user.id === "guest" ? this.showLogin() : this.connectionDialog());
       this.q("#appearance-settings").addEventListener("click", () => this.appearanceDialog());
-      this.q("#fx-toggle").addEventListener("click", () => this.appearance.reduced ? this.appearanceDialog() : void this.saveAppearance({ motion: this.motionEnabled ? "off" : "on" }));
+      this.q("#language-switch").addEventListener("click", () => this.toggleLanguage());
+      this.q("#theme-switch").addEventListener("click", () => {
+        const next = this.document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        const system = this.win.matchMedia?.("(prefers-color-scheme: dark)").matches === false ? "light" : "dark";
+        void this.saveAppearance({ theme: next === system ? "system" : next });
+      });
+      const storage = (event) => {
+        if (event.key !== null && event.key !== LANGUAGE_KEY) return;
+        const language = readLanguage(this.win);
+        const modal = this.root.querySelector("dialog[open]");
+        if (modal && modal !== this.loginDialog) modal.addEventListener("close", () => this.setLanguage(readLanguage(this.win)), { once: true });
+        else this.setLanguage(language);
+      };
+      this.win.addEventListener("storage", storage);
+      this.disposers.push(() => this.win.removeEventListener("storage", storage));
       this.q("#composer").addEventListener("submit", (event) => {
         event.preventDefault();
         void this.send();
@@ -1062,10 +2019,10 @@
       this.q("#context-info").addEventListener("click", () => {
         const task = this.currentRun?.tasks.findLast((item) => item.context);
         if (task?.context) this.contextDialog(task.context);
-        else this.toast("Il contesto sar\xE0 visibile dopo la prima chiamata a un agente.");
+        else this.toast(this.t("Il contesto sar\xE0 visibile dopo la prima chiamata a un agente."));
       });
       this.q("#export-conversation").addEventListener("click", () => {
-        if (this.conversation) void this.downloadJson(`${safeFilename(this.conversation.title)}.json`, this.conversation).catch((error) => this.showBanner(errorMessage(error), true));
+        if (this.conversation) void this.downloadJson(`${safeFilename(this.conversation.title)}.json`, this.conversation).catch((error) => this.showBanner(this.errorMessage(error), true));
       });
       this.q("#user-action").addEventListener("click", () => {
         if (this.api.native) this.api.configure?.();
@@ -1163,11 +2120,44 @@
     applyMotion(enabled) {
       this.motionEnabled = enabled;
       this.root.dataset.motion = enabled ? "on" : "off";
-      const button = this.q("#fx-toggle");
-      button.textContent = enabled ? "FX ON" : "FX OFF";
-      const reduced = this.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      button.setAttribute("aria-pressed", String(enabled));
-      button.setAttribute("aria-label", reduced ? "Effetti ridotti dal sistema. Apri impostazioni" : enabled ? "Disattiva animazioni" : "Attiva animazioni");
+      this.updateThemeButton();
+    }
+    updateThemeButton() {
+      const dark = this.document.documentElement.dataset.theme === "dark";
+      const button = this.q("#theme-switch");
+      button.replaceChildren(this.icon(dark ? "sun" : "moon"));
+      button.title = this.t(dark ? "Usa tema chiaro" : "Usa tema scuro");
+      button.setAttribute("aria-label", button.title);
+    }
+    toggleLanguage() {
+      const next = this.document.documentElement.lang === "en" ? "it" : "en";
+      try {
+        this.win.localStorage.setItem(LANGUAGE_KEY, next);
+      } catch {
+      }
+      this.api.saveLanguage?.(next);
+      this.setLanguage(next);
+    }
+    setLanguage(language) {
+      this.document.documentElement.lang = language;
+      const translateLabels = (entries) => Object.fromEntries(Object.entries(entries).map(([key, label]) => [key, this.t(label)]));
+      this.labels = translateLabels(labels);
+      this.roleLabels = translateLabels(roleLabels);
+      this.updateShellLanguage();
+      const button = this.q("#language-switch");
+      button.title = language === "en" ? "Passa all\u2019italiano" : "Switch to English";
+      button.setAttribute("aria-label", button.title);
+      this.updateThemeButton();
+      this.render();
+      if (this.loginDialog?.open) {
+        const token = this.loginDialog.querySelector('input[type="password"]')?.value;
+        this.loginDialog.close();
+        this.loginDialog = void 0;
+        this.showLogin();
+        const field = this.root.querySelector('dialog[open] input[type="password"]');
+        if (field && token) field.value = token;
+        this.root.querySelector("dialog[open] .login-language")?.focus();
+      }
     }
     async saveAppearance(change) {
       if (!Object.keys(change).length) return;
@@ -1182,7 +2172,7 @@
           const saved = await this.api.request("PATCH", "/api/me/appearance", change);
           if (!this.disposed && epoch === this.identityEpoch && revision === this.appearanceRevision && saved) this.appearance.update(saved);
         } catch {
-          if (!this.disposed && epoch === this.identityEpoch) this.showBanner("Preferenze attive qui. Il salvataggio sul tuo account non \xE8 riuscito.", true);
+          if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.t("Preferenze attive qui. Il salvataggio sul tuo account non \xE8 riuscito."), true);
         } finally {
           this.appearanceWrites--;
         }
@@ -1190,18 +2180,18 @@
       await this.appearanceQueue;
     }
     appearanceDialog() {
-      const { dialog, body } = this.modal("Aspetto", "", "appearance-dialog");
+      const { dialog, body } = this.modal(this.t("Aspetto"), "", "appearance-dialog");
       const previous = this.appearance.value;
-      const theme = this.select([{ value: "system", label: "Come il sistema" }, { value: "light", label: "Chiaro" }, { value: "dark", label: "Scuro" }], previous.theme);
-      const motion = this.select([{ value: "on", label: "Attivi" }, { value: "off", label: "Disattivati" }], previous.motion);
+      const theme = this.select([{ value: "system", label: this.t("Come il sistema") }, { value: "light", label: this.t("Chiaro") }, { value: "dark", label: this.t("Scuro") }], previous.theme);
+      const motion = this.select([{ value: "on", label: this.t("Attivi") }, { value: "off", label: this.t("Disattivati") }], previous.motion);
       theme.id = "appearance-theme";
       motion.id = "appearance-motion";
       const form = this.el("form");
-      const save = this.el("button", "button primary", "Salva");
+      const save = this.el("button", "button primary", this.t("Salva"));
       save.type = "submit";
       const actions = this.el("div", "dialog-actions");
       actions.append(save);
-      form.append(this.field("Tema", theme), this.field("Effetti visivi", motion, this.appearance.reduced ? "Il sistema richiede movimento ridotto e limita gli effetti." : void 0), actions);
+      form.append(this.field(this.t("Tema"), theme), this.field(this.t("Effetti visivi"), motion, this.appearance.reduced ? this.t("Il sistema richiede movimento ridotto e limita gli effetti.") : void 0), actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -1238,7 +2228,7 @@
     }
     createActivity(expanded = false) {
       const run = this.currentRun;
-      return activityView(this.document, this.data, { project: this.project, run, routeLabel: this.route(run?.routeId ?? this.routeId)?.label, expanded, serviceReply: !!run && this.conversation?.messages.some((message2) => message2.runId === run.id && message2.source === "service"), onSelect: (destination) => {
+      return activityView(this.document, this.data, { project: this.project, run, routeLabel: this.route(run?.routeId ?? this.routeId)?.label, expanded, serviceReply: !!run && this.conversation?.messages.some((message) => message.runId === run.id && message.source === "service"), onSelect: (destination) => {
         if (destination === "knowledge") {
           const report = run?.tasks.findLast((task) => task.context)?.context;
           if (report) this.contextDialog(report);
@@ -1261,33 +2251,33 @@
       if (this.data) this.q("#activity-strip").replaceChildren(this.createActivity());
     }
     runRoutesDialog(run) {
-      const { dialog, body } = this.modal("Inferenza di questa attivit\xE0", "Modelli, account e destinazioni osservati.");
+      const { dialog, body } = this.modal(this.t("Inferenza di questa attivit\xE0"), this.t("Modelli, account e destinazioni osservati."));
       for (const task of run.tasks) {
         const route = this.route(task.routeId);
         if (!route) continue;
         const detail = this.el("article", "run-operation");
-        const target = route.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(" \xB7 ") || this.provider(route.providerId)?.label || "Provider remoto";
+        const target = route.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(" \xB7 ") || this.provider(route.providerId)?.label || this.t("Provider remoto");
         detail.append(this.el("strong", "", task.label), this.el("span", "fine-print", `${route.label} \xB7 ${this.account(route.accountId)?.label ?? "Account"} \xB7 ${target}`));
-        if (task.routing) detail.append(this.el("p", "fine-print", `${task.routing.reason} \xB7 Attesa ${value(task.routing.waitMs / 1e3, " s")}`));
-        if (this.availability(route.id)?.status === "busy") detail.append(this.pill("queued", "Risorsa occupata"));
+        if (task.routing) detail.append(this.el("p", "fine-print", this.t`${task.routing.reason} · Attesa ${this.value(task.routing.waitMs / 1e3, " s")}`));
+        if (this.availability(route.id)?.status === "busy") detail.append(this.pill("queued", this.t("Risorsa occupata")));
         body.append(detail);
       }
-      body.append(this.button("Scegli modello per la conversazione", () => {
+      body.append(this.button(this.t("Scegli modello per la conversazione"), () => {
         dialog.close();
         this.modelDialog();
       }, { className: "button small" }));
     }
     routingEditor(initial, onChange) {
       const wrapper = this.el("details", "routing-editor advanced");
-      wrapper.append(this.el("summary", "", "Se il modello \xE8 occupato"));
-      const strategy = this.select([{ value: "auto", label: "Usa un\u2019alternativa autorizzata disponibile" }, { value: "pinned", label: "Attendi il modello selezionato" }], initial.strategy);
-      strategy.setAttribute("aria-label", "Instradamento quando il modello \xE8 occupato");
-      wrapper.append(this.field("Comportamento", strategy));
-      const wait = this.input("number", initial.maxWaitMs === void 0 ? "" : String(initial.maxWaitMs / 1e3), "Automatico");
+      wrapper.append(this.el("summary", "", this.t("Se il modello \xE8 occupato")));
+      const strategy = this.select([{ value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Attendi il modello selezionato") }], initial.strategy);
+      strategy.setAttribute("aria-label", this.t("Instradamento quando il modello \xE8 occupato"));
+      wrapper.append(this.field(this.t("Comportamento"), strategy));
+      const wait = this.input("number", initial.maxWaitMs === void 0 ? "" : String(initial.maxWaitMs / 1e3), this.t("Automatico"));
       wait.min = "0";
       wait.max = "120";
       wait.step = "0.001";
-      wrapper.append(this.field("Attesa massima (secondi)", wait, "Vuoto usa il limite della modalit\xE0. Zero prova la disponibilit\xE0 immediata."));
+      wrapper.append(this.field(this.t("Attesa massima (secondi)"), wait, this.t("Vuoto usa il limite della modalit\xE0. Zero prova la disponibilit\xE0 immediata.")));
       const choices = this.el("div", "fallback-choices");
       for (const route of this.data?.models.filter((route2) => this.usableRoute(route2)) ?? []) {
         const checkbox = this.input("checkbox");
@@ -1297,8 +2287,8 @@
         label.append(checkbox, this.el("span", "", `${route.label} \xB7 ${this.account(route.accountId)?.label ?? ""}`));
         choices.append(label);
       }
-      const help = this.el("p", "fine-print", "Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.");
-      wrapper.append(this.el("p", "field-label", "Alternative autorizzate"), choices, help);
+      const help = this.el("p", "fine-print", this.t("Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta."));
+      wrapper.append(this.el("p", "field-label", this.t("Alternative autorizzate")), choices, help);
       const update = () => {
         choices.hidden = strategy.value === "pinned";
         if (!wait.validity.valid) return;
@@ -1312,19 +2302,19 @@
     }
     routingDialog() {
       if (!this.project || !this.canWrite) return;
-      const { dialog, body } = this.modal("Routing della richiesta", "Le alternative autorizzate possono ricevere il contesto della richiesta.");
+      const { dialog, body } = this.modal(this.t("Routing della richiesta"), this.t("Le alternative autorizzate possono ricevere il contesto della richiesta."));
       const form = this.el("form");
       let selected = this.routing;
-      const editor = this.routingEditor(selected, (value2) => {
-        selected = value2;
+      const editor = this.routingEditor(selected, (value) => {
+        selected = value;
       });
       editor.open = true;
-      const reset = this.button("Usa regole del progetto", () => {
+      const reset = this.button(this.t("Usa regole del progetto"), () => {
         this.routingOverrides.delete(this.projectId);
         this.updateComposer();
         dialog.close();
       }, { className: "button subtle" });
-      const save = this.el("button", "button primary", "Usa in questa sessione");
+      const save = this.el("button", "button primary", this.t("Usa in questa sessione"));
       save.type = "submit";
       const actions = this.el("div", "dialog-actions");
       actions.append(reset, save);
@@ -1375,14 +2365,14 @@
             if (!connected) this.scheduleRefresh();
           });
           if (previousUser !== data.user.id) this.applyShortcut();
-          if (initial && data.demo) this.showBanner("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali.");
+          if (initial && data.demo) this.showBanner(this.t("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali."));
         } catch (error) {
           if (epoch !== this.identityEpoch) return;
           if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
             if (this.data?.user.id && this.data.user.id !== "guest") this.clearPrivateView();
             this.showLogin();
           } else {
-            this.showBanner(errorMessage(error), true);
+            this.showBanner(this.errorMessage(error), true);
             if (initial && this.api.native) this.showLogin();
           }
         } finally {
@@ -1439,7 +2429,7 @@
       }
       if (hash.has("project") && !this.data?.projects.some((project) => project.id === hash.get("project"))) {
         this.setView("connections");
-        this.showBanner("Il progetto del collegamento non \xE8 disponibile per questo account.", true);
+        this.showBanner(this.t("Il progetto del collegamento non \xE8 disponibile per questo account."), true);
         return;
       }
       if (hash.has("project") && this.projectId !== hash.get("project")) {
@@ -1542,7 +2532,7 @@
           if (table) this.renderRouteAvailability(table);
           for (const pool of this.root.querySelectorAll("[data-resource-group]")) {
             const group = this.data.resourceGroups.find((item) => item.id === pool.dataset.resourceGroup), usage = pool.querySelector(".pool-usage");
-            if (group && usage) usage.textContent = `${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati nel coordinator. Le attivit\xE0 in eccesso attendono la disponibilit\xE0 delle risorse.`;
+            if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`;
           }
         }
         this.modelPickerRender?.();
@@ -1565,18 +2555,18 @@
         if (typeof messageId === "string" && typeof delta === "string") {
           let found = false;
           for (const conversation of this.data.conversations) {
-            const message2 = conversation.messages.find((item) => item.id === messageId);
-            if (message2) {
+            const message = conversation.messages.find((item) => item.id === messageId);
+            if (message) {
               found = true;
               if (typeof offset === "number" && Number.isSafeInteger(offset)) {
-                if (offset > message2.text.length) {
+                if (offset > message.text.length) {
                   this.scheduleRefresh();
                   break;
                 }
-                if (offset + delta.length <= message2.text.length) break;
-                message2.text += delta.slice(message2.text.length - offset);
-              } else message2.text += delta;
-              message2.status = "streaming";
+                if (offset + delta.length <= message.text.length) break;
+                message.text += delta.slice(message.text.length - offset);
+              } else message.text += delta;
+              message.status = "streaming";
               if (conversation.id === this.conversationId) this.paintStream();
               break;
             }
@@ -1603,12 +2593,13 @@
     render() {
       if (!this.data) return;
       const isGuest = this.data.user.id === "guest";
+      this.root.dataset.guest = String(isGuest);
       const guestBtn = this.q("#guest-login-btn");
       if (guestBtn) guestBtn.hidden = !isGuest;
       const projectSelect = this.q("#project-select");
       projectSelect.replaceChildren();
       if (!this.data.projects.length) {
-        const option = this.el("option", "", isGuest ? "Modalit\xE0 ospite" : "Crea un progetto");
+        const option = this.el("option", "", isGuest ? this.t("Modalit\xE0 ospite") : this.t("Crea un progetto"));
         option.value = "";
         projectSelect.append(option);
       }
@@ -1618,12 +2609,12 @@
         projectSelect.append(option);
       }
       projectSelect.value = this.projectId;
-      this.q("#user-name").textContent = isGuest ? "Ospite (Cluster)" : this.data.user.name;
-      this.q("#user-role").textContent = isGuest ? `Sola lettura \xB7 v${this.data.version}` : `${roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
+      this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
+      this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
       this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
-      this.q("#user-action").setAttribute("aria-label", this.api.native ? "Configura gateway VS Code" : isGuest ? "Accedi" : "Esci");
-      this.q("#user-action").title = this.api.native ? "Configura gateway VS Code" : isGuest ? "Accedi alla control room" : "Esci";
-      this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? "infrastruttura cluster" : "il tuo workspace")}`;
+      this.q("#user-action").setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
+      this.q("#user-action").title = this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi alla control room") : this.t("Esci");
+      this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"))}`;
       this.q("#quick-connect").disabled = !isGuest && !this.canWrite;
       this.q("#new-project").disabled = !this.canWrite;
       this.q("#project-settings").disabled = !this.project || !this.canWrite || this.project.ownerId !== this.data.user.id && this.data.user.role !== "admin";
@@ -1634,7 +2625,7 @@
         const count = view === "knowledge" ? this.data.memories.filter((item) => item.projectId === this.projectId && item.status === "candidate").length : this.data.runs.filter((item) => item.projectId === this.projectId && item.status === "awaiting_release").length;
         if (count) {
           const badge = this.el("span", "dot-badge", String(count));
-          badge.setAttribute("aria-label", `${count} elementi in attesa`);
+          badge.setAttribute("aria-label", this.t`${count} elementi in attesa`);
           nav.append(badge);
         }
       }
@@ -1660,29 +2651,38 @@
       const target = this.q("#connection-state");
       target.replaceChildren();
       const dot = this.el("i", `status-dot ${this.connected ? "good" : ""}`);
-      target.append(dot, this.document.createTextNode(this.data?.demo ? "DEMO" : this.connected ? "LIVE" : "RICONNESSIONE"));
+      target.append(dot, this.document.createTextNode(this.data?.demo ? "DEMO" : this.connected ? "LIVE" : this.t("RICONNESSIONE")));
     }
     renderFleet() {
       const ribbon = this.q("#fleet-ribbon");
       ribbon.replaceChildren();
       for (const node of this.data?.nodes ?? []) {
         const telemetry = this.data?.telemetry.find((item) => item.nodeId === node.id);
-        if (telemetry?.quality === "measured" && telemetry.observedAt && typeof telemetry.gpuPercent === "number" && Number.isFinite(telemetry.gpuPercent)) {
+        const gpuAt = telemetry?.metricObservedAt?.gpuPercent ?? telemetry?.observedAt;
+        if (telemetry?.status === "online" && telemetry.quality === "measured" && gpuAt && typeof telemetry.gpuPercent === "number" && Number.isFinite(telemetry.gpuPercent)) {
           const history = this.telemetryHistory.get(node.id) ?? [];
-          if (!history.length || new Date(history.at(-1).observedAt).getTime() < new Date(telemetry.observedAt).getTime()) history.push({ observedAt: telemetry.observedAt, gpuPercent: telemetry.gpuPercent });
+          if (!history.length || new Date(history.at(-1).observedAt).getTime() < new Date(gpuAt).getTime()) history.push({ observedAt: gpuAt, gpuPercent: telemetry.gpuPercent });
           if (history.length > 60) history.splice(0, history.length - 60);
           this.telemetryHistory.set(node.id, history);
         }
         const cell2 = this.el("button", "fleet-mini");
         cell2.type = "button";
-        cell2.title = `Apri infrastruttura: ${node.label}`;
+        cell2.title = this.t`Apri infrastruttura: ${node.label}`;
         const symbol = this.el("span", "fleet-mini-icon");
         symbol.append(this.icon(node.kind === "cloud" ? "cloud" : node.kind === "server" ? "server" : "chip"));
         const copy2 = this.el("div");
         const title = this.el("strong");
         title.append(this.el("i", `status-dot ${statusTone(telemetry?.status ?? "unknown")}`), this.document.createTextNode(node.label));
-        const metrics = this.el("p", "", `${value(telemetry?.gpuPercent, "%")} GPU \xB7 ${value(telemetry?.gpuTempC, "\xB0C")} \xB7 ${value(telemetry?.gpuPowerW, " W")}`);
-        if (!telemetry || telemetry.status !== "online") metrics.textContent = `${labels[telemetry?.status ?? "unknown"]} \xB7 ultimo dato ${relativeTime(telemetry?.observedAt)}`;
+        const fields = ["gpuPercent", "gpuTempC", "gpuPowerW"];
+        const readings = fields.flatMap((field, index) => typeof telemetry?.[field] === "number" ? [this.value(telemetry[field], ["% GPU", "\xB0C", " W"][index])] : []);
+        const sampleTimes = fields.flatMap((field) => telemetry?.[field] !== void 0 ? [telemetry.metricObservedAt?.[field] ?? telemetry.observedAt] : []).filter((at) => !!at).sort();
+        const archived = telemetry?.status !== "online" || sampleTimes[0] !== telemetry?.observedAt;
+        const metrics = this.el("p", "", readings.length ? readings.join(" \xB7 ") : this.labels[telemetry?.status ?? "unknown"]);
+        if (archived && readings.length) {
+          const last = this.t`Ultima misura: ${this.dateTime(sampleTimes[0] ?? telemetry?.observedAt ?? "")}`;
+          metrics.textContent = [this.labels[telemetry?.status ?? "unknown"], ...readings, last].join(" \xB7 ");
+          cell2.title += " \xB7 " + last;
+        }
         copy2.append(title, metrics);
         cell2.append(symbol, copy2);
         cell2.addEventListener("click", () => {
@@ -1697,7 +2697,7 @@
       const cell = this.el("button", "fleet-mini badged");
       cell.type = "button";
       const copy = this.el("div");
-      copy.append(this.el("strong", "", `${active} ${active === 1 ? "missione attiva" : "missioni attive"}`), this.el("p", "", `${this.data?.models.filter((item) => item.enabled).length ?? 0} modelli \xB7 ${this.data?.approvals.filter((item) => item.status === "pending").length ?? 0} approvazioni`));
+      copy.append(this.el("strong", "", `${active} ${active === 1 ? this.t("missione attiva") : this.t("missioni attive")}`), this.el("p", "", this.t`${this.data?.models.filter((item) => item.enabled).length ?? 0} modelli · ${this.data?.approvals.filter((item) => item.status === "pending").length ?? 0} approvazioni`));
       cell.append(copy);
       cell.addEventListener("click", () => this.runsDialog());
       ribbon.append(cell);
@@ -1712,30 +2712,30 @@
         button.type = "button";
         button.dataset.conversationId = conversation.id;
         const title = this.el("strong", "truncate", conversation.title);
-        button.append(title, this.el("small", "", `${conversation.branch ? "Ramo \xB7 " : ""}${relativeTime(conversation.updatedAt)} \xB7 ${conversation.messages.length} messaggi`));
+        button.append(title, this.el("small", "", this.t`${conversation.branch ? this.t("Ramo \xB7 ") : ""}${this.relativeTime(conversation.updatedAt)} · ${conversation.messages.length} messaggi`));
         if (conversation.id === this.conversationId) button.setAttribute("aria-current", "true");
         button.addEventListener("click", () => this.selectConversation(conversation));
         history.append(button);
       }
-      if (!conversations.length) history.append(this.el("p", "empty", query ? "Nessuna conversazione trovata." : "Le conversazioni di questo progetto compariranno qui."));
+      if (!conversations.length) history.append(this.el("p", "empty", query ? this.t("Nessuna conversazione trovata.") : this.t("Le conversazioni di questo progetto compariranno qui.")));
     }
     renderMessages() {
-      const messages = this.q("#messages");
+      const messages2 = this.q("#messages");
       const changed = this.renderedConversationId !== this.conversationId;
-      const scrollAtBottom = changed || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
+      const scrollAtBottom = changed || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
-      messages.replaceChildren();
+      messages2.replaceChildren();
       const conversation = this.conversation;
-      this.q("#conversation-subtitle").textContent = conversation?.title ?? "Nuova conversazione";
+      this.q("#conversation-subtitle").textContent = conversation?.title ?? this.t("Nuova conversazione");
       this.q("#branch-thread").hidden = !conversation?.messages.length || !this.canWrite;
       this.q("#open-journey").hidden = !this.project;
       if (conversation?.branch) {
         const parent = this.data?.conversations.find((item) => item.id === conversation.branch?.conversationId);
-        if (parent) messages.append(this.button(`Origine del ramo \xB7 ${parent.title}`, () => {
-          const index = parent.messages.findIndex((message2) => message2.id === conversation.branch?.messageId);
+        if (parent) messages2.append(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
+          const index = parent.messages.findIndex((message) => message.id === conversation.branch?.messageId);
           this.messageLimit = Math.max(80, parent.messages.length - index);
           this.selectConversation(parent);
-          const origin = Array.from(messages.querySelectorAll("[data-message-id]")).find((item) => item.dataset.messageId === conversation.branch?.messageId);
+          const origin = Array.from(messages2.querySelectorAll("[data-message-id]")).find((item) => item.dataset.messageId === conversation.branch?.messageId);
           if (origin) {
             origin.tabIndex = -1;
             origin.focus();
@@ -1745,10 +2745,10 @@
       }
       if (!conversation?.messages.length) {
         const welcome = this.el("div", "welcome");
-        welcome.append(this.el("h2", "", this.project?.name ?? "Il tuo primo progetto"));
-        welcome.append(this.el("p", "", this.project ? "Scrivi una domanda o descrivi il lavoro da fare." : "Riunisci conversazioni, fonti e missioni in un progetto."));
+        welcome.append(this.el("h2", "", this.project?.name ?? this.t("Il tuo primo progetto")));
+        welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Riunisci conversazioni, fonti e missioni in un progetto.")));
         const starters = this.el("div", "welcome-grid");
-        for (const entry of [{ title: "Costruiamo una funzionalit\xE0", text: "Definisci il risultato e i criteri di verifica.", icon: "code", prompt: "Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica." }, { title: "Analizziamo il progetto", text: "Comprendi il codice, trova ci\xF2 che manca.", icon: "layers", prompt: "Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile." }, { title: "Risolviamo un problema", text: "Diagnosi, correzione e test di regressione.", icon: "activity", prompt: "Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile." }, { title: "Prepariamo una consegna", text: "Revisione, evidenze e rilascio controllato.", icon: "rocket", prompt: "Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio." }]) {
+        for (const entry of [{ title: this.t("Costruiamo una funzionalit\xE0"), text: this.t("Definisci il risultato e i criteri di verifica."), icon: "code", prompt: this.t("Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.") }, { title: this.t("Analizziamo il progetto"), text: this.t("Comprendi il codice, trova ci\xF2 che manca."), icon: "layers", prompt: this.t("Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.") }, { title: this.t("Risolviamo un problema"), text: this.t("Diagnosi, correzione e test di regressione."), icon: "activity", prompt: this.t("Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.") }, { title: this.t("Prepariamo una consegna"), text: this.t("Revisione, evidenze e rilascio controllato."), icon: "rocket", prompt: this.t("Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.") }]) {
           if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
           const button = this.el("button", "starter");
           button.type = "button";
@@ -1763,38 +2763,38 @@
           starters.append(button);
         }
         welcome.append(starters);
-        if (!this.project) welcome.append(this.button("Crea il primo progetto", () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
-        messages.append(welcome);
+        if (!this.project) welcome.append(this.button(this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
+        messages2.append(welcome);
       } else {
-        if (conversation.messages.length > this.messageLimit) messages.append(this.button(`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
+        if (conversation.messages.length > this.messageLimit) messages2.append(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
           this.messageLimit += 80;
           this.renderMessages();
         }, { className: "history-more" }));
-        for (const message2 of conversation.messages.slice(-this.messageLimit)) messages.append(this.messageElement(message2));
+        for (const message of conversation.messages.slice(-this.messageLimit)) messages2.append(this.messageElement(message));
       }
-      if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+      if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
     }
-    messageElement(message2) {
-      const article = this.el("article", `message ${message2.role} ${message2.status === "streaming" ? "pending" : ""}`);
-      article.dataset.messageId = message2.id;
+    messageElement(message) {
+      const article = this.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
+      article.dataset.messageId = message.id;
       const meta = this.el("div", "message-meta");
-      meta.append(this.el("span", "message-avatar", message2.role === "user" ? initials(this.data.user.name) : "y"), this.el("strong", "", message2.role === "user" ? this.data.user.name : message2.role === "system" ? "Progetto" : message2.source === "service" ? "Servizio yed1z" : "Orchestratore"));
-      if (message2.source === "service") meta.append(this.el("span", "service-label", "Nessuna inferenza"));
-      if (message2.routeId) {
-        const route = this.route(message2.routeId), account = this.account(route?.accountId);
-        meta.append(this.el("span", "message-model truncate", [route?.label ?? "Modello precedente", account?.label].filter(Boolean).join(" \xB7 ")));
+      meta.append(this.el("span", "message-avatar", message.role === "user" ? initials(this.data.user.name) : "y"), this.el("strong", "", message.role === "user" ? this.data.user.name : message.role === "system" ? this.t("Progetto") : message.source === "service" ? this.t("Servizio yed1z") : this.t("Orchestratore")));
+      if (message.source === "service") meta.append(this.el("span", "service-label", this.t("Nessuna inferenza")));
+      if (message.routeId) {
+        const route = this.route(message.routeId), account = this.account(route?.accountId);
+        meta.append(this.el("span", "message-model truncate", [route?.label ?? this.t("Modello precedente"), account?.label].filter(Boolean).join(" \xB7 ")));
       }
-      meta.append(this.el("time", "timestamp", time(message2.createdAt)));
+      meta.append(this.el("time", "timestamp", this.time(message.createdAt)));
       article.append(meta);
-      if (message2.actions?.length) {
+      if (message.actions?.length) {
         const details = this.el("details", "message-actions");
         const summary = this.el("summary", "actions-summary");
-        summary.append(this.el("span", "summary-badge", `\u26A1 AZIONI & COMANDI (${message2.actions.length})`));
+        summary.append(this.el("span", "summary-badge", this.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
         const list = this.el("div", "actions-list");
-        for (const act of message2.actions) {
+        for (const act of message.actions) {
           const item = this.el("div", "action-item");
           const header = this.el("div", "action-header");
-          header.append(this.el("code", "action-cmd", act.title), this.pill(act.status === "inProgress" ? "pending" : act.status === "failed" ? "error" : "ready", act.status ?? "completato"));
+          header.append(this.el("code", "action-cmd", act.title), this.pill(act.status === "inProgress" ? "pending" : act.status === "failed" ? "error" : "ready", act.status ?? this.t("completato")));
           item.append(header);
           if (act.detail && act.detail !== act.title) {
             const pre = this.el("pre", "action-detail");
@@ -1807,28 +2807,28 @@
         article.append(details);
       }
       const body = this.el("div", "message-body");
-      body.append(renderMarkdown(this.document, message2.text || (message2.status === "streaming" ? "Preparazione della risposta\u2026" : "")));
+      body.append(renderMarkdown(this.document, message.text || (message.status === "streaming" ? this.t("Preparazione della risposta\u2026") : "")));
       article.append(body);
-      if (message2.attachmentIds?.length) {
+      if (message.attachmentIds?.length) {
         const files = this.el("div", "response-metrics");
-        for (const id of message2.attachmentIds) {
+        for (const id of message.attachmentIds) {
           const artifact = this.data?.artifacts.find((item) => item.id === id);
-          files.append(this.button(artifact?.name ?? "Allegato", () => this.openArtifact(id), { className: "context-chip", icon: "file" }));
+          files.append(this.button(artifact?.name ?? this.t("Allegato"), () => this.openArtifact(id), { className: "context-chip", icon: "file" }));
         }
         article.append(files);
       }
-      if (message2.metrics) article.append(this.metricsElement(message2.metrics));
-      if (message2.runId) {
-        const run = this.data?.runs.find((item) => item.id === message2.runId);
+      if (message.metrics) article.append(this.metricsElement(message.metrics));
+      if (message.runId) {
+        const run = this.data?.runs.find((item) => item.id === message.runId);
         if (run) {
           const row = this.el("div", "response-metrics");
-          row.append(this.button(`${run.mode === "mission" ? "Squadra" : "Attivit\xE0"} \xB7 ${labels[run.status]}`, () => this.openRun(run, "control"), { className: "context-chip", icon: "people" }));
+          row.append(this.button(`${run.mode === "mission" ? this.t("Squadra") : this.t("Attivit\xE0")} \xB7 ${this.labels[run.status]}`, () => this.openRun(run, "control"), { className: "context-chip", icon: "people" }));
           article.append(row);
         }
       }
-      if (message2.status === "error" || message2.status === "cancelled") {
+      if (message.status === "error" || message.status === "cancelled") {
         const row = this.el("div", "response-metrics");
-        row.append(this.pill(message2.status, message2.status === "error" ? "Risposta incompleta" : "Risposta interrotta"));
+        row.append(this.pill(message.status, message.status === "error" ? this.t("Risposta incompleta") : this.t("Risposta interrotta")));
         article.append(row);
       }
       return article;
@@ -1839,7 +2839,7 @@
       const add = (parent, label, amount, suffix, digits = 1) => {
         if (amount === void 0 || !Number.isFinite(amount)) return;
         const chip = this.el("span", "stat-chip", `${label} `);
-        chip.append(this.el("b", "", value(amount, suffix, digits)));
+        chip.append(this.el("b", "", this.value(amount, suffix, digits)));
         parent.append(chip);
       };
       const seconds = (milliseconds) => milliseconds === void 0 ? void 0 : milliseconds / 1e3;
@@ -1848,18 +2848,18 @@
       add(row, "decode", metrics.decodeTokensPerSecond, " tok/s");
       if (metrics.prefillTokensPerSecond !== void 0) add(row, "prefill", metrics.prefillTokensPerSecond, " tok/s");
       else add(row, "prefill", seconds(metrics.prefillMs), " s", 2);
-      if (metrics.contextWindow !== void 0) row.append(this.el("span", "stat-chip", `contesto ${value(metrics.contextUsed)} / ${formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? " \xB7 stimato" : ""}`));
+      if (metrics.contextWindow !== void 0) row.append(this.el("span", "stat-chip", this.t`contesto ${this.value(metrics.contextUsed)} / ${this.formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? this.t(" \xB7 stimato") : ""}`));
       const details = this.el("details", "measure-details");
-      details.append(this.el("summary", "", "Misure"));
+      details.append(this.el("summary", "", this.t("Misure")));
       const more = this.el("div", "measure-values");
-      add(more, "totale", metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
+      add(more, this.t("totale"), metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
       add(more, "cache", metrics.cachedInputTokens, " token", 0);
-      add(more, "coda", seconds(metrics.queueMs), " s", 2);
-      add(more, "contesto", seconds(metrics.contextMs), " s", 2);
-      add(more, "caricamento", seconds(metrics.loadMs), " s", 2);
+      add(more, this.t("coda"), seconds(metrics.queueMs), " s", 2);
+      add(more, this.t("contesto"), seconds(metrics.contextMs), " s", 2);
+      add(more, this.t("caricamento"), seconds(metrics.loadMs), " s", 2);
       add(more, "TTFT", seconds(metrics.ttftMs), " s", 2);
-      add(more, "durata", seconds(metrics.durationMs), " s", 2);
-      more.append(this.el("span", "fine-print", `Fonte ${metrics.source === "unknown" ? "non disponibile" : metrics.source}`));
+      add(more, this.t("durata"), seconds(metrics.durationMs), " s", 2);
+      more.append(this.el("span", "fine-print", this.t`Fonte ${metrics.source === "unknown" ? this.t("non disponibile") : metrics.source}`));
       details.append(more);
       row.append(details);
       return row;
@@ -1869,11 +2869,11 @@
       const mode = this.q("#mode-select");
       const mission = mode.querySelector('[value="mission"]');
       mission.disabled = !this.operator;
-      mission.textContent = this.operator ? "Squadra" : "Squadra \xB7 solo operatori";
+      mission.textContent = this.operator ? this.t("Squadra") : this.t("Squadra \xB7 solo operatori");
       let steer = mode.querySelector('[value="steer"]');
       if (this.activeMission && this.operator && this.activeMission.status !== "deploying" && !this.activeMission.operations?.some((operation) => operation.state === "uncertain")) {
         if (!steer) {
-          steer = this.el("option", "", "Istruzione alla squadra");
+          steer = this.el("option", "", this.t("Istruzione alla squadra"));
           steer.value = "steer";
           mode.append(steer);
         }
@@ -1890,16 +2890,16 @@
       input.maxLength = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
       this.q("#mission-settings").disabled = !this.operator;
-      mode.title = "Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.";
-      this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : this.shortcutProvider ? "Scegli modello e account" : "Collega un modello";
-      this.q("#routing-policy").textContent = this.routing.strategy === "pinned" ? "Modello fisso" : this.routing.fallbackRouteIds.length ? `Routing \xB7 ${this.routing.fallbackRouteIds.length} alternative` : "Routing";
+      mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
+      this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : this.shortcutProvider ? this.t("Scegli modello e account") : this.t("Collega un modello");
+      this.q("#routing-policy").textContent = this.routing.strategy === "pinned" ? this.t("Modello fisso") : this.routing.fallbackRouteIds.length ? this.t`Routing · ${this.routing.fallbackRouteIds.length} alternative` : "Routing";
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
-      this.q("#send").setAttribute("aria-label", guide ? "Invia una nuova istruzione alla squadra" : service ? "Invia al servizio yed1z" : "Invia all\u2019orchestratore");
+      this.q("#send").setAttribute("aria-label", guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio yed1z") : this.t("Invia all\u2019orchestratore"));
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
-      this.q("#composer-status").textContent = this.sending ? "Richiesta ricevuta, avvio\u2026" : blocker ? "" : service ? "Risposta immediata del servizio \xB7 nessuna inferenza." : guide ? "Questa istruzione mette in pausa la missione per ripianificare." : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? " \xB7 alternative autorizzate attive" : " \xB7 attesa limitata, annullabile"}` : account?.status === "cooldown" ? "Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa." : intent.mode === "mission" ? `Squadra \xB7 Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? "Chat diretta \xB7 la missione continua in parallelo." : "Chat diretta \xB7 una risposta dal modello selezionato.";
+      this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : account?.status === "cooldown" ? this.t("Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa.") : intent.mode === "mission" ? this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
       if (blocker && next.dataset.blocker !== blocker.text) {
@@ -1913,27 +2913,27 @@
       return classifyRequest(this.q("#message-input").value, { mode: selected === "steer" ? "auto" : selected, attachmentCount: this.selectedAttachments.length });
     }
     composerBlocker(intent, guide) {
-      if (!this.project) return { text: "Crea un progetto per iniziare.", label: "Crea progetto", action: this.canWrite ? () => this.projectDialog() : void 0 };
+      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       const maxChars = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
       if (this.q("#message-input").value.length > maxChars)
-        return { text: `Il testo supera il limite di ${maxChars.toLocaleString("it-IT")} caratteri per ${guide ? "questa istruzione" : "il modello selezionato"}.`, label: "" };
+        return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
       if (this.shortcutProvider) {
         const choices = this.shortcutRoutes(this.shortcutProvider);
         if (!choices.some((choice) => choice.id === this.routeId)) {
-          if (choices.length) return { text: "Scegli il modello e l\u2019account per questo collegamento.", label: "Scegli modello e account", action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
-          return { text: `Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: "Apri Modelli e account", action: () => this.setView("connections") };
+          if (choices.length) return { text: this.t("Scegli il modello e l\u2019account per questo collegamento."), label: this.t("Scegli modello e account"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
+          return { text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t("Apri Modelli e account"), action: () => this.setView("connections") };
         }
       }
       if (intent.kind === "service" || guide) return;
-      if (!route || !this.usableRoute(route)) return { text: "Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili.", label: "Collega modello", action: this.canWrite ? () => this.connectionDialog() : void 0 };
-      if (intent.mode === "mission" && this.activeMission) return { text: "In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta.", label: "Apri missione", action: () => this.openRun(this.activeMission, "control") };
-      if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? "Scegli dove eseguire la missione." : "Scegli almeno una verifica per avviare la missione.", label: "Configura workspace e verifiche", action: () => this.projectDialog(this.project, "execution") };
-      if (intent.mode === "chat" && this.activeChat) return { text: "Una risposta \xE8 gi\xE0 in corso in questa conversazione.", label: "Mostra attivit\xE0", action: () => this.openRun(this.activeChat, "control") };
+      if (!route || !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
+      if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
+      if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
+      if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
       if (!this.routeCompatible(route) && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
         const alternative = this.route(id);
         return !!alternative && this.routeCompatible(alternative);
-      }))) return { text: "Questo modello CLI richiede un workspace locale autorizzato.", label: "Scegli modello", action: () => this.modelDialog() };
+      }))) return { text: this.t("Questo modello CLI richiede un workspace locale autorizzato."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
     }
     renderTeam() {
       const body = this.q("#team-body");
@@ -1946,39 +2946,39 @@
       for (const approval of pending) body.append(this.approvalElement(approval));
       if (!run) {
         const empty = this.el("div", "team-empty");
-        empty.append(this.icon("people"), this.el("strong", "", "Dai una direzione alla squadra."), this.el("p", "", "Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto."));
+        empty.append(this.icon("people"), this.el("strong", "", this.t("Dai una direzione alla squadra.")), this.el("p", "", this.t("Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.")));
         body.append(empty);
         this.q("#task-detail").hidden = true;
-        this.q("#team-footer-left").textContent = "Nessuna attivit\xE0 in corso";
+        this.q("#team-footer-left").textContent = this.t("Nessuna attivit\xE0 in corso");
         this.q("#team-footer-right").textContent = "";
         return;
       }
       const card = this.el("div", "run-card");
       const header = this.el("div", "row spread");
-      header.append(this.el("span", "eyebrow", run.mode === "mission" ? "MISSIONE" : "CONVERSAZIONE"), this.pill(run.status));
+      header.append(this.el("span", "eyebrow", run.mode === "mission" ? this.t("MISSIONE") : this.t("CONVERSAZIONE")), this.pill(run.status));
       card.append(header, this.el("h3", "", run.goal));
       const complete = run.tasks.filter((item) => item.status === "succeeded").length;
       if (run.tasks.length) {
         const meter = this.progress(complete / run.tasks.length * 100);
         meter.classList.add("progress-line");
         const copy = this.el("div", "progress-copy");
-        copy.append(this.el("span", "", `${complete}/${run.tasks.length} attivit\xE0`), this.el("span", "", `Iterazione ${run.iteration}/${run.maxIterations}`));
+        copy.append(this.el("span", "", this.t`${complete}/${run.tasks.length} attività`), this.el("span", "", this.t`Iterazione ${run.iteration}/${run.maxIterations}`));
         card.append(meter, copy);
       }
       const controls = this.el("div", "run-controls");
       if (run.mode === "chat") {
-        if (!closedRunStatuses.has(run.status)) controls.append(this.button("Interrompi risposta", () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
-      } else if (activeRunStatuses.has(run.status)) controls.append(this.button("Pausa", () => this.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !this.canWrite }), this.button("Guida", () => this.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !this.canWrite }), this.button("Stop", () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
-      else if (["paused", "interrupted"].includes(run.status)) controls.append(this.button("Riprendi", () => this.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !this.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), this.button("Annulla", () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
-      else if (run.status === "awaiting_release") controls.append(this.button("Esamina la consegna", () => this.setView("releases"), { className: "button small primary", icon: "rocket" }), this.button("Annulla", () => this.runAction(run, "cancel"), { className: "button small subtle", disabled: !this.canWrite }));
-      else if (!closedRunStatuses.has(run.status)) controls.append(this.button("Metti in pausa", () => this.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !this.canWrite }), this.button("Annulla", () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
+        if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t("Interrompi risposta"), () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
+      } else if (activeRunStatuses.has(run.status)) controls.append(this.button(this.t("Pausa"), () => this.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !this.canWrite }), this.button(this.t("Guida"), () => this.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !this.canWrite }), this.button("Stop", () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
+      else if (["paused", "interrupted"].includes(run.status)) controls.append(this.button(this.t("Riprendi"), () => this.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !this.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
+      else if (run.status === "awaiting_release") controls.append(this.button(this.t("Esamina la consegna"), () => this.setView("releases"), { className: "button small primary", icon: "rocket" }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small subtle", disabled: !this.canWrite }));
+      else if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t("Metti in pausa"), () => this.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !this.canWrite }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
       if (run.phase && run.phase !== run.status) card.append(this.el("p", "run-phase", run.phase));
       if (run.error) card.append(this.el("p", "fine-print", run.error));
       if (controls.childElementCount) card.append(controls);
       body.append(card);
       this.renderRunOperations(body, run, true);
       const heading = this.el("div", "section-heading");
-      heading.append(this.el("span", "eyebrow", "AGENTI E DIPENDENZE"), this.el("span", "fine-print", `max ${run.maxParallel} in parallelo`));
+      heading.append(this.el("span", "eyebrow", this.t("AGENTI E DIPENDENZE")), this.el("span", "fine-print", this.t`max ${run.maxParallel} in parallelo`));
       body.append(heading);
       if (run.tasks.length > 1) body.append(this.taskGraph(run));
       const list = this.el("div", "task-list");
@@ -1988,11 +2988,11 @@
         button.type = "button";
         button.dataset.taskId = task.id;
         const role = this.el("div", "task-role");
-        role.append(this.el("i", `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(roleLabels[task.role] ?? task.role), this.el("span", "task-number", String(index + 1).padStart(2, "0")));
+        role.append(this.el("i", `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(this.roleLabels[task.role] ?? task.role), this.el("span", "task-number", String(index + 1).padStart(2, "0")));
         const footer = this.el("div", "task-footer");
-        footer.append(this.el("span", "task-model", task.role === "tester" ? "Verifiche eseguibili" : task.role === "release" ? "Ricetta di rilascio" : this.route(task.routeId)?.label ?? task.routeId), this.el("span", "", labels[visibleStatus] ?? visibleStatus));
+        footer.append(this.el("span", "task-model", task.role === "tester" ? this.t("Verifiche eseguibili") : task.role === "release" ? this.t("Ricetta di rilascio") : this.route(task.routeId)?.label ?? task.routeId), this.el("span", "", this.labels[visibleStatus] ?? visibleStatus));
         button.append(role, this.el("p", "task-title", task.label), footer);
-        if (task.dependencies.length) button.append(this.el("p", "task-deps", `Dopo: ${task.dependencies.map((id) => run.tasks.find((item) => item.id === id)?.label ?? id).join(" \xB7 ")}`));
+        if (task.dependencies.length) button.append(this.el("p", "task-deps", this.t`Dopo: ${task.dependencies.map((id) => run.tasks.find((item) => item.id === id)?.label ?? id).join(" \xB7 ")}`));
         button.addEventListener("click", () => {
           this.taskId = task.id;
           this.taskTab = "output";
@@ -2000,10 +3000,10 @@
         });
         list.append(button);
       }
-      if (!run.tasks.length) list.append(this.el("p", "empty", run.mode === "chat" ? closedRunStatuses.has(run.status) ? "Risposta diretta. Nessuna squadra avviata." : "Risposta diretta, senza pianificazione della squadra." : "L\u2019orchestratore sta preparando il piano di lavoro."));
+      if (!run.tasks.length) list.append(this.el("p", "empty", run.mode === "chat" ? closedRunStatuses.has(run.status) ? this.t("Risposta diretta. Nessuna squadra avviata.") : this.t("Risposta diretta, senza pianificazione della squadra.") : this.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
       body.append(list);
-      this.q("#team-footer-left").textContent = `${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
-      this.q("#team-footer-right").textContent = `${formatNumber(run.budget.outputTokensUsed)} token output`;
+      this.q("#team-footer-left").textContent = this.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
+      this.q("#team-footer-right").textContent = this.t`${this.formatNumber(run.budget.outputTokensUsed)} token output`;
       body.scrollTop = scrollTop;
       if (focusKey) Array.from(body.querySelectorAll("[data-graph-task], [data-task-id]")).find((element) => (focusedTask?.hasAttribute("data-graph-task") ? element.getAttribute("data-graph-task") : element.getAttribute("data-task-id")) === focusKey)?.focus({ preventScroll: true });
       this.renderTaskDetail();
@@ -2021,7 +3021,7 @@
       heading.append(this.el("h3", "", task.label), this.button("", () => {
         this.taskId = "";
         redraw();
-      }, { className: "icon-button", icon: "close", title: "Chiudi dettaglio agente" }));
+      }, { className: "icon-button", icon: "close", title: this.t("Chiudi dettaglio agente") }));
       target.append(heading);
       const route = this.route(task.routeId);
       const account = this.account(route?.accountId);
@@ -2029,18 +3029,18 @@
       const deterministic = ["tester", "release"].includes(task.role);
       const targetConfig = this.data?.targets.find((item) => item.id === (run.spec?.targetId ?? this.project?.targetId));
       const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
-      for (const [label, text] of [["Agente", roleLabels[task.role] ?? task.role], [deterministic ? "Motore" : "Modello", deterministic ? task.role === "tester" ? "Verifica eseguibile" : "Controller di rilascio" : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], ["Inferenza", nodeNames || (route && !deterministic ? "Provider remoto" : "\u2014")], ["Workspace", targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], ["Stato", taskPaused(task) ? "In pausa" : labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
+      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
       target.append(meta);
-      if (task.routing) target.append(this.el("p", "routing-decision", `${task.routing.switched ? "Alternativa selezionata" : "Modello selezionato"} \xB7 ${task.routing.reason} \xB7 attesa osservata ${value(task.routing.waitMs / 1e3, " s")}`));
-      if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button("Cambia modello / account", () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
+      if (task.routing) target.append(this.el("p", "routing-decision", this.t`${task.routing.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato")} · ${task.routing.reason} · attesa osservata ${this.value(task.routing.waitMs / 1e3, " s")}`));
+      if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello / account"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
       const individualControl = !historical && this.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
       if (individualControl) {
         const controls = this.el("div", "run-controls agent-controls");
-        controls.append(this.button(taskPaused(task) ? "Riprendi agente" : "Pausa agente", () => this.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), this.button("Istruzione", () => this.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), this.button("Annulla", () => this.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: "Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti" }));
+        controls.append(this.button(taskPaused(task) ? this.t("Riprendi agente") : this.t("Pausa agente"), () => this.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), this.button(this.t("Istruzione"), () => this.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), this.button(this.t("Annulla"), () => this.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: this.t("Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti") }));
         target.append(controls);
       }
       const tabs = this.el("div", "detail-tabs");
-      for (const [id, title] of [["output", "Risultato"], ["events", "Attivit\xE0"], ["context", "Contesto"]]) tabs.append(this.button(title, () => {
+      for (const [id, title] of [["output", this.t("Risultato")], ["events", this.t("Attivit\xE0")], ["context", this.t("Contesto")]]) tabs.append(this.button(title, () => {
         this.taskTab = id;
         this.renderTaskDetail(target, run, historical);
       }, { className: this.taskTab === id ? "active" : "" }));
@@ -2049,42 +3049,42 @@
         const progress = historical ? void 0 : this.taskProgress.get(task.id);
         const content = this.el("div", "message-body");
         content.style.paddingLeft = "0";
-        content.append(renderMarkdown(this.document, task.output ?? task.error ?? progress?.text ?? (historical ? "Consultazione storica. Apri le evidenze registrate." : "Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0.")));
+        content.append(renderMarkdown(this.document, task.output ?? task.error ?? progress?.text ?? (historical ? this.t("Consultazione storica. Apri le evidenze registrate.") : this.t("Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0."))));
         target.append(content);
-        if (!task.output && progress?.incomplete) target.append(this.el("p", "fine-print", "Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine."));
+        if (!task.output && progress?.incomplete) target.append(this.el("p", "fine-print", this.t("Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine.")));
       } else if (this.taskTab === "events") {
         const events = [...this.runEvents(run.id), ...this.events.filter((item) => item.id === 0)].filter((item) => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (this.journeyEventId ?? 0))).slice(-40);
         for (const event of events) {
           const row = this.el("div", "event-line");
-          row.append(this.el("time", "", time(event.createdAt)), this.el("strong", "", event.text ?? event.type));
+          row.append(this.el("time", "", this.time(event.createdAt)), this.el("strong", "", event.text ?? event.type));
           target.append(row);
         }
-        if (!events.length) target.append(this.el("p", "fine-print", "Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati."));
+        if (!events.length) target.append(this.el("p", "fine-print", this.t("Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.")));
       } else if (task.context) target.append(this.contextElement(task.context));
-      else target.append(this.el("p", "fine-print", "Il contesto viene compilato quando l\u2019agente parte."));
+      else target.append(this.el("p", "fine-print", this.t("Il contesto viene compilato quando l\u2019agente parte.")));
       const evidence = this.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
       if (task.attempts?.length) {
         const history = this.el("details", "advanced");
-        history.append(this.el("summary", "", "Tentativi"));
+        history.append(this.el("summary", "", this.t("Tentativi")));
         for (const attempt of task.attempts) {
           const row = this.el("div", "event-line");
-          row.append(this.el("time", "", dateTime(attempt.startedAt)), this.el("strong", "", `Tentativo ${attempt.number} \xB7 ${labels[attempt.status] ?? attempt.status} \xB7 ${this.route(attempt.routeId ?? attempt.requestedRouteId)?.label ?? "Modello non disponibile"}`));
+          row.append(this.el("time", "", this.dateTime(attempt.startedAt)), this.el("strong", "", this.t`Tentativo ${attempt.number} · ${this.labels[attempt.status] ?? attempt.status} · ${this.route(attempt.routeId ?? attempt.requestedRouteId)?.label ?? this.t("Modello non disponibile")}`));
           history.append(row);
           if (attempt.error) history.append(this.el("p", "fine-print", attempt.error));
         }
         target.append(history);
       }
       if (evidence.length) {
-        target.append(this.el("div", "eyebrow", "EVIDENZE"));
+        target.append(this.el("div", "eyebrow", this.t("EVIDENZE")));
         for (const item of evidence) target.append(this.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => this.textDialog(item.title, item.output), { className: "text-button" }));
       }
     }
     approvalElement(approval) {
       const card = this.el("div", "approval-card");
       card.dataset.approvalId = approval.id;
-      card.append(this.el("h3", "", approval.title), this.el("p", "", `${approval.kind === "release" ? "Rilascio" : "Azione"} in attesa \xB7 scade ${relativeTime(approval.expiresAt)}`), this.el("pre", "tool-code", approval.detail));
+      card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), this.el("pre", "tool-code", approval.detail));
       const buttons = this.el("div", "row");
-      for (const approved of [false, true]) buttons.append(this.button(approved ? "Approva" : "Nega", async () => {
+      for (const approved of [false, true]) buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
         await this.api.request("POST", `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
         await this.refresh();
       }, { className: `button small ${approved ? "primary" : "subtle"}`, disabled: !this.canWrite || approval.kind === "release" && !this.operator }));
@@ -2095,10 +3095,10 @@
       const wrapper = this.el("div", `task-graph${journey ? " journey-graph" : ""}`);
       const svgNode = (name, attributes = {}) => {
         const node = this.document.createElementNS("http://www.w3.org/2000/svg", name);
-        for (const [key, value2] of Object.entries(attributes)) node.setAttribute(key, String(value2));
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
         return node;
       };
-      const svg = svgNode("svg", { role: "group", "aria-label": "Mappa delle dipendenze della squadra" });
+      const svg = svgNode("svg", { role: "group", "aria-label": this.t("Mappa delle dipendenze della squadra") });
       const markerId = `task-arrow-${journey ? "journey" : "team"}-${run.id.replace(/[^a-z0-9_-]/gi, "")}`;
       const defs = svgNode("defs");
       const marker = svgNode("marker", { id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: "auto" });
@@ -2166,8 +3166,8 @@
       }
       for (const [index, task] of run.tasks.entries()) {
         const status = taskPaused(task) ? "paused" : task.status;
-        const role = roleLabels[task.role] ?? task.role;
-        const state = labels[status] ?? status;
+        const role = this.roleLabels[task.role] ?? task.role;
+        const state = this.labels[status] ?? status;
         const position = positions.get(task.id);
         const group = svgNode("g", {
           class: `graph-task ${statusTone(status)}${task.id === this.taskId ? " selected" : ""}${trail.size && !trail.has(task.id) ? " quiet" : ""}`,
@@ -2224,7 +3224,7 @@
       this.loadJournalIfVisible();
     }
     syncView() {
-      const titles = { control: "Chat e squadra", journey: "Percorso del progetto", infrastructure: "Dashboard cluster", knowledge: "Conoscenza del progetto", connections: "Modelli e account", releases: "Consegne e rilasci" };
+      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Modelli e account"), releases: this.t("Consegne e rilasci") };
       this.q("#page-title").textContent = titles[this.view];
       for (const item of this.root.querySelectorAll("[data-view]")) {
         const selected = item.dataset.view === this.view;
@@ -2273,7 +3273,7 @@
         this.journal.set(run.id, { events: [...after ? this.journal.get(run.id)?.events ?? [] : [], ...response.events], nextCursor: response.nextCursor });
         if (this.journal.size > 50) this.journal.delete(this.journal.keys().next().value);
       } catch (error) {
-        if (epoch === this.identityEpoch) this.journalErrors.set(run.id, errorMessage(error));
+        if (epoch === this.identityEpoch) this.journalErrors.set(run.id, this.errorMessage(error));
       } finally {
         if (epoch === this.identityEpoch) {
           this.journalLoading.delete(run.id);
@@ -2288,14 +3288,14 @@
     }
     renderJourney(page) {
       const project = this.project;
-      page.append(this.pageIntro(project?.name ?? "Percorso del progetto", "Missioni, rami e risultati dello stesso progetto.", "PERCORSO", this.button("Torna alla chat", () => this.setView("control"), { icon: "arrow" })));
+      page.append(this.pageIntro(project?.name ?? this.t("Percorso del progetto"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO"), this.button(this.t("Torna alla chat"), () => this.setView("control"), { icon: "arrow" })));
       if (!project || !this.data) return;
       const columns = this.el("div", "journey-layout");
       const index = this.el("aside", "journey-index");
-      index.setAttribute("aria-label", "Cronologia del progetto");
-      const filter = this.input("search", this.journeyQuery, "Cerca missione, file o agente");
+      index.setAttribute("aria-label", this.t("Cronologia del progetto"));
+      const filter = this.input("search", this.journeyQuery, this.t("Cerca missione, file o agente"));
       filter.id = "journey-search";
-      filter.setAttribute("aria-label", "Cerca nella cronologia del progetto");
+      filter.setAttribute("aria-label", this.t("Cerca nella cronologia del progetto"));
       filter.addEventListener("input", () => {
         this.journeyQuery = filter.value;
         this.renderPage();
@@ -2315,23 +3315,23 @@
         section.append(title);
         if (conversation.branch) {
           const parent = conversations.find((item) => item.id === conversation.branch?.conversationId);
-          if (parent) section.append(this.el("small", "", `Ramo da ${parent.title}`));
+          if (parent) section.append(this.el("small", "", this.t`Ramo da ${parent.title}`));
         }
         for (const run of matchingRuns) {
           const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run", title: run.goal });
           control.id = `journey-run-${run.id}`;
-          control.setAttribute("aria-label", `${run.goal} \xB7 ${labels[run.status] ?? run.status}`);
+          control.setAttribute("aria-label", `${run.goal} \xB7 ${this.labels[run.status] ?? run.status}`);
           if (activeRun?.id === run.id) control.setAttribute("aria-current", "true");
-          control.append(this.el("span", "journey-run-title", run.goal), this.el("time", "", dateTime(run.createdAt)), this.pill(run.status));
+          control.append(this.el("span", "journey-run-title", run.goal), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
           section.append(control);
         }
         index.append(section);
       }
-      if (index.childElementCount === 1) index.append(this.el("p", "empty", query ? "Nessun risultato." : "Le conversazioni e le missioni del progetto appariranno qui."));
+      if (index.childElementCount === 1) index.append(this.el("p", "empty", query ? this.t("Nessun risultato.") : this.t("Le conversazioni e le missioni del progetto appariranno qui.")));
       const inspect = this.el("section", "journey-main");
-      inspect.setAttribute("aria-label", "Dettaglio del percorso");
+      inspect.setAttribute("aria-label", this.t("Dettaglio del percorso"));
       if (activeRun) this.renderJourneyRun(inspect, activeRun);
-      else inspect.append(this.el("h3", "", "Seleziona una missione o un\u2019attivit\xE0"));
+      else inspect.append(this.el("h3", "", this.t("Seleziona una missione o un\u2019attivit\xE0")));
       columns.append(index, inspect);
       page.append(columns);
     }
@@ -2339,13 +3339,13 @@
       const head = this.el("div", "journey-run-heading");
       head.append(this.el("h3", "", run.goal), this.pill(run.status));
       const buttons = this.el("div", "row");
-      buttons.append(this.button("Apri conversazione", () => this.openRun(run, "control"), { icon: "arrow", className: "button small" }), this.button("Copia collegamento", () => this.runLink(run), { icon: "share", className: "button small subtle" }));
+      buttons.append(this.button(this.t("Apri conversazione"), () => this.openRun(run, "control"), { icon: "arrow", className: "button small" }), this.button(this.t("Copia collegamento"), () => this.runLink(run), { icon: "share", className: "button small subtle" }));
       inspect.append(head, buttons);
       const thread = this.conversation;
-      const source = thread?.messages.find((message2) => message2.id === run.sourceMessageId || message2.role === "user" && message2.runId === run.id);
-      if (source && this.canWrite) buttons.append(this.button("Crea ramo dalla richiesta", () => this.branchDialog(source.id), { icon: "layers", className: "button small subtle" }));
-      if (source) inspect.append(this.button("Leggi la richiesta e gli allegati", () => {
-        const { body } = this.modal("Richiesta alla base del percorso");
+      const source = thread?.messages.find((message) => message.id === run.sourceMessageId || message.role === "user" && message.runId === run.id);
+      if (source && this.canWrite) buttons.append(this.button(this.t("Crea ramo dalla richiesta"), () => this.branchDialog(source.id), { icon: "layers", className: "button small subtle" }));
+      if (source) inspect.append(this.button(this.t("Leggi la richiesta e gli allegati"), () => {
+        const { body } = this.modal(this.t("Richiesta alla base del percorso"));
         body.append(renderMarkdown(this.document, source.text));
         for (const id of source.attachmentIds ?? []) {
           const name = this.data?.artifacts.find((item) => item.id === id)?.name;
@@ -2354,7 +3354,7 @@
       }, { className: "text-button", icon: "file" }));
       if (run.parentRunId) {
         const parent = this.data?.runs.find((item) => item.id === run.parentRunId);
-        if (parent) inspect.append(this.button(`Precedente \xB7 ${parent.goal}`, () => this.openRun(parent, "journey"), { className: "text-button", icon: "layers" }));
+        if (parent) inspect.append(this.button(this.t`Precedente · ${parent.goal}`, () => this.openRun(parent, "journey"), { className: "text-button", icon: "layers" }));
       }
       if (run.spec?.targetId) inspect.append(this.el("p", "journey-workspace", `Workspace ${run.worktree?.workspace ?? run.spec.workspace ?? "."} \xB7 ${this.data?.targets.find((target) => target.id === run.spec?.targetId)?.label ?? run.spec.targetId}`));
       const events = this.runEvents(run.id);
@@ -2362,9 +3362,9 @@
       const slice = selected ? events.filter((event) => event.id <= selected.id) : events;
       const visible = selected ? this.historicalRun(run, slice) : run;
       const mapLabel = this.el("div", "journey-section");
-      mapLabel.append(this.el("h4", "", "Dipendenze e rami"), this.el("span", "pill", selected ? dateTime(selected.createdAt) : "Adesso"));
+      mapLabel.append(this.el("h4", "", this.t("Dipendenze e rami")), this.el("span", "pill", selected ? this.dateTime(selected.createdAt) : this.t("Adesso")));
       if (selected) {
-        const live = this.button("Torna adesso", () => {
+        const live = this.button(this.t("Torna adesso"), () => {
           this.journeyEventId = void 0;
           this.renderPage();
         }, { className: "button small subtle" });
@@ -2373,7 +3373,7 @@
       }
       inspect.append(mapLabel);
       if (visible.tasks.length) inspect.append(this.taskGraph(visible, true));
-      else inspect.append(this.el("p", "empty", selected ? "Nessuna attivit\xE0 documentata a questo punto." : "Non ci sono attivit\xE0 registrate."));
+      else inspect.append(this.el("p", "empty", selected ? this.t("Nessuna attivit\xE0 documentata a questo punto.") : this.t("Non ci sono attivit\xE0 registrate.")));
       if (this.taskId && visible.tasks.some((task) => task.id === this.taskId)) {
         const taskPanel = this.el("div", "journey-task");
         taskPanel.id = "journey-active-task";
@@ -2385,12 +3385,12 @@
       const artifactIds = new Set(slice.flatMap((event) => typeof event.data?.artifactId === "string" ? [event.data.artifactId] : []));
       const evidence = this.data?.evidence.filter((item) => item.runId === run.id && (!selected || evidenceIds.has(item.id))) ?? [];
       if (evidence.length) {
-        inspect.append(this.el("h4", "", "Verifiche ed evidenze"));
+        inspect.append(this.el("h4", "", this.t("Verifiche ed evidenze")));
         for (const item of evidence) {
           const row = this.el("div", "journey-evidence");
           row.append(this.pill(item.ok ? "succeeded" : "failed"), this.button(item.title, () => this.textDialog(item.title, item.output), { className: "text-button" }));
           const task = visible.tasks.find((task2) => task2.id === item.taskId);
-          if (task) row.append(this.button("Segui percorso", () => {
+          if (task) row.append(this.button(this.t("Segui percorso"), () => {
             this.taskId = task.id;
             this.taskTab = "output";
             this.renderPage();
@@ -2409,12 +3409,12 @@
       const worktree = run.worktree;
       if (!worktree) return;
       const box = this.el("section", "journey-operations");
-      box.append(this.el("h4", "", "Candidato Git isolato"), this.el("p", "fine-print", `Base ${worktree.baseCommit.slice(0, 12)}${worktree.candidateCommit ? ` \xB7 Candidato ${worktree.candidateCommit.slice(0, 12)}` : ""}${worktree.promotedRef ? ` \xB7 Pubblicato come ${worktree.promotedRef}` : ""}`));
+      box.append(this.el("h4", "", this.t("Candidato Git isolato")), this.el("p", "fine-print", `Base ${worktree.baseCommit.slice(0, 12)}${worktree.candidateCommit ? this.t` · Candidato ${worktree.candidateCommit.slice(0, 12)}` : ""}${worktree.promotedRef ? this.t` · Pubblicato come ${worktree.promotedRef}` : ""}`));
       const artifact = this.data?.artifacts.find((item) => item.id === worktree.reviewArtifactId);
-      if (artifact) box.append(this.button("Apri differenze verificate", () => this.openArtifact(artifact.id, true), { className: "text-button", icon: "code" }));
+      if (artifact) box.append(this.button(this.t("Apri differenze verificate"), () => this.openArtifact(artifact.id, true), { className: "text-button", icon: "code" }));
       if (worktree.changedFiles?.length) {
         const details = this.el("details", "advanced");
-        details.append(this.el("summary", "", `File modificati (${worktree.changedFiles.length})`));
+        details.append(this.el("summary", "", this.t`File modificati (${worktree.changedFiles.length})`));
         const files = this.el("ul");
         for (const file of worktree.changedFiles) {
           const item = this.el("li");
@@ -2428,13 +3428,13 @@
       const cleanup = run.operations?.some((operation) => operation.kind === "cleanup" && operation.state === "uncertain");
       if ((worktree.state === "verified" || promotion && worktree.state === "promoted") && run.verification && this.operator) {
         const verificationDigest = run.verification.digest;
-        box.append(this.button(promotion ? "Verifica promozione Git" : "Promuovi candidato", () => this.confirm("Pubblica il candidato Git?", "Crea un ramo gestito a partire dal candidato verificato.", async () => {
+        box.append(this.button(promotion ? this.t("Verifica promozione Git") : this.t("Promuovi candidato"), () => this.confirm(this.t("Pubblica il candidato Git?"), this.t("Crea un ramo gestito a partire dal candidato verificato."), async () => {
           await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/promote`, { verificationDigest });
           await this.refresh();
         }), { className: "button small primary", icon: "check" }));
       }
       if ((worktree.state === "promoted" || cleanup && worktree.state === "removed") && closedRunStatuses.has(run.status) && this.operator) {
-        box.append(this.button(cleanup ? "Verifica pulizia Git" : "Rimuovi checkout temporaneo", () => this.confirm("Rimuovi il checkout temporaneo?", "Il coordinator verifica che il checkout sia pulito prima di rimuoverlo.", async () => {
+        box.append(this.button(cleanup ? this.t("Verifica pulizia Git") : this.t("Rimuovi checkout temporaneo"), () => this.confirm(this.t("Rimuovi il checkout temporaneo?"), this.t("Il coordinator verifica che il checkout sia pulito prima di rimuoverlo."), async () => {
           await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cleanup`, {});
           await this.refresh();
         }), { className: "text-button", icon: "trash" }));
@@ -2443,35 +3443,35 @@
     }
     renderJourneyEvents(inspect, run, events, selected) {
       const heading = this.el("div", "journey-section");
-      heading.append(this.el("h4", "", "Registro attivit\xE0"));
+      heading.append(this.el("h4", "", this.t("Registro attivit\xE0")));
       inspect.append(heading);
-      if (this.journalLoading.has(run.id)) inspect.append(this.el("p", "fine-print", "Caricamento del registro\u2026"));
+      if (this.journalLoading.has(run.id)) inspect.append(this.el("p", "fine-print", this.t("Caricamento del registro\u2026")));
       const error = this.journalErrors.get(run.id);
-      if (error) inspect.append(this.el("p", "form-error", error), this.button("Ricarica registro", () => this.loadJournal(run), { className: "button small" }));
+      if (error) inspect.append(this.el("p", "form-error", error), this.button(this.t("Ricarica registro"), () => this.loadJournal(run), { className: "button small" }));
       if (selected) {
         const eventDetail = this.el("div", "journey-event-detail");
-        eventDetail.append(this.el("time", "", dateTime(selected.createdAt)), this.el("p", "", selected.text ?? eventTitle(selected.type)));
+        eventDetail.append(this.el("time", "", this.dateTime(selected.createdAt)), this.el("p", "", selected.text ?? this.eventTitle(selected.type)));
         inspect.append(eventDetail);
       }
       const recorded = events.filter((event) => event.type !== "state.changed");
       const list = this.el("div", "journey-events");
-      list.setAttribute("aria-label", "Transizioni registrate");
+      list.setAttribute("aria-label", this.t("Transizioni registrate"));
       for (const event of recorded) {
-        const card = this.button(event.text ?? eventTitle(event.type), () => {
+        const card = this.button(event.text ?? this.eventTitle(event.type), () => {
           this.journeyEventId = event.id;
           this.taskId = event.taskId ?? "";
           this.taskTab = "events";
           this.renderPage();
         }, { className: "journey-event" });
         card.id = `journal-event-${event.id}`;
-        card.prepend(this.el("time", "", time(event.createdAt)));
+        card.prepend(this.el("time", "", this.time(event.createdAt)));
         if (event.id === selected?.id) card.setAttribute("aria-current", "true");
         list.append(card);
       }
       if (recorded.length) inspect.append(list);
-      else if (!this.journalLoading.has(run.id) && !error) inspect.append(this.el("p", "empty", "Nessuna transizione registrata."));
+      else if (!this.journalLoading.has(run.id) && !error) inspect.append(this.el("p", "empty", this.t("Nessuna transizione registrata.")));
       const cursor = this.journal.get(run.id)?.nextCursor;
-      if (cursor != null) inspect.append(this.button("Carica altri eventi", () => this.loadJournal(run, cursor), { className: "button small" }));
+      if (cursor != null) inspect.append(this.button(this.t("Carica altri eventi"), () => this.loadJournal(run, cursor), { className: "button small" }));
     }
     historicalRun(run, events) {
       const planned = new Set(events.flatMap((event) => event.type === "plan.created" && Array.isArray(event.data?.taskIds) ? event.data.taskIds.filter((id) => typeof id === "string") : []));
@@ -2481,7 +3481,7 @@
         if (!transition && !planned.has(task.id)) return [];
         const state = transition?.type === "task.attempt_started" ? "running" : transition?.type === "route.queued" || !transition ? "queued" : transition?.data?.status;
         const route = history.findLast((event) => event.type === "route.selected")?.data?.chosenRouteId;
-        const status = ["queued", "running", "succeeded", "failed", "cancelled", "blocked"].find((value2) => value2 === state);
+        const status = ["queued", "running", "succeeded", "failed", "cancelled", "blocked"].find((value) => value === state);
         const recordedEvidence = history.flatMap((event) => event.type === "evidence.created" && typeof event.data?.evidenceId === "string" ? [event.data.evidenceId] : []);
         return [{ ...task, status: status ?? "queued", control: transition?.data?.control === "paused" ? "paused" : void 0, routeId: typeof route === "string" ? route : "", evidenceIds: recordedEvidence, attempts: void 0, output: void 0, error: void 0, context: void 0, routing: void 0 }];
       });
@@ -2490,46 +3490,46 @@
     runLink(run) {
       const origin = this.host?.endpoint ?? this.win.location.origin;
       const fragment = new URLSearchParams({ project: run.projectId, conversation: run.conversationId, run: run.id, view: "journey" });
-      const { body } = this.modal("Collegamento alla missione", "Per aprire il percorso serve un account autorizzato a leggere la missione.");
+      const { body } = this.modal(this.t("Collegamento alla missione"), this.t("Per aprire il percorso serve un account autorizzato a leggere la missione."));
       const field = this.input("text", `${origin}/control#${fragment.toString()}`);
       field.readOnly = true;
-      body.append(this.field("Indirizzo", field));
+      body.append(this.field(this.t("Indirizzo"), field));
       field.focus();
       field.select();
-      body.append(this.button("Copia", async () => {
+      body.append(this.button(this.t("Copia"), async () => {
         if (this.api.copyText) this.api.copyText(field.value);
         else await this.win.navigator.clipboard.writeText(field.value);
-        this.toast("Collegamento copiato.");
+        this.toast(this.t("Collegamento copiato."));
       }, { className: "button primary" }));
     }
     renderRunOperations(parent, run, uncertainOnly = false) {
       const operations = run.operations?.filter((operation) => !uncertainOnly || operation.state === "uncertain") ?? [];
       if (!operations.length) return;
       const section = this.el("section", "journey-operations");
-      section.append(this.el("h4", "", uncertainOnly ? "Effetti da verificare" : "Effetti registrati"));
-      const states = { dispatched: "Avviamento", awaiting_approval: "Attende approvazione", running: "In corso", succeeded: "Riuscito", failed: "Fallito", denied: "Negato", uncertain: "Esito da verificare", reconciled: "Esito riconciliato" };
+      section.append(this.el("h4", "", uncertainOnly ? this.t("Effetti da verificare") : this.t("Effetti registrati")));
+      const states = { dispatched: this.t("Avviamento"), awaiting_approval: this.t("Attende approvazione"), running: this.t("In corso"), succeeded: this.t("Riuscito"), failed: this.t("Fallito"), denied: this.t("Negato"), uncertain: this.t("Esito da verificare"), reconciled: this.t("Esito riconciliato") };
       for (const operation of operations) {
         const row = this.el("article", "run-operation");
-        row.append(this.el("strong", "", operation.label), this.el("span", "fine-print", `${states[operation.state]} \xB7 ${dateTime(operation.finishedAt ?? operation.startedAt)}`));
-        if (operation.reconciliation) row.append(this.el("p", "fine-print", `${reconciliationLabel(operation.reconciliation.outcome)} \xB7 ${operation.reconciliation.note}`));
+        row.append(this.el("strong", "", operation.label), this.el("span", "fine-print", `${states[operation.state]} \xB7 ${this.dateTime(operation.finishedAt ?? operation.startedAt)}`));
+        if (operation.reconciliation) row.append(this.el("p", "fine-print", `${this.reconciliationLabel(operation.reconciliation.outcome)} \xB7 ${operation.reconciliation.note}`));
         if (operation.evidenceId) {
           const evidence = this.data?.evidence.find((item) => item.id === operation.evidenceId);
-          if (evidence) row.append(this.button("Apri evidenza", () => this.textDialog(evidence.title, evidence.output), { className: "text-button" }));
+          if (evidence) row.append(this.button(this.t("Apri evidenza"), () => this.textDialog(evidence.title, evidence.output), { className: "text-button" }));
         }
         if (operation.state === "uncertain" && this.operator) {
           if (operation.kind === "promotion" || operation.kind === "cleanup") {
-            if (uncertainOnly) row.append(this.button("Apri candidato Git", () => this.openRun(run, "journey"), { className: "button small subtle", icon: "code" }));
-            else row.append(this.el("p", "fine-print", "Usa la verifica specifica nella scheda del candidato Git."));
-          } else row.append(this.button("Registra esito verificato", () => this.reconcileDialog(run, operation), { className: "button small subtle", icon: "check" }));
+            if (uncertainOnly) row.append(this.button(this.t("Apri candidato Git"), () => this.openRun(run, "journey"), { className: "button small subtle", icon: "code" }));
+            else row.append(this.el("p", "fine-print", this.t("Usa la verifica specifica nella scheda del candidato Git.")));
+          } else row.append(this.button(this.t("Registra esito verificato"), () => this.reconcileDialog(run, operation), { className: "button small subtle", icon: "check" }));
         }
         section.append(row);
       }
       parent.append(section);
     }
     reconcileDialog(run, operation) {
-      const { dialog, body } = this.modal("Riconcilia l\u2019effetto", `Verifica l\u2019operazione \xAB${operation.label}\xBB sul target e registra ci\xF2 che hai osservato.`);
+      const { dialog, body } = this.modal(this.t("Riconcilia l\u2019effetto"), this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
       const form = this.el("form");
-      const outcome = this.select([{ value: "", label: "Scegli un esito" }, ...["applied", "not_applied", "rolled_back"].map((value2) => ({ value: value2, label: reconciliationLabel(value2) }))], "");
+      const outcome = this.select([{ value: "", label: this.t("Scegli un esito") }, ...["applied", "not_applied", "rolled_back"].map((value) => ({ value, label: this.reconciliationLabel(value) }))], "");
       outcome.required = true;
       const note = this.el("textarea");
       note.required = true;
@@ -2538,9 +3538,9 @@
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const save = this.el("button", "button primary", "Registra esito");
+      const save = this.el("button", "button primary", this.t("Registra esito"));
       save.type = "submit";
-      form.append(this.field("Esito verificato", outcome), this.field("Evidenza osservata", note, "Indica ci\xF2 che hai controllato sul target."), error, save);
+      form.append(this.field(this.t("Esito verificato"), outcome), this.field(this.t("Evidenza osservata"), note, this.t("Indica ci\xF2 che hai controllato sul target.")), error, save);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -2555,24 +3555,24 @@
     branchDialog(preferredMessageId) {
       const conversation = this.conversation;
       if (!conversation || !this.canWrite || !conversation.messages.length) return;
-      const { dialog, body } = this.modal("Crea ramo della conversazione", "Scegli il punto da cui esplorare un\u2019alternativa. Dal nuovo ramo puoi tornare al messaggio di origine.");
+      const { dialog, body } = this.modal(this.t("Crea ramo della conversazione"), this.t("Scegli il punto da cui esplorare un\u2019alternativa. Dal nuovo ramo puoi tornare al messaggio di origine."));
       const form = this.el("form");
-      const title = this.input("text", "", "Es. Una seconda implementazione");
+      const title = this.input("text", "", this.t("Es. Una seconda implementazione"));
       title.maxLength = 120;
-      const streaming = conversation.messages.findIndex((message2) => message2.status === "streaming");
+      const streaming = conversation.messages.findIndex((message) => message.status === "streaming");
       const complete = streaming >= 0 ? conversation.messages.slice(0, streaming) : conversation.messages;
-      const messages = complete.slice(-60).reverse();
-      const preferred = complete.find((message2) => message2.id === preferredMessageId);
-      if (preferred && !messages.includes(preferred)) messages.push(preferred);
-      const anchor = this.select(messages.map((message2) => ({ value: message2.id, label: `${message2.role === "user" ? "Tu" : "Orchestratore"} \xB7 ${message2.text.replace(/\s+/g, " ").slice(0, 100)}` })), preferred?.id ?? messages[0]?.id ?? "");
+      const messages2 = complete.slice(-60).reverse();
+      const preferred = complete.find((message) => message.id === preferredMessageId);
+      if (preferred && !messages2.includes(preferred)) messages2.push(preferred);
+      const anchor = this.select(messages2.map((message) => ({ value: message.id, label: `${message.role === "user" ? this.t("Tu") : this.t("Orchestratore")} \xB7 ${message.text.replace(/\s+/g, " ").slice(0, 100)}` })), preferred?.id ?? messages2[0]?.id ?? "");
       anchor.required = true;
-      const submit = this.el("button", "button primary", "Crea ramo");
+      const submit = this.el("button", "button primary", this.t("Crea ramo"));
       submit.type = "submit";
-      submit.disabled = !messages.length;
+      submit.disabled = !messages2.length;
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      form.append(this.field("Da quale messaggio?", anchor), this.field("Titolo del nuovo ramo", title), error, submit);
+      form.append(this.field(this.t("Da quale messaggio?"), anchor), this.field(this.t("Titolo del nuovo ramo"), title), error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -2594,14 +3594,14 @@
       return intro;
     }
     renderInfrastructure(page) {
-      page.append(this.pageIntro("Cluster", "Nodi, collegamenti, motori e risorse condivise.", "INFRASTRUTTURA DISTRIBUITA"));
+      page.append(this.pageIntro("Cluster", this.t("Nodi, collegamenti, motori e risorse condivise."), this.t("INFRASTRUTTURA DISTRIBUITA")));
       const actions = this.el("div", "row cluster-actions");
-      if (this.operator) actions.append(this.button("Aggiorna telemetria", async () => {
+      if (this.operator) actions.append(this.button(this.t("Aggiorna telemetria"), async () => {
         await this.api.request("POST", "/api/telemetry/refresh", {});
         await this.refresh();
       }, { icon: "refresh" }));
-      if (this.data?.user.id !== "guest") actions.append(this.button("Consumi", () => this.usageDialog(), { icon: "activity" }));
-      for (const [label, path] of [["Dashboard hardware", "/"], ["Fleet monitor", "/cockpit"]]) {
+      if (this.data?.user.id !== "guest") actions.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
+      for (const [label, path] of [[this.t("Dashboard hardware"), "/"], ["Fleet monitor", "/cockpit"]]) {
         if (this.api.native && this.api.openCockpit) actions.append(this.button(label, () => this.api.openCockpit?.(path), { icon: "activity" }));
         else if (!this.api.native) {
           const link = this.el("a", "button", label);
@@ -2622,16 +3622,29 @@
         const copy = this.el("div");
         const title = this.el("h3", "node-title");
         title.append(this.icon(node.kind === "cloud" ? "cloud" : "chip"), this.document.createTextNode(node.label));
-        copy.append(title, this.el("p", "node-subtitle mono", node.host ?? "Indirizzo gestito dal server"));
+        copy.append(title, this.el("p", "node-subtitle mono", node.host ?? this.t("Indirizzo gestito dal server")));
         head.append(copy, this.pill(telemetry?.status ?? "unknown"));
         card.append(head);
-        card.append(this.el("p", "node-hardware", node.kind === "strix" ? "AMD Strix Halo \xB7 inferenza distribuita" : node.kind === "cuda" ? "NVIDIA CUDA \xB7 nodo di accelerazione" : node.kind === "cloud" ? "Provider esterno \xB7 metriche fornite dal servizio" : "Nodo di coordinamento / esecuzione"));
+        card.append(this.el("p", "node-hardware", node.kind === "strix" ? this.t("AMD Strix Halo \xB7 inferenza distribuita") : node.kind === "cuda" ? this.t("NVIDIA CUDA \xB7 nodo di accelerazione") : node.kind === "cloud" ? this.t("Provider esterno \xB7 metriche fornite dal servizio") : this.t("Nodo di coordinamento / esecuzione")));
         const metrics = this.el("div", "metrics-grid");
-        for (const [name, amount, suffix] of [["Utilizzo GPU", telemetry?.gpuPercent, "%"], ["Temperatura GPU", telemetry?.gpuTempC, "\xB0C"], ["Potenza GPU", telemetry?.gpuPowerW, "W"], ["Utilizzo CPU", telemetry?.cpuPercent, "%"]]) {
-          const item = this.el("div");
-          const number = this.el("div", "metric-value", value(amount));
+        const specs = [
+          [this.t("Utilizzo GPU"), "gpuPercent", "%"],
+          [this.t("Temperatura GPU"), "gpuTempC", "\xB0C"],
+          [this.t("Potenza GPU"), "gpuPowerW", "W"],
+          [this.t("Utilizzo CPU"), "cpuPercent", "%"]
+        ];
+        for (const [name, field, suffix] of specs) {
+          const item = this.el("div"), amount = telemetry?.[field];
+          const number = this.el("div", "metric-value", this.value(amount));
           if (amount !== void 0) number.append(this.el("small", "", suffix));
           item.append(number, this.el("div", "metric-label", name));
+          const at = telemetry?.metricObservedAt?.[field] ?? telemetry?.observedAt;
+          if (amount !== void 0 && at && (telemetry?.status !== "online" || at !== telemetry.observedAt)) {
+            const stamp = this.el("time", "fine-print", this.t`Ultima misura: ${this.time(at)}`);
+            stamp.dateTime = at;
+            stamp.title = this.dateTime(at);
+            item.append(stamp);
+          }
           metrics.append(item);
         }
         card.append(metrics);
@@ -2641,7 +3654,7 @@
           const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.setAttribute("viewBox", "0 0 250 45");
           svg.setAttribute("role", "img");
-          svg.setAttribute("aria-label", `Utilizzo GPU: ultime ${history.length} misure della sessione`);
+          svg.setAttribute("aria-label", this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
           const start = new Date(history[0].observedAt).getTime();
           const end = new Date(history.at(-1).observedAt).getTime();
           const line = this.document.createElementNS("http://www.w3.org/2000/svg", "polyline");
@@ -2650,41 +3663,41 @@
           line.setAttribute("stroke", "currentColor");
           line.setAttribute("stroke-width", "1.5");
           svg.append(line);
-          chart.append(svg, this.el("p", "fine-print", `GPU \xB7 ${history.length} misure di questa sessione \xB7 scala 0\u2013100%`));
-        } else chart.append(this.el("p", "fine-print", "Il grafico GPU compare dopo due misure reali."));
+          chart.append(svg, this.el("p", "fine-print", this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
+        } else chart.append(this.el("p", "fine-print", this.t("Il grafico GPU compare dopo due misure reali.")));
         card.append(chart);
-        for (const [name, used, total] of [["RAM", telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], ["Memoria GPU", telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]]) {
+        for (const [name, used, total] of [["RAM", telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], [this.t("Memoria GPU"), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]]) {
           const row = this.el("div", "quota-meter");
           const label = this.el("div", "meter-label");
-          label.append(this.el("span", "", name), this.el("span", "mono", `${bytes(used)} / ${bytes(total)}`));
+          label.append(this.el("span", "", name), this.el("span", "mono", `${this.bytes(used)} / ${this.bytes(total)}`));
           row.append(label, this.progress(used === void 0 || !total ? void 0 : used / total * 100));
           card.append(row);
         }
         const detail = this.el("div", "node-detail");
-        detail.append(this.el("div", "", node.capabilities.length ? node.capabilities.join(" \xB7 ") : "Capacit\xE0 non dichiarate"));
-        if (telemetry && telemetry.status !== "online") detail.append(this.el("p", "fine-print", "Sono mostrate le ultime misure disponibili, non uno stato live."));
-        if (telemetry?.quality === "legacy-unverified") detail.append(this.el("p", "fine-print", "Fonte legacy: alcune misure non sono verificate."));
+        detail.append(this.el("div", "", node.capabilities.length ? node.capabilities.join(" \xB7 ") : this.t("Capacit\xE0 non dichiarate")));
+        if (telemetry && telemetry.status !== "online") detail.append(this.el("p", "fine-print", this.t("Sono mostrate le ultime misure disponibili, non uno stato live.")));
+        if (telemetry?.quality === "legacy-unverified") detail.append(this.el("p", "fine-print", this.t("Fonte legacy: alcune misure non sono verificate.")));
         if (telemetry?.error) detail.append(this.el("p", "fine-print", telemetry.error));
-        card.append(detail, this.el("p", "node-time", `Osservato: ${telemetry?.observedAt ? new Date(telemetry.observedAt).toLocaleString("it-IT") : "mai"} \xB7 ${telemetry?.quality === "measured" ? "misurato" : "non verificato"}`));
+        card.append(detail, this.el("p", "node-time", this.t`Osservato: ${telemetry?.observedAt ? new Date(telemetry.observedAt).toLocaleString(this.document.documentElement.lang) : this.t("mai")} · ${telemetry?.quality === "measured" ? this.t("misurato") : this.t("non verificato")}`));
         grid.append(card);
         const interfaces = telemetry?.details?.network;
         const network = this.el("details", "advanced network-details");
-        network.append(this.el("summary", "", "Interfacce e traffico di rete"));
+        network.append(this.el("summary", "", this.t("Interfacce e traffico di rete")));
         if (Array.isArray(interfaces) && interfaces.length) {
           const rows = interfaces.filter((item) => item && typeof item === "object").map((item) => {
             const n = item;
-            return [typeof n.name === "string" ? n.name : "\u2014", typeof n.up === "boolean" ? n.up ? "UP" : "DOWN" : "\u2014", Array.isArray(n.addresses) ? n.addresses.filter((value2) => typeof value2 === "string").join(", ") : "\u2014", value(n.speedMbps, " Mbps"), typeof n.rxBytesPerSecond === "number" ? `${bytes(n.rxBytesPerSecond)}/s` : "\u2014", typeof n.txBytesPerSecond === "number" ? `${bytes(n.txBytesPerSecond)}/s` : "\u2014", `${value(n.rxErrors)} / ${value(n.txErrors)}`];
+            return [typeof n.name === "string" ? n.name : "\u2014", typeof n.up === "boolean" ? n.up ? "UP" : "DOWN" : "\u2014", Array.isArray(n.addresses) ? n.addresses.filter((value) => typeof value === "string").join(", ") : "\u2014", this.value(n.speedMbps, " Mbps"), typeof n.rxBytesPerSecond === "number" ? `${this.bytes(n.rxBytesPerSecond)}/s` : "\u2014", typeof n.txBytesPerSecond === "number" ? `${this.bytes(n.txBytesPerSecond)}/s` : "\u2014", `${this.value(n.rxErrors)} / ${this.value(n.txErrors)}`];
           });
-          network.append(this.table(["Interfaccia", "Stato", "Indirizzi", "Link", "RX", "TX", "Errori RX/TX"], rows), this.el("p", "fine-print", "RX/TX derivano da contatori osservati. Il valore Link \xE8 la velocit\xE0 dichiarata dall\u2019interfaccia, non un test di banda."));
-        } else network.append(this.el("p", "fine-print", "Nessun campione di rete disponibile per questo nodo."));
-        if (typeof telemetry?.details?.probeMs === "number") network.append(this.el("p", "fine-print", `Tempo della richiesta di telemetria: ${value(telemetry.details.probeMs, " ms")}. Include servizio e trasporto.`));
+          network.append(this.table([this.t("Interfaccia"), this.t("Stato"), this.t("Indirizzi"), "Link", "RX", "TX", this.t("Errori RX/TX")], rows), this.el("p", "fine-print", this.t("RX/TX derivano da contatori osservati. Il valore Link \xE8 la velocit\xE0 dichiarata dall\u2019interfaccia, non un test di banda.")));
+        } else network.append(this.el("p", "fine-print", this.t("Nessun campione di rete disponibile per questo nodo.")));
+        if (typeof telemetry?.details?.probeMs === "number") network.append(this.el("p", "fine-print", this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, " ms")}. Include servizio e trasporto.`));
         card.append(network);
       }
-      if (!this.data.nodes.length) grid.append(this.el("p", "empty", "Nessun nodo configurato. L\u2019operatore registra i nodi e gli endpoint nel file di configurazione del servizio."));
+      if (!this.data.nodes.length) grid.append(this.el("p", "empty", this.t("Nessun nodo configurato. L\u2019operatore registra i nodi e gli endpoint nel file di configurazione del servizio.")));
       page.append(grid);
       const section = this.el("section", "page-section");
       const heading = this.el("div", "section-heading");
-      heading.append(this.el("h3", "", "Risorse condivise e parallelismo"), this.el("span", "fine-print", "Un modello distribuito riserva tutti i nodi dichiarati"));
+      heading.append(this.el("h3", "", this.t("Risorse condivise e parallelismo")), this.el("span", "fine-print", this.t("Un modello distribuito riserva tutti i nodi dichiarati")));
       section.append(heading);
       const pools = this.el("div", "topology");
       for (const group of this.data.resourceGroups) {
@@ -2693,83 +3706,83 @@
         const title = this.el("h3");
         title.append(this.icon("layers"), this.document.createTextNode(group.label));
         const used = this.data.resourceUsage[group.id] ?? 0;
-        card.append(title, this.el("p", "pool-usage", `${used}/${group.capacity} slot occupati nel coordinator. Le attivit\xE0 in eccesso attendono la disponibilit\xE0 delle risorse.`));
+        card.append(title, this.el("p", "pool-usage", this.t`${used}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`));
         const nodes = this.el("div", "pool-nodes");
         for (const nodeId of group.nodeIds) nodes.append(this.pill("unknown", this.data.nodes.find((item) => item.id === nodeId)?.label ?? nodeId));
         card.append(nodes);
         pools.append(card);
       }
-      if (!this.data.resourceGroups.length) pools.append(this.el("p", "empty", "Nessun gruppo di risorse configurato."));
+      if (!this.data.resourceGroups.length) pools.append(this.el("p", "empty", this.t("Nessun gruppo di risorse configurato.")));
       section.append(pools);
       page.append(section);
       if (this.data.links.length) {
         const network = this.el("section", "page-section");
-        network.append(this.el("div", "section-heading", "Collegamenti di rete"));
-        network.append(this.table(["Da", "A", "Collegamento", "Indirizzo", "Fonte"], this.data.links.map((link) => [this.data.nodes.find((node) => node.id === link.from)?.label ?? link.from, this.data.nodes.find((node) => node.id === link.to)?.label ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? "Osservato" : link.status === "configured" ? "Configurato, da verificare" : "Da verificare"])));
+        network.append(this.el("div", "section-heading", this.t("Collegamenti di rete")));
+        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], this.data.links.map((link) => [this.data.nodes.find((node) => node.id === link.from)?.label ?? link.from, this.data.nodes.find((node) => node.id === link.to)?.label ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
         page.append(network);
       }
       const routes = this.el("section", "page-section");
-      routes.append(this.el("div", "section-heading", "Dove vengono eseguiti i modelli"));
+      routes.append(this.el("div", "section-heading", this.t("Dove vengono eseguiti i modelli")));
       const availability = this.el("section", "page-section");
       availability.id = "route-availability";
       this.renderRouteAvailability(availability);
       page.append(availability);
-      routes.append(this.table(["Modello", "Fornitore / account", "Nodi", "Risorse", "Contesto"], this.data.models.map((model) => [model.label, `${this.provider(model.providerId)?.label ?? model.providerId} \xB7 ${this.account(model.accountId)?.label ?? ""}`, model.nodeIds.map((id) => this.data.nodes.find((node) => node.id === id)?.label ?? id).join(" + ") || "Provider remoto", model.resourceGroupIds.map((id) => this.data.resourceGroups.find((group) => group.id === id)?.label ?? id).join(", ") || "Nessuna risorsa locale riservata", model.contextWindow ? formatNumber(model.contextWindow) : "Non dichiarato"])));
+      routes.append(this.table([this.t("Modello"), this.t("Fornitore / account"), this.t("Nodi"), this.t("Risorse"), this.t("Contesto")], this.data.models.map((model) => [model.label, `${this.provider(model.providerId)?.label ?? model.providerId} \xB7 ${this.account(model.accountId)?.label ?? ""}`, model.nodeIds.map((id) => this.data.nodes.find((node) => node.id === id)?.label ?? id).join(" + ") || this.t("Provider remoto"), model.resourceGroupIds.map((id) => this.data.resourceGroups.find((group) => group.id === id)?.label ?? id).join(", ") || this.t("Nessuna risorsa locale riservata"), model.contextWindow ? this.formatNumber(model.contextWindow) : this.t("Non dichiarato")])));
       page.append(routes);
-      page.append(this.info("Le connessioni di rete mostrate descrivono la topologia configurata. Non vengono dedotte latenza, banda o raggiungibilit\xE0 da un semplice nome host. Una metrica assente resta sconosciuta."));
+      page.append(this.info(this.t("Le connessioni di rete mostrate descrivono la topologia configurata. Non vengono dedotte latenza, banda o raggiungibilit\xE0 da un semplice nome host. Una metrica assente resta sconosciuta.")));
     }
     renderRouteAvailability(section) {
       section.replaceChildren();
       section.hidden = !this.data?.routeAvailability?.length;
       if (section.hidden) return;
-      section.append(this.el("div", "section-heading", "Disponibilit\xE0 di inferenza"), this.table(
-        ["Modello / account", "Stato", "Coordinator \xB7 attive / in coda", "Motore \xB7 attive / in coda", "Motivo", "Fonte"],
+      section.append(this.el("div", "section-heading", this.t("Disponibilit\xE0 di inferenza")), this.table(
+        [this.t("Modello / account"), this.t("Stato"), this.t("Coordinator \xB7 attive / in coda"), this.t("Motore \xB7 attive / in coda"), this.t("Motivo"), this.t("Fonte")],
         this.data.routeAvailability.map((item) => [
           this.route(item.routeId)?.label ?? item.routeId,
-          { available: "Slot libero", busy: "Occupato", cooldown: "Quota in attesa", disabled: "Disabilitato", unavailable: "Non disponibile", unknown: "Da verificare" }[item.status],
+          { available: this.t("Slot libero"), busy: this.t("Occupato"), cooldown: this.t("Quota in attesa"), disabled: this.t("Disabilitato"), unavailable: this.t("Non disponibile"), unknown: this.t("Da verificare") }[item.status],
           `${item.activeCount} / ${item.queueCount}`,
           `${item.externalActiveRequests ?? "\u2014"} / ${item.externalQueuedRequests ?? "\u2014"}`,
           item.reason,
-          item.source === "provider" ? "Provider" : item.source === "coordinator" ? "Coordinator" : "Configurazione"
+          item.source === "provider" ? "Provider" : item.source === "coordinator" ? "Coordinator" : this.t("Configurazione")
         ])
-      ), this.el("p", "fine-print", "Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato."));
+      ), this.el("p", "fine-print", this.t("Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato.")));
     }
     renderKnowledge(page) {
-      page.append(this.pageIntro("Conoscenza del progetto", "Documenti, conversazioni, metodi e decisioni con le relative fonti.", "MEMORIA E CONTESTO", this.button("Aggiungi conoscenza", () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.project || !this.canWrite })));
+      page.append(this.pageIntro(this.t("Conoscenza del progetto"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), this.t("MEMORIA E CONTESTO"), this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.project || !this.canWrite })));
       const tabs = this.el("div", "knowledge-tabs");
-      for (const [id, text] of [["memories", "Metodi e decisioni"], ["files", "Allegati e documenti"], ["search", "Cerca nel contesto"]]) tabs.append(this.button(text, () => {
+      for (const [id, text] of [["memories", this.t("Metodi e decisioni")], ["files", this.t("Allegati e documenti")], ["search", this.t("Cerca nel contesto")]]) tabs.append(this.button(text, () => {
         this.knowledgeTab = id;
         this.renderPage();
       }, { className: this.knowledgeTab === id ? "active" : "" }));
       page.append(tabs);
       if (!this.project) {
-        page.append(this.el("p", "empty", "Scegli o crea un progetto per gestirne la conoscenza."));
+        page.append(this.el("p", "empty", this.t("Scegli o crea un progetto per gestirne la conoscenza.")));
         return;
       }
       if (this.knowledgeTab === "memories") {
         const memories = this.data.memories.filter((item) => item.projectId === this.projectId);
-        if (!memories.length) page.append(this.info("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi."));
+        if (!memories.length) page.append(this.info(this.t("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.")));
         for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) page.append(this.memoryCard(memory));
       } else if (this.knowledgeTab === "files") {
         const toolbar = this.el("div", "page-toolbar");
-        toolbar.append(this.el("span", "grow fine-print", "Testo e Markdown \xB7 massimo 1 MiB per documento"), this.button("Carica documenti", () => this.q("#file-input").click(), { icon: "upload", disabled: !this.canWrite }));
+        toolbar.append(this.el("span", "grow fine-print", this.t("Testo e Markdown \xB7 massimo 1 MiB per documento")), this.button(this.t("Carica documenti"), () => this.q("#file-input").click(), { icon: "upload", disabled: !this.canWrite }));
         page.append(toolbar);
         const artifacts = this.data.artifacts.filter((item) => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         for (const artifact of artifacts) {
           const card = this.el("article", "file-card");
           const info = this.el("div", "grow");
-          info.append(this.el("h3", "", artifact.name), this.el("p", "", `${bytes(artifact.bytes)} \xB7 ${relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? "Documento" : artifact.kind === "evidence" ? "Evidenza" : "Consegna"}`));
+          info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? this.t("Documento") : artifact.kind === "evidence" ? this.t("Evidenza") : this.t("Consegna")}`));
           const actions = this.el("div", "file-actions");
-          actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: "Apri documento" }), this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: "Scarica documento" }));
-          if (artifact.kind === "attachment") actions.append(this.button("", () => this.confirm("Dimentica questo allegato?", `Il file \u201C${artifact.name}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
+          actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }), this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
+          if (artifact.kind === "attachment") actions.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
             await this.api.request("DELETE", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
             this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
             await this.refresh();
-          }), { className: "icon-button", icon: "trash", title: "Elimina documento", disabled: !this.canWrite }));
+          }), { className: "icon-button", icon: "trash", title: this.t("Elimina documento"), disabled: !this.canWrite }));
           card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions);
           page.append(card);
         }
-        if (!artifacts.length) page.append(this.el("p", "empty", "Nessun documento. Carica un Markdown, un brief o un file di testo."));
+        if (!artifacts.length) page.append(this.el("p", "empty", this.t("Nessun documento. Carica un Markdown, un brief o un file di testo.")));
       } else {
         this.renderKnowledgeSearch(page, this.project);
       }
@@ -2777,14 +3790,14 @@
     renderKnowledgeSearch(page, project) {
       const path = `/api/projects/${encodeURIComponent(project.id)}`;
       const form = this.el("form", "page-toolbar");
-      const input = this.input("search", this.searchQuery, "Cerca una procedura, un file o una decisione\u2026");
+      const input = this.input("search", this.searchQuery, this.t("Cerca una procedura, un file o una decisione\u2026"));
       input.id = "memory-search";
       input.required = true;
-      input.setAttribute("aria-label", "Cerca nella conoscenza del progetto");
+      input.setAttribute("aria-label", this.t("Cerca nella conoscenza del progetto"));
       input.addEventListener("input", () => {
         this.searchQuery = input.value;
       });
-      const submit = this.el("button", "button primary", "Cerca");
+      const submit = this.el("button", "button primary", this.t("Cerca"));
       submit.type = "submit";
       submit.disabled = !this.canWrite;
       form.append(input, submit);
@@ -2796,36 +3809,36 @@
         const epoch = this.identityEpoch;
         const knowledgeEpoch = this.knowledgeEpoch;
         void this.perform(submit, async () => {
-          const value2 = await this.api.request("POST", `${path}/knowledge/search`, { query });
+          const value = await this.api.request("POST", `${path}/knowledge/search`, { query });
           if (this.projectId === project.id && this.identityEpoch === epoch && this.knowledgeEpoch === knowledgeEpoch) {
-            this.searchResults = { projectId: project.id, value: value2 };
+            this.searchResults = { projectId: project.id, value };
             this.renderPage();
           }
         });
       });
       const embedding = this.route(project.routes.embedding);
-      if (embedding) page.append(this.button("Aggiorna indice vettoriale", async () => {
+      if (embedding) page.append(this.button(this.t("Aggiorna indice vettoriale"), async () => {
         const result = await this.api.request("POST", `${path}/reindex`, {});
-        this.toast(`${result.indexed} voci indicizzate \xB7 ${result.skipped} saltate.`);
+        this.toast(this.t`${result.indexed} voci indicizzate · ${result.skipped} saltate.`);
         await this.refresh();
       }, { icon: "refresh", disabled: !this.canWrite }));
-      else page.append(this.info("Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto."));
+      else page.append(this.info(this.t("Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto.")));
       if (this.searchResults?.projectId !== project.id) return;
       const { results, report } = this.searchResults.value;
-      page.append(this.el("p", "search-count", `${results.length} risultati \xB7 ${report.scannedSources} fonti esaminate \xB7 ${report.usedChars}/${report.maxChars} caratteri`));
-      if (report.truncated) page.append(this.el("p", "fine-print", "Il limite della ricerca ha escluso altre fonti o passaggi."));
+      page.append(this.el("p", "search-count", this.t`${results.length} risultati · ${report.scannedSources} fonti esaminate · ${report.usedChars}/${report.maxChars} caratteri`));
+      if (report.truncated) page.append(this.el("p", "fine-print", this.t("Il limite della ricerca ha escluso altre fonti o passaggi.")));
       for (const item of results) {
         const card = this.el("article", "knowledge-card");
         const citation = item.citation;
-        const kind = item.kind === "memory" ? "Memoria" : "Allegato";
-        card.append(this.el("h3", "", item.title), this.el("div", "body", item.text), this.el("p", "provenance", `${kind} \xB7 ${item.method} \xB7 ${citation.revision === void 0 ? "" : `revisione ${citation.revision} \xB7 `}${citation.scope === "project" ? "progetto" : "privata"} \xB7 caratteri ${citation.start}\u2013${citation.end}`));
-        if (item.signals?.matchingTerms.length) card.append(this.el("p", "fine-print", `Termini corrispondenti \xB7 ${item.signals.matchingTerms.join(", ")}`));
-        card.append(this.button("Apri fonte citata", () => this.openKnowledgeSource(project.id, citation), { className: "text-button", icon: "file" }));
+        const kind = item.kind === "memory" ? this.t("Memoria") : this.t("Allegato");
+        card.append(this.el("h3", "", item.title), this.el("div", "body", item.text), this.el("p", "provenance", this.t`${kind} · ${item.method} · ${citation.revision === void 0 ? "" : this.t`revisione ${citation.revision} · `}${citation.scope === "project" ? "progetto" : "privata"} · caratteri ${citation.start}–${citation.end}`));
+        if (item.signals?.matchingTerms.length) card.append(this.el("p", "fine-print", this.t`Termini corrispondenti · ${item.signals.matchingTerms.join(", ")}`));
+        card.append(this.button(this.t("Apri fonte citata"), () => this.openKnowledgeSource(project.id, citation), { className: "text-button", icon: "file" }));
         page.append(card);
       }
-      if (!results.length) page.append(this.el("p", "empty", "Nessuna fonte pertinente trovata."));
-      const embeddingState = { "not-configured": "embedding da configurare", "not-indexed": "indice vettoriale assente", unavailable: "modello di embedding non disponibile", incompatible: "indice vettoriale incompatibile", used: "indice vettoriale usato" };
-      page.append(this.el("p", "fine-print", `Ricerca ${report.mode === "hybrid" ? "lessicale e vettoriale" : "lessicale"} \xB7 ${report.scannedPassages} passaggi${embeddingState[report.embeddingStatus] ? ` \xB7 ${embeddingState[report.embeddingStatus]}` : ""}`));
+      if (!results.length) page.append(this.el("p", "empty", this.t("Nessuna fonte pertinente trovata.")));
+      const embeddingState = { "not-configured": this.t("embedding da configurare"), "not-indexed": this.t("indice vettoriale assente"), unavailable: this.t("modello di embedding non disponibile"), incompatible: this.t("indice vettoriale incompatibile"), used: this.t("indice vettoriale usato") };
+      page.append(this.el("p", "fine-print", this.t`Ricerca ${report.mode === "hybrid" ? this.t("lessicale e vettoriale") : this.t("lessicale")} · ${report.scannedPassages} passaggi${embeddingState[report.embeddingStatus] ? ` \xB7 ${embeddingState[report.embeddingStatus]}` : ""}`));
     }
     async openKnowledgeSource(projectId, citation) {
       const epoch = this.identityEpoch, knowledgeEpoch = this.knowledgeEpoch;
@@ -2833,7 +3846,7 @@
       if (citation.revision !== void 0) query.set("revision", String(citation.revision));
       const result = await this.api.request("GET", `/api/projects/${encodeURIComponent(projectId)}/knowledge/sources/${encodeURIComponent(citation.sourceId)}?${query.toString()}`);
       if (this.identityEpoch !== epoch || this.knowledgeEpoch !== knowledgeEpoch || this.projectId !== projectId) return;
-      const { dialog, body } = this.modal(result.source.title, result.source.revision === void 0 ? "Fonte citata" : `Fonte citata \xB7 revisione ${result.source.revision}`);
+      const { dialog, body } = this.modal(result.source.title, result.source.revision === void 0 ? this.t("Fonte citata") : this.t`Fonte citata · revisione ${result.source.revision}`);
       this.sourceDialog = dialog;
       dialog.addEventListener("close", () => {
         if (this.sourceDialog === dialog) this.sourceDialog = void 0;
@@ -2841,7 +3854,7 @@
       const quote = this.el("blockquote", "knowledge-quote", result.content.slice(citation.start, citation.end));
       body.append(quote, this.el("p", "fine-print", `SHA-256 \xB7 ${citation.sourceHash}`));
       const complete = this.el("details", "advanced");
-      complete.append(this.el("summary", "", "Fonte completa"));
+      complete.append(this.el("summary", "", this.t("Fonte completa")));
       complete.addEventListener("toggle", () => {
         if (complete.open && complete.childElementCount === 1) complete.append(renderMarkdown(this.document, result.content));
       });
@@ -2854,94 +3867,94 @@
       head.append(this.el("h3", "", memory.title), this.pill(memory.status));
       card.append(head, this.el("div", "body", memory.content));
       const sources = memory.sourceIds.map((id) => this.data.artifacts.find((item) => item.id === id)?.name ?? this.data.runs.find((item) => item.id === id)?.goal ?? this.data.conversations.find((item) => item.id === id)?.title ?? id);
-      card.append(this.el("p", "provenance", `Revisione ${memory.revision} \xB7 ${memory.kind === "method" ? "Metodo di lavoro" : memory.kind === "decision" ? "Decisione" : memory.kind === "brief" ? "Brief" : "Documento"} \xB7 ${memory.indexed ? "Indicizzata" : "Indice lessicale"}${sources.length ? ` \xB7 Fonti: ${sources.join(", ")}` : " \xB7 Fonte: inserimento esplicito"}`));
+      card.append(this.el("p", "provenance", this.t`Revisione ${memory.revision} · ${memory.kind === "method" ? this.t("Metodo di lavoro") : memory.kind === "decision" ? this.t("Decisione") : memory.kind === "brief" ? "Brief" : this.t("Documento")} · ${memory.indexed ? this.t("Indicizzata") : this.t("Indice lessicale")}${sources.length ? this.t` · Fonti: ${sources.join(", ")}` : this.t(" \xB7 Fonte: inserimento esplicito")}`));
       const actions = this.el("div", "card-actions");
       const mayManage = this.canWrite && (memory.ownerId === this.data.user.id || this.data.user.role === "admin");
-      if (memory.status === "candidate") actions.append(this.button("Approva per il contesto", async () => {
+      if (memory.status === "candidate") actions.append(this.button(this.t("Approva per il contesto"), async () => {
         await this.api.request("PATCH", `/api/memories/${encodeURIComponent(memory.id)}`, { status: "approved" });
         await this.refresh();
       }, { className: "button small primary", icon: "check", disabled: !mayManage }));
-      if (memory.status === "approved" && mayManage) actions.append(this.button("Ritira dal contesto", async () => {
+      if (memory.status === "approved" && mayManage) actions.append(this.button(this.t("Ritira dal contesto"), async () => {
         await this.api.request("PATCH", `/api/memories/${encodeURIComponent(memory.id)}`, { status: "retired" });
         this.searchResults = void 0;
         await this.refresh();
       }, { className: "button small subtle" }));
-      actions.append(this.button("Modifica", () => this.memoryDialog(memory), { className: "button small subtle", icon: "edit", disabled: !mayManage }), this.button("Dimentica", () => this.confirm("Dimentica questa memoria?", "Testo, revisioni e vettori di questa voce verranno rimossi. La cronologia della conversazione resta separata.", async () => {
+      actions.append(this.button(this.t("Modifica"), () => this.memoryDialog(memory), { className: "button small subtle", icon: "edit", disabled: !mayManage }), this.button(this.t("Dimentica"), () => this.confirm(this.t("Dimentica questa memoria?"), this.t("Testo, revisioni e vettori di questa voce verranno rimossi. La cronologia della conversazione resta separata."), async () => {
         await this.api.request("DELETE", `/api/memories/${encodeURIComponent(memory.id)}`);
         this.searchResults = void 0;
         await this.refresh();
-      }), { className: "button small subtle", icon: "trash", disabled: !mayManage }), this.el("span", "memory-scope", memory.scope === "project" ? "Condivisa nel progetto" : "Privata"));
+      }), { className: "button small subtle", icon: "trash", disabled: !mayManage }), this.el("span", "memory-scope", memory.scope === "project" ? this.t("Condivisa nel progetto") : this.t("Privata")));
       card.append(actions);
       return card;
     }
     renderConnections(page) {
-      page.append(this.pageIntro("Modelli e account", "Collega un provider, verifica un account e consulta quote e disponibilit\xE0.", "CONNESSIONI", this.button("Collega un account", () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
-      const search = this.input("search", this.accountSearch, "Cerca provider, account o modello\u2026");
+      page.append(this.pageIntro(this.t("Modelli e account"), this.t("Collega un provider, verifica un account e consulta quote e disponibilit\xE0."), this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
+      const search = this.input("search", this.accountSearch, this.t("Cerca provider, account o modello\u2026"));
       search.id = "accounts-search";
       search.classList.add("accounts-search");
-      search.setAttribute("aria-label", "Cerca nelle connessioni");
+      search.setAttribute("aria-label", this.t("Cerca nelle connessioni"));
       search.addEventListener("input", () => {
         this.accountSearch = search.value;
         this.renderPage();
       });
       const toolbar = this.el("div", "row accounts-toolbar");
       toolbar.append(search);
-      if (this.data?.user.id !== "guest") toolbar.append(this.button("Consumi", () => this.usageDialog(), { icon: "activity" }));
+      if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
       page.append(toolbar);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
       for (const provider of this.data.providers) {
         const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl].join(" ").toLocaleLowerCase();
         const providerAccounts = this.data.accounts.filter((item) => item.providerId === provider.id);
-        const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, labels[account.status], this.data.user.id === account.ownerId ? "personale" : "", account.shared ? "condiviso" : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
+        const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
         const card = this.el("article", "card connection-card");
         const heading = this.el("div", "row");
         const copy = this.el("div", "grow");
         copy.append(this.el("h3", "", provider.label), this.el("p", "provider-kind", `${provider.tag === "gemrouter" ? "GemRouter \xB7 " : ""}${provider.kind}`));
-        heading.append(this.el("div", "provider-logo", initials(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? "Configurato" : "Disabilitato"));
+        heading.append(this.el("div", "provider-logo", initials(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
-        card.append(this.el("p", "provider-url", provider.baseUrl ?? "CLI ufficiale sul server \xB7 configurazione dell\u2019operatore"));
+        card.append(this.el("p", "provider-url", provider.baseUrl ?? this.t("CLI ufficiale sul server \xB7 configurazione dell\u2019operatore")));
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
           const native = provider.kind === "codex" || provider.kind === "antigravity";
-          const scope = account.shared ? "condiviso" : !owned || account.grantedUserIds?.length ? "delegato" : "personale";
+          const scope = account.shared ? this.t("condiviso") : !owned || account.grantedUserIds?.length ? this.t("delegato") : this.t("personale");
           const accountRow = this.el("div", "account-row");
           accountRow.append(this.el("span", "", `${account.label} \xB7 ${scope}`), this.pill(account.status));
           card.append(accountRow, this.quotaElement(account));
-          if (account.quotaDomain && owned) card.append(this.el("p", "fine-print", `Dominio quota \xB7 ${account.quotaDomain}`));
-          if (native) card.append(this.el("p", "fine-print", (account.nativeProfile ?? (provider.kind === "codex" ? "isolated" : "service")) === "isolated" ? "Profilo CLI dedicato sui processi del coordinator." : "Profilo CLI del servizio."));
+          if (account.quotaDomain && owned) card.append(this.el("p", "fine-print", this.t`Dominio quota · ${account.quotaDomain}`));
+          if (native) card.append(this.el("p", "fine-print", (account.nativeProfile ?? (provider.kind === "codex" ? "isolated" : "service")) === "isolated" ? this.t("Profilo CLI dedicato sui processi del coordinator.") : this.t("Profilo CLI del servizio.")));
           const models = this.data.models.filter((item) => item.accountId === account.id);
           const tags = this.el("div", "model-tags");
-          for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", disabled: !this.operator, title: this.operator ? "Configura capacit\xE0 del modello" : model.model }));
+          for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", disabled: !this.operator, title: this.operator ? this.t("Configura capacit\xE0 del modello") : model.model }));
           card.append(tags);
           const actions = this.el("div", "card-actions");
-          actions.append(this.button("Scegli modello", () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !models.some((model) => this.usableRoute(model)) }));
+          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !models.some((model) => this.usableRoute(model)) }));
           if (owned && this.canWrite && (!native || this.operator)) {
-            actions.append(this.button("Verifica account", () => this.connectionDialog(provider, account), { className: "button small subtle", icon: "settings" }));
-            if (native) actions.append(this.button(`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
-            if (this.operator) actions.append(this.button("Accesso", () => this.delegatesDialog(account, native), { className: "button small subtle", icon: "people" }));
+            actions.append(this.button(this.t("Verifica account"), () => this.connectionDialog(provider, account), { className: "button small subtle", icon: "settings" }));
+            if (native) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
+            if (this.operator) actions.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "button small subtle", icon: "people" }));
           }
           card.append(actions);
         }
-        if (!accounts.length) card.append(this.el("p", "fine-print", "Nessun account collegato."));
-        card.append(this.button("Aggiungi account", () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
+        card.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
         grid.append(card);
       }
-      if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? "Nessuna connessione corrisponde alla ricerca." : "Collega il primo provider."));
-      page.append(grid, this.info("Le quote sono quelle osservate dal provider, con la data dell\u2019ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni gi\xE0 eseguite."));
+      if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? this.t("Nessuna connessione corrisponde alla ricerca.") : this.t("Collega il primo provider.")));
+      page.append(grid, this.info(this.t("Le quote sono quelle osservate dal provider, con la data dell\u2019ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni gi\xE0 eseguite.")));
       if (this.data.user.role === "admin") {
         const section = this.el("section", "page-section");
         const heading = this.el("div", "section-heading");
-        heading.append(this.el("h3", "", "Utenti della control room"), this.button("Gestisci utenti", () => this.usersDialog(), { icon: "people" }));
-        section.append(heading, this.el("p", "fine-print", "Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate."));
+        heading.append(this.el("h3", "", this.t("Utenti della control room")), this.button(this.t("Gestisci utenti"), () => this.usersDialog(), { icon: "people" }));
+        section.append(heading, this.el("p", "fine-print", this.t("Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.")));
         page.append(section);
       }
     }
     async delegatesDialog(account, native) {
-      const { dialog, body } = this.modal(`Accesso a ${account.label}`, "Scegli quali identit\xE0 possono usare la connessione. La gestione delle credenziali rimane al proprietario.");
+      const { dialog, body } = this.modal(this.t`Accesso a ${account.label}`, this.t("Scegli quali identit\xE0 possono usare la connessione. La gestione delle credenziali rimane al proprietario."));
       const path = `/api/accounts/${encodeURIComponent(account.id)}/delegates`;
-      const status = this.el("p", "fine-print", "Caricamento degli accessi\u2026");
+      const status = this.el("p", "fine-print", this.t("Caricamento degli accessi\u2026"));
       status.setAttribute("role", "status");
       body.append(status);
       let access;
@@ -2950,7 +3963,7 @@
       } catch (error2) {
         if (dialog.isConnected) {
           status.className = "form-error";
-          status.textContent = errorMessage(error2);
+          status.textContent = this.errorMessage(error2);
         }
         return;
       }
@@ -2959,16 +3972,16 @@
       const form = this.el("form");
       const shared = this.input("checkbox");
       shared.checked = !native && access.shared;
-      if (!native) form.append(this.field("Accesso per tutti gli utenti abilitati del coordinator", shared));
-      const search = this.input("search", "", "Cerca nome o ruolo");
-      search.setAttribute("aria-label", "Cerca un utente da autorizzare");
+      if (!native) form.append(this.field(this.t("Accesso per tutti gli utenti abilitati del coordinator"), shared));
+      const search = this.input("search", "", this.t("Cerca nome o ruolo"));
+      search.setAttribute("aria-label", this.t("Cerca un utente da autorizzare"));
       const list = this.el("fieldset", "delegate-list");
-      list.append(this.el("legend", "", "Persone autorizzate esplicitamente"));
+      list.append(this.el("legend", "", this.t("Persone autorizzate esplicitamente")));
       const selected = new Set(access.userIds.filter((id) => access.eligible.some((user) => user.id === id)));
       const options = access.eligible.map((user) => {
         const check = this.input("checkbox");
         check.checked = selected.has(user.id);
-        const label = `${user.name} \xB7 ${roleLabels[user.role] ?? user.role}`;
+        const label = `${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`;
         const row = this.field(label, check);
         row.classList.add("delegate");
         list.append(row);
@@ -2982,11 +3995,11 @@
         const query = search.value.trim().toLocaleLowerCase();
         for (const option of options) option.row.hidden = !option.label.toLocaleLowerCase().includes(query);
       });
-      if (!options.length) list.append(this.el("p", "fine-print", "Non ci sono altri utenti autorizzabili."));
+      if (!options.length) list.append(this.el("p", "fine-print", this.t("Non ci sono altri utenti autorizzabili.")));
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const save = this.el("button", "button primary", "Salva accesso");
+      const save = this.el("button", "button primary", this.t("Salva accesso"));
       save.type = "submit";
       form.append(search, list, error, save);
       body.append(form);
@@ -3002,8 +4015,8 @@
     }
     async usageDialog() {
       if (!this.data || this.data.user.id === "guest") return;
-      const { dialog, body } = this.modal("Consumi", "Riepilogo del gateway, delle conversazioni e degli archivi importati.");
-      const status = this.el("p", "fine-print", "Caricamento consumi\u2026");
+      const { dialog, body } = this.modal(this.t("Consumi"), this.t("Riepilogo del gateway, delle conversazioni e degli archivi importati."));
+      const status = this.el("p", "fine-print", this.t("Caricamento consumi\u2026"));
       status.setAttribute("role", "status");
       body.append(status);
       let report;
@@ -3012,30 +4025,30 @@
       } catch (error) {
         if (dialog.isConnected) {
           status.className = "form-error";
-          status.textContent = errorMessage(error);
+          status.textContent = this.errorMessage(error);
         }
         return;
       }
       if (!dialog.isConnected) return;
       status.remove();
-      for (const [name, values] of [["Gateway API", report.gateway], ["Conversazioni", report.conversationTurns], ["Chiamate degli agenti nelle missioni", report.missionCalls ?? []]]) {
+      for (const [name, values] of [["Gateway API", report.gateway], [this.t("Conversazioni"), report.conversationTurns], [this.t("Chiamate degli agenti nelle missioni"), report.missionCalls ?? []]]) {
         body.append(this.el("h3", "", name));
-        body.append(this.table(["Account", "Modello", "Richieste", "Input misurati", "Input token", "Output token"], values.map((row) => [
+        body.append(this.table(["Account", this.t("Modello"), this.t("Richieste"), this.t("Input misurati"), this.t("Input token"), this.t("Output token")], values.map((row) => [
           this.account(row.account ?? void 0)?.label ?? row.account ?? "\u2014",
           this.route(row.route ?? void 0)?.label ?? row.route ?? "\u2014",
-          value(row.requests),
-          value(row.measuredRequests),
-          value(row.inputTokens),
-          value(row.outputTokens)
+          this.value(row.requests),
+          this.value(row.measuredRequests),
+          this.value(row.inputTokens),
+          this.value(row.outputTokens)
         ])));
       }
-      body.append(this.el("p", "fine-print", "I token si riferiscono alle richieste misurate. \u2014 indica un dato assente."));
+      body.append(this.el("p", "fine-print", this.t("I token si riferiscono alle richieste misurate. \u2014 indica un dato assente.")));
       for (const legacy of report.legacy) {
         const details = this.el("details", "advanced usage-import");
-        details.append(this.el("summary", "", `Storico importato \xB7 ${dateTime(legacy.importedAt)}`), this.el("p", "fine-print", legacy.source));
+        details.append(this.el("summary", "", this.t`Storico importato · ${this.dateTime(legacy.importedAt)}`), this.el("p", "fine-print", legacy.source));
         const totals = legacy.totals && typeof legacy.totals === "object" ? Object.entries(legacy.totals).filter(([, amount]) => typeof amount === "number") : [];
-        details.append(this.table(["Misura nell\u2019archivio", "Valore"], totals.map(([key, amount]) => [key.replaceAll("_", " "), value(amount)])));
-        if (legacy.days && typeof legacy.days === "object") details.append(this.el("p", "fine-print", `${Object.keys(legacy.days).length} giorni registrati`));
+        details.append(this.table([this.t("Misura nell\u2019archivio"), this.t("Valore")], totals.map(([key, amount]) => [key.replaceAll("_", " "), this.value(amount)])));
+        if (legacy.days && typeof legacy.days === "object") details.append(this.el("p", "fine-print", this.t`${Object.keys(legacy.days).length} giorni registrati`));
         body.append(details);
       }
     }
@@ -3043,24 +4056,24 @@
       const element = this.el("div", "quota-meter");
       const quota = account.quota;
       if (!quota) {
-        element.append(this.el("p", "fine-print", "Quota: non comunicata dal provider"));
+        element.append(this.el("p", "fine-print", this.t("Quota: non comunicata dal provider")));
         return element;
       }
       if (quota.windows?.length) for (const window2 of quota.windows) {
         const label = this.el("div", "meter-label");
-        label.append(this.el("span", "", window2.label), this.el("span", "mono", window2.usedPercent === void 0 ? "\u2014" : `${value(Math.max(0, 100 - window2.usedPercent), "%")} disponibile`));
+        label.append(this.el("span", "", window2.label), this.el("span", "mono", window2.usedPercent === void 0 ? "\u2014" : this.t`${this.value(Math.max(0, 100 - window2.usedPercent), "%")} disponibile`));
         element.append(label, this.progress(window2.usedPercent === void 0 ? void 0 : 100 - window2.usedPercent));
-        if (window2.resetAt) element.append(this.el("p", "fine-print", `Reset ${relativeTime(window2.resetAt)}`));
+        if (window2.resetAt) element.append(this.el("p", "fine-print", `Reset ${this.relativeTime(window2.resetAt)}`));
       }
-      if (quota.remainingRequests !== void 0) element.append(this.el("p", "fine-print", `${formatNumber(quota.remainingRequests)} richieste residue`));
-      if (quota.remainingTokens !== void 0) element.append(this.el("p", "fine-print", `${formatNumber(quota.remainingTokens)} token residui`));
-      if (quota.cooldownUntil) element.append(this.el("p", "fine-print", `Nuovo tentativo ${relativeTime(quota.cooldownUntil)}`));
+      if (quota.remainingRequests !== void 0) element.append(this.el("p", "fine-print", this.t`${this.formatNumber(quota.remainingRequests)} richieste residue`));
+      if (quota.remainingTokens !== void 0) element.append(this.el("p", "fine-print", this.t`${this.formatNumber(quota.remainingTokens)} token residui`));
+      if (quota.cooldownUntil) element.append(this.el("p", "fine-print", this.t`Nuovo tentativo ${this.relativeTime(quota.cooldownUntil)}`));
       const stale = Date.now() - new Date(quota.observedAt).getTime() > 3e5;
-      element.append(this.el("p", "fine-print", `Osservata ${relativeTime(quota.observedAt)}${stale ? " \xB7 dato non recente" : ""}`));
+      element.append(this.el("p", "fine-print", this.t`Osservata ${this.relativeTime(quota.observedAt)}${stale ? this.t(" \xB7 dato non recente") : ""}`));
       return element;
     }
     renderReleases(page) {
-      page.append(this.pageIntro("Una consegna dimostrabile.", "Risultati, verifiche e rilascio sono passi distinti. Ogni missione conserva le evidenze che permettono di decidere cosa portare in produzione.", "CONSEGNE E PRODUZIONE"));
+      page.append(this.pageIntro(this.t("Una consegna dimostrabile."), this.t("Risultati, verifiche e rilascio sono passi distinti. Ogni missione conserva le evidenze che permettono di decidere cosa portare in produzione."), this.t("CONSEGNE E PRODUZIONE")));
       const runs = this.data.runs.filter((item) => item.projectId === this.projectId && item.mode === "mission").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const run of runs) {
         const card = this.el("article", "release-card");
@@ -3074,23 +4087,23 @@
           const element = this.el("article", "evidence-item");
           const title = this.el("div", "row");
           title.append(this.el("i", `status-dot ${item.ok ? "good" : "error"}`), this.el("strong", "", item.title));
-          element.append(title, this.el("p", "", `${item.kind} \xB7 ${relativeTime(item.createdAt)}`), this.button("Leggi risultato", () => this.textDialog(item.title, item.output), { className: "text-button" }));
+          element.append(title, this.el("p", "", `${item.kind} \xB7 ${this.relativeTime(item.createdAt)}`), this.button(this.t("Leggi risultato"), () => this.textDialog(item.title, item.output), { className: "text-button" }));
           evidenceList.append(element);
         }
-        if (!evidence.length) evidenceList.append(this.el("p", "fine-print", "Nessuna evidenza registrata. La consegna non \xE8 ancora verificata."));
+        if (!evidence.length) evidenceList.append(this.el("p", "fine-print", this.t("Nessuna evidenza registrata. La consegna non \xE8 ancora verificata.")));
         card.append(evidenceList);
         this.renderWorktree(card, run);
         const actions = this.el("div", "row actions");
-        actions.append(this.button("Apri missione", () => this.openRun(run, "journey"), { icon: "people", className: "button small" }));
-        if (run.status === "awaiting_release") actions.append(this.button("Esamina e rilascia", () => this.releaseDialog(run), { icon: "rocket", className: "button small primary", disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== "promoted" }));
-        const label = run.releasedAt ? `Rilascio registrato ${relativeTime(run.releasedAt)}` : run.verificationPassed ? "Verifica superata" : "Verifica di produzione non superata";
+        actions.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { icon: "people", className: "button small" }));
+        if (run.status === "awaiting_release") actions.append(this.button(this.t("Esamina e rilascia"), () => this.releaseDialog(run), { icon: "rocket", className: "button small primary", disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== "promoted" }));
+        const label = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed ? this.t("Verifica superata") : this.t("Verifica di produzione non superata");
         actions.append(this.el("span", "fine-print", label));
         card.append(actions);
         page.append(card);
       }
-      if (!runs.length) page.append(this.el("p", "empty", "Le missioni del progetto compariranno qui con i risultati e le verifiche."));
+      if (!runs.length) page.append(this.el("p", "empty", this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
       const project = this.project;
-      if (project) page.append(this.info(project.deploymentRecipeId ? `Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un\u2019autorizzazione esplicita.` : "Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito."));
+      if (project) page.append(this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
     }
     table(headers, rows) {
       const wrapper = this.el("div", "table-wrap");
@@ -3107,7 +4120,7 @@
       }
       if (!rows.length) {
         const row = this.el("tr");
-        const cell = this.el("td", "empty", "Nessun dato disponibile.");
+        const cell = this.el("td", "empty", this.t("Nessun dato disponibile."));
         cell.colSpan = headers.length;
         row.append(cell);
         tbody.append(row);
@@ -3129,8 +4142,8 @@
       const copy = this.el("div");
       copy.append(this.el("h2", "", title));
       if (description) copy.append(this.el("p", "", description));
-      const close = this.button("", () => dialog.close(), { className: "icon-button", icon: "close", title: "Chiudi" });
-      close.setAttribute("aria-label", "Chiudi");
+      const close = this.button("", () => dialog.close(), { className: "icon-button", icon: "close", title: this.t("Chiudi") });
+      close.setAttribute("aria-label", this.t("Chiudi"));
       header.append(copy, close);
       const body = this.el("div", "dialog-body");
       dialog.append(header, body);
@@ -3148,10 +4161,11 @@
       const guest = this.data?.user.id === "guest";
       this.subscription?.();
       this.subscription = void 0;
-      const { dialog, body } = this.modal("La tua control room.", "", "login-dialog");
+      const { dialog, body } = this.modal(this.t("La tua control room."), "", "login-dialog");
       this.loginDialog = dialog;
       dialog.querySelector(".dialog-header")?.remove();
-      body.append(this.el("div", "login-symbol", "y"), this.el("div", "eyebrow", "YED1Z CONTROL ROOM"), this.el("h1", "", "Tutto il lavoro, connesso."), this.el("p", "login-note", "Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti."));
+      body.append(this.el("div", "login-symbol", "y"), this.el("div", "eyebrow", "YED1Z CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
+      body.prepend(this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title }));
       const dismiss = () => {
         dialog.close();
         this.loginDialog = void 0;
@@ -3162,21 +4176,21 @@
         event.preventDefault();
         if (guest) dismiss();
       });
-      if (guest) body.append(this.button("Torna al monitor pubblico", dismiss, { className: "button subtle full" }));
+      if (guest) body.append(this.button(this.t("Torna al monitor pubblico"), dismiss, { className: "button subtle full" }));
       if (this.api.native) {
-        body.append(this.el("p", "fine-print", "Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code."), this.button("Configura connessione", () => this.api.configure?.(), { className: "button primary full", icon: "plug" }));
+        body.append(this.el("p", "fine-print", this.t("Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.")), this.button(this.t("Configura connessione"), () => this.api.configure?.(), { className: "button primary full", icon: "plug" }));
         return;
       }
       const form = this.el("form");
-      const token = this.input("password", "", "Chiave personale del gateway");
+      const token = this.input("password", "", this.t("Chiave personale del gateway"));
       token.autocomplete = "current-password";
       token.required = true;
-      const submit = this.el("button", "button primary full", "Accedi");
+      const submit = this.el("button", "button primary full", this.t("Accedi"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      form.append(this.field("Chiave di accesso", token), error, submit);
+      form.append(this.field(this.t("Chiave di accesso"), token), error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -3189,7 +4203,7 @@
           this.loginDialog = void 0;
           await this.refresh(true);
         }).catch((reason) => {
-          error.textContent = errorMessage(reason);
+          error.textContent = this.errorMessage(reason);
           error.hidden = false;
         }).finally(() => {
           submit.disabled = false;
@@ -3240,8 +4254,8 @@
       this.q("#composer-next").removeAttribute("data-blocker");
       this.q("#message-input").value = "";
       this.q("#history-search").value = "";
-      this.q("#user-name").textContent = "Il tuo spazio";
-      this.q("#user-role").textContent = "Non connesso";
+      this.q("#user-name").textContent = this.t("Il tuo spazio");
+      this.q("#user-role").textContent = this.t("Non connesso");
       this.q("#user-avatar").textContent = "y";
       this.q("#breadcrumb").textContent = "yed1z";
       this.q("#conversation-subtitle").textContent = "";
@@ -3259,47 +4273,47 @@
         this.clearPrivateView();
         this.showLogin();
       } catch (error) {
-        this.showBanner(errorMessage(error), true);
+        this.showBanner(this.errorMessage(error), true);
       }
     }
     projectDialog(project, focus) {
       if (!this.data || !this.canWrite) return;
-      const { dialog, body } = this.modal(project ? "Impostazioni del progetto" : "Un posto per il tuo prossimo risultato.", project ? "Obiettivo, squadra e destinazione restano legati al progetto." : "Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare.");
+      const { dialog, body } = this.modal(project ? this.t("Impostazioni del progetto") : this.t("Un posto per il tuo prossimo risultato."), project ? this.t("Obiettivo, squadra e destinazione restano legati al progetto.") : this.t("Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare."));
       const form = this.el("form");
-      const name = this.input("text", project?.name ?? "", "Per esempio: AIR3, Portale clienti, Nuova API");
+      const name = this.input("text", project?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
       name.required = true;
       name.maxLength = 100;
       const description = this.el("textarea");
       description.value = project?.description ?? "";
       description.rows = 3;
-      description.placeholder = "Scopo, convenzioni e criteri di riuscita del progetto";
-      const options = [{ value: "", label: "Scegli al primo messaggio" }, ...this.data.models.filter((item) => this.usableRoute(item)).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` }))];
+      description.placeholder = this.t("Scopo, convenzioni e criteri di riuscita del progetto");
+      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.data.models.filter((item) => this.usableRoute(item)).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` }))];
       const primary = this.select(options, project?.routes.primary ?? this.routeId);
-      form.append(this.field("Nome del progetto", name), this.field("Orchestratore primario (chat & pianificazione)", primary));
+      form.append(this.field(this.t("Nome del progetto"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
-      for (const [role, label] of [["coder", "Sviluppatore (scrittura codice)"], ["reviewer", "Revisore (ispezione verifiche)"], ["researcher", "Ricercatore (analisi & doc)"], ["embedding", "Embedding memoria"]]) {
+      for (const [role, label] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
         const choices = role === "embedding" ? this.data.models.filter((item) => item.enabled && item.capabilities.includes("embedding")).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` })) : role === "coder" ? this.data.models.filter((item) => this.usableRoute(item, true)).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` })) : options.slice(1);
-        const input = this.select([{ value: "", label: role === "embedding" ? "Solo ricerca lessicale" : "Come l\u2019orchestratore" }, ...choices], project?.routes[role] ?? "");
+        const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project?.routes[role] ?? "");
         roleInputs[role] = input;
         roles.append(this.field(label, input));
       }
-      form.append(this.el("div", "field-label", "Squadra e modelli specializzati"), roles);
+      form.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
       let routing = { ...project?.routing ?? { strategy: "auto", fallbackRouteIds: [] }, fallbackRouteIds: [...project?.routing?.fallbackRouteIds ?? []] };
-      form.append(this.routingEditor(routing, (value2) => {
-        routing = value2;
+      form.append(this.routingEditor(routing, (value) => {
+        routing = value;
       }));
       const advanced = this.el("details", "advanced");
-      advanced.append(this.el("summary", "", "Workspace, verifiche e destinazione"));
+      advanced.append(this.el("summary", "", this.t("Workspace, verifiche e destinazione")));
       advanced.open = focus === "execution";
-      advanced.append(this.field("Obiettivo e convenzioni", description));
-      const target = this.select([{ value: "", label: "Nessuna esecuzione su filesystem" }, ...this.data.targets.map((item) => ({ value: item.id, label: item.label }))], project?.targetId ?? "");
-      const workspace = this.input("text", project?.workspace ?? "", "Percorso relativo alla radice autorizzata");
-      const isolation = this.select([{ value: "shared", label: "Workspace del progetto" }, { value: "git-worktree", label: "Checkout Git separato per missione" }], project?.workspaceIsolation ?? "shared");
-      if (this.operator) advanced.append(this.field("Macchina di esecuzione", target, "La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza."), this.field("Workspace", workspace, "Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target."), this.field("Isolamento Git", isolation, "Il checkout separato richiede un repository sul target locale."));
-      else if (project?.targetId) advanced.append(this.info("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore."));
+      advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
+      const target = this.select([{ value: "", label: this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: item.label }))], project?.targetId ?? "");
+      const workspace = this.input("text", project?.workspace ?? "", this.t("Percorso relativo alla radice autorizzata"));
+      const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
+      if (this.operator) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")), this.field("Workspace", workspace, this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")), this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
+      else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
       const recipes = this.el("div");
-      const deployments = this.select([{ value: "", label: "Nessun rilascio configurato" }], project?.deploymentRecipeId ?? "");
+      const deployments = this.select([{ value: "", label: this.t("Nessun rilascio configurato") }], project?.deploymentRecipeId ?? "");
       const renderRecipes = () => {
         recipes.replaceChildren();
         const targetConfig = this.data.targets.find((item) => item.id === target.value);
@@ -3313,7 +4327,7 @@
           recipes.append(label);
         }
         deployments.replaceChildren();
-        const none = this.el("option", "", "Nessun rilascio configurato");
+        const none = this.el("option", "", this.t("Nessun rilascio configurato"));
         none.value = "";
         deployments.append(none);
         for (const recipe of targetConfig?.deployments ?? []) {
@@ -3333,12 +4347,12 @@
       target.addEventListener("change", refreshTarget);
       refreshTarget();
       if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) {
-        advanced.append(this.el("p", "field-label", "Verifiche obbligatorie"), recipes, this.field("Ricetta di rilascio", deployments));
+        advanced.append(this.el("p", "field-label", this.t("Verifiche obbligatorie")), recipes, this.field(this.t("Ricetta di rilascio"), deployments));
       }
-      const members = this.input("text", project?.memberIds.join(", ") ?? "", "ID utenti separati da virgola");
-      if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) advanced.append(this.field("Membri del progetto", members, "I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate."));
+      const members = this.input("text", project?.memberIds.join(", ") ?? "", this.t("ID utenti separati da virgola"));
+      if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) advanced.append(this.field(this.t("Membri del progetto"), members, this.t("I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.")));
       form.append(advanced);
-      const submit = this.el("button", "button primary full", project ? "Salva progetto" : "Crea progetto");
+      const submit = this.el("button", "button primary full", project ? this.t("Salva progetto") : this.t("Crea progetto"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -3349,16 +4363,16 @@
         void this.formAction(submit, error, async () => {
           const routes = { primary: primary.value };
           for (const [role, input] of Object.entries(roleInputs)) routes[role] = input.value;
-          const value2 = { name: name.value.trim(), description: description.value.trim(), routes, routing };
+          const value = { name: name.value.trim(), description: description.value.trim(), routes, routing };
           if (this.operator) {
-            value2.targetId = target.value;
-            value2.workspace = workspace.value.trim();
-            value2.verifyRecipeIds = Array.from(recipes.querySelectorAll("input:checked")).map((item) => item.value);
-            value2.deploymentRecipeId = deployments.value;
-            if (project?.workspaceIsolation !== void 0 || isolation.value !== "shared") value2.workspaceIsolation = isolation.value;
+            value.targetId = target.value;
+            value.workspace = workspace.value.trim();
+            value.verifyRecipeIds = Array.from(recipes.querySelectorAll("input:checked")).map((item) => item.value);
+            value.deploymentRecipeId = deployments.value;
+            if (project?.workspaceIsolation !== void 0 || isolation.value !== "shared") value.workspaceIsolation = isolation.value;
           }
-          if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) value2.memberIds = members.value.split(",").map((item) => item.trim()).filter(Boolean);
-          const saved = await this.api.request(project ? "PATCH" : "POST", project ? `/api/projects/${encodeURIComponent(project.id)}` : "/api/projects", value2);
+          if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) value.memberIds = members.value.split(",").map((item) => item.trim()).filter(Boolean);
+          const saved = await this.api.request(project ? "PATCH" : "POST", project ? `/api/projects/${encodeURIComponent(project.id)}` : "/api/projects", value);
           this.routingOverrides.delete(saved.id);
           const changed = saved.id !== this.projectId;
           if (changed) this.saveDraft();
@@ -3378,17 +4392,17 @@
       (focus === "execution" && this.operator ? target : name).focus();
     }
     modelDialog(task, accountId, providerFilter) {
-      const { dialog, body } = this.modal(task ? `Modello per ${task.label}` : "Scegli modello e disponibilit\xE0", task ? "Riassegna un\u2019attivit\xE0 in coda o in pausa." : "Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate.");
+      const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t("Scegli modello e disponibilit\xE0"), task ? this.t("Riassegna un\u2019attivit\xE0 in coda o in pausa.") : this.t("Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate."));
       body.className = "";
       const searchWrap = this.el("div", "model-search");
-      const search = this.input("search", "", "Cerca modello, account o macchina\u2026");
-      search.setAttribute("aria-label", "Cerca un modello o un account");
+      const search = this.input("search", "", this.t("Cerca modello, account o macchina\u2026"));
+      search.setAttribute("aria-label", this.t("Cerca un modello o un account"));
       searchWrap.append(search);
       if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
         const defaultRow = this.el("label", "row fine-print default-checkbox-label");
         const defaultCheck = this.input("checkbox");
         defaultCheck.id = "make-default-orchestrator";
-        defaultRow.append(defaultCheck, this.document.createTextNode(` Salva anche come modello predefinito di \xAB${this.project.name}\xBB`));
+        defaultRow.append(defaultCheck, this.document.createTextNode(this.t` Salva anche come modello predefinito di «${this.project.name}»`));
         searchWrap.append(defaultRow);
       }
       const pickerError = this.el("p", "form-error");
@@ -3399,8 +4413,8 @@
       body.append(searchWrap);
       if (!task) {
         const policy = this.el("div", "picker-policy");
-        policy.append(this.routingEditor(this.routing, (value2) => {
-          this.routingOverrides.set(this.projectId, value2);
+        policy.append(this.routingEditor(this.routing, (value) => {
+          this.routingOverrides.set(this.projectId, value);
           this.updateComposer();
         }));
         body.append(policy);
@@ -3439,21 +4453,21 @@
           const info = this.el("div", "grow");
           const titleRow = this.el("div", "row model-title-row");
           titleRow.append(this.el("h3", "", model.label));
-          if (isDefault) titleRow.append(this.el("span", "pill ready small", "Predefinito"));
+          if (isDefault) titleRow.append(this.el("span", "pill ready small", this.t("Predefinito")));
           info.append(titleRow, this.el("p", "", `${provider?.label ?? "Provider"} \xB7 ${account?.label ?? "Account"}${model.nodeIds.length ? ` \xB7 ${model.nodeIds.map((id) => this.data?.nodes.find((node) => node.id === id)?.label ?? id).join(" + ")}` : ""}`));
           if (availability) info.append(this.el("p", "route-reason", availability.reason));
           if (!this.routeCompatible(model)) {
             button.disabled = true;
-            info.append(this.el("p", "route-reason", "La CLI richiede un workspace locale autorizzato."));
+            info.append(this.el("p", "route-reason", this.t("La CLI richiede un workspace locale autorizzato.")));
           }
           const status = this.el("span", "option-quota");
-          const statusLabels = { available: "Slot libero", ready: "Slot libero", busy: "Occupato", cooldown: "Quota in attesa", unavailable: "Non disponibile", disabled: "Disabilitato", unknown: "Da verificare" };
-          status.append(this.pill(availability?.status === "available" ? "ready" : availability?.status === "busy" ? "pending" : availability?.status ?? account?.status ?? "unknown", availability ? statusLabels[availability.status] : labels[account?.status ?? "unknown"]));
-          if (availability?.queueCount) status.append(this.el("small", "", `${availability.queueCount} in coda`));
-          if (availability && (availability.externalActiveRequests !== void 0 || availability.externalQueuedRequests !== void 0)) status.append(this.el("small", "", `Motore: ${availability.externalActiveRequests ?? "\u2014"} attive \xB7 ${availability.externalQueuedRequests ?? "\u2014"} in coda`));
-          if (account?.quota?.windows?.[0]?.usedPercent !== void 0) status.append(this.el("small", "", `${value(100 - account.quota.windows[0].usedPercent, "%")} quota`));
+          const statusLabels = { available: this.t("Slot libero"), ready: this.t("Slot libero"), busy: this.t("Occupato"), cooldown: this.t("Quota in attesa"), unavailable: this.t("Non disponibile"), disabled: this.t("Disabilitato"), unknown: this.t("Da verificare") };
+          status.append(this.pill(availability?.status === "available" ? "ready" : availability?.status === "busy" ? "pending" : availability?.status ?? account?.status ?? "unknown", availability ? statusLabels[availability.status] : this.labels[account?.status ?? "unknown"]));
+          if (availability?.queueCount) status.append(this.el("small", "", this.t`${availability.queueCount} in coda`));
+          if (availability && (availability.externalActiveRequests !== void 0 || availability.externalQueuedRequests !== void 0)) status.append(this.el("small", "", this.t`Motore: ${availability.externalActiveRequests ?? "\u2014"} attive · ${availability.externalQueuedRequests ?? "\u2014"} in coda`));
+          if (account?.quota?.windows?.[0]?.usedPercent !== void 0) status.append(this.el("small", "", `${this.value(100 - account.quota.windows[0].usedPercent, "%")} quota`));
           const reset = account?.quota?.cooldownUntil ?? account?.quota?.windows?.find((window2) => window2.resetAt)?.resetAt ?? account?.quota?.resetAt;
-          if (reset) status.append(this.el("small", "", `Quota \xB7 ${relativeTime(reset)}`));
+          if (reset) status.append(this.el("small", "", this.t`Quota · ${this.relativeTime(reset)}`));
           button.append(check, info, status);
           button.addEventListener("click", () => {
             if (button.disabled) return;
@@ -3465,7 +4479,7 @@
                 if (makeDefault && this.project && this.canWrite && this.project.routes.primary !== model.id) {
                   await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id } });
                   this.project.routes.primary = model.id;
-                  this.toast(`${model.label} impostato come modello predefinito del progetto.`);
+                  this.toast(this.t`${model.label} impostato come modello predefinito del progetto.`);
                 }
                 this.routeId = model.id;
                 this.recordShortcutSelection(model);
@@ -3487,13 +4501,13 @@
           for (const model of availableModels) list.append(createModelButton(model));
           if (unverifiedModels.length) {
             const details = this.el("details", "unverified-models-section");
-            const summary = this.el("summary", "fine-print", `Altri modelli non collegati o da verificare (${unverifiedModels.length})`);
+            const summary = this.el("summary", "fine-print", this.t`Altri modelli non collegati o da verificare (${unverifiedModels.length})`);
             details.append(summary);
             for (const model of unverifiedModels) details.append(createModelButton(model));
             list.append(details);
           }
         }
-        if (!allModels.length) list.append(this.el("p", "empty", "Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati."));
+        if (!allModels.length) list.append(this.el("p", "empty", this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (focusedRoute) Array.from(list.querySelectorAll("[data-route-id]")).find((element) => element.dataset.routeId === focusedRoute)?.focus({ preventScroll: true });
         list.scrollTop = scrollTop;
       };
@@ -3504,11 +4518,11 @@
       });
       render();
       const footer = this.el("footer", "dialog-footer");
-      if (providerFilter) footer.append(this.button("Tutti i modelli", () => {
+      if (providerFilter) footer.append(this.button(this.t("Tutti i modelli"), () => {
         dialog.close();
         this.modelDialog();
       }, { className: "text-button" }));
-      footer.append(this.el("span", "", "Disponibilit\xE0 osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato."), this.button("Collega un account", () => {
+      footer.append(this.el("span", "", this.t("Disponibilit\xE0 osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato.")), this.button(this.t("Collega un account"), () => {
         dialog.close();
         this.connectionDialog();
       }, { className: "text-button", disabled: !this.canWrite }));
@@ -3517,7 +4531,7 @@
     }
     connectionDialog(existing, existingAccount) {
       if (!this.data || !this.canWrite) return;
-      const { dialog, body } = this.modal(existingAccount ? `Verifica ${existingAccount.label}` : "Collega un modello", "Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.", "connection-dialog");
+      const { dialog, body } = this.modal(existingAccount ? this.t`Verifica ${existingAccount.label}` : this.t("Collega un modello"), this.t("Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione."), "connection-dialog");
       mountConnectionWizard({
         body,
         dialog,
@@ -3536,17 +4550,17 @@
           }
           this.updateComposer();
           this.renderActivity();
-          this.toast(`${result.provider.label}: ${result.models.length} modelli nel catalogo.`);
+          this.toast(this.t`${result.provider.label}: ${result.models.length} modelli nel catalogo.`);
         },
         login: (accountId, fallback) => this.startAccountLogin(accountId, fallback)
       });
     }
     modelSettingsDialog(model) {
       if (!this.operator) return;
-      const { dialog, body } = this.modal("Capacit\xE0 del modello", "Dichiara soltanto limiti e funzionalit\xE0 verificati sul motore.");
+      const { dialog, body } = this.modal(this.t("Capacit\xE0 del modello"), this.t("Dichiara soltanto limiti e funzionalit\xE0 verificati sul motore."));
       const form = this.el("form");
       const label = this.input("text", model.label);
-      const context = this.input("number", model.contextWindow?.toString() ?? "", "Non dichiarato");
+      const context = this.input("number", model.contextWindow?.toString() ?? "", this.t("Non dichiarato"));
       context.min = "4096";
       context.max = "2000000";
       const capabilities = this.el("div");
@@ -3555,11 +4569,11 @@
         const check = this.input("checkbox");
         check.value = capability;
         check.checked = model.capabilities.includes(capability);
-        row.append(check, this.document.createTextNode(capability === "chat" ? "Conversazione" : capability === "tools" ? "Chiamata di tool verificata" : capability === "embedding" ? "Embedding" : "Visione dichiarata dal provider"));
+        row.append(check, this.document.createTextNode(capability === "chat" ? this.t("Conversazione") : capability === "tools" ? this.t("Chiamata di tool verificata") : capability === "embedding" ? "Embedding" : this.t("Visione dichiarata dal provider")));
         capabilities.append(row);
       }
-      form.append(this.field("Nome visibile", label), this.field("Finestra di contesto, token", context), capabilities);
-      const submit = this.el("button", "button primary full", "Salva capacit\xE0");
+      form.append(this.field(this.t("Nome visibile"), label), this.field(this.t("Finestra di contesto, token"), context), capabilities);
+      const submit = this.el("button", "button primary full", this.t("Salva capacit\xE0"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -3577,9 +4591,9 @@
     }
     memoryDialog(memory) {
       if (!this.project) return;
-      const { dialog, body } = this.modal(memory ? "Aggiorna conoscenza" : "Aggiungi conoscenza", "Le nuove voci sono candidate. L\u2019approvazione le rende disponibili al contesto degli agenti.");
+      const { dialog, body } = this.modal(memory ? this.t("Aggiorna conoscenza") : this.t("Aggiungi conoscenza"), this.t("Le nuove voci sono candidate. L\u2019approvazione le rende disponibili al contesto degli agenti."));
       const form = this.el("form");
-      const title = this.input("text", memory?.title ?? "", "Per esempio: Come prepariamo una release");
+      const title = this.input("text", memory?.title ?? "", this.t("Per esempio: Come prepariamo una release"));
       title.required = true;
       title.maxLength = 200;
       const content = this.el("textarea");
@@ -3587,20 +4601,20 @@
       content.required = true;
       content.rows = 8;
       content.maxLength = 3e5;
-      content.placeholder = "Procedura, decisione o regola di lavoro con informazioni verificabili\u2026";
-      const kind = this.select([{ value: "method", label: "Metodo di lavoro" }, { value: "decision", label: "Decisione" }, { value: "brief", label: "Brief del progetto" }, { value: "document", label: "Documento" }], memory?.kind ?? "method");
+      content.placeholder = this.t("Procedura, decisione o regola di lavoro con informazioni verificabili\u2026");
+      const kind = this.select([{ value: "method", label: this.t("Metodo di lavoro") }, { value: "decision", label: this.t("Decisione") }, { value: "brief", label: this.t("Brief del progetto") }, { value: "document", label: this.t("Documento") }], memory?.kind ?? "method");
       kind.disabled = !!memory;
-      const scope = this.select([{ value: "private", label: "Solo per me" }, { value: "project", label: "Condivisa nel progetto" }], memory?.scope ?? "private");
-      form.append(this.field("Titolo", title), this.field("Contenuto", content), this.field("Tipo", kind), this.field("Visibilit\xE0", scope, "La condivisione richiede i permessi del progetto. Nessun dato viene promosso a memoria personale in modo nascosto."));
+      const scope = this.select([{ value: "private", label: this.t("Solo per me") }, { value: "project", label: this.t("Condivisa nel progetto") }], memory?.scope ?? "private");
+      form.append(this.field(this.t("Titolo"), title), this.field(this.t("Contenuto"), content), this.field(this.t("Tipo"), kind), this.field(this.t("Visibilit\xE0"), scope, this.t("La condivisione richiede i permessi del progetto. Nessun dato viene promosso a memoria personale in modo nascosto.")));
       const source = this.select([
-        { value: "", label: "Inserimento esplicito" },
+        { value: "", label: this.t("Inserimento esplicito") },
         ...this.data.artifacts.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: item.name })),
-        ...this.data.conversations.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: `Conversazione \xB7 ${item.title}` }))
+        ...this.data.conversations.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: this.t`Conversazione · ${item.title}` }))
       ], memory?.sourceIds[0] ?? "");
-      if (!memory) form.append(this.field("Fonte della proposta", source));
+      if (!memory) form.append(this.field(this.t("Fonte della proposta"), source));
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const submit = this.el("button", "button primary full", memory ? "Salva revisione" : "Crea proposta");
+      const submit = this.el("button", "button primary full", memory ? this.t("Salva revisione") : this.t("Crea proposta"));
       submit.type = "submit";
       form.append(error, submit);
       body.append(form);
@@ -3614,10 +4628,10 @@
       });
     }
     autonomyDialog() {
-      const { dialog, body } = this.modal("Autonomia della prossima missione", "La squadra lavora entro questi limiti. Puoi intervenire in ogni momento.");
+      const { dialog, body } = this.modal(this.t("Autonomia della prossima missione"), this.t("La squadra lavora entro questi limiti. Puoi intervenire in ogni momento."));
       const form = this.el("form");
       const checks = {};
-      for (const [id, label] of [["write", "Autorizza modifiche nel workspace del progetto"], ["commands", "Autorizza le ricette di comando configurate"], ["deploy", "Consenti il percorso di rilascio configurato"]]) {
+      for (const [id, label] of [["write", this.t("Autorizza modifiche nel workspace del progetto")], ["commands", this.t("Autorizza le ricette di comando configurate")], ["deploy", this.t("Consenti il percorso di rilascio configurato")]]) {
         const row = this.el("label", "row fine-print");
         const input = this.input("checkbox");
         input.checked = this.autonomy[id];
@@ -3626,7 +4640,7 @@
         row.append(input, this.document.createTextNode(label));
         form.append(row);
       }
-      form.append(this.info("Le azioni non gi\xE0 autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata."));
+      form.append(this.info(this.t("Le azioni non gi\xE0 autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.")));
       const parallel = this.input("number", String(this.autonomy.maxParallel));
       parallel.min = "1";
       parallel.max = "6";
@@ -3636,12 +4650,12 @@
       iterations.max = "6";
       iterations.required = true;
       const grid = this.el("div", "form-grid");
-      grid.append(this.field("Agenti in parallelo", parallel, "La capacit\xE0 dei nodi pu\xF2 ridurre il parallelismo effettivo."), this.field("Iterazioni massime", iterations, "Quando raggiunge il limite, la squadra si ferma con un resoconto."));
+      grid.append(this.field(this.t("Agenti in parallelo"), parallel, this.t("La capacit\xE0 dei nodi pu\xF2 ridurre il parallelismo effettivo.")), this.field(this.t("Iterazioni massime"), iterations, this.t("Quando raggiunge il limite, la squadra si ferma con un resoconto.")));
       form.append(grid);
       const local = this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local");
-      const isolation = this.select([{ value: "", label: "Usa configurazione del progetto" }, { value: "shared", label: "Workspace del progetto" }, { value: "git-worktree", label: "Checkout Git separato" }], this.nextWorkspaceIsolation ?? "");
-      if (local) form.append(this.field("Workspace della prossima missione", isolation, "L\u2019isolamento usa un checkout Git dedicato sul target locale."));
-      const submit = this.el("button", "button primary full", "Usa questi limiti");
+      const isolation = this.select([{ value: "", label: this.t("Usa configurazione del progetto") }, { value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato") }], this.nextWorkspaceIsolation ?? "");
+      if (local) form.append(this.field(this.t("Workspace della prossima missione"), isolation, this.t("L\u2019isolamento usa un checkout Git dedicato sul target locale.")));
+      const submit = this.el("button", "button primary full", this.t("Usa questi limiti"));
       submit.type = "submit";
       form.append(submit);
       body.append(form);
@@ -3650,7 +4664,7 @@
         this.autonomy = { write: checks.write.checked, commands: checks.commands.checked, deploy: this.operator && checks.deploy.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
         this.nextWorkspaceIsolation = local && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
         dialog.close();
-        this.toast("Limiti aggiornati per la prossima missione.");
+        this.toast(this.t("Limiti aggiornati per la prossima missione."));
       });
     }
     async newConversation() {
@@ -3668,18 +4682,18 @@
         this.q("#message-input").focus();
         return conversation;
       } catch (error) {
-        this.showBanner(errorMessage(error), true);
+        this.showBanner(this.errorMessage(error), true);
         return;
       }
     }
     runsDialog() {
-      const { dialog, body } = this.modal("Le tue missioni", "Tutti i progetti, gli agenti attivi e le decisioni in attesa.");
+      const { dialog, body } = this.modal(this.t("Le tue missioni"), this.t("Tutti i progetti, gli agenti attivi e le decisioni in attesa."));
       const runs = [...this.data?.runs ?? []].sort((a, b) => Number(activeRunStatuses.has(b.status)) - Number(activeRunStatuses.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt));
       for (const run of runs.slice(0, 40)) {
         const button = this.el("button", "model-option");
         button.type = "button";
         const copy = this.el("div", "grow");
-        copy.append(this.el("h3", "", run.goal), this.el("p", "", `${this.data?.projects.find((item) => item.id === run.projectId)?.name ?? "Progetto"} \xB7 ${run.tasks.length} attivit\xE0 \xB7 ${relativeTime(run.updatedAt)}`));
+        copy.append(this.el("h3", "", run.goal), this.el("p", "", this.t`${this.data?.projects.find((item) => item.id === run.projectId)?.name ?? this.t("Progetto")} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`));
         button.append(copy, this.pill(run.status));
         button.addEventListener("click", () => {
           this.saveDraft();
@@ -3695,7 +4709,7 @@
         });
         body.append(button);
       }
-      if (!runs.length) body.append(this.el("p", "empty", "Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare."));
+      if (!runs.length) body.append(this.el("p", "empty", this.t("Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.")));
       const pending = this.data?.approvals.filter((item) => item.status === "pending") ?? [];
       if (pending.length) {
         body.append(this.el("div", "section-heading", "Decisioni in attesa"));
@@ -3724,7 +4738,7 @@
       const routeId = this.routeId, routing = this.routing, autonomy = this.autonomy;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const branch = this.conversation?.branch;
-      const parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message2) => message2.id === branch.messageId)?.runId;
+      const parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message) => message.id === branch.messageId)?.runId;
       const parentRunId = parentId && this.data?.runs.some((item) => item.id === parentId) ? parentId : void 0;
       const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
       const viewing = () => epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
@@ -3759,12 +4773,12 @@
           }
           this.saveDraft();
           this.renderAttachments();
-          if (steer) this.toast("Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare.");
+          if (steer) this.toast(this.t("Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare."));
           this.savePosition();
         }
         await this.refresh();
       } catch (error) {
-        if (epoch === this.identityEpoch) this.showBanner(errorMessage(error), true);
+        if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
       } finally {
         if (epoch === this.identityEpoch) {
           this.sending = false;
@@ -3777,7 +4791,7 @@
         await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/${action}`, {});
         await this.refresh();
       } catch (error) {
-        this.showBanner(errorMessage(error), true);
+        this.showBanner(this.errorMessage(error), true);
       }
     }
     async taskAction(task, action) {
@@ -3786,16 +4800,16 @@
       await this.refresh();
     }
     taskSteerDialog(task) {
-      const { dialog, body } = this.modal(`Guida ${roleLabels[task.role] ?? "l\u2019agente"}`, "L\u2019istruzione riguarda questa attivit\xE0. Se l\u2019agente \xE8 al lavoro viene messo in pausa; gli altri rami indipendenti possono continuare.");
+      const { dialog, body } = this.modal(this.t`Guida ${this.roleLabels[task.role] ?? this.t("l\u2019agente")}`, this.t("L\u2019istruzione riguarda questa attivit\xE0. Se l\u2019agente \xE8 al lavoro viene messo in pausa; gli altri rami indipendenti possono continuare."));
       const form = this.el("form");
       const text = this.el("textarea");
       text.rows = 5;
       text.required = true;
       text.maxLength = 12e3;
-      text.placeholder = "Indica cosa deve cambiare in questa attivit\xE0\u2026";
+      text.placeholder = this.t("Indica cosa deve cambiare in questa attivit\xE0\u2026");
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const submit = this.el("button", "button primary full", "Invia all\u2019agente");
+      const submit = this.el("button", "button primary full", this.t("Invia all\u2019agente"));
       submit.type = "submit";
       form.append(this.field(task.label, text), error, submit);
       body.append(form);
@@ -3826,17 +4840,17 @@
       }
     }
     steerDialog(run) {
-      const { dialog, body } = this.modal("Guida la squadra", "L\u2019istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro.");
+      const { dialog, body } = this.modal(this.t("Guida la squadra"), this.t("L\u2019istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro."));
       const form = this.el("form");
       const text = this.el("textarea");
       text.rows = 5;
       text.required = true;
       text.maxLength = 12e3;
-      const submit = this.el("button", "button primary full", "Invia istruzione");
+      const submit = this.el("button", "button primary full", this.t("Invia istruzione"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
-      form.append(this.field("Nuova indicazione", text), error, submit);
+      form.append(this.field(this.t("Nuova indicazione"), text), error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -3852,19 +4866,19 @@
       const project = this.data.projects.find((item) => item.id === run.projectId);
       const target = this.data.targets.find((item) => item.id === (run.spec?.targetId ?? project?.targetId));
       const recipe = run.spec?.deploymentRecipeId ?? project?.deploymentRecipeId;
-      const { dialog, body } = this.modal("Rilascio in produzione", "Approvi questa consegna e la ricetta configurata, con le evidenze registrate.");
-      body.append(this.el("h3", "", run.goal), this.el("p", "fine-print", `Target ${target?.label ?? "non configurato"} \xB7 Ricetta ${recipe ?? "non configurata"}`));
+      const { dialog, body } = this.modal(this.t("Rilascio in produzione"), this.t("Approvi questa consegna e la ricetta configurata, con le evidenze registrate."));
+      body.append(this.el("h3", "", run.goal), this.el("p", "fine-print", this.t`Target ${target?.label ?? this.t("non configurato")} · Ricetta ${recipe ?? this.t("non configurata")}`));
       if (run.verification?.digest) body.append(this.el("p", "fine-print", "Revisione verificata"), this.el("code", "release-digest", run.verification.digest));
       for (const evidence of this.data.evidence.filter((item) => item.runId === run.id)) {
         const row = this.el("p", "fine-print");
         row.textContent = `${evidence.ok ? "\u2713" : "!"} ${evidence.title}`;
         body.append(row);
       }
-      body.append(this.info("Il servizio eseguir\xE0 la ricetta autorizzata sul target indicato e ne registrer\xE0 l\u2019esito. La produzione sar\xE0 dichiarata riuscita soltanto dopo i controlli previsti."));
+      body.append(this.info(this.t("Il servizio eseguir\xE0 la ricetta autorizzata sul target indicato e ne registrer\xE0 l\u2019esito. La produzione sar\xE0 dichiarata riuscita soltanto dopo i controlli previsti.")));
       const error = this.el("p", "form-error");
       error.hidden = true;
       body.append(error);
-      const button = this.button("Autorizza questo rilascio", () => this.formAction(button, error, async () => {
+      const button = this.button(this.t("Autorizza questo rilascio"), () => this.formAction(button, error, async () => {
         await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/release`, run.verification ? { verificationDigest: run.verification.digest } : {});
         dialog.close();
         await this.refresh();
@@ -3873,12 +4887,12 @@
     }
     attachmentDialog() {
       if (!this.project) return;
-      const { dialog, body } = this.modal("Aggiungi contesto al messaggio", "Carica un documento o riutilizza un allegato del progetto.");
-      body.append(this.button("Carica file di testo o Markdown", () => {
+      const { dialog, body } = this.modal(this.t("Aggiungi contesto al messaggio"), this.t("Carica un documento o riutilizza un allegato del progetto."));
+      body.append(this.button(this.t("Carica file di testo o Markdown"), () => {
         dialog.close();
         this.q("#file-input").click();
       }, { className: "button primary full", icon: "upload" }));
-      if (this.api.native && this.api.attachSelection) body.append(this.button("Allega la selezione di VS Code", () => {
+      if (this.api.native && this.api.attachSelection) body.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
         this.api.attachSelection?.();
       }, { className: "button full", icon: "code" }));
@@ -3888,23 +4902,23 @@
         this.renderAttachments();
         dialog.close();
       }, { className: "model-option", icon: "file" }));
-      body.append(this.el("p", "fine-print", "Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati."));
+      body.append(this.el("p", "fine-print", this.t("Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.")));
     }
     async uploadFiles(files) {
       for (const file of files) {
         try {
-          if (file.size > 1024 * 1024) throw new Error(`${file.name}: supera il limite di 1 MiB.`);
+          if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
           const content = await file.text();
-          if (content.includes("\0") || content.includes("\uFFFD")) throw new Error(`${file.name}: usa un file di testo UTF-8.`);
+          if (content.includes("\0") || content.includes("\uFFFD")) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`);
           await this.uploadText(file.name, content, this.view === "control");
         } catch (error) {
-          this.showBanner(errorMessage(error), true);
+          this.showBanner(this.errorMessage(error), true);
         }
       }
     }
     async uploadText(name, content, attach) {
       if (!this.projectId) {
-        this.toast("Scegli prima un progetto.", true);
+        this.toast(this.t("Scegli prima un progetto."), true);
         return;
       }
       try {
@@ -3912,9 +4926,9 @@
         if (attach && !this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
         await this.refresh();
         this.renderAttachments();
-        this.toast(`Documento aggiunto: ${artifact.name}`);
+        this.toast(this.t`Documento aggiunto: ${artifact.name}`);
       } catch (error) {
-        this.showBanner(errorMessage(error), true);
+        this.showBanner(this.errorMessage(error), true);
       }
     }
     renderAttachments() {
@@ -3926,7 +4940,7 @@
         chip.append(this.icon("file"), this.el("span", "truncate", artifact.name), this.button("", () => {
           this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
           this.renderAttachments();
-        }, { className: "icon-button", icon: "close", title: `Rimuovi ${artifact.name} dal prossimo messaggio` }));
+        }, { className: "icon-button", icon: "close", title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` }));
         container.append(chip);
       }
     }
@@ -3946,29 +4960,29 @@
       body.append(preview);
     }
     async downloadArtifact(artifact) {
-      const value2 = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
-      await this.downloadText(artifact.name, value2.content, "text/plain;charset=utf-8");
+      const value = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
+      await this.downloadText(artifact.name, value.content, "text/plain;charset=utf-8");
     }
     contextElement(report) {
       const summary = this.el("div");
-      const budget = `${formatNumber(report.estimatedTokens)} token stimati / ${formatNumber(report.budgetTokens)} disponibili \xB7 ${formatNumber(report.reservedOutputTokens)} riservati alla risposta.`;
-      summary.append(this.el("p", "context-summary", report.truncated ? `${budget} Alcune fonti sono state escluse o ridotte.` : budget));
+      const budget = this.t`${this.formatNumber(report.estimatedTokens)} token stimati / ${this.formatNumber(report.budgetTokens)} disponibili · ${this.formatNumber(report.reservedOutputTokens)} riservati alla risposta.`;
+      summary.append(this.el("p", "context-summary", report.truncated ? this.t`${budget} Alcune fonti sono state escluse o ridotte.` : budget));
       const list = this.el("ul", "context-list");
       const projectId = this.projectId;
       for (const source of report.sources) {
         const item = this.el("li");
         const copy = this.el("span", "", `${source.included ? "\u2713" : "\u2212"} ${source.title}`);
-        copy.append(this.el("p", "fine-print", `${source.reason}${source.revision === void 0 ? "" : ` \xB7 revisione ${source.revision}`}`));
+        copy.append(this.el("p", "fine-print", `${source.reason}${source.revision === void 0 ? "" : this.t` · revisione ${source.revision}`}`));
         const citation = source.citation;
-        if (citation) copy.append(this.button("Apri fonte citata", () => this.openKnowledgeSource(projectId, citation), { className: "text-button" }));
-        item.append(copy, this.el("small", "", `${formatNumber(source.estimatedTokens)} tok`));
+        if (citation) copy.append(this.button(this.t("Apri fonte citata"), () => this.openKnowledgeSource(projectId, citation), { className: "text-button" }));
+        item.append(copy, this.el("small", "", `${this.formatNumber(source.estimatedTokens)} tok`));
         list.append(item);
       }
-      summary.append(list, this.el("p", "fine-print", `Metodo di stima \xB7 ${report.estimator}`));
+      summary.append(list, this.el("p", "fine-print", this.t`Metodo di stima · ${report.estimator}`));
       return summary;
     }
     contextDialog(report) {
-      const { body } = this.modal("Il contesto dell\u2019agente", "Fonti incluse, esclusioni e budget della richiesta.");
+      const { body } = this.modal(this.t("Il contesto dell\u2019agente"), this.t("Fonti incluse, esclusioni e budget della richiesta."));
       body.append(this.contextElement(report));
     }
     textDialog(title, text) {
@@ -3981,28 +4995,28 @@
     async usersDialog() {
       const result = await this.api.request("GET", "/api/users");
       const users = Array.isArray(result) ? result : result.users;
-      const { dialog, body } = this.modal("Utenti della control room", "Ogni persona ha una chiave distinta e un ruolo verificato sul server.");
-      body.append(this.table(["Nome", "Ruolo", "ID"], users.map((item) => [item.name, roleLabels[item.role] ?? item.role, item.id])));
+      const { dialog, body } = this.modal(this.t("Utenti della control room"), this.t("Ogni persona ha una chiave distinta e un ruolo verificato sul server."));
+      body.append(this.table([this.t("Nome"), this.t("Ruolo"), "ID"], users.map((item) => [item.name, this.roleLabels[item.role] ?? item.role, item.id])));
       const form = this.el("form");
-      const name = this.input("text", "", "Nome della persona");
+      const name = this.input("text", "", this.t("Nome della persona"));
       name.required = true;
-      const role = this.select([{ value: "member", label: "Membro \xB7 progetti e agenti" }, { value: "viewer", label: "Osservatore \xB7 sola lettura" }, { value: "operator", label: "Operatore \xB7 infrastruttura e rilasci" }, { value: "admin", label: "Amministratore" }], "member");
+      const role = this.select([{ value: "member", label: this.t("Membro \xB7 progetti e agenti") }, { value: "viewer", label: this.t("Osservatore \xB7 sola lettura") }, { value: "operator", label: this.t("Operatore \xB7 infrastruttura e rilasci") }, { value: "admin", label: this.t("Amministratore") }], "member");
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const submit = this.el("button", "button primary full", "Crea utente");
+      const submit = this.el("button", "button primary full", this.t("Crea utente"));
       submit.type = "submit";
-      form.append(this.field("Nome", name), this.field("Ruolo", role), error, submit);
+      form.append(this.field(this.t("Nome"), name), this.field(this.t("Ruolo"), role), error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
           const result2 = await this.api.request("POST", "/api/users", { name: name.value, role: role.value });
           dialog.close();
-          const secret = this.modal("Chiave del nuovo utente", `Chiave di ${result2.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
+          const secret = this.modal(this.t("Chiave del nuovo utente"), this.t`Chiave di ${result2.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
           const input = this.input("text", result2.token);
           input.readOnly = true;
-          input.setAttribute("aria-label", "Chiave personale mostrata una sola volta");
-          secret.body.append(input, this.el("p", "fine-print", "Questa chiave viene mostrata una sola volta e non sar\xE0 inclusa nello storico della chat."));
+          input.setAttribute("aria-label", this.t("Chiave personale mostrata una sola volta"));
+          secret.body.append(input, this.el("p", "fine-print", this.t("Questa chiave viene mostrata una sola volta e non sar\xE0 inclusa nello storico della chat.")));
           input.select();
         });
       });
@@ -4026,7 +5040,7 @@
         const login = await this.api.request("POST", loginPath, {});
         if (this.loginAccountId === accountId && typeof login.status === "string") this.renderLoginSnapshot(login);
       } catch (error) {
-        if (this.loginAccountId === accountId) this.renderLoginSnapshot({ accountId, status: "error", message: errorMessage(error) });
+        if (this.loginAccountId === accountId) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
       }
     }
     loginEvent(event) {
@@ -4044,7 +5058,7 @@
         this.loginFingerprint = void 0;
         if (this.loginTimer) clearTimeout(this.loginTimer);
         if (data.status === "complete") {
-          this.toast("Accesso completato. Scegli il modello dell\u2019account.");
+          this.toast(this.t("Accesso completato. Scegli il modello dell\u2019account."));
           void this.refresh().then(() => {
             if (accountId && this.data?.models.some((model) => model.accountId === accountId)) this.modelDialog(void 0, accountId);
           });
@@ -4054,7 +5068,7 @@
       const pending = data.status === "pending" || data.status === "starting";
       if (!pending && data.status !== "error") return;
       if (!this.accountLoginDialog?.isConnected) {
-        const { dialog } = this.modal("Accedi con il servizio ufficiale", "Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Modelli e account.", "login-dialog");
+        const { dialog } = this.modal(this.t("Accedi con il servizio ufficiale"), this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Modelli e account."), "login-dialog");
         this.accountLoginDialog = dialog;
         dialog.addEventListener("close", () => {
           if (this.accountLoginDialog === dialog) {
@@ -4075,16 +5089,16 @@
       if (typeof data.userCode === "string") {
         const code = this.input("text", data.userCode);
         code.readOnly = true;
-        code.setAttribute("aria-label", "Codice temporaneo di accesso");
-        body.append(this.field("Codice temporaneo", code));
+        code.setAttribute("aria-label", this.t("Codice temporaneo di accesso"));
+        body.append(this.field(this.t("Codice temporaneo"), code));
       }
       if (typeof data.verificationUri === "string") {
         try {
           const url = new URL(data.verificationUri);
           if (url.protocol === "https:" && !url.port && !url.username && !url.password && ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"].includes(url.hostname)) {
-            if (this.api.native && this.api.openAuth) body.append(this.button("Apri autorizzazione ufficiale", () => this.api.openAuth?.(url.href), { className: "button primary full" }));
+            if (this.api.native && this.api.openAuth) body.append(this.button(this.t("Apri autorizzazione ufficiale"), () => this.api.openAuth?.(url.href), { className: "button primary full" }));
             else {
-              const link = this.el("a", "button primary full", "Apri autorizzazione ufficiale");
+              const link = this.el("a", "button primary full", this.t("Apri autorizzazione ufficiale"));
               link.href = url.href;
               link.target = "_blank";
               link.rel = "noopener noreferrer";
@@ -4096,22 +5110,22 @@
       }
       if (data.responseRequired === true && pending && accountId && typeof data.operationId === "string") this.loginResponseForm(body, accountId, data.operationId);
       if (data.status === "error") {
-        const error = this.el("p", "form-error", typeof data.message === "string" ? data.message : "Accesso non riuscito.");
+        const error = this.el("p", "form-error", typeof data.message === "string" ? data.message : this.t("Accesso non riuscito."));
         error.setAttribute("role", "alert");
         body.append(error);
-        if (accountId) body.append(this.button("Riprova", () => this.startAccountLogin(accountId, this.loginFallback), { className: "button primary" }));
+        if (accountId) body.append(this.button(this.t("Riprova"), () => this.startAccountLogin(accountId, this.loginFallback), { className: "button primary" }));
       } else {
-        const status = this.el("p", "fine-print", data.status === "starting" ? "Attendo le istruzioni di autorizzazione\u2026" : data.responseRequired ? "Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider." : "Attendo la conferma del servizio.");
+        const status = this.el("p", "fine-print", data.status === "starting" ? this.t("Attendo le istruzioni di autorizzazione\u2026") : data.responseRequired ? this.t("Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider.") : this.t("Attendo la conferma del servizio."));
         status.setAttribute("role", "status");
         body.append(status);
-        if (accountId) body.append(this.button("Annulla richiesta di accesso", async () => {
+        if (accountId) body.append(this.button(this.t("Annulla richiesta di accesso"), async () => {
           const snapshot = await this.api.request("DELETE", `/api/accounts/${encodeURIComponent(accountId)}/login`);
           this.renderLoginSnapshot({ accountId, ...snapshot, status: snapshot.status ?? "cancelled" });
         }, { className: "button subtle" }));
       }
       if (this.loginFallback?.command) {
         const fallback = this.el("details", "advanced");
-        fallback.append(this.el("summary", "", "Usa il terminale del coordinator"), this.el("p", "fine-print", "Conserva il comando, annulla la richiesta guidata ed eseguilo con l\u2019utente del servizio. Poi riapri Verifica account."), this.el("pre", "connect-command", this.loginFallback.command));
+        fallback.append(this.el("summary", "", this.t("Usa il terminale del coordinator")), this.el("p", "fine-print", this.t("Conserva il comando, annulla la richiesta guidata ed eseguilo con l\u2019utente del servizio. Poi riapri Verifica account.")), this.el("pre", "connect-command", this.loginFallback.command));
         body.append(fallback);
       }
     }
@@ -4128,25 +5142,25 @@
     }
     loginResponseForm(body, accountId, operationId) {
       const form = this.el("form", "login-response-form");
-      const code = this.input("password", "", "Codice o URL di reindirizzamento");
+      const code = this.input("password", "", this.t("Codice o URL di reindirizzamento"));
       code.maxLength = 4096;
       code.required = true;
       code.autocomplete = "off";
-      if (!this.api.native) form.append(this.field("Risposta di autorizzazione", code));
+      if (!this.api.native) form.append(this.field(this.t("Risposta di autorizzazione"), code));
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const submit = this.el("button", "button primary full", this.api.native ? "Invia codice da VS Code" : "Invia codice");
+      const submit = this.el("button", "button primary full", this.api.native ? this.t("Invia codice da VS Code") : this.t("Invia codice"));
       submit.type = "submit";
       form.append(error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        const value2 = code.value.trim();
+        const value = code.value.trim();
         code.value = "";
-        if (!this.api.native && !value2) return;
+        if (!this.api.native && !value) return;
         void this.formAction(submit, error, async () => {
-          const result = await this.api.request("POST", `/api/accounts/${encodeURIComponent(accountId)}/login/respond`, { operationId, ...this.api.native ? { requestCode: true } : { code: value2 } });
+          const result = await this.api.request("POST", `/api/accounts/${encodeURIComponent(accountId)}/login/respond`, { operationId, ...this.api.native ? { requestCode: true } : { code: value } });
           if (typeof result.status === "string" && accountId === this.loginAccountId) this.renderLoginSnapshot(result);
         });
       });
@@ -4156,11 +5170,11 @@
       const error = this.el("p", "form-error");
       error.hidden = true;
       const actions = this.el("div", "dialog-actions");
-      const confirm = this.button("Conferma", () => this.formAction(confirm, error, async () => {
+      const confirm = this.button(this.t("Conferma"), () => this.formAction(confirm, error, async () => {
         await action();
         dialog.close();
       }), { className: "button danger" });
-      actions.append(this.button("Annulla", () => dialog.close(), { className: "button subtle" }), confirm);
+      actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), confirm);
       body.append(error, actions);
     }
     async formAction(button, error, action) {
@@ -4169,7 +5183,7 @@
       try {
         await action();
       } catch (reason) {
-        error.textContent = errorMessage(reason);
+        error.textContent = this.errorMessage(reason);
         error.hidden = false;
       } finally {
         button.disabled = false;
@@ -4181,7 +5195,7 @@
       try {
         await action();
       } catch (error) {
-        this.showBanner(errorMessage(error), true);
+        this.showBanner(this.errorMessage(error), true);
       } finally {
         if (button.isConnected) button.disabled = false;
       }
@@ -4191,19 +5205,19 @@
       this.q("#toasts").append(toast);
       setTimeout(() => toast.remove(), 5500);
     }
-    showBanner(message2, error = false) {
+    showBanner(message, error = false) {
       const banner = this.q("#banner");
       banner.hidden = false;
       banner.classList.toggle("error", error);
-      this.q("#banner > span").textContent = message2;
+      this.q("#banner > span").textContent = message;
     }
-    async downloadJson(name, value2) {
-      await this.downloadText(name, JSON.stringify(value2, null, 2), "application/json");
+    async downloadJson(name, value) {
+      await this.downloadText(name, JSON.stringify(value, null, 2), "application/json");
     }
     async downloadText(name, text, mime) {
       if (this.api.native && this.api.saveFile) {
         await this.api.saveFile(name, text, mime);
-        this.toast("Esportazione salvata.");
+        this.toast(this.t("Esportazione salvata."));
         return;
       }
       const url = URL.createObjectURL(new Blob([text], { type: mime }));
@@ -4227,57 +5241,14 @@
       this.root.replaceChildren();
     }
   };
-  function errorMessage(error) {
-    return error instanceof Error ? error.message : "Operazione non riuscita.";
-  }
   function taskPaused(task) {
     return "control" in task && task.control === "paused";
   }
   function statusTone(status) {
     return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
   }
-  function value(input, suffix = "", digits = 1) {
-    return typeof input === "number" && Number.isFinite(input) ? `${formatNumber(input, digits)}${suffix}` : "\u2014";
-  }
-  function formatNumber(input, digits = 0) {
-    return input.toLocaleString("it-IT", { maximumFractionDigits: digits });
-  }
-  function bytes(input) {
-    if (input === void 0 || !Number.isFinite(input)) return "\u2014";
-    if (input < 1024) return `${input} B`;
-    if (input < 1024 ** 2) return `${formatNumber(input / 1024, 1)} KB`;
-    if (input < 1024 ** 3) return `${formatNumber(input / 1024 ** 2, 1)} MB`;
-    return `${formatNumber(input / 1024 ** 3, 1)} GB`;
-  }
   function initials(name) {
     return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
-  }
-  function time(date) {
-    if (!date) return "\u2014";
-    const value2 = new Date(date);
-    return Number.isFinite(value2.getTime()) ? value2.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "\u2014";
-  }
-  function dateTime(date) {
-    const value2 = new Date(date);
-    return Number.isFinite(value2.getTime()) ? value2.toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "\u2014";
-  }
-  function eventTitle(type) {
-    const titles = { "approval.decided": "Approvazione aggiornata", "task.attempt_started": "Tentativo avviato", "task.attempt_finished": "Tentativo concluso", "operation.started": "Operazione avviata", "operation.updated": "Operazione aggiornata", "operation.reconciled": "Effetto riconciliato", "run.recovered": "Attivit\xE0 recuperata", "plan.created": "Piano registrato" };
-    return titles[type] ?? type;
-  }
-  function reconciliationLabel(outcome) {
-    return { applied: "Effetto applicato", not_applied: "Effetto non applicato", rolled_back: "Effetto annullato sul target" }[outcome];
-  }
-  function relativeTime(date) {
-    if (!date) return "mai";
-    const timestamp = new Date(date).getTime();
-    if (!Number.isFinite(timestamp)) return "\u2014";
-    const seconds = Math.round((timestamp - Date.now()) / 1e3);
-    const relative = new Intl.RelativeTimeFormat("it-IT", { numeric: "auto" });
-    if (Math.abs(seconds) < 60) return seconds > 0 ? "tra poco" : "ora";
-    if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), "minute");
-    if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), "hour");
-    return relative.format(Math.round(seconds / 86400), "day");
   }
   function safeFilename(input) {
     return input.replace(/[^\p{L}\p{N}._-]/gu, "-").slice(0, 80) || "conversazione";

@@ -188,10 +188,10 @@ async function cpuCounters() {
     return;
   }
 }
-async function gpuSysfs() {
+async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result = [];
-  for (const name of (await dirs("/sys/class/drm")).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = `/sys/class/drm/${name}/device`;
+  for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
+    const root = join(drmRoot, name, "device");
     let vendor = "";
     try {
       vendor = (await readFile(join(root, "vendor"), "utf8")).trim();
@@ -208,9 +208,53 @@ async function gpuSysfs() {
       hwmon ? value(join(hwmon, "temp1_input"), 1e3) : void 0,
       hwmon ? value(join(hwmon, "power1_average"), 1e6) : void 0
     ]);
-    result.push({ name: `AMD ${name}`, vendor: "amd", ...utilization !== void 0 ? { utilization } : {}, ...memoryUsedBytes !== void 0 ? { memoryUsedBytes } : {}, ...memoryTotalBytes !== void 0 ? { memoryTotalBytes } : {}, ...temperatureC !== void 0 ? { temperatureC } : {}, ...powerWatts !== void 0 ? { powerWatts } : {} });
+    let clockMHz;
+    if (hwmon) {
+      for (const label of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
+        if ((await readFile(join(hwmon, label), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join(hwmon, label.replace("_label", "_input")), 1e6);
+        if (clockMHz !== void 0) break;
+      }
+    }
+    if (clockMHz === void 0) {
+      const table = await readFile(join(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active) clockMHz = numeric(active[1]);
+    }
+    result.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
   return result;
+}
+async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
+  let cpuTempC, nvmeCompositeC, fanRpm;
+  for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
+    const root = join(hwmonRoot, directory);
+    const sensor = (await readFile(join(root, "name"), "utf8").catch(() => "")).trim();
+    if (!sensor) continue;
+    const files = await dirs(root);
+    if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
+      for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
+        if (sensor === "nvme") {
+          const label = await readFile(join(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          if (label.trim().toLowerCase() !== "composite") continue;
+        }
+        const c = await value(join(root, input), 1e3);
+        if (c === void 0 || c > 150) continue;
+        if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
+        else cpuTempC = Math.max(cpuTempC ?? c, c);
+      }
+    }
+    if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
+      for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
+        const rpm = await value(join(root, input));
+        if (rpm !== void 0) {
+          fanRpm = rpm;
+          break;
+        }
+      }
+    }
+  }
+  return { cpuTempC, nvmeCompositeC, fanRpm };
 }
 async function nvidia(signal) {
   const result = await exec("nvidia-smi", ["--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,clocks.current.sm,fan.speed", "--format=csv,noheader,nounits"], { timeout: 2500, maxBuffer: 64 * 1024, signal, env: { PATH: "/usr/local/bin:/usr/bin:/bin" } });
@@ -286,23 +330,14 @@ async function collectLocalTelemetry(signal) {
   if (nv.status === "fulfilled") result.gpus.push(...nv.value);
   if (amd.status === "fulfilled") result.gpus.push(...amd.value);
   if (!result.gpus.length) result.errors.push("gpu_sensor_unavailable");
-  for (const directory of (await dirs("/sys/class/hwmon")).slice(0, 64)) {
-    const root = join("/sys/class/hwmon", directory);
-    let sensor = "";
-    try {
-      sensor = (await readFile(join(root, "name"), "utf8")).trim();
-    } catch {
-      continue;
-    }
-    if (!["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) continue;
-    for (const input of (await dirs(root)).filter((p) => /^temp\d+_input$/.test(p)).slice(0, 32)) {
-      const c = await value(join(root, input), 1e3);
-      if (c !== void 0 && c <= 150) result.cpu.temperatureC = Math.max(result.cpu.temperatureC ?? c, c);
-    }
-  }
+  const sensors = await readHwmon();
+  result.cpu.temperatureC = sensors.cpuTempC;
+  if (sensors.fanRpm !== void 0) result.cooling = { fanRpm: sensors.fanRpm };
+  result.disk = { nvmeCompositeC: sensors.nvmeCompositeC };
   try {
     const info = await statfs("/");
-    result.disk = { totalBytes: info.blocks * info.bsize, usedBytes: (info.blocks - info.bfree) * info.bsize };
+    result.disk.totalBytes = info.blocks * info.bsize;
+    result.disk.usedBytes = (info.blocks - info.bfree) * info.bsize;
   } catch {
     result.errors.push("disk_sensor_unavailable");
   }

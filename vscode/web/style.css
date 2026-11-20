@@ -2621,10 +2621,6 @@ textarea,
   letter-spacing: .08em;
   color: var(--muted);
 }
-.fx-toggle {
-  font: 10px var(--mono);
-  min-width: 60px;
-}
 .button {
   min-height: 36px;
   border-color: var(--line);
@@ -3817,9 +3813,6 @@ textarea,
   .topbar-actions {
     gap: 7px;
   }
-  .fx-toggle {
-    display: none;
-  }
   .activity-flow {
     gap: 5px;
     padding: 9px 7px;
@@ -4566,3 +4559,79 @@ textarea,
 .delegate-list .delegate { display: flex; flex-direction: row-reverse; align-items: center; justify-content: start; gap: 10px; margin: 0; padding: 8px 4px; }
 .delegate-list input[type=checkbox] { width: auto; }
 .usage-import { margin-block-start: 8px; }
+
+/* Keep the navigation and workspace headings on the same baseline. */
+.shell { --heading-height: 60px; }
+.brand-row, .topbar { min-height: var(--heading-height); flex-shrink: 0; }
+.topbar { gap: 10px; padding: 7px clamp(10px, 2vw, 24px); }
+.topbar > .row, .topbar > .row > div { min-width: 0; }
+.topbar h1 { font-size: 16px; line-height: 1.22; }
+.topbar h1, .topbar .breadcrumb, .user-copy strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar .breadcrumb { margin-bottom: 2px; font-size: 9px; }
+.topbar-actions { flex: none; gap: 6px; }
+.topbar-workflows { display: flex; align-items: center; gap: inherit; }
+.topbar-actions .button, .topbar-actions .icon-button, .language-switch {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.topbar-actions .icon-button { width: 32px; }
+.topbar-actions .icon { width: 15px; height: 15px; }
+.topbar-actions .connection-state { font-size: 9px; }
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  font: 11px/1 var(--mono);
+}
+.language-switch i { color: var(--faint); font-style: normal; }
+:root:lang(it) .language-switch [lang=it],
+:root:lang(en) .language-switch [lang=en] { color: var(--cyan); font-weight: 700; }
+.language-switch:hover { border-color: var(--cyan); background: var(--hover); }
+.sidebar-footer { gap: 5px; }
+.login-dialog .login-language { float: right; }
+@media (max-width: 720px) {
+  .shell { --heading-height: 54px; }
+  .topbar { padding-inline: 8px; gap: 4px; }
+  .topbar > .row { gap: 5px; }
+  .topbar h1 { font-size: 14px; }
+  .topbar-actions { gap: 3px; }
+  .topbar-actions .button, .topbar-actions #quick-connect { width: 32px; padding-inline: 0; }
+  .topbar .mobile-menu { flex: none; width: 28px; }
+}
+
+@media (max-width: 420px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px;
+    padding: 5px 8px;
+  }
+  .topbar > .row { grid-area: 1 / 1; }
+  .topbar-actions { display: contents; }
+  .topbar-actions .language-switch { grid-area: 1 / 2; }
+  .topbar-actions #theme-switch { grid-area: 1 / 3; }
+  .topbar-workflows {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .topbar-workflows .button, .topbar-workflows #quick-connect {
+    width: auto;
+    min-width: 32px;
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .topbar-actions .topbar-workflows .button span { display: inline; }
+  [data-guest=true] .topbar-workflows :is(#quick-connect, #project-settings) { display: none; }
+}

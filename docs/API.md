@@ -78,12 +78,21 @@ approvazioni, memorie, allegati, evidenze e target sono liste vuote. Sono visibi
   condivisi; il loro `accountId` è rappresentato da `public`.
 
 Il bootstrap ospite ha `routeAvailability:[]` e non espone `providerLoads`.
-`GET /api/dashboard` restituisce una vista ridotta della stessa infrastruttura;
-lo storico aggregato dei token non è disponibile e viene rappresentato da
-`stats.totals.total_tokens:null`, `stats.source:'unavailable'`.
-`GET /api/telemetry` restituisce `{telemetry}` con la stessa rimozione di errori e
-dettagli sensibili. Questi due endpoint conservano il payload ridotto anche
-quando l'autenticazione è obbligatoria.
+`GET /api/dashboard` restituisce infrastruttura, motori, catalogo locale condiviso e statistiche del coordinator. `GET /api/telemetry` alimenta il monitor hardware pubblico e aggiunge lo stato dei motori, l’ora del server e il registro delle proprie sessioni dopo l’accesso.
+
+| Campo | Interpretazione |
+|---|---|
+| `telemetry[].metricObservedAt` | Ora UTC dell’ultima lettura valida per ogni sensore. Anche una misura pari a zero ha un timestamp. Se manca il sensore, manca il valore. |
+| `telemetry[].status`, `lastAttemptAt` | Stato del nodo e ora dell’ultimo tentativo. Una lettura parziale, un guasto o un riavvio mantengono le misure precedenti legate alla stessa sorgente. |
+| `links[].rttMs`, `rttObservedAt`, `rttStatus` | Ping osservato dal coordinator verso il peer configurato. `speedMbps` è la velocità dell’interfaccia riportata dal kernel, quando disponibile. Su `/api/telemetry` una sessione autenticata vede anche il peer configurato e, quando verificabile, la sottorete IPv4 locale. |
+| `speculative` | Conteggi accettati e proposti dall’avvio del motore identificato, percentuale, stato e ora di lettura. L’alias storico `speeds.dspark_acc` espone la stessa percentuale. |
+| `stats.activity` | Chiamate API e chiamate modello dell’harness completate, richieste API in corso e run attive. Ogni round con il modello può produrre una misura. |
+| `stats.totals`, `stats.daily_tokens` | Consumi osservati su entrambe le sorgenti. Il totale token è `null` finché manca una misura. I saluti serviti localmente e le copie delle conversazioni non generano nuove chiamate. |
+| `stats.samples`, `stats.lastMeasured` | Fino a 120 completamenti con velocità decode o prefill disponibile, in ordine cronologico. L’ultima misura di ogni canale conserva valore, sorgente e ora, anche quando un completamento più recente omette quella metrica. |
+| `stats.legacy` | Solo su `/api/telemetry`, per il proprietario dell’archivio. Riporta i totali dell’ultima importazione con la data e la provenienza, separatamente dai conteggi correnti. |
+| `stats.recent_sessions` | Solo su `/api/telemetry`. Fino a 15 completamenti API e harness dell’utente autenticato. Per un ospite è una lista vuota. |
+
+Le statistiche coprono il traffico che passa dal coordinator. Una chiamata diretta alla porta nativa del modello può influire sui sensori fisici, ma la sua generazione non compare nel registro del gateway. I probe dei modelli, le letture hardware e le richieste HTTP alla dashboard non incrementano i contatori di inferenza.
 
 ### Stream SSE
 

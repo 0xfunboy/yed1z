@@ -16,6 +16,19 @@ Aprire un collegamento seleziona la rotta o permette di scegliere fra le rotte a
 
 Per confrontare consumi e tempi, apri **Consumi** con lo stesso account. Nelle conversazioni puoi controllare la rotta effettiva e le misure disponibili per il turno. Per un collegamento preciso, `provider` identifica la fonte e il parametro facoltativo `model` usa l’ID esatto del catalogo. Quando lo stesso modello è disponibile su più account, scegli il profilo nel selettore.
 
+## Quali modelli sono esposti dalla RTX 3090
+
+Il nodo `aireward-llm` ha una sola RTX 3090. Apri un profilo dal monitor o usa l’ID pubblico nella richiesta a `/v1/chat/completions`. Il catalogo indica le alternative configurate. Il contrassegno **Pronto** indica quale motore è caricato.
+
+| Profilo | ID pubblico da usare nel client | Motore |
+|---|---|---|
+| [Qwen 3.8 Flash Next IQ3_S](https://yed1z.ai/control#view=control&provider=cuda-qwen) | `qwen38-strata-100tps` | Strata |
+| [DeepSeek V4.1 Flash](https://yed1z.ai/control#view=control&provider=cuda-deepseek) | `ds41-strata-cuda` | Kirei/Strata CUDA |
+| [GLM-5.3 Flash](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) | `glm-5.3-flash` | Project Maya |
+| [GLM-5.3 Flash Abliterated](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated) | `glm-5.3-flash-abliterated` | Stesso motore Maya, profilo per richiesta |
+
+Il 20 novembre 2026 Qwen e DeepSeek hanno entrambi restituito `23` in streaming alla domanda `14 + 9` sul dominio pubblico. Il controller del nodo ha confermato l’identità del modello durante entrambe le prove e lo stato di riposo al termine. Il nome storico di Qwen contiene `100tps`; la velocità effettiva di una richiesta è quella osservata in telemetria. L’inventario del nodo include anche Qwen 27B per llama.cpp e avvii di test su loopback. Il catalogo pubblico elenca i quattro profili della tabella.
+
 ## Client API Qwen
 
 Sul servizio condiviso usa `https://inference.yed1z.ai/v1` come base OpenAI e `qwen38-uncensored-gufo` come modello per Qwen Dual Strix. È accettato anche l’alias `qwen`. La chiave personale già assegnata al client rimane valida. Il catalogo visibile a ciascun utente si legge con `GET /v1/models`. Un ID `mdl_…` permette di scegliere una rotta precisa se più account offrono lo stesso nome.

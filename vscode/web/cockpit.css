@@ -26,8 +26,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--back); color: var(--text); }
-header { border-bottom: 1px solid var(--line); background: var(--panel); padding: 12px clamp(14px, 4vw, 60px); }
-header, .appearance-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+header { border-bottom: 1px solid var(--line); background: var(--panel); padding: 6px clamp(12px, 3vw, 42px); font-size: .83rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+header #theme { width: 34px; height: 34px; padding: 0; font: 21px/1 system-ui,sans-serif; }
 header a:first-child { margin-inline-end: auto; font-weight: 700; }
 header span { color: var(--accent); }
 a { color: var(--accent); text-underline-offset: 3px; }
@@ -56,6 +57,6 @@ form { padding: 16px; border: 1px solid var(--line); }
 form button { margin: 5px; }
 #feedback { color: var(--alert); }
 @media (max-width: 540px) {
-  .appearance-controls { flex-basis: 100%; }
+  header { gap: 8px; }
   input { max-width: 100%; }
 }

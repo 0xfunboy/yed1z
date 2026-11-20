@@ -16,7 +16,9 @@ var __export = (target, all) => {
 // src/adapters/local-telemetry.ts
 var local_telemetry_exports = {};
 __export(local_telemetry_exports, {
-  collectLocalTelemetry: () => collectLocalTelemetry
+  collectLocalTelemetry: () => collectLocalTelemetry,
+  gpuSysfs: () => gpuSysfs,
+  readHwmon: () => readHwmon
 });
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
@@ -46,10 +48,10 @@ async function cpuCounters() {
     return;
   }
 }
-async function gpuSysfs() {
+async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result2 = [];
-  for (const name of (await dirs("/sys/class/drm")).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = `/sys/class/drm/${name}/device`;
+  for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
+    const root = join2(drmRoot, name, "device");
     let vendor = "";
     try {
       vendor = (await readFile(join2(root, "vendor"), "utf8")).trim();
@@ -66,9 +68,53 @@ async function gpuSysfs() {
       hwmon ? value(join2(hwmon, "temp1_input"), 1e3) : void 0,
       hwmon ? value(join2(hwmon, "power1_average"), 1e6) : void 0
     ]);
-    result2.push({ name: `AMD ${name}`, vendor: "amd", ...utilization !== void 0 ? { utilization } : {}, ...memoryUsedBytes !== void 0 ? { memoryUsedBytes } : {}, ...memoryTotalBytes !== void 0 ? { memoryTotalBytes } : {}, ...temperatureC !== void 0 ? { temperatureC } : {}, ...powerWatts !== void 0 ? { powerWatts } : {} });
+    let clockMHz;
+    if (hwmon) {
+      for (const label3 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
+        if ((await readFile(join2(hwmon, label3), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join2(hwmon, label3.replace("_label", "_input")), 1e6);
+        if (clockMHz !== void 0) break;
+      }
+    }
+    if (clockMHz === void 0) {
+      const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active) clockMHz = numeric(active[1]);
+    }
+    result2.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
   return result2;
+}
+async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
+  let cpuTempC, nvmeCompositeC, fanRpm;
+  for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
+    const root = join2(hwmonRoot, directory);
+    const sensor = (await readFile(join2(root, "name"), "utf8").catch(() => "")).trim();
+    if (!sensor) continue;
+    const files = await dirs(root);
+    if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
+      for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
+        if (sensor === "nvme") {
+          const label3 = await readFile(join2(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          if (label3.trim().toLowerCase() !== "composite") continue;
+        }
+        const c = await value(join2(root, input), 1e3);
+        if (c === void 0 || c > 150) continue;
+        if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
+        else cpuTempC = Math.max(cpuTempC ?? c, c);
+      }
+    }
+    if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
+      for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
+        const rpm = await value(join2(root, input));
+        if (rpm !== void 0) {
+          fanRpm = rpm;
+          break;
+        }
+      }
+    }
+  }
+  return { cpuTempC, nvmeCompositeC, fanRpm };
 }
 async function nvidia(signal) {
   const result2 = await exec("nvidia-smi", ["--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,clocks.current.sm,fan.speed", "--format=csv,noheader,nounits"], { timeout: 2500, maxBuffer: 64 * 1024, signal, env: { PATH: "/usr/local/bin:/usr/bin:/bin" } });
@@ -144,23 +190,14 @@ async function collectLocalTelemetry(signal) {
   if (nv.status === "fulfilled") result2.gpus.push(...nv.value);
   if (amd.status === "fulfilled") result2.gpus.push(...amd.value);
   if (!result2.gpus.length) result2.errors.push("gpu_sensor_unavailable");
-  for (const directory of (await dirs("/sys/class/hwmon")).slice(0, 64)) {
-    const root = join2("/sys/class/hwmon", directory);
-    let sensor = "";
-    try {
-      sensor = (await readFile(join2(root, "name"), "utf8")).trim();
-    } catch {
-      continue;
-    }
-    if (!["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) continue;
-    for (const input of (await dirs(root)).filter((p) => /^temp\d+_input$/.test(p)).slice(0, 32)) {
-      const c = await value(join2(root, input), 1e3);
-      if (c !== void 0 && c <= 150) result2.cpu.temperatureC = Math.max(result2.cpu.temperatureC ?? c, c);
-    }
-  }
+  const sensors = await readHwmon();
+  result2.cpu.temperatureC = sensors.cpuTempC;
+  if (sensors.fanRpm !== void 0) result2.cooling = { fanRpm: sensors.fanRpm };
+  result2.disk = { nvmeCompositeC: sensors.nvmeCompositeC };
   try {
     const info = await statfs("/");
-    result2.disk = { totalBytes: info.blocks * info.bsize, usedBytes: (info.blocks - info.bfree) * info.bsize };
+    result2.disk.totalBytes = info.blocks * info.bsize;
+    result2.disk.usedBytes = (info.blocks - info.bfree) * info.bsize;
   } catch {
     result2.errors.push("disk_sensor_unavailable");
   }
@@ -298,8 +335,10 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS events_owner ON events(owner,id);
       CREATE INDEX IF NOT EXISTS events_run ON events(owner,run,id);
       CREATE INDEX IF NOT EXISTS events_completed_inference ON events(owner,run) WHERE json_extract(data, '$.type')='inference.completed';
+      CREATE INDEX IF NOT EXISTS events_completed_created ON events(created) WHERE json_extract(data, '$.type')='inference.completed';
       CREATE TABLE IF NOT EXISTS inference_usage(id TEXT PRIMARY KEY,owner TEXT NOT NULL,route TEXT NOT NULL,account TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER,total_ms INTEGER,ttft_ms REAL,decode_tps REAL,prefill_tps REAL,created TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS inference_usage_created ON inference_usage(created);
+      CREATE TABLE IF NOT EXISTS hardware_observations(kind TEXT NOT NULL,id TEXT NOT NULL,source TEXT NOT NULL,sample TEXT NOT NULL,PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS memory_versions(id TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(id,revision));
       CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY,document TEXT NOT NULL,content TEXT NOT NULL,model TEXT,vector TEXT);
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);
@@ -746,7 +785,7 @@ var AdapterError = class extends Error {
     this.quota = quota;
   }
 };
-async function readJSON(response, signal, max = 16 * 1024 * 1024) {
+async function readBoundedText(response, signal, max) {
   if (!response.body) throw new AdapterError("Provider returned an empty body.", response.status);
   let size = 0;
   const chunks = [];
@@ -764,15 +803,19 @@ async function readJSON(response, signal, max = 16 * 1024 * 1024) {
       if (size > max) throw new AdapterError("Provider response exceeds the size limit.");
       chunks.push(item.value);
     }
-    try {
-      return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      throw new AdapterError("Provider returned malformed JSON.", response.status);
-    }
+    return Buffer.concat(chunks).toString("utf8");
   } finally {
     if (!done) await reader.cancel().catch(() => {
     });
     reader.releaseLock();
+  }
+}
+async function readJSON(response, signal, max = 16 * 1024 * 1024) {
+  const text2 = await readBoundedText(response, signal, max);
+  try {
+    return JSON.parse(text2);
+  } catch {
+    throw new AdapterError("Provider returned malformed JSON.", response.status);
   }
 }
 async function checkedJSON(connection, suffix, secret, signal, body) {
@@ -3435,7 +3478,8 @@ function normalizeTelemetry(payload, target, now2 = Date.now()) {
   result2.status = !result2.observedAt ? "unknown" : now2 - Date.parse(result2.observedAt) > (target.staleAfterMs ?? 15e3) ? "stale" : "online";
   result2.cpu = finiteFields(raw.cpu, ["utilization", "temperatureC"]);
   result2.memory = finiteFields(raw.memory, ["usedBytes", "totalBytes"]);
-  result2.disk = finiteFields(raw.disk, ["usedBytes", "totalBytes"]);
+  result2.disk = finiteFields(raw.disk, ["usedBytes", "totalBytes", "nvmeCompositeC"]);
+  result2.cooling = finiteFields(raw.cooling, ["fanRpm"]);
   result2.gpus = Array.isArray(raw.gpus) ? raw.gpus.slice(0, 16).map((value2) => {
     const gpu = record(value2);
     return { name: cleanLabel(gpu.name, "GPU"), ...gpu.vendor === "amd" || gpu.vendor === "nvidia" ? { vendor: gpu.vendor } : {}, ...finiteFields(gpu, ["utilization", "temperatureC", "memoryUsedBytes", "memoryTotalBytes", "powerWatts", "clockMHz", "fanPercent"]) };
@@ -3584,6 +3628,113 @@ function lifecycleSecret(name) {
   const value2 = process.env[name];
   if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
   return value2;
+}
+
+// src/adapters/link-telemetry.ts
+import { execFile as execFile2 } from "node:child_process";
+import { readFile as readFile2 } from "node:fs/promises";
+import { isIP as isIP3, isIPv4 } from "node:net";
+import { promisify as promisify2 } from "node:util";
+var exec2 = promisify2(execFile2);
+function observedSubnet(peer, interfaces) {
+  if (!isIPv4(peer)) return;
+  const integer3 = (address) => address.split(".").reduce((value2, octet) => value2 * 256 + Number(octet), 0);
+  const remote = integer3(peer), networks = /* @__PURE__ */ new Set();
+  for (const iface of interfaces) {
+    if (iface.up === false) continue;
+    for (const cidr of iface.addresses ?? []) {
+      const pieces = cidr.split("/");
+      if (pieces.length !== 2) continue;
+      const [address, bits] = pieces;
+      if (!isIPv4(address) || address === peer || !/^\d{1,2}$/.test(bits)) continue;
+      const prefix = Number(bits);
+      if (prefix < 1 || prefix > 32) continue;
+      const block = 2 ** (32 - prefix);
+      const network2 = Math.floor(integer3(address) / block);
+      if (Math.floor(remote / block) !== network2) continue;
+      const base = network2 * block;
+      networks.add([24, 16, 8, 0].map((shift) => base >>> shift & 255).join(".") + "/" + prefix);
+    }
+  }
+  if (networks.size === 1) return networks.values().next().value;
+}
+function parsePing(output) {
+  const match = /(?:rtt|round-trip) [^=\n]+?=\s*[\d.]+\/([\d.]+)\/[\d.]+\/[\d.]+\s+ms/.exec(output);
+  const value2 = Number(match?.[1]);
+  return Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
+}
+async function sampleLink(address, signal) {
+  if (!isIP3(address)) return { rttStatus: "unknown" };
+  const options = { timeout: 1900, maxBuffer: 16 * 1024, signal, env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" } };
+  const [ping, speed] = await Promise.allSettled([
+    exec2("ping", ["-n", "-c", "1", "-W", "1", address], options),
+    (async () => {
+      const { stdout } = await exec2("ip", ["-j", "route", "get", address], options);
+      const dev = JSON.parse(stdout)?.[0]?.dev;
+      if (typeof dev !== "string" || !/^[a-zA-Z0-9_.:@-]{1,64}$/.test(dev) || dev === ".." || dev === ".") return;
+      const value2 = Number((await readFile2(`/sys/class/net/${dev}/speed`, "utf8")).trim());
+      return Number.isFinite(value2) && value2 > 0 ? value2 : void 0;
+    })()
+  ]);
+  signal.throwIfAborted();
+  const rttMs = ping.status === "fulfilled" ? parsePing(ping.value.stdout) : void 0;
+  const speedMbps = speed.status === "fulfilled" ? speed.value : void 0;
+  const time = (/* @__PURE__ */ new Date()).toISOString();
+  const rttStatus = rttMs !== void 0 ? "online" : ping.status === "rejected" && ping.reason?.code === 1 ? "offline" : "unknown";
+  return { rttStatus, ...rttMs !== void 0 && { rttMs, rttObservedAt: time }, ...speedMbps !== void 0 && { speedMbps, speedObservedAt: time } };
+}
+
+// src/hardware-observations.ts
+function combineObservation(previous, data, probeMs) {
+  const current = {
+    ...previous,
+    nodeId: data.nodeId,
+    status: data.status,
+    lastAttemptAt: data.lastAttemptAt,
+    quality: previous?.quality ?? (data.quality === "legacy-unverified" ? data.quality : "unknown")
+  };
+  const time = data.observedAt;
+  if (!time || data.quality !== "measured" || current.observedAt && current.observedAt > time) return current;
+  current.quality = data.quality;
+  current.observedAt = time;
+  delete current.error;
+  const gpu = data.gpus[0];
+  const measurements = {
+    cpuPercent: data.cpu.utilization,
+    cpuTempC: data.cpu.temperatureC,
+    ramUsedBytes: data.memory.usedBytes,
+    ramTotalBytes: data.memory.totalBytes,
+    gpuPercent: gpu?.utilization,
+    gpuTempC: gpu?.temperatureC,
+    gpuPowerW: gpu?.powerWatts,
+    gpuMemoryUsedBytes: gpu?.memoryUsedBytes,
+    gpuMemoryTotalBytes: gpu?.memoryTotalBytes,
+    gpuClockMHz: gpu?.clockMHz,
+    gpuFanPercent: gpu?.fanPercent,
+    fanRpm: data.cooling?.fanRpm,
+    diskUsedBytes: data.disk?.usedBytes,
+    diskTotalBytes: data.disk?.totalBytes,
+    nvmeTempC: data.disk?.nvmeCompositeC
+  };
+  current.metricObservedAt = { ...previous?.metricObservedAt };
+  for (const key of Object.keys(measurements)) {
+    const value2 = measurements[key];
+    if (value2 === void 0) continue;
+    current[key] = value2;
+    current.metricObservedAt[key] = time;
+  }
+  const previousNetwork = previous?.details?.network ?? [];
+  const elapsed = previous?.observedAt ? (Date.parse(time) - Date.parse(previous.observedAt)) / 1e3 : 0;
+  const network2 = data.network?.map((n) => {
+    const before = previousNetwork.find((old) => old.name === n.name);
+    const rate = (key) => {
+      const current2 = n[key], old = before?.[key];
+      if (elapsed > 0 && current2 !== void 0 && old !== void 0 && current2 >= old) return (current2 - old) / elapsed;
+    };
+    return { ...n, rxBytesPerSecond: rate("rxBytes"), txBytesPerSecond: rate("txBytes") };
+  });
+  current.details = { gpus: data.gpus, disk: data.disk, network: network2, probeMs, errors: data.errors };
+  return current;
 }
 
 // src/adapters/antigravity-profile.ts
@@ -4320,6 +4471,9 @@ var Catalog = class {
   config;
   scheduler;
   telemetry = /* @__PURE__ */ new Map();
+  linkTelemetry = /* @__PURE__ */ new Map();
+  nodeSources = /* @__PURE__ */ new Map();
+  linkSources = /* @__PURE__ */ new Map();
   loadObservations = /* @__PURE__ */ new Map();
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
@@ -4327,6 +4481,54 @@ var Catalog = class {
     this.store = store;
     this.config = config2;
     this.scheduler = scheduler;
+    for (const node of config2.nodes.filter((n) => n.telemetry)) {
+      const target = config2.targets.find((t) => t.id === node.telemetry?.targetId);
+      const source = hash(JSON.stringify([node.host, node.telemetry, target?.kind, target?.sshHost, target?.sshPort]));
+      this.nodeSources.set(node.id, source);
+      const old = this.restore("node", node.id, source);
+      if (old) this.telemetry.set(node.id, { ...old, status: "stale" });
+    }
+    for (const link of config2.links) {
+      const local = config2.targets.some((t) => t.nodeId === link.from && t.kind === "local");
+      if (!local || !link.address) continue;
+      const source = hash(JSON.stringify([link.from, link.to, link.address]));
+      this.linkSources.set(link.id, source);
+      const old = this.restore("link", link.id, source);
+      if (old) this.linkTelemetry.set(link.id, { ...old, rttStatus: "stale" });
+    }
+  }
+  restore(kind, id2, source) {
+    const row = this.store.db.prepare("SELECT sample FROM hardware_observations WHERE kind=? AND id=? AND source=?").get(kind, id2, source);
+    if (typeof row?.sample === "string") return JSON.parse(row.sample);
+  }
+  persist(kind, id2, source, sample) {
+    this.store.db.prepare("INSERT INTO hardware_observations(kind,id,source,sample) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET source=excluded.source,sample=excluded.sample").run(kind, id2, source, JSON.stringify(sample));
+  }
+  measuredLinks(includeSubnet = false) {
+    return this.config.links.map(({ id: id2, from, to, address, label: label3, status: status2 }) => {
+      const node = this.telemetry.get(from), interfaces = node?.details?.network;
+      const subnet = includeSubnet && address && node?.quality === "measured" && Array.isArray(interfaces) ? observedSubnet(address, interfaces) : void 0;
+      return {
+        id: id2,
+        from,
+        to,
+        address,
+        label: label3,
+        status: status2,
+        ...this.linkTelemetry.get(id2),
+        ...subnet && { subnet, subnetObservedAt: node?.observedAt }
+      };
+    });
+  }
+  async refreshLinks(signal) {
+    await Promise.allSettled(this.config.links.map(async (link) => {
+      const source = this.linkSources.get(link.id);
+      if (!source || !link.address) return;
+      const reading = await sampleLink(link.address, signal);
+      const combined = { ...this.linkTelemetry.get(link.id), ...reading };
+      this.linkTelemetry.set(link.id, combined);
+      if (reading.rttObservedAt || reading.speedObservedAt) this.persist("link", link.id, source, combined);
+    }));
   }
   matchesMayaConfig(route) {
     const configured = this.config.providers.find((p) => p.id === route.providerId)?.models?.find((m) => m.model === route.model);
@@ -4630,6 +4832,7 @@ var Catalog = class {
     if (this.refreshing)
       return this.refreshing;
     this.refreshing = (async () => {
+      const linkSamples = this.refreshLinks(signal);
       await Promise.allSettled(this.config.nodes.map(async (node) => {
         const spec = node.telemetry;
         if (!spec) {
@@ -4642,26 +4845,26 @@ var Catalog = class {
           if (spec.kind === "native" && spec.targetId) {
             const target = this.config.targets.find((t) => t.id === spec.targetId);
             assert(target, 400, "CONFIG", "Target telemetria mancante.");
-            const result2 = await execute({ target, operation: { kind: "telemetry" }, signal, approve: async () => false });
+            const timeout2 = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+            const result2 = await execute({ target, operation: { kind: "telemetry" }, signal: timeout2, approve: async () => false });
+            assert(result2.ok, 502, "TELEMETRY", "Il target non ha completato la lettura.");
             data = normalizeTelemetry(result2.data, { id: node.id });
           } else {
             assert(spec.url, 400, "CONFIG", "URL telemetria mancante.");
             data = await sampleTelemetry({ id: node.id, url: spec.url, secret: spec.secretEnv ? process.env[spec.secretEnv] : void 0, gatewayNodeKey: spec.key }, signal);
           }
-          const previous = this.telemetry.get(node.id), previousNetwork = previous?.details?.network ?? [];
-          const elapsed = data.observedAt && previous?.observedAt ? (Date.parse(data.observedAt) - Date.parse(previous.observedAt)) / 1e3 : 0;
-          const network2 = data.network?.map((n) => {
-            const before = previousNetwork.find((old) => old.name === n.name);
-            const rx = elapsed > 0 && n.rxBytes !== void 0 && before?.rxBytes !== void 0 && n.rxBytes >= before.rxBytes ? (n.rxBytes - before.rxBytes) / elapsed : void 0;
-            const tx = elapsed > 0 && n.txBytes !== void 0 && before?.txBytes !== void 0 && n.txBytes >= before.txBytes ? (n.txBytes - before.txBytes) / elapsed : void 0;
-            return { ...n, rxBytesPerSecond: rx, txBytesPerSecond: tx };
-          });
-          const gpu = data.gpus[0];
-          this.telemetry.set(node.id, { nodeId: node.id, status: data.status, observedAt: data.observedAt, quality: data.quality, cpuPercent: data.cpu.utilization, cpuTempC: data.cpu.temperatureC, ramUsedBytes: data.memory.usedBytes, ramTotalBytes: data.memory.totalBytes, gpuPercent: gpu?.utilization, gpuTempC: gpu?.temperatureC, gpuPowerW: gpu?.powerWatts, gpuMemoryUsedBytes: gpu?.memoryUsedBytes, gpuMemoryTotalBytes: gpu?.memoryTotalBytes, details: { gpus: data.gpus, disk: data.disk, network: network2, probeMs: Date.now() - started, errors: data.errors } });
+          if (signal.aborted) return;
+          const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started);
+          this.telemetry.set(node.id, combined);
+          const source = this.nodeSources.get(node.id);
+          if (source && data.quality === "measured" && data.observedAt) this.persist("node", node.id, source, combined);
         } catch (error) {
-          this.telemetry.set(node.id, { nodeId: node.id, status: "offline", quality: "unknown", error: safeError(error) });
+          if (signal.aborted) return;
+          const previous = this.telemetry.get(node.id);
+          this.telemetry.set(node.id, { ...previous, nodeId: node.id, status: "offline", quality: previous?.quality ?? "unknown", lastAttemptAt: now(), error: safeError(error) });
         }
       }));
+      await linkSamples;
       return [...this.telemetry.values()];
     })();
     try {

@@ -16,7 +16,9 @@ var __export = (target, all) => {
 // src/adapters/local-telemetry.ts
 var local_telemetry_exports = {};
 __export(local_telemetry_exports, {
-  collectLocalTelemetry: () => collectLocalTelemetry
+  collectLocalTelemetry: () => collectLocalTelemetry,
+  gpuSysfs: () => gpuSysfs,
+  readHwmon: () => readHwmon
 });
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
@@ -46,10 +48,10 @@ async function cpuCounters() {
     return;
   }
 }
-async function gpuSysfs() {
+async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result2 = [];
-  for (const name of (await dirs("/sys/class/drm")).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = `/sys/class/drm/${name}/device`;
+  for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
+    const root = join2(drmRoot, name, "device");
     let vendor = "";
     try {
       vendor = (await readFile(join2(root, "vendor"), "utf8")).trim();
@@ -66,9 +68,53 @@ async function gpuSysfs() {
       hwmon ? value(join2(hwmon, "temp1_input"), 1e3) : void 0,
       hwmon ? value(join2(hwmon, "power1_average"), 1e6) : void 0
     ]);
-    result2.push({ name: `AMD ${name}`, vendor: "amd", ...utilization !== void 0 ? { utilization } : {}, ...memoryUsedBytes !== void 0 ? { memoryUsedBytes } : {}, ...memoryTotalBytes !== void 0 ? { memoryTotalBytes } : {}, ...temperatureC !== void 0 ? { temperatureC } : {}, ...powerWatts !== void 0 ? { powerWatts } : {} });
+    let clockMHz;
+    if (hwmon) {
+      for (const label2 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
+        if ((await readFile(join2(hwmon, label2), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join2(hwmon, label2.replace("_label", "_input")), 1e6);
+        if (clockMHz !== void 0) break;
+      }
+    }
+    if (clockMHz === void 0) {
+      const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const active2 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active2) clockMHz = numeric(active2[1]);
+    }
+    result2.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
   return result2;
+}
+async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
+  let cpuTempC, nvmeCompositeC, fanRpm;
+  for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
+    const root = join2(hwmonRoot, directory);
+    const sensor = (await readFile(join2(root, "name"), "utf8").catch(() => "")).trim();
+    if (!sensor) continue;
+    const files = await dirs(root);
+    if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
+      for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
+        if (sensor === "nvme") {
+          const label2 = await readFile(join2(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          if (label2.trim().toLowerCase() !== "composite") continue;
+        }
+        const c = await value(join2(root, input), 1e3);
+        if (c === void 0 || c > 150) continue;
+        if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
+        else cpuTempC = Math.max(cpuTempC ?? c, c);
+      }
+    }
+    if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
+      for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
+        const rpm = await value(join2(root, input));
+        if (rpm !== void 0) {
+          fanRpm = rpm;
+          break;
+        }
+      }
+    }
+  }
+  return { cpuTempC, nvmeCompositeC, fanRpm };
 }
 async function nvidia(signal) {
   const result2 = await exec("nvidia-smi", ["--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,clocks.current.sm,fan.speed", "--format=csv,noheader,nounits"], { timeout: 2500, maxBuffer: 64 * 1024, signal, env: { PATH: "/usr/local/bin:/usr/bin:/bin" } });
@@ -144,23 +190,14 @@ async function collectLocalTelemetry(signal) {
   if (nv.status === "fulfilled") result2.gpus.push(...nv.value);
   if (amd.status === "fulfilled") result2.gpus.push(...amd.value);
   if (!result2.gpus.length) result2.errors.push("gpu_sensor_unavailable");
-  for (const directory of (await dirs("/sys/class/hwmon")).slice(0, 64)) {
-    const root = join2("/sys/class/hwmon", directory);
-    let sensor = "";
-    try {
-      sensor = (await readFile(join2(root, "name"), "utf8")).trim();
-    } catch {
-      continue;
-    }
-    if (!["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) continue;
-    for (const input of (await dirs(root)).filter((p) => /^temp\d+_input$/.test(p)).slice(0, 32)) {
-      const c = await value(join2(root, input), 1e3);
-      if (c !== void 0 && c <= 150) result2.cpu.temperatureC = Math.max(result2.cpu.temperatureC ?? c, c);
-    }
-  }
+  const sensors = await readHwmon();
+  result2.cpu.temperatureC = sensors.cpuTempC;
+  if (sensors.fanRpm !== void 0) result2.cooling = { fanRpm: sensors.fanRpm };
+  result2.disk = { nvmeCompositeC: sensors.nvmeCompositeC };
   try {
     const info = await statfs("/");
-    result2.disk = { totalBytes: info.blocks * info.bsize, usedBytes: (info.blocks - info.bfree) * info.bsize };
+    result2.disk.totalBytes = info.blocks * info.bsize;
+    result2.disk.usedBytes = (info.blocks - info.bfree) * info.bsize;
   } catch {
     result2.errors.push("disk_sensor_unavailable");
   }
@@ -410,7 +447,7 @@ var AdapterError = class extends Error {
     this.quota = quota;
   }
 };
-async function readJSON(response, signal, max = 16 * 1024 * 1024) {
+async function readBoundedText(response, signal, max) {
   if (!response.body) throw new AdapterError("Provider returned an empty body.", response.status);
   let size = 0;
   const chunks2 = [];
@@ -428,15 +465,19 @@ async function readJSON(response, signal, max = 16 * 1024 * 1024) {
       if (size > max) throw new AdapterError("Provider response exceeds the size limit.");
       chunks2.push(item.value);
     }
-    try {
-      return JSON.parse(Buffer.concat(chunks2).toString("utf8"));
-    } catch {
-      throw new AdapterError("Provider returned malformed JSON.", response.status);
-    }
+    return Buffer.concat(chunks2).toString("utf8");
   } finally {
     if (!done) await reader.cancel().catch(() => {
     });
     reader.releaseLock();
+  }
+}
+async function readJSON(response, signal, max = 16 * 1024 * 1024) {
+  const text = await readBoundedText(response, signal, max);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AdapterError("Provider returned malformed JSON.", response.status);
   }
 }
 async function checkedJSON(connection, suffix, secret, signal, body2) {
@@ -1004,8 +1045,10 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS events_owner ON events(owner,id);
       CREATE INDEX IF NOT EXISTS events_run ON events(owner,run,id);
       CREATE INDEX IF NOT EXISTS events_completed_inference ON events(owner,run) WHERE json_extract(data, '$.type')='inference.completed';
+      CREATE INDEX IF NOT EXISTS events_completed_created ON events(created) WHERE json_extract(data, '$.type')='inference.completed';
       CREATE TABLE IF NOT EXISTS inference_usage(id TEXT PRIMARY KEY,owner TEXT NOT NULL,route TEXT NOT NULL,account TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER,total_ms INTEGER,ttft_ms REAL,decode_tps REAL,prefill_tps REAL,created TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS inference_usage_created ON inference_usage(created);
+      CREATE TABLE IF NOT EXISTS hardware_observations(kind TEXT NOT NULL,id TEXT NOT NULL,source TEXT NOT NULL,sample TEXT NOT NULL,PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS memory_versions(id TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(id,revision));
       CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY,document TEXT NOT NULL,content TEXT NOT NULL,model TEXT,vector TEXT);
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);
@@ -3941,7 +3984,8 @@ function normalizeTelemetry(payload, target, now2 = Date.now()) {
   result2.status = !result2.observedAt ? "unknown" : now2 - Date.parse(result2.observedAt) > (target.staleAfterMs ?? 15e3) ? "stale" : "online";
   result2.cpu = finiteFields(raw.cpu, ["utilization", "temperatureC"]);
   result2.memory = finiteFields(raw.memory, ["usedBytes", "totalBytes"]);
-  result2.disk = finiteFields(raw.disk, ["usedBytes", "totalBytes"]);
+  result2.disk = finiteFields(raw.disk, ["usedBytes", "totalBytes", "nvmeCompositeC"]);
+  result2.cooling = finiteFields(raw.cooling, ["fanRpm"]);
   result2.gpus = Array.isArray(raw.gpus) ? raw.gpus.slice(0, 16).map((value2) => {
     const gpu = record(value2);
     return { name: cleanLabel(gpu.name, "GPU"), ...gpu.vendor === "amd" || gpu.vendor === "nvidia" ? { vendor: gpu.vendor } : {}, ...finiteFields(gpu, ["utilization", "temperatureC", "memoryUsedBytes", "memoryTotalBytes", "powerWatts", "clockMHz", "fanPercent"]) };
@@ -4108,6 +4152,113 @@ async function stopStrataEngine(spec, signal, secret) {
     } else await checked.body?.cancel();
     await delay(350, void 0, { signal: scope });
   }
+}
+
+// src/adapters/link-telemetry.ts
+import { execFile as execFile2 } from "node:child_process";
+import { readFile as readFile2 } from "node:fs/promises";
+import { isIP as isIP3, isIPv4 } from "node:net";
+import { promisify as promisify2 } from "node:util";
+var exec2 = promisify2(execFile2);
+function observedSubnet(peer, interfaces) {
+  if (!isIPv4(peer)) return;
+  const integer3 = (address) => address.split(".").reduce((value2, octet) => value2 * 256 + Number(octet), 0);
+  const remote = integer3(peer), networks = /* @__PURE__ */ new Set();
+  for (const iface of interfaces) {
+    if (iface.up === false) continue;
+    for (const cidr of iface.addresses ?? []) {
+      const pieces = cidr.split("/");
+      if (pieces.length !== 2) continue;
+      const [address, bits] = pieces;
+      if (!isIPv4(address) || address === peer || !/^\d{1,2}$/.test(bits)) continue;
+      const prefix = Number(bits);
+      if (prefix < 1 || prefix > 32) continue;
+      const block = 2 ** (32 - prefix);
+      const network2 = Math.floor(integer3(address) / block);
+      if (Math.floor(remote / block) !== network2) continue;
+      const base = network2 * block;
+      networks.add([24, 16, 8, 0].map((shift) => base >>> shift & 255).join(".") + "/" + prefix);
+    }
+  }
+  if (networks.size === 1) return networks.values().next().value;
+}
+function parsePing(output) {
+  const match = /(?:rtt|round-trip) [^=\n]+?=\s*[\d.]+\/([\d.]+)\/[\d.]+\/[\d.]+\s+ms/.exec(output);
+  const value2 = Number(match?.[1]);
+  return Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
+}
+async function sampleLink(address, signal) {
+  if (!isIP3(address)) return { rttStatus: "unknown" };
+  const options = { timeout: 1900, maxBuffer: 16 * 1024, signal, env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" } };
+  const [ping, speed] = await Promise.allSettled([
+    exec2("ping", ["-n", "-c", "1", "-W", "1", address], options),
+    (async () => {
+      const { stdout } = await exec2("ip", ["-j", "route", "get", address], options);
+      const dev = JSON.parse(stdout)?.[0]?.dev;
+      if (typeof dev !== "string" || !/^[a-zA-Z0-9_.:@-]{1,64}$/.test(dev) || dev === ".." || dev === ".") return;
+      const value2 = Number((await readFile2(`/sys/class/net/${dev}/speed`, "utf8")).trim());
+      return Number.isFinite(value2) && value2 > 0 ? value2 : void 0;
+    })()
+  ]);
+  signal.throwIfAborted();
+  const rttMs = ping.status === "fulfilled" ? parsePing(ping.value.stdout) : void 0;
+  const speedMbps = speed.status === "fulfilled" ? speed.value : void 0;
+  const time = (/* @__PURE__ */ new Date()).toISOString();
+  const rttStatus = rttMs !== void 0 ? "online" : ping.status === "rejected" && ping.reason?.code === 1 ? "offline" : "unknown";
+  return { rttStatus, ...rttMs !== void 0 && { rttMs, rttObservedAt: time }, ...speedMbps !== void 0 && { speedMbps, speedObservedAt: time } };
+}
+
+// src/hardware-observations.ts
+function combineObservation(previous, data, probeMs) {
+  const current = {
+    ...previous,
+    nodeId: data.nodeId,
+    status: data.status,
+    lastAttemptAt: data.lastAttemptAt,
+    quality: previous?.quality ?? (data.quality === "legacy-unverified" ? data.quality : "unknown")
+  };
+  const time = data.observedAt;
+  if (!time || data.quality !== "measured" || current.observedAt && current.observedAt > time) return current;
+  current.quality = data.quality;
+  current.observedAt = time;
+  delete current.error;
+  const gpu = data.gpus[0];
+  const measurements = {
+    cpuPercent: data.cpu.utilization,
+    cpuTempC: data.cpu.temperatureC,
+    ramUsedBytes: data.memory.usedBytes,
+    ramTotalBytes: data.memory.totalBytes,
+    gpuPercent: gpu?.utilization,
+    gpuTempC: gpu?.temperatureC,
+    gpuPowerW: gpu?.powerWatts,
+    gpuMemoryUsedBytes: gpu?.memoryUsedBytes,
+    gpuMemoryTotalBytes: gpu?.memoryTotalBytes,
+    gpuClockMHz: gpu?.clockMHz,
+    gpuFanPercent: gpu?.fanPercent,
+    fanRpm: data.cooling?.fanRpm,
+    diskUsedBytes: data.disk?.usedBytes,
+    diskTotalBytes: data.disk?.totalBytes,
+    nvmeTempC: data.disk?.nvmeCompositeC
+  };
+  current.metricObservedAt = { ...previous?.metricObservedAt };
+  for (const key of Object.keys(measurements)) {
+    const value2 = measurements[key];
+    if (value2 === void 0) continue;
+    current[key] = value2;
+    current.metricObservedAt[key] = time;
+  }
+  const previousNetwork = previous?.details?.network ?? [];
+  const elapsed = previous?.observedAt ? (Date.parse(time) - Date.parse(previous.observedAt)) / 1e3 : 0;
+  const network2 = data.network?.map((n) => {
+    const before = previousNetwork.find((old) => old.name === n.name);
+    const rate = (key) => {
+      const current2 = n[key], old = before?.[key];
+      if (elapsed > 0 && current2 !== void 0 && old !== void 0 && current2 >= old) return (current2 - old) / elapsed;
+    };
+    return { ...n, rxBytesPerSecond: rate("rxBytes"), txBytesPerSecond: rate("txBytes") };
+  });
+  current.details = { gpus: data.gpus, disk: data.disk, network: network2, probeMs, errors: data.errors };
+  return current;
 }
 
 // src/adapters/antigravity-profile.ts
@@ -4969,6 +5120,9 @@ var Catalog = class {
   config;
   scheduler;
   telemetry = /* @__PURE__ */ new Map();
+  linkTelemetry = /* @__PURE__ */ new Map();
+  nodeSources = /* @__PURE__ */ new Map();
+  linkSources = /* @__PURE__ */ new Map();
   loadObservations = /* @__PURE__ */ new Map();
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
@@ -4976,6 +5130,54 @@ var Catalog = class {
     this.store = store;
     this.config = config2;
     this.scheduler = scheduler;
+    for (const node of config2.nodes.filter((n) => n.telemetry)) {
+      const target = config2.targets.find((t) => t.id === node.telemetry?.targetId);
+      const source = hash(JSON.stringify([node.host, node.telemetry, target?.kind, target?.sshHost, target?.sshPort]));
+      this.nodeSources.set(node.id, source);
+      const old = this.restore("node", node.id, source);
+      if (old) this.telemetry.set(node.id, { ...old, status: "stale" });
+    }
+    for (const link of config2.links) {
+      const local = config2.targets.some((t) => t.nodeId === link.from && t.kind === "local");
+      if (!local || !link.address) continue;
+      const source = hash(JSON.stringify([link.from, link.to, link.address]));
+      this.linkSources.set(link.id, source);
+      const old = this.restore("link", link.id, source);
+      if (old) this.linkTelemetry.set(link.id, { ...old, rttStatus: "stale" });
+    }
+  }
+  restore(kind, id2, source) {
+    const row = this.store.db.prepare("SELECT sample FROM hardware_observations WHERE kind=? AND id=? AND source=?").get(kind, id2, source);
+    if (typeof row?.sample === "string") return JSON.parse(row.sample);
+  }
+  persist(kind, id2, source, sample) {
+    this.store.db.prepare("INSERT INTO hardware_observations(kind,id,source,sample) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET source=excluded.source,sample=excluded.sample").run(kind, id2, source, JSON.stringify(sample));
+  }
+  measuredLinks(includeSubnet = false) {
+    return this.config.links.map(({ id: id2, from, to, address, label: label2, status }) => {
+      const node = this.telemetry.get(from), interfaces = node?.details?.network;
+      const subnet = includeSubnet && address && node?.quality === "measured" && Array.isArray(interfaces) ? observedSubnet(address, interfaces) : void 0;
+      return {
+        id: id2,
+        from,
+        to,
+        address,
+        label: label2,
+        status,
+        ...this.linkTelemetry.get(id2),
+        ...subnet && { subnet, subnetObservedAt: node?.observedAt }
+      };
+    });
+  }
+  async refreshLinks(signal) {
+    await Promise.allSettled(this.config.links.map(async (link) => {
+      const source = this.linkSources.get(link.id);
+      if (!source || !link.address) return;
+      const reading = await sampleLink(link.address, signal);
+      const combined = { ...this.linkTelemetry.get(link.id), ...reading };
+      this.linkTelemetry.set(link.id, combined);
+      if (reading.rttObservedAt || reading.speedObservedAt) this.persist("link", link.id, source, combined);
+    }));
   }
   matchesMayaConfig(route) {
     const configured = this.config.providers.find((p) => p.id === route.providerId)?.models?.find((m) => m.model === route.model);
@@ -5279,6 +5481,7 @@ var Catalog = class {
     if (this.refreshing)
       return this.refreshing;
     this.refreshing = (async () => {
+      const linkSamples = this.refreshLinks(signal);
       await Promise.allSettled(this.config.nodes.map(async (node) => {
         const spec = node.telemetry;
         if (!spec) {
@@ -5291,26 +5494,26 @@ var Catalog = class {
           if (spec.kind === "native" && spec.targetId) {
             const target = this.config.targets.find((t) => t.id === spec.targetId);
             assert(target, 400, "CONFIG", "Target telemetria mancante.");
-            const result2 = await execute({ target, operation: { kind: "telemetry" }, signal, approve: async () => false });
+            const timeout2 = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+            const result2 = await execute({ target, operation: { kind: "telemetry" }, signal: timeout2, approve: async () => false });
+            assert(result2.ok, 502, "TELEMETRY", "Il target non ha completato la lettura.");
             data = normalizeTelemetry(result2.data, { id: node.id });
           } else {
             assert(spec.url, 400, "CONFIG", "URL telemetria mancante.");
             data = await sampleTelemetry({ id: node.id, url: spec.url, secret: spec.secretEnv ? process.env[spec.secretEnv] : void 0, gatewayNodeKey: spec.key }, signal);
           }
-          const previous = this.telemetry.get(node.id), previousNetwork = previous?.details?.network ?? [];
-          const elapsed = data.observedAt && previous?.observedAt ? (Date.parse(data.observedAt) - Date.parse(previous.observedAt)) / 1e3 : 0;
-          const network2 = data.network?.map((n) => {
-            const before = previousNetwork.find((old) => old.name === n.name);
-            const rx = elapsed > 0 && n.rxBytes !== void 0 && before?.rxBytes !== void 0 && n.rxBytes >= before.rxBytes ? (n.rxBytes - before.rxBytes) / elapsed : void 0;
-            const tx = elapsed > 0 && n.txBytes !== void 0 && before?.txBytes !== void 0 && n.txBytes >= before.txBytes ? (n.txBytes - before.txBytes) / elapsed : void 0;
-            return { ...n, rxBytesPerSecond: rx, txBytesPerSecond: tx };
-          });
-          const gpu = data.gpus[0];
-          this.telemetry.set(node.id, { nodeId: node.id, status: data.status, observedAt: data.observedAt, quality: data.quality, cpuPercent: data.cpu.utilization, cpuTempC: data.cpu.temperatureC, ramUsedBytes: data.memory.usedBytes, ramTotalBytes: data.memory.totalBytes, gpuPercent: gpu?.utilization, gpuTempC: gpu?.temperatureC, gpuPowerW: gpu?.powerWatts, gpuMemoryUsedBytes: gpu?.memoryUsedBytes, gpuMemoryTotalBytes: gpu?.memoryTotalBytes, details: { gpus: data.gpus, disk: data.disk, network: network2, probeMs: Date.now() - started, errors: data.errors } });
+          if (signal.aborted) return;
+          const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started);
+          this.telemetry.set(node.id, combined);
+          const source = this.nodeSources.get(node.id);
+          if (source && data.quality === "measured" && data.observedAt) this.persist("node", node.id, source, combined);
         } catch (error) {
-          this.telemetry.set(node.id, { nodeId: node.id, status: "offline", quality: "unknown", error: safeError(error) });
+          if (signal.aborted) return;
+          const previous = this.telemetry.get(node.id);
+          this.telemetry.set(node.id, { ...previous, nodeId: node.id, status: "offline", quality: previous?.quality ?? "unknown", lastAttemptAt: now(), error: safeError(error) });
         }
       }));
+      await linkSamples;
       return [...this.telemetry.values()];
     })();
     try {
@@ -6468,6 +6671,192 @@ function accountUsage(store, user) {
   return { gateway: rows, conversationTurns: [...turns.values()], missionCalls, legacy: legacy2 };
 }
 
+// src/dashboard-usage.ts
+var rates = ["decode_tps", "prefill_tps", "ttft_ms"];
+var DashboardUsage = class {
+  db;
+  cached;
+  constructor(db) {
+    this.db = db;
+    db.exec(`CREATE TEMP VIEW IF NOT EXISTS dashboard_calls AS
+            SELECT 'api' AS source,id AS receipt,created,owner,route,input_tokens,output_tokens,
+                   total_ms,ttft_ms,decode_tps,prefill_tps FROM inference_usage
+            UNION ALL
+            SELECT 'harness',id,created,owner,json_extract(data,'$.data.routeId'),
+                   json_extract(data,'$.data.inputTokens'),json_extract(data,'$.data.outputTokens'),
+                   json_extract(data,'$.data.durationMs'),json_extract(data,'$.data.ttftMs'),
+                   json_extract(data,'$.data.decodeTokensPerSecond'),json_extract(data,'$.data.prefillTokensPerSecond')
+            FROM events WHERE json_extract(data,'$.type')='inference.completed'`);
+  }
+  observations(filter, limit) {
+    return this.db.prepare(`SELECT source,receipt,created,total_ms,ttft_ms,decode_tps,prefill_tps
+            FROM dashboard_calls WHERE ${filter} ORDER BY created DESC,source,receipt DESC LIMIT ?`).all(limit).map((row) => ({
+      id: hash(row.source + "/" + row.receipt).slice(0, 24),
+      source: row.source,
+      created: String(row.created),
+      total_ms: row.total_ms,
+      ttft_ms: row.ttft_ms,
+      decode_tps: row.decode_tps,
+      prefill_tps: row.prefill_tps
+    }));
+  }
+  summarize() {
+    const counts = { api: 0, harness: 0 };
+    let tokens = null;
+    for (const row of this.db.prepare(`SELECT source,count(*) AS calls,
+                CASE WHEN count(input_tokens)+count(output_tokens)>0 THEN coalesce(sum(input_tokens),0)+coalesce(sum(output_tokens),0) END AS tokens
+                FROM dashboard_calls GROUP BY source`).all()) {
+      counts[row.source] = Number(row.calls);
+      if (row.tokens !== null) tokens = (tokens ?? 0) + Number(row.tokens);
+    }
+    const samples = this.observations("decode_tps IS NOT NULL OR prefill_tps IS NOT NULL", 120);
+    const lastMeasured = {};
+    for (const rate of rates) {
+      const [sample] = this.observations(rate + " IS NOT NULL", 1);
+      if (sample && sample[rate] !== null) lastMeasured[rate] = { value: sample[rate], created: sample.created, source: sample.source };
+    }
+    const days = this.db.prepare(`WITH daily AS (
+                SELECT substr(c.created,1,10) AS day,coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0) AS tokens,
+                       CASE WHEN lower(json_extract(m.data,'$.model')) LIKE '%qwen%' THEN 'qwen'
+                            WHEN lower(json_extract(m.data,'$.model')) LIKE '%deepseek%' THEN 'deepseek'
+                            WHEN lower(json_extract(m.data,'$.model')) LIKE '%glm%' THEN 'glm' ELSE 'other' END AS family
+                FROM dashboard_calls c LEFT JOIN entities m ON m.kind='model' AND m.id=c.route
+                WHERE c.created>=date('now','-30 days') AND (c.input_tokens IS NOT NULL OR c.output_tokens IS NOT NULL)
+            ) SELECT day,sum(tokens) AS total,
+              sum(tokens) FILTER (WHERE family='qwen') AS qwen,sum(tokens) FILTER (WHERE family='deepseek') AS deepseek,
+              sum(tokens) FILTER (WHERE family='glm') AS glm,sum(tokens) FILTER (WHERE family='other') AS other FROM daily GROUP BY day ORDER BY day`).all();
+    return {
+      counts,
+      totals: { total_requests: counts.api + counts.harness, total_tokens: tokens },
+      samples: samples.reverse(),
+      latest: this.observations("1", 1)[0] ?? null,
+      lastMeasured,
+      daily_tokens: Object.fromEntries(days.map((row) => [String(row.day), row]))
+    };
+  }
+  snapshot(inFlight, activeRuns) {
+    const revision2 = Number(this.db.prepare("SELECT total_changes() AS n").get()?.n);
+    const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    if (this.cached?.revision !== revision2 || this.cached.day !== day)
+      this.cached = { revision: revision2, day, value: this.summarize() };
+    const { counts, ...stats } = this.cached.value;
+    return {
+      ...stats,
+      source: "gateway",
+      scope: "gateway_api_and_harness",
+      activity: { api: { completed: counts.api, inFlight }, harness: { completed: counts.harness, activeRuns } }
+    };
+  }
+  latestImport(owner) {
+    const row = this.db.prepare(`SELECT json_extract(data,'$.importedAt') AS importedAt,
+                json_extract(data,'$.totals.total_requests') AS total_requests,json_extract(data,'$.totals.total_tokens') AS total_tokens
+            FROM entities WHERE kind='legacy-gateway-usage' AND owner=?
+            ORDER BY json_extract(data,'$.importedAt') DESC,id DESC LIMIT 1`).get(owner);
+    if (row) return { importedAt: row.importedAt, source: "legacy-reported", totals: { total_requests: row.total_requests, total_tokens: row.total_tokens } };
+  }
+  sessions(owner, name) {
+    return this.db.prepare(`SELECT substr(c.created,12,8) AS time,json_extract(e.data,'$.label') AS model,
+                c.input_tokens AS prompt,c.output_tokens AS gen,c.total_ms/1000.0 AS duration,c.decode_tps AS velocity,
+                CASE WHEN c.source='api' THEN 'API' ELSE 'Harness' END AS app
+            FROM dashboard_calls c LEFT JOIN entities e ON e.id=c.route AND e.kind='model'
+            WHERE c.owner=? ORDER BY c.created DESC,c.source,c.receipt DESC LIMIT 15`).all(owner).map((row) => ({ ...row, user: name, status: "COMPLETED" }));
+  }
+};
+
+// src/speculative-telemetry.ts
+function speculativeCounts(text) {
+  const samples = /* @__PURE__ */ new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^llamacpp:spec_decode_num_(accepted_tokens|draft_tokens)_total\s+(\S+)(?:\s+\d+)?\s*$/.exec(line);
+    if (!match) continue;
+    const n = Number(match[2]);
+    if (samples.has(match[1]) || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(match[2]) || !Number.isSafeInteger(n) || n < 0) return;
+    samples.set(match[1], n);
+  }
+  const accepted = samples.get("accepted_tokens"), drafted = samples.get("draft_tokens");
+  if (accepted === void 0 || drafted === void 0 || drafted === 0 || accepted > drafted) return;
+  return { accepted, drafted, percent: 100 * accepted / drafted };
+}
+var SpeculativeTelemetry = class {
+  db;
+  sources = /* @__PURE__ */ new Map();
+  readings = /* @__PURE__ */ new Map();
+  maxAgeMs;
+  constructor(db, providers, intervalMs) {
+    this.db = db;
+    this.maxAgeMs = intervalMs * 2 + 5e3;
+    for (const p of providers) {
+      if (!p.enabled || p.sharedAccount === false || !["local", "cluster"].includes(p.tag ?? "") || !p.activation) continue;
+      const source = hash(JSON.stringify([p.activation.modelsUrl, p.activation.expectedModel]));
+      this.sources.set(p.id, source);
+      const row = db.prepare("SELECT sample FROM hardware_observations WHERE kind='speculative' AND id=? AND source=?").get(p.id, source);
+      if (typeof row?.sample === "string") this.readings.set(p.id, { ...JSON.parse(row.sample), status: "stale" });
+    }
+  }
+  async observe(p, ready, signal) {
+    const source = this.sources.get(p.id), spec = p.activation;
+    if (!source || !spec) return;
+    const stale = () => {
+      const old = this.readings.get(p.id);
+      if (old) this.readings.set(p.id, { ...old, status: "stale" });
+    };
+    if (!ready) {
+      stale();
+      return;
+    }
+    const attempt = AbortSignal.any([signal, AbortSignal.timeout(1800)]);
+    try {
+      const metricsUrl = new URL(spec.modelsUrl);
+      if (metricsUrl.search || metricsUrl.hash || metricsUrl.username || metricsUrl.password || !/\/v1\/models\/?$/.test(metricsUrl.pathname)) {
+        stale();
+        return;
+      }
+      metricsUrl.pathname = metricsUrl.pathname.replace(/\/v1\/models\/?$/, "/metrics");
+      const reply = await pinnedFetch(metricsUrl, { signal: attempt, headers: { accept: "text/plain" } });
+      if (!reply.ok) {
+        await reply.body?.cancel();
+        stale();
+        return;
+      }
+      const counts = speculativeCounts(await readBoundedText(reply, attempt, 128 * 1024));
+      if (!counts) {
+        stale();
+        return;
+      }
+      const identity = await pinnedFetch(new URL(spec.modelsUrl), { signal: attempt });
+      if (!identity.ok) {
+        await identity.body?.cancel();
+        stale();
+        return;
+      }
+      const payload = record(await readJSON(identity, attempt, 128 * 1024));
+      const loaded = Array.isArray(payload.data) ? payload.data.map(record).filter((m) => !["available", "unloaded", "loading", "testing"].includes(String(m.status ?? "").toLowerCase())) : [];
+      if (loaded.length !== 1 || loaded[0].id !== spec.expectedModel) {
+        stale();
+        return;
+      }
+      signal.throwIfAborted();
+      const sample = {
+        providerId: p.id,
+        model: spec.expectedModel,
+        source: "engine-prometheus",
+        window: "engine-lifetime",
+        status: "online",
+        observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        ...counts
+      };
+      this.db.prepare("INSERT INTO hardware_observations(kind,id,source,sample) VALUES('speculative',?,?,?) ON CONFLICT(kind,id) DO UPDATE SET source=excluded.source,sample=excluded.sample").run(p.id, source, JSON.stringify(sample));
+      this.readings.set(p.id, sample);
+    } catch {
+      stale();
+    }
+  }
+  snapshot(providerId) {
+    const samples = [...this.readings.values()].filter((s) => !providerId || s.providerId === providerId).map((s) => Date.now() - Date.parse(s.observedAt) > this.maxAgeMs ? { ...s, status: "stale" } : s);
+    return [...this.sources.keys()].map((id2) => samples.find((s) => s.providerId === id2 && s.status === "online")).find(Boolean) ?? samples.sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0];
+  }
+};
+
 // src/message-limits.ts
 var LARGE_WINDOW_TOKENS = 128e3;
 var STANDARD_MESSAGE_CHARS = 1e5;
@@ -6633,7 +7022,18 @@ function publicBootstrap(version, config2, catalog, store) {
     accounts: [],
     models,
     nodes: config2.nodes.map((n) => ({ id: n.id, label: n.label, kind: n.kind, capabilities: n.capabilities })),
-    links: config2.links.map((l) => ({ id: l.id, from: l.from, to: l.to, label: l.label, status: l.status })),
+    links: catalog.measuredLinks().map((l) => ({
+      id: l.id,
+      from: l.from,
+      to: l.to,
+      label: l.label,
+      status: l.status,
+      rttMs: l.rttMs,
+      rttObservedAt: l.rttObservedAt,
+      rttStatus: l.rttStatus,
+      speedMbps: l.speedMbps,
+      speedObservedAt: l.speedObservedAt
+    })),
     resourceGroups: config2.resourceGroups,
     telemetry: publicTelemetry([...catalog.telemetry.values()]),
     runs: [],
@@ -7710,7 +8110,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         }
         this.catalog.succeeded(account, result2.quota);
         last = { ...resultMetrics(result2), queueMs, contextMs, loadMs };
-        this.emit(run, "inference.completed", "Risposta del modello ricevuta", { routeId: route.id, accountId: account.id, durationMs: last.durationMs, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
+        this.emit(run, "inference.completed", "Risposta del modello ricevuta", { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
         if (result2.usage) {
           totals.inputTokens += result2.usage.inputTokens;
           totals.outputTokens += result2.usage.outputTokens;
@@ -8531,6 +8931,8 @@ var Application = class {
   streams = /* @__PURE__ */ new Map();
   failures = /* @__PURE__ */ new Map();
   inFlightCount = 0;
+  dashboardUsage;
+  speculativeTelemetry;
   readiness = /* @__PURE__ */ new Map();
   samplingEngines = false;
   async refreshEngines() {
@@ -8538,8 +8940,16 @@ var Application = class {
     this.samplingEngines = true;
     try {
       await Promise.allSettled(this.config.providers.filter((p) => p.enabled && p.activation).map(async (p) => {
-        const ready = await isEngineReady(p.activation, this.shutdown.signal);
+        let ready;
+        try {
+          ready = await isEngineReady(p.activation, this.shutdown.signal);
+        } catch {
+          this.readiness.delete(p.id);
+          await this.speculativeTelemetry.observe(p, false, this.shutdown.signal);
+          return;
+        }
         this.readiness.set(p.id, { ready, observedAt: Date.now() });
+        await this.speculativeTelemetry.observe(p, ready, this.shutdown.signal);
       }));
     } finally {
       this.samplingEngines = false;
@@ -8555,6 +8965,8 @@ var Application = class {
     this.config = options.config;
     this.store = new Store(options.directory);
     this.store.recover();
+    this.dashboardUsage = new DashboardUsage(this.store.db);
+    this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
     this.scheduler = new Scheduler(this.config.resourceGroups);
     this.catalog = new Catalog(this.store, this.config, this.scheduler);
     this.knowledge = new Knowledge(this.store);
@@ -8642,7 +9054,7 @@ var Application = class {
         const { telemetry, ...visible } = n;
         return visible;
       }),
-      links: this.config.links,
+      links: this.catalog.measuredLinks(),
       resourceGroups: this.config.resourceGroups,
       telemetry: [...this.catalog.telemetry.values()],
       runs: this.store.all("run").filter((r) => r.ownerId === user.id && ids.has(r.projectId)).slice(0, 200),
@@ -8688,12 +9100,8 @@ var Application = class {
         status: this.engineStatus(p.id),
         load: this.catalog.loadMonitor.snapshot(this.config.providers).find((l) => l.providerId === p.id)?.status ?? "unknown"
       })),
-      stats: {
-        totals: this.store.db.prepare("SELECT count(*) AS total_requests, CASE WHEN count(input_tokens)+count(output_tokens)>0 THEN coalesce(sum(input_tokens),0)+coalesce(sum(output_tokens),0) END AS total_tokens FROM inference_usage").get(),
-        source: "gateway",
-        scope: "gateway_api",
-        latest: this.store.db.prepare("SELECT created,total_ms,ttft_ms,decode_tps,prefill_tps FROM inference_usage ORDER BY created DESC LIMIT 1").get() ?? null
-      }
+      speculative: this.speculativeTelemetry.snapshot(),
+      stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size)
     };
   }
   changed(user, projectId) {
@@ -8775,26 +9183,19 @@ var Application = class {
       const active2 = this.activeEngines();
       const strix = active2.find((e) => e.providerId.startsWith("strix-"))?.providerId.slice(6);
       const cuda = active2.find((e) => e.providerId.startsWith("cuda-"))?.providerId.slice(5);
-      const latest = this.store.db.prepare("SELECT ttft_ms,decode_tps,prefill_tps FROM inference_usage ORDER BY created DESC LIMIT 1").get();
+      const { lastMeasured } = state.stats;
       const actor = this.guestOrUser(req);
-      const stats = state.stats;
-      stats.daily_tokens = Object.fromEntries(this.store.db.prepare(`
-                SELECT substr(u.created,1,10) AS day,sum(coalesce(input_tokens,0)+coalesce(output_tokens,0)) AS total,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%qwen%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS qwen,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%deepseek%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS deepseek,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%glm%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS glm
-                FROM inference_usage u LEFT JOIN entities e ON e.id=u.route WHERE u.created>=date('now','-30 days') AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)
-                GROUP BY 1 ORDER BY 1`).all().map((r) => [String(r.day), r]));
-      stats.recent_sessions = actor.isGuest ? [] : this.store.db.prepare(`
-                SELECT substr(u.created,12,8) AS time,json_extract(e.data,'$.label') AS model,u.input_tokens AS prompt,u.output_tokens AS gen,u.total_ms/1000.0 AS duration,u.decode_tps AS velocity
-                FROM inference_usage u LEFT JOIN entities e ON e.id=u.route WHERE u.owner=? ORDER BY u.created DESC LIMIT 15`).all(actor.user.id).map((row) => ({ ...row, user: actor.user.name, app: "API", status: "COMPLETED" }));
+      const recent_sessions = actor.isGuest ? [] : this.dashboardUsage.sessions(actor.user.id, actor.user.name);
+      const legacy2 = actor.isGuest ? void 0 : this.dashboardUsage.latestImport(actor.user.id);
       json(res, 200, {
         ...state,
+        links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
+        stats: { ...state.stats, recent_sessions, legacy: legacy2 },
         active_model: strix ?? cuda ?? active2[0]?.label ?? null,
         activeEngines: active2,
         active_strix: strix ?? null,
         active_aireward: cuda === "qwen" ? "qwen38-strata" : cuda === "deepseek" ? "ds41-strata" : cuda === "glm" ? "glm-5.3-flash" : null,
-        speeds: { decode_tps: latest?.decode_tps ?? null, prefill_tps: latest?.prefill_tps ?? null, ttft_ms: latest?.ttft_ms ?? null, dspark_acc: null },
+        speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
         in_flight: this.inFlightCount,
         server_time: now(),
         upstreamTelemetry: state.telemetry
@@ -9456,6 +9857,7 @@ var Application = class {
     }
     const files = {
       "/static/style.css": ["../classic/style.css", "text/css; charset=utf-8"],
+      "/static/hud.js": ["../classic/hud.js", "text/javascript; charset=utf-8"],
       "/static/app.js": ["../classic/app.js", "text/javascript; charset=utf-8"],
       "/static/assets/strix_halo_dual_cluster.jpg": ["../classic/assets/strix_halo_dual_cluster.jpg", "image/jpeg"],
       "/static/assets/strix_halo_die_schematic.jpg": ["../classic/assets/strix_halo_die_schematic.jpg", "image/jpeg"],

@@ -51,9 +51,10 @@ La home è il cockpit del Gateway originale. Puoi osservare i due Strix, il nodo
 |---|---|
 | Nodi e sensori | Carico, memoria, temperatura e potenza dipendono dai sensori esposti dal nodo. L’interfaccia distingue un valore osservato pari a zero da una misura assente. |
 | Motore attivo e richieste in corso | Aiutano a capire se l’attesa deriva da una risorsa occupata o dall’avvio del motore. La topologia configurata descrive le connessioni note all’operatore. |
+| Oscilloscopio CRT | **Inferenza** confronta le velocità misurate sulle API e nell’harness. **Rete** segue i ping USB4 e LAN anche a GPU ferme. L’ultima misura resta datata quando la sorgente si interrompe. |
 | Primo token, prefill e decode | Descrivono fasi diverse della generazione. I valori dipendono da motore, modello, contesto e dettagli restituiti dall’upstream. |
 | Statistiche del gateway | Le richieste alla facciata API hanno contatori propri. Per le chiamate degli agenti e l’uso per account apri **Consumi** nella Control Room. |
-| Accesso e preferenze | L’HUD supporta italiano e inglese. Tema ed effetti seguono la scelta dell’utente. La modalità ospite usa la proiezione pubblica quando abilitata. Lo switch manuale del motore richiede autorizzazione. |
+| Accesso e preferenze | L’HUD e la Control Room offrono italiano e inglese. Il tema iniziale segue il sistema e il pulsante sole/luna permette di cambiarlo. La modalità ospite usa la proiezione pubblica quando abilitata. Lo switch manuale del motore richiede autorizzazione. |
 
 [Guida alla dashboard e ai suoi comandi](docs/GUIDA-PRODOTTO.md#hud)
 

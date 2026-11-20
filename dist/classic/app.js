@@ -12,9 +12,14 @@ let themePreference = 'system';
 let motionPreference = 'on';
 let appearanceRevision = 0;
 let appearanceQueue = Promise.resolve();
-let currentLang = localStorage.getItem('yed1z_lang') || 'it';
+let currentLang = localStorage.getItem('yed1z_lang') === 'en' ? 'en' : 'it';
 let currentInspectorView = 'cluster'; // 'cluster' | 'die'
 let lastTelemetry = null;
+let feedConnected = false;
+let feedRevision = 0;
+let fetchingRevision = null;
+const MONITOR_LOCK_KEY = 'yed1z_hud_locked';
+let publicMonitorOnly = sessionStorage.getItem(MONITOR_LOCK_KEY) === 'true';
 let animationFrameId = null;
 
 // ============================================================================
@@ -23,7 +28,9 @@ let animationFrameId = null;
 const I18N = {
   it: {
     sys_utc: 'SYS_UTC:',
-    crt_fx: 'CRT FX:',
+    scope_inference: 'Inferenza', scope_network: 'Rete',
+    other: 'Altri',
+    cuda_routes: 'Apri un modello RTX 3090 in Control Room',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'ARBITRAGGIO PRINCIPALE:',
     sec1_name: 'TOPOLOGIA CLUSTER 4D & PIPELINE ARBITRAGGIO TEMPO REALE',
@@ -50,7 +57,7 @@ const I18N = {
     btn_view_cluster: 'VISTA DUAL CHASSIS',
     btn_view_die: 'BLUEPRINT DIE SILICIO',
     hs_node01: 'NODO 01 (PRIMARIO)',
-    hs_usb4: 'INTERCONNESSIONE USB4 40Gbps',
+    hs_usb4: 'INTERCONNESSIONE USB4',
     hs_node02: 'NODO 02 (WORKER)',
     matrix_badge: 'PIANO DI CONTROLLO',
     matrix_title: 'MATRICE DI ARBITRAGGIO MOTORI',
@@ -85,7 +92,9 @@ const I18N = {
   },
   en: {
     sys_utc: 'SYS_UTC:',
-    crt_fx: 'CRT FX:',
+    scope_inference: 'Inference', scope_network: 'Network',
+    other: 'Other',
+    cuda_routes: 'Open an RTX 3090 model in Control Room',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'MASTER ARBITRATION:',
     sec1_name: '4D CLUSTER TOPOLOGY & REAL-TIME ARBITRATION PIPELINE',
@@ -112,7 +121,7 @@ const I18N = {
     btn_view_cluster: 'DUAL CHASSIS VIEW',
     btn_view_die: 'SILICON DIE BLUEPRINT',
     hs_node01: 'NODE 01 (PRIMARY)',
-    hs_usb4: '40Gbps USB4 INTERCONNECT',
+    hs_usb4: 'USB4 INTERCONNECT',
     hs_node02: 'NODE 02 (WORKER)',
     matrix_badge: 'CONTROL PLANE',
     matrix_title: 'ENGINE ARBITRATION MATRIX',
@@ -165,6 +174,9 @@ function applyLanguage(lang) {
     }
   });
 
+  updateThemeButton();
+  if (lastTelemetry) updateHUD(lastTelemetry);
+
   // Dynamic status updates
   const badgeText = document.getElementById('badge-auth-text');
   const btnAuthLabel = document.getElementById('btn-auth-label');
@@ -177,6 +189,9 @@ function applyLanguage(lang) {
 }
 
 function initLanguage() {
+  window.addEventListener('storage', event => {
+    if (event.key === 'yed1z_lang' || event.key === null) applyLanguage(localStorage.getItem('yed1z_lang') === 'en' ? 'en' : 'it');
+  });
   const langBtn = document.getElementById('lang-toggle-btn');
   if (langBtn) {
     langBtn.addEventListener('click', () => {
@@ -203,12 +218,19 @@ function applyAppearance() {
   document.documentElement.dataset.theme = currentTheme;
   document.documentElement.dataset.motion = crtActive ? 'on' : 'off';
   document.body.classList.toggle('crt-active', crtActive);
-  document.getElementById('theme-toggle').value = themePreference;
-  const crtBtn = document.getElementById('crt-toggle-btn');
-  crtBtn.setAttribute('aria-pressed', String(crtActive));
-  crtBtn.disabled = reducedMotion.matches;
-  document.getElementById('crt-mode-label').textContent = crtActive ? 'ON' : 'OFF';
-  if (lastTelemetry?.stats) renderTokensChart(lastTelemetry.stats.daily_tokens || {});
+  updateThemeButton();
+  if (lastTelemetry) updateHUD(lastTelemetry);
+}
+
+function updateThemeButton() {
+  const button = document.getElementById('theme-toggle');
+  const next = currentTheme === 'dark' ? 'light' : 'dark';
+  const follow = next === (systemDark.matches ? 'dark' : 'light');
+  const label = currentLang === 'it'
+    ? (next === 'light' ? 'Attiva il tema chiaro' : 'Attiva il tema scuro') + (follow ? ' · segui il sistema' : '')
+    : (next === 'light' ? 'Use light theme' : 'Use dark theme') + (follow ? ' · follow system' : '');
+  button.setAttribute('aria-label',label);
+  button.title = label;
 }
 
 function updateAppearance(change) {
@@ -226,9 +248,11 @@ function updateAppearance(change) {
 
 function syncAppearance(change) {
   if (change) { appearanceRevision++; updateAppearance(change); }
+  if (publicMonitorOnly) return;
   const revision = appearanceRevision;
   appearanceQueue = appearanceQueue.then(async () => {
     try {
+      if (publicMonitorOnly) return;
       const options = change ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) } : { cache: 'no-store' };
       const response = await fetch('/api/me/appearance', options);
       const saved = response.ok ? await response.json() : undefined;
@@ -238,8 +262,10 @@ function syncAppearance(change) {
 }
 
 function initThemeAndCrt() {
-  document.getElementById('theme-toggle').addEventListener('change', event => syncAppearance({ theme: event.target.value }));
-  document.getElementById('crt-toggle-btn').addEventListener('click', () => syncAppearance({ motion: motionPreference === 'on' ? 'off' : 'on' }));
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const next = currentTheme === 'dark' ? 'light' : 'dark';
+    syncAppearance({theme: next === (systemDark.matches ? 'dark' : 'light') ? 'system' : next});
+  });
   systemDark.addEventListener('change', applyAppearance);
   reducedMotion.addEventListener('change', applyAppearance);
   window.addEventListener('storage', event => {
@@ -283,7 +309,7 @@ function initInspectorSwitcher() {
       imgEl.src = '/static/assets/strix_halo_dual_cluster.jpg';
       imgEl.style.opacity = '1';
       if (hs01) { hs01.querySelector('.hs-label').textContent = 'NODE 01 (PRIMARY)'; hs01.style.top = '32%'; hs01.style.left = '14%'; }
-      if (hsUsb) { hsUsb.querySelector('.hs-label').textContent = '40Gbps USB4 INTERCONNECT'; hsUsb.style.top = '58%'; hsUsb.style.left = '32%'; }
+      if (hsUsb) { hsUsb.querySelector('.hs-label').textContent = 'USB4 INTERCONNECT'; hsUsb.style.top = '58%'; hsUsb.style.left = '32%'; }
       if (hs02) { hs02.querySelector('.hs-label').textContent = 'NODE 02 (WORKER)'; hs02.style.top = '32%'; hs02.style.left = '62%'; }
     }, 150);
   });
@@ -483,28 +509,7 @@ function init4DTesseract() {
 }
 
 // ============================================================================
-// 4. CRT PHOSPHOR OSCILLOSCOPE CANVAS (CH1: TOKEN WAVE, CH2: BUS JITTER)
-// ============================================================================
-const samples = [];
-function drawSamples(latest) {
-  const canvas = document.getElementById('osc-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (latest && samples.at(-1)?.created !== latest.created) samples.push(latest);
-  if (samples.length > 80) samples.shift();
-  for (const [field, color] of [['decode_tps','#00ff88'], ['prefill_tps','#00f2fe']]) {
-    const max = Math.max(1, ...samples.map(s => s[field] || 0));
-    ctx.strokeStyle = ctx.fillStyle = color; ctx.beginPath();
-    samples.forEach((sample, i) => {
-      if (!Number.isFinite(sample[field])) return;
-      const x = 4 + i * (canvas.width-8) / Math.max(1,samples.length-1);
-      const y = canvas.height - 3 - sample[field] / max * (canvas.height-8);
-      ctx.lineTo(x,y); ctx.fillRect(x-1,y-1,2,2);
-    });
-    ctx.stroke();
-  }
-}
+// 4. Analog gauges
 function drawAnalogDial(canvasId, value, minVal, maxVal, unit, warnVal, critVal) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -545,12 +550,13 @@ function drawAnalogDial(canvasId, value, minVal, maxVal, unit, warnVal, critVal)
   if (value >= critVal) arcColor = isDark ? '#ff3366' : '#e11d48';
   else if (value >= warnVal) arcColor = isDark ? '#ffb000' : '#d97706';
 
-  // Active Colored Arc
-  ctx.beginPath();
-  ctx.arc(center, center, radius - 6, startAngle, currentAngle);
-  ctx.strokeStyle = arcColor;
-  ctx.lineWidth = 6;
-  ctx.stroke();
+  if (Number.isFinite(value)) {
+    ctx.beginPath();
+    ctx.arc(center, center, radius - 6, startAngle, currentAngle);
+    ctx.strokeStyle = arcColor;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  }
 
   // Tick Marks (8 major ticks)
   for (let i = 0; i <= 8; i++) {
@@ -570,10 +576,13 @@ function drawAnalogDial(canvasId, value, minVal, maxVal, unit, warnVal, critVal)
     ctx.stroke();
   }
 
+  // A missing tachometer leaves the scale visible without a needle.
+  if (!Number.isFinite(value)) return;
+
   // Rotating Needle Pointer
   ctx.save();
   ctx.translate(center, center);
-  ctx.rotate(currentAngle);
+  ctx.rotate(currentAngle + Math.PI / 2);
 
   // Needle Body
   ctx.beginPath();
@@ -639,17 +648,12 @@ function renderTokensChart(daily) {
     ctx.fillStyle = currentTheme === 'dark' ? '#64748b' : '#94a3b8';
     ctx.font = '11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('No historical token data recorded', width / 2, height / 2);
+    ctx.fillText(currentLang === 'it' ? 'Nessun consumo di token registrato' : 'No token usage recorded', width / 2, height / 2);
     return;
   }
 
-  let maxTokens = 1000;
-  dates.forEach(d => {
-    const sum = (daily[d].deepseek || 0) + (daily[d].qwen || 0);
-    if (sum > maxTokens) maxTokens = sum;
-  });
-  maxTokens = Math.ceil(maxTokens * 1.15);
-
+  const series = dates.map(day => ClassicHud.dailyBreakdown(daily[day]));
+  const maxTokens = Math.max(1, ...series.map(parts => parts.reduce((sum, value) => sum + value, 0))) * 1.1;
   const paddingLeft = 45;
   const paddingRight = 15;
   const paddingTop = 20;
@@ -681,79 +685,66 @@ function renderTokensChart(daily) {
 
   // Draw Bars
   const slotW = chartW / dates.length;
-  const barW = Math.max(12, Math.min(34, slotW * 0.55));
+  const barW = Math.max(1, Math.min(34, slotW * 0.65));
 
   dates.forEach((dateStr, i) => {
-    const dsTok = daily[dateStr].deepseek || 0;
-    const qwenTok = daily[dateStr].qwen || 0;
-
     const x = Math.round(paddingLeft + i * slotW + (slotW - barW) / 2);
-    const dsH = Math.round((dsTok / maxTokens) * chartH);
-    const qwenH = Math.round((qwenTok / maxTokens) * chartH);
-    const yBase = paddingTop + chartH;
-
-    // DeepSeek portion (Cyan)
-    if (dsH > 0) {
-      ctx.fillStyle = isDark ? '#00f2fe' : '#0284c7';
-      ctx.fillRect(x, yBase - dsH, barW, dsH);
-    }
-
-    // Qwen portion (Purple stacked)
-    if (qwenH > 0) {
-      ctx.fillStyle = isDark ? '#c084fc' : '#9333ea';
-      ctx.fillRect(x, yBase - dsH - qwenH, barW, qwenH);
-    }
+    const colors = isDark ? ['#00f2fe','#c084fc','#00ff88','#ffb000'] : ['#0284c7','#9333ea','#059669','#b45309'];
+    let baseline = paddingTop + chartH;
+    series[i].forEach((tokens,index) => {
+      const h = chartH*tokens/maxTokens;
+      baseline -= h;
+      ctx.fillStyle = colors[index];
+      if (h > 0) ctx.fillRect(x,baseline,barW,h);
+    });
 
     // Date Label
     ctx.fillStyle = textColor;
     ctx.font = '9px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     const shortDate = dateStr.slice(5);
-    ctx.fillText(shortDate, x + barW / 2, height - paddingBottom + 14);
+    if (i % Math.max(1, Math.ceil(44 / slotW)) === 0) ctx.fillText(shortDate, x + barW / 2, height - paddingBottom + 14);
   });
 }
 
 // ============================================================================
 // 8. TELEMETRY DATA POLLER & HUD UPDATE ENGINE
 // ============================================================================
+function retainPublicTelemetry(data) {
+  return data && {...data, links: (data.links || []).map(({address,subnet,...reading}) => reading),
+    stats: {...data.stats, recent_sessions: []}};
+}
+
 async function fetchTelemetry() {
+  const revision = feedRevision;
+  if (fetchingRevision === revision) return;
+  fetchingRevision = revision;
   try {
-    const res = await fetch('/api/telemetry', { cache: 'no-store' });
+    const res = await fetch('/api/telemetry', {
+      cache: 'no-store', credentials: publicMonitorOnly ? 'omit' : 'same-origin', signal: AbortSignal.timeout(8000)
+    });
+    if (revision !== feedRevision) return;
+    if (res.status === 401 || res.status === 403) { lastTelemetry = null; ClassicHud.forgetNetwork(); }
     if (!res.ok) throw Error('Telemetry unavailable');
-    const data = await res.json();
-    setText('control-status-pill', 'ONLINE');
-    lastTelemetry = data;
-    updateHUD(data);
-  } catch (err) {
-    updateHUD({}); setText('control-status-pill', 'OFFLINE');
+    const snapshot = await res.json();
+    if (revision !== feedRevision) return;
+    lastTelemetry = publicMonitorOnly ? retainPublicTelemetry(snapshot) : snapshot;
+    feedConnected = true;
+  } catch {
+    if (revision !== feedRevision) return;
+    feedConnected = false;
+    lastTelemetry = retainPublicTelemetry(lastTelemetry);
+  } finally {
+    if (fetchingRevision === revision) fetchingRevision = null;
   }
+  updateHUD(lastTelemetry || {});
 }
 
 function updateHUD(data) {
-  const fmt = (v, unit = '', factor = 1) => Number.isFinite(v) ? Number((v / factor).toFixed(1)) + unit : '—';
-  const latest = data.stats?.latest;
   const engines = data.engines || [];
-  setText('active-model-title', engines.filter(e => e.status === 'ready').map(e => e.label).join(' + ') || '—');
-  for (const [key, value, unit] of [
-    ['wf-inflight-val',data.in_flight,' REQ'],['wf-tps-val',latest?.decode_tps,' tok/s'],['osc-decode-val',latest?.decode_tps,' TPS'],
-    ['osc-prefill-val',latest?.prefill_tps,' TPS'],['wf-ttft-val',latest?.ttft_ms,' ms'],['wf-acc-val',null,'%'],['osc-acc-val',null,'%'],
-    ['link-rtt-val',null,' ms'],['lan-rtt-val',null,' ms'],['total-tokens-badge',data.stats?.totals?.total_tokens,'']
-  ]) setText(key,fmt(value,unit));
-  drawSamples(latest);
-  for (const [prefix,id] of [['node01','strix01'],['node02','strix02'],['aireward','aireward']]) {
-    const n = (data.upstreamTelemetry || []).find(n => n.nodeId === id) || {};
-    for (const [suffix,v,unit] of [['temp-val',n.cpuTempC,'°C'],['gpu-temp',n.gpuTempC,'°C'],['gpu-temp-val',n.gpuTempC,'°C'],['cpu-temp-val',n.cpuTempC,'°C'],['power-val',n.gpuPowerW,' W'],['gpu-load',n.gpuPercent,'%'],['fan-val',null,''],['nvme-temp',null,''],['sclk',null,'']])
-      setText(prefix+'-'+suffix,fmt(v,unit));
-    for (const [key,used,total] of [['ram',n.ramUsedBytes,n.ramTotalBytes],['disk',n.diskUsedBytes,n.diskTotalBytes],['vram',n.gpuMemoryUsedBytes,n.gpuMemoryTotalBytes]]) {
-      setText(prefix+'-'+key+'-text',fmt(used,'',2**30)+' / '+fmt(total,' GiB',2**30)); renderLedBar(prefix+'-'+key+'-leds',total ? used*100/total : 0);
-    }
-    for (const [key,v,max,unit] of [['temp',n.cpuTempC,105,'°C'],['cpu-temp',n.cpuTempC,105,'°C'],['gpu-temp',n.gpuTempC,100,'°C'],['power',n.gpuPowerW,350,'W']]) {
-      const dial='dial-'+prefix+'-'+key;
-      if(Number.isFinite(v)) drawAnalogDial(dial,v,0,max,unit,max*.82,max*.93);
-      else {const canvas=document.getElementById(dial);canvas?.getContext('2d').clearRect(0,0,canvas.width,canvas.height);}
-    }
-    const alert=document.getElementById(prefix+'-alert-pill');if(alert){alert.textContent=(n.status || 'unknown').toUpperCase();alert.className='alert-pill-retro alert-'+(n.status==='online'?'healthy':'warn');}
-  }
+  setText('control-status-pill', feedConnected ? 'ONLINE' : 'OFFLINE');
+  document.getElementById('control-status-pill').className = 'alert-pill-retro alert-'+(feedConnected ? 'healthy' : 'warn');
+  ClassicHud.readings(data,currentLang,feedConnected,drawAnalogDial,renderLedBar);
   updateMatrixButtons(data);
   setText('cfs-active-summary', engines.map(e=>e.label+' · '+e.status).join(' | ') || '—');
   renderTokensChart(data.stats?.daily_tokens || {});
@@ -795,8 +786,12 @@ function isAdminUnlocked() {
 function setAdminUnlocked(unlocked, token = null) {
   currentAdminToken = unlocked && token ? token.trim() : null;
   if (unlocked && currentAdminToken) {
+    publicMonitorOnly = false;
+    sessionStorage.removeItem(MONITOR_LOCK_KEY);
+    feedRevision++;
     sessionStorage.setItem(ADMIN_STORAGE_KEY, currentAdminToken);
     syncAppearance();
+    fetchTelemetry();
   } else {
     sessionStorage.removeItem(ADMIN_STORAGE_KEY);
   }
@@ -848,10 +843,11 @@ function setAdminUnlocked(unlocked, token = null) {
 
 async function verifySavedAdminToken() {
   const token = sessionStorage.getItem(ADMIN_STORAGE_KEY);
-  if (!token) {
+  if (!token || publicMonitorOnly) {
     setAdminUnlocked(false);
     return;
   }
+  const revision = feedRevision;
   try {
     const res = await fetch('/api/auth/verify', {
       method: 'POST',
@@ -862,13 +858,14 @@ async function verifySavedAdminToken() {
       body: JSON.stringify({ admin_key: token })
     });
     const data = await res.json();
+    if (revision !== feedRevision) return;
     if (res.ok && data.ok) {
       setAdminUnlocked(true, token);
     } else {
       setAdminUnlocked(false);
     }
   } catch (e) {
-    setAdminUnlocked(false);
+    if (revision === feedRevision) setAdminUnlocked(false);
   }
 }
 
@@ -881,16 +878,14 @@ function handleAuthToggleClick() {
 }
 
 function lockAdminSession() {
+  publicMonitorOnly = true;
+  sessionStorage.setItem(MONITOR_LOCK_KEY,'true');
+  feedRevision++;
+  appearanceRevision++;
   setAdminUnlocked(false);
-  const pill = document.getElementById('control-status-pill');
-  if (pill) {
-    pill.className = 'alert-pill-retro alert-healthy';
-    pill.textContent = 'GUEST (LOCKED)';
-  }
-  const summary = document.getElementById('cfs-active-summary');
-  if (summary) {
-    summary.textContent = 'OPERATOR LOCK ENGAGED · READ-ONLY MODE ACTIVE';
-  }
+  lastTelemetry = retainPublicTelemetry(lastTelemetry);
+  updateHUD(lastTelemetry || {});
+  fetchTelemetry();
 }
 
 function openAdminModal(pendingAction = null) {
@@ -1042,7 +1037,7 @@ async function switchModel(target, model) {
     });
 
     if (res.status === 401) {
-      setAdminUnlocked(false);
+      lockAdminSession();
       openAdminModal({ target, model });
       if (pill) {
         pill.className = 'alert-pill-retro alert-crit';
@@ -1080,7 +1075,9 @@ function renderSessionsTable(sessions) {
   if (!tbody) return;
 
   if (!sessions || sessions.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="10" class="text-center py-4" style="color:var(--text-muted)">No active sessions logged. Ready for GitHub Copilot Chat queries!</td></tr>`;
+    const row = document.createElement('tr'), cell = document.createElement('td');
+    cell.colSpan = 9; cell.textContent = currentLang === 'it' ? 'Nessuna sessione personale visibile.' : 'No personal sessions visible.';
+    row.append(cell); tbody.replaceChildren(row);
     return;
   }
 
@@ -1131,7 +1128,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initLanguage();
   initInspectorSwitcher();
   init4DTesseract();
-  drawSamples(null);
+  for (const mode of ['throughput','network']) {
+    document.getElementById('scope-'+mode).addEventListener('click', () => {
+      ClassicHud.chooseScope(mode); updateHUD(lastTelemetry || {});
+    });
+  }
+  ClassicHud.readings({},currentLang,false,drawAnalogDial,renderLedBar);
   verifySavedAdminToken();
 
   // Escape key closes admin modal
@@ -1147,7 +1149,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.addEventListener('resize', () => {
     if (lastTelemetry && lastTelemetry.stats) {
-      renderTokensChart(lastTelemetry.stats.daily_tokens || {});
+      updateHUD(lastTelemetry);
     }
   });
 });

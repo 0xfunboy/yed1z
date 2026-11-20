@@ -38,9 +38,13 @@ Nel pannello di controllo scegli la famiglia sul gruppo Strix o sul gruppo CUDA.
 
 ### Analitiche e aspetto dell’HUD
 
-Il grafico giornaliero riassume i token misurati negli ultimi 30 giorni dalla facciata API. Le righe delle richieste riportano modello, token di input e output, durata e velocità quando disponibili. La tabella delle sessioni presenta fino a 15 richieste recenti della propria identità autenticata. L’aggregato pubblico riguarda la facciata API. Per sommare il lavoro degli agenti di un progetto apri **Consumi**.
+L’oscilloscopio offre due viste. **Inferenza** disegna prefill e decode dei completamenti API e harness che riportano la velocità. **Rete** segue il ping USB4 e LAN in millisecondi mentre il monitor è aperto, anche con le GPU a riposo. Il tooltip della percentuale speculativa riporta quanti token proposti dal modello draft sono stati accettati dall’avvio del motore osservato. Se un probe si interrompe, il monitor conserva il valore precedente con la sua data. Per un sensore mai letto mostra la misura mancante. Sui due Strix il kernel attuale espone temperatura e clock, mentre gli RPM della ventola EC restano indisponibili. Sulla RTX anche lo 0% della ventola è una misura valida.
 
-Il controllo lingua alterna italiano e inglese nell’HUD storico. Puoi impostare il tema chiaro, scuro o di sistema e attivare gli effetti CRT. In Control Room apri **Aspetto** per impostare tema e movimento anche nell’editor. Per l’utente autenticato le preferenze di aspetto si ritrovano sul coordinator. Con movimento ridotto richiesto dal sistema gli effetti restano disattivati. L’interfaccia del progetto e il wizard sono in italiano.
+Il grafico giornaliero riassume i token osservati su API e harness; ogni chiamata modello di una missione contribuisce una volta. Il registro personale mostra fino a 15 completamenti con modello, token, durata e velocità disponibili. Il proprietario dell’archivio importato vede separatamente i totali storici e la data dell’importazione. Apri **Consumi** in Control Room per il dettaglio per account e rotta.
+
+Usa **IT / EN** nell’intestazione del monitor o della Control Room. Il browser conserva la lingua quando passi da una pagina all’altra. Il pannello VS Code conserva la propria preferenza. Con la lingua cambiano anche wizard, descrizioni e date nell’interfaccia del progetto. L’icona sole/luna alterna il tema. Il tema iniziale segue il sistema e torna a seguirlo quando selezioni il colore del sistema. In Control Room apri **Aspetto** per regolare anche il movimento. La preferenza di sistema per il movimento ridotto ha priorità.
+
+Il collaudo pubblico include sensori dei tre nodi, traffico API, una conversazione harness e una disconnessione simulata nella sola scheda Firefox. [Misure e prove del 20 novembre 2026](evidence/operations/hud-2026-11-20.json)
 
 <a id="accesso"></a>
 ## Accesso, utenti e ruoli

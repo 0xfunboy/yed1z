@@ -1,0 +1,239 @@
+{
+  "observedAt": "2026-11-20T07:12:58.645Z",
+  "production": {
+    "health": [
+      "coordinator",
+      "inference"
+    ],
+    "serverSha256": "5fcab34ab87ec87370b89cc6cf107c587dfceda1c71871ce1430b6f466406546",
+    "runnerSha256": "90407cc6323d576c065711f17863a372b8f34dc35dd960fbff343bfe3508ebe8",
+    "publicAssetHashesVerified": {
+      "/": [
+        {
+          "path": "/static/style.css?v=efab0d52d6fa6529",
+          "sha256": "efab0d52d6fa652928e27c9eb241972e7a522184b202908f9cb3ed533d23dd66"
+        },
+        {
+          "path": "/static/hud.js?v=36bd13460a1ec1fb",
+          "sha256": "36bd13460a1ec1fba469bd0298712d9c3304556b044ba8014f68af126447d6e8"
+        },
+        {
+          "path": "/static/app.js?v=f6014b5c6df31285",
+          "sha256": "f6014b5c6df31285a9a403ac344c99591e134d12ca872465538c7e08ca1656cd"
+        }
+      ],
+      "/control": [
+        {
+          "path": "/assets/style.css?v=42dd9b349a29312a",
+          "sha256": "42dd9b349a29312a86440d00d1be54f674aa8224a3ece5da13a2bd84e73431ec"
+        },
+        {
+          "path": "/assets/app.js?v=24894a1c364a7b4f",
+          "sha256": "24894a1c364a7b4f0cee710b80ab7c2b1e5cab48ef36b59efc519b3784709c24"
+        }
+      ],
+      "/cockpit": [
+        {
+          "path": "/assets/cockpit.css?v=f8d1e21f694ff1f1",
+          "sha256": "f8d1e21f694ff1f15375747d6558e6f939453d532182bf8370abbdc4eb05485f"
+        },
+        {
+          "path": "/assets/cockpit.js?v=79dc78da7c72799a",
+          "sha256": "79dc78da7c72799ac058f9329163b0fb0736b284eb73570fb28151dc30c1b157"
+        }
+      ]
+    }
+  },
+  "publicDashboard": {
+    "hardware": [
+      {
+        "nodeId": "strix01",
+        "status": "online",
+        "observedAt": "2026-11-20T07:12:55.982Z",
+        "gpuTempC": 36,
+        "gpuClockMHz": 602,
+        "diskTotalBytes": 1966736678912,
+        "nvmeTempC": 27.85
+      },
+      {
+        "nodeId": "strix02",
+        "status": "online",
+        "observedAt": "2026-11-20T07:12:56.234Z",
+        "gpuTempC": 29,
+        "gpuClockMHz": 600,
+        "diskTotalBytes": 1966736678912,
+        "nvmeTempC": 24.85
+      },
+      {
+        "nodeId": "aireward",
+        "status": "online",
+        "observedAt": "2026-11-20T07:12:56.341Z",
+        "gpuTempC": 47,
+        "gpuClockMHz": 210,
+        "gpuFanPercent": 0,
+        "diskTotalBytes": 1964618686464,
+        "nvmeTempC": 40.85
+      }
+    ],
+    "links": [
+      {
+        "id": "tb",
+        "from": "strix01",
+        "to": "strix02",
+        "label": "Thunderbolt · configurato",
+        "status": "configured",
+        "rttMs": 0.629,
+        "rttObservedAt": "2026-11-20T07:12:55.859Z",
+        "rttStatus": "online",
+        "speedMbps": 40000,
+        "speedObservedAt": "2026-11-20T07:12:55.859Z"
+      },
+      {
+        "id": "lan",
+        "from": "strix01",
+        "to": "aireward",
+        "label": "LAN · configurata",
+        "status": "configured",
+        "rttMs": 0.583,
+        "rttObservedAt": "2026-11-20T07:12:55.856Z",
+        "rttStatus": "online",
+        "speedMbps": 100,
+        "speedObservedAt": "2026-11-20T07:12:55.856Z"
+      }
+    ],
+    "privateLinksOnlyForAuthenticated": true,
+    "scope": {
+      "samples": 103,
+      "observedActivity": {
+        "api": {
+          "completed": 115,
+          "inFlight": 0
+        },
+        "harness": {
+          "completed": 24,
+          "activeRuns": 0
+        }
+      },
+      "speculative": {
+        "providerId": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "source": "engine-prometheus",
+        "window": "engine-lifetime",
+        "status": "online",
+        "observedAt": "2026-11-20T07:12:55.860Z",
+        "accepted": 4530,
+        "drafted": 7092,
+        "percent": 63.87478849407783
+      }
+    }
+  },
+  "models": {
+    "publicCUDA": [
+      "qwen38-strata-100tps",
+      "ds41-strata-cuda",
+      "glm-5.3-flash",
+      "glm-5.3-flash-abliterated"
+    ],
+    "publicStreamingArithmetic": {
+      "prompt": "14 + 9",
+      "qwen38-strata-100tps": "23",
+      "ds41-strata-cuda": "23"
+    },
+    "cudaBeforeAndAfter": "standby",
+    "GLM": "both profiles verified by catalog in this check; see glm-maya-profiles-2026-11-19.json for generation"
+  },
+  "isolatedHarnessThroughLiveGateway": {
+    "fixture": "isolated harness, production gateway and Dual Strix Qwen",
+    "result": "23",
+    "harnessCalls": 1,
+    "liveSample": {
+      "id": "e6b5cb1e7159d7d5cd6434a7",
+      "source": "harness",
+      "created": "2026-11-20T07:06:24.385Z",
+      "total_ms": 1660.7410069999999,
+      "ttft_ms": 1656.3471439999998,
+      "decode_tps": null,
+      "prefill_tps": null
+    },
+    "scopeSamples": 0
+  },
+  "firefox": {
+    "production": {
+      "dashboard": {
+        "width": 1593,
+        "window": 1605,
+        "document": 1593,
+        "header": 43.75
+      },
+      "hardware": {
+        "node01-sclk": "602 MHz",
+        "node02-nvme-temp": "24,9°C",
+        "aireward-fan-val": "0%",
+        "link-rtt-val": "0,61 ms",
+        "lan-rtt-val": "0,539 ms",
+        "activity-api": "0 in corso · 115 completate",
+        "activity-harness": "0 run attive · 24 completate"
+      },
+      "network": {
+        "initial": "2 letture RTT · 20/11, 08:12:35",
+        "next": "4 letture RTT · 20/11, 08:12:45"
+      },
+      "offline": {
+        "gpu": "601 MHzUltimo · 20/11, 08:12:45",
+        "rtt": "0,597 msUltimo · 20/11, 08:12:45"
+      },
+      "control": {
+        "layout": {
+          "width": 1605,
+          "window": 1605,
+          "document": 1605,
+          "header": 60
+        },
+        "first": "Cluster dashboard",
+        "second": "Dashboard cluster"
+      },
+      "narrow": [
+        {
+          "url": "/",
+          "width": 488,
+          "window": 500,
+          "document": 488,
+          "header": 72.69999694824219
+        },
+        {
+          "url": "/control",
+          "width": 500,
+          "window": 500,
+          "document": 500,
+          "header": 54
+        }
+      ]
+    },
+    "canaryWidthsCssPixels": [
+      320,
+      390,
+      768,
+      1100,
+      1600
+    ],
+    "controlFixtureWidthsCssPixels": [
+      320,
+      390,
+      600,
+      768,
+      1024,
+      1440
+    ],
+    "reducedMotionVerified": true,
+    "offlineMethod": "Telemetry polling interrupted only in the Firefox test tab; the server and nodes stayed online."
+  },
+  "validation": {
+    "typecheck": "pass",
+    "testsPassed": 309,
+    "failed": 0,
+    "build": "pass",
+    "smoke": "pass",
+    "vsixSha256": "d35baca5f24241e0879541644b1c4327b1af359c368e8a990db92193f4a387eb",
+    "vsixWebBundleMatchesPublic": true
+  }
+}
