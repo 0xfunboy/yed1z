@@ -4637,3 +4637,24 @@ textarea,
   .topbar-actions .topbar-workflows .button span { display: inline; }
   [data-guest=true] .topbar-workflows :is(#quick-connect, #project-settings) { display: none; }
 }
+
+.thread-deliveries {
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--cyan);
+  border-radius: 5px;
+  background: var(--panel);
+  margin-block: 20px 4px;
+  padding: 12px;
+}
+.thread-deliveries[hidden] { display: none; }
+.delivery-head, .delivery-files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.delivery-head { flex-wrap: wrap; }
+.delivery-head h3 { margin: 0; font-size: 14px; display: flex; align-items: baseline; gap: 8px; }
+.delivery-count { color: var(--muted); font: 11px var(--mono); }
+.delivery-files { list-style: none; margin: 8px 0 0; padding: 0; }
+.delivery-files li { min-width: 0; padding-block: 7px; border-block-start: 1px solid var(--line); }
+.delivery-file { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.delivery-file code { color: var(--text); font: 12px var(--mono); }
+.delivery-file small { color: var(--muted); font-size: 11px; }
+.delivery-files .icon-button { flex: none; }
+.thread-deliveries summary { cursor: pointer; color: var(--cyan); margin-top: 7px; font-size: 12px; }

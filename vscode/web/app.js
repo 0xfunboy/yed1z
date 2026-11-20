@@ -385,6 +385,16 @@
     "Risposta ricevuta": "Reply received",
     "File non pi\xF9 disponibile": "File no longer available",
     "Scarica {0}": "Download {0}",
+    "File consegnati": "Delivered files",
+    "Scarica tutto (.zip)": "Download all (.zip)",
+    "Elenco delle consegne non disponibile.": "Delivery list unavailable.",
+    "Consegna operatore": "Operator delivery",
+    "Nello ZIP: {0}": "In ZIP: {0}",
+    "Mostra elenco ({0})": "Show files ({0})",
+    "File non pi\xF9 disponibili: {0}": "Files no longer available: {0}",
+    "Download non disponibile in questo client.": "Downloads are unavailable in this client.",
+    "Percorso di download non valido.": "Invalid download path.",
+    "Download non riuscito.": "Download failed.",
     "Scarica documento": "Download document",
     "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
     "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.": "Add the yed1z group to your VS Code models and set your yed1z key.",
@@ -892,6 +902,47 @@
     };
   }
 
+  // web/download.ts
+  function isDeliveryDownload(path) {
+    return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
+  }
+  function downloadFilename(input) {
+    const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
+    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "yed1z";
+    if (name.length <= 180) return name;
+    const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
+    return name.slice(0, 180 - extension.length) + extension;
+  }
+  var maxDownload = 70 * 1024 * 1024;
+  async function downloadBytes(response) {
+    if (!response.body || Number(response.headers.get("content-length")) > maxDownload) {
+      await response.body?.cancel();
+      throw new Error("Download non disponibile o troppo grande.");
+    }
+    const chunks = [];
+    const reader = response.body.getReader();
+    let length = 0;
+    try {
+      for (; ; ) {
+        const part = await reader.read();
+        if (part.done) break;
+        length += part.value.byteLength;
+        if (length > maxDownload) throw new Error("Download troppo grande.");
+        chunks.push(part.value);
+      }
+    } finally {
+      await reader.cancel().catch(() => {
+      });
+    }
+    const data = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return data;
+  }
+
   // web/api.ts
   var ApiError = class extends Error {
     status;
@@ -927,6 +978,23 @@
           typeof data.code === "string" ? data.code : void 0
         );
         return data;
+      },
+      async downloadFile(path, name) {
+        if (!isDeliveryDownload(path)) throw new Error(t("Percorso di download non valido."));
+        const response = await win.fetch(path, { credentials: "same-origin", redirect: "error" });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new ApiError(typeof error.error === "string" ? error.error : t("Download non riuscito."), response.status);
+        }
+        const data = await downloadBytes(response);
+        const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+        const link = win.document.createElement("a");
+        link.href = url;
+        link.download = downloadFilename(name);
+        win.document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
       },
       subscribe(onEvent, onState) {
         let lastEventId = 0;
@@ -994,6 +1062,17 @@
       }
     };
     win.addEventListener("message", listener);
+    function hostRequest(message) {
+      const id = `ui-${++sequence}`;
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          requests.delete(id);
+          reject(new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout"));
+        }, 12e4);
+        requests.set(id, { resolve: (value) => resolve(value), reject, timeout });
+        host.postMessage({ ...message, id });
+      });
+    }
     return {
       native: true,
       getLanguage() {
@@ -1005,15 +1084,11 @@
       },
       request(method, path, body) {
         assertApiPath(path);
-        const id = `ui-${++sequence}`;
-        return new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => {
-            requests.delete(id);
-            reject(new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout"));
-          }, 12e4);
-          requests.set(id, { resolve: (value) => resolve(value), reject, timeout });
-          host.postMessage({ type: "api", id, method, path, ...body === void 0 ? {} : { body } });
-        });
+        return hostRequest({ type: "api", method, path, ...body === void 0 ? {} : { body } });
+      },
+      downloadFile(path, name) {
+        if (!isDeliveryDownload(path)) return Promise.reject(new Error(t("Percorso di download non valido.")));
+        return hostRequest({ type: "downloadFile", path, name });
       },
       subscribe(onEvent, onState) {
         events.add(onEvent);
@@ -1207,7 +1282,9 @@
     const running = run?.tasks.filter((task) => task.status === "running").length ?? 0;
     const done = run?.tasks.filter((task) => task.status === "succeeded").length ?? 0;
     const evidence = data.evidence.filter((item) => item.runId === run?.id);
-    const usedRoutes = [...new Set(run?.tasks.filter((task) => task.status === "running").map((task) => task.routeId) ?? [])];
+    const runningTasks = run?.tasks.filter((task) => task.status === "running") ?? [];
+    const usedRoutes = [...new Set(runningTasks.filter((task) => task.routeId !== "service" && !["tester", "release"].includes(task.role)).map((task) => task.routeId))];
+    const serviceWork = options.serviceReply || runningTasks.length > 0 && usedRoutes.length === 0;
     const modelLabels = usedRoutes.map((id) => data.models.find((model) => model.id === id)?.label ?? t("Modello precedente"));
     const title = run?.mode === "chat" && run.status === "succeeded" ? t("Risposta ricevuta") : waiting ? run.phase : run ? phases[run.status] ? t(phases[run.status]) : run.phase : t("Il tuo sistema, pronto a lavorare");
     const section = create("section", `hud-activity ${options.expanded ? "expanded" : ""}`);
@@ -1222,7 +1299,7 @@
     const nodes = [
       { id: "knowledge", index: "01", label: "KNOWLEDGE", value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? "linked" : "", glyph: "\u25A4" },
       { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run ? run.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "\u25C8" },
-      { id: "models", index: "03", label: t("INFERENZA"), value: options.serviceReply ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: options.serviceReply ? t("Risposta deterministica del servizio") : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "\u2B21" },
+      { id: "models", index: "03", label: t("INFERENZA"), value: serviceWork ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: serviceWork ? "Coordinator" : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "\u2B21" },
       { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t("Su richiesta"), detail: run?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "\u2318" },
       { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "\u2713" }
     ];
@@ -1683,7 +1760,7 @@
     return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value);
   }
   var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
-  var deliveryAction = /^(?:scriv(?:i|imi|ere)|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+  var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
   function requestedOutput(value) {
     if (asksForChatOnly(value)) return "inline";
     const request = value.replace(requestPrefix, "");
@@ -1693,19 +1770,26 @@
     if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return "inline";
     const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
     const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
-    const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt)\b/u;
+    const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
+    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
+    const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
+    if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return "workspace";
     if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
     if (artifact.test(object) || destination.test(object) || filename.test(object)) return "workspace";
   }
   function requestsSoftwareDelivery(text) {
     return requestedOutput(normalized(text)) === "workspace";
   }
+  function asksForAllDeliveries(text) {
+    const value = normalized(text);
+    return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value);
+  }
   function asksForDeliveryReceipt(value) {
+    if (asksForAllDeliveries(value)) return true;
     if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value)) return true;
     const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
     if (!location.test(value)) return false;
-    return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ""));
+    return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ""));
   }
   function classifyRequest(text, options = {}) {
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
@@ -1768,6 +1852,8 @@
     events = [];
     taskProgress = /* @__PURE__ */ new Map();
     telemetryHistory = /* @__PURE__ */ new Map();
+    deliveryState;
+    deliveriesExpanded = false;
     drafts = /* @__PURE__ */ new Map();
     disposers = [];
     subscription;
@@ -2818,8 +2904,107 @@
           this.renderMessages();
         }, { className: "history-more" }));
         for (const message of conversation.messages.slice(-this.messageLimit)) messages2.append(this.messageElement(message));
+        this.appendThreadDeliveries(messages2, conversation, changed);
       }
       if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
+    }
+    appendThreadDeliveries(messages2, conversation, changed) {
+      if (!this.data || this.data.user.id === "guest") return;
+      if (changed) this.deliveriesExpanded = false;
+      const panel = this.el("section", "thread-deliveries");
+      panel.hidden = true;
+      panel.setAttribute("aria-label", this.t("File consegnati"));
+      messages2.append(panel);
+      const artifacts = this.data.artifacts.filter((file) => file.projectId === conversation.projectId);
+      const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map((file) => file.id)]);
+      if (this.deliveryState?.key === key) {
+        this.showThreadDeliveries(panel, this.deliveryState);
+        return;
+      }
+      const state = { key, conversationId: conversation.id };
+      this.deliveryState = state;
+      const epoch = this.identityEpoch;
+      void this.api.request("GET", `/api/conversations/${encodeURIComponent(conversation.id)}/deliveries`).then((manifest) => {
+        if (manifest.conversationId !== conversation.id || !Array.isArray(manifest.files)) throw new Error(this.t("Elenco delle consegne non disponibile."));
+        state.manifest = manifest;
+      }).catch((error) => {
+        state.error = this.errorMessage(error);
+      }).finally(() => {
+        if (this.disposed || epoch !== this.identityEpoch || this.deliveryState !== state || this.conversationId !== conversation.id) return;
+        const current = messages2.querySelector(".thread-deliveries");
+        if (!current) return;
+        const atBottom = messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+        this.showThreadDeliveries(current, state);
+        if (atBottom) messages2.scrollTop = messages2.scrollHeight;
+      });
+    }
+    showThreadDeliveries(panel, state) {
+      panel.replaceChildren();
+      const manifest = state.manifest;
+      if (state.error) {
+        panel.hidden = false;
+        panel.append(this.el("span", "fine-print", this.t("Elenco delle consegne non disponibile.")), this.button(this.t("Riprova"), () => {
+          this.deliveryState = void 0;
+          this.renderMessages();
+        }, { className: "text-button", title: state.error }));
+        return;
+      }
+      if (!manifest || !manifest.files.length && !manifest.unavailableCount) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      const head = this.el("div", "delivery-head");
+      const heading = this.el("h3", "", this.t("File consegnati"));
+      heading.append(this.el("span", "delivery-count", String(manifest.files.length)));
+      head.append(heading);
+      if (manifest.files.length) {
+        head.append(this.button(this.t("Scarica tutto (.zip)"), async () => {
+          const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
+          try {
+            await this.saveDownload(url, safeFilename(this.conversation?.title ?? "yed1z") + ".zip");
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) {
+              this.deliveryState = void 0;
+              this.renderMessages();
+            }
+            throw error;
+          }
+        }, { className: "button small subtle", icon: "download" }));
+      }
+      panel.append(head);
+      const list = this.el("ul", "delivery-files");
+      for (const file of manifest.files) {
+        const item = this.el("li");
+        const copy = this.el("div", "delivery-file");
+        copy.append(this.el("code", "", file.path));
+        const meta = [this.bytes(file.bytes), file.source === "operator" ? this.t("Consegna operatore") : this.t("Missione"), this.time(file.createdAt)].join(" \xB7 ");
+        copy.append(this.el("small", "", meta));
+        if (file.archivePath !== file.path) copy.append(this.el("small", "delivery-archive-path", this.t`Nello ZIP: ${file.archivePath}`));
+        const download = this.button("", () => this.saveDownload(`/api/artifacts/${encodeURIComponent(file.artifactId)}/download`, file.path.split("/").pop()), {
+          className: "icon-button",
+          icon: "download",
+          title: this.t`Scarica ${file.archivePath}`
+        });
+        item.title = "SHA-256 " + file.sha256;
+        item.append(copy, download);
+        list.append(item);
+      }
+      if (manifest.files.length > 8) {
+        const details = this.el("details");
+        details.open = this.deliveriesExpanded;
+        const summary = this.el("summary", "", this.t`Mostra elenco (${manifest.files.length})`);
+        details.append(summary, list);
+        details.addEventListener("toggle", () => {
+          if (details.isConnected) this.deliveriesExpanded = details.open;
+        });
+        panel.append(details);
+      } else if (manifest.files.length) panel.append(list);
+      if (manifest.unavailableCount) panel.append(this.el("p", "fine-print", this.t`File non più disponibili: ${manifest.unavailableCount}`));
+    }
+    async saveDownload(url, name) {
+      if (!this.api.downloadFile) throw new Error(this.t("Download non disponibile in questo client."));
+      await this.api.downloadFile(url, downloadFilename(name));
     }
     messageElement(message) {
       const article = this.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
@@ -3053,7 +3238,7 @@
         const role = this.el("div", "task-role");
         role.append(this.el("i", `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(this.roleLabels[task.role] ?? task.role), this.el("span", "task-number", String(index + 1).padStart(2, "0")));
         const footer = this.el("div", "task-footer");
-        footer.append(this.el("span", "task-model", task.role === "tester" ? this.t("Verifiche eseguibili") : task.role === "release" ? this.t("Ricetta di rilascio") : this.route(task.routeId)?.label ?? task.routeId), this.el("span", "", this.labels[visibleStatus] ?? visibleStatus));
+        footer.append(this.el("span", "task-model", task.role === "tester" ? this.t("Verifiche eseguibili") : task.role === "release" ? this.t("Ricetta di rilascio") : task.routeId === "service" ? "Coordinator" : this.route(task.routeId)?.label ?? task.routeId), this.el("span", "", this.labels[visibleStatus] ?? visibleStatus));
         button.append(role, this.el("p", "task-title", task.label), footer);
         if (task.dependencies.length) button.append(this.el("p", "task-deps", this.t`Dopo: ${task.dependencies.map((id) => run.tasks.find((item) => item.id === id)?.label ?? id).join(" \xB7 ")}`));
         button.addEventListener("click", () => {
@@ -3089,10 +3274,11 @@
       const route = this.route(task.routeId);
       const account = this.account(route?.accountId);
       const meta = this.el("dl", "detail-meta");
-      const deterministic = ["tester", "release"].includes(task.role);
+      const coordinatorPlan = task.routeId === "service";
+      const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
       const targetConfig = this.data?.targets.find((item) => item.id === (run.spec?.targetId ?? this.project?.targetId));
       const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
-      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
+      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
       target.append(meta);
       if (task.routing) target.append(this.el("p", "routing-decision", this.t`${task.routing.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato")} · ${task.routing.reason} · attesa osservata ${this.value(task.routing.waitMs / 1e3, " s")}`));
       if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello / account"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
@@ -3836,7 +4022,8 @@
           const info = this.el("div", "grow");
           info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? this.t("Documento") : artifact.kind === "evidence" ? this.t("Evidenza") : this.t("Consegna")}`));
           const actions = this.el("div", "file-actions");
-          actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }), this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
+          if (artifact.encoding !== "base64") actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }));
+          actions.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
           if (artifact.kind === "attachment") actions.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
             await this.api.request("DELETE", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
             this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
@@ -4294,6 +4481,7 @@
     }
     clearPrivateView() {
       this.identityEpoch++;
+      this.deliveryState = void 0;
       this.subscription?.();
       this.subscription = void 0;
       if (this.refreshTimer) {
@@ -5026,7 +5214,16 @@
       }
     }
     async openArtifact(id, diff = false) {
+      const metadata = this.data?.artifacts.find((file) => file.id === id);
+      if (metadata?.encoding === "base64") {
+        await this.downloadArtifact(metadata);
+        return;
+      }
       const artifact = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(id)}`);
+      if (artifact.encoding === "base64") {
+        await this.downloadArtifact(artifact);
+        return;
+      }
       if (!diff) {
         this.textDialog(artifact.name, artifact.content);
         return;
@@ -5041,8 +5238,7 @@
       body.append(preview);
     }
     async downloadArtifact(artifact) {
-      const value = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
-      await this.downloadText(artifact.name, value.content, "text/plain;charset=utf-8");
+      await this.saveDownload(`/api/artifacts/${encodeURIComponent(artifact.id)}/download`, artifact.path?.split("/").pop() || artifact.name);
     }
     contextElement(report) {
       const summary = this.el("div");

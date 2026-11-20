@@ -225,9 +225,169 @@ var init_local_telemetry = __esm({
 });
 
 // src/server.ts
+import { Readable as Readable2 } from "node:stream";
+
+// src/thread-deliveries.ts
+import { crc32 } from "node:zlib";
+
+// src/util.ts
+import { createHash, randomUUID } from "node:crypto";
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+var id = (prefix = "id") => `${prefix}_${randomUUID().replaceAll("-", "")}`;
+var hash = (text) => createHash("sha256").update(text).digest("hex");
+var AppError = class extends Error {
+  status;
+  code;
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+};
+function assert(condition, status, code, message) {
+  if (!condition)
+    throw new AppError(status, code, message);
+}
+function object(value2) {
+  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
+  return value2;
+}
+function str(value2, name, max = 200, empty = false) {
+  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
+  return value2;
+}
+function integer(value2, fallback, min, max) {
+  if (value2 === void 0)
+    return fallback;
+  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
+  return Number(value2);
+}
+function safeError(error) {
+  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
+}
+function endpoint(value2) {
+  const raw = str(value2, "URL", 4e3);
+  let url2;
+  try {
+    url2 = new URL(raw);
+  } catch {
+    throw new AppError(400, "INVALID", "URL non valido.");
+  }
+  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
+  return url2.href.replace(/\/$/, "");
+}
+function textList(value2, max = 50) {
+  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
+  return [...new Set(value2)];
+}
+
+// src/thread-deliveries.ts
+function portableName(part) {
+  let name = part.normalize("NFKC").replace(/[\u0000-\u001f\u007f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/gu, "_").replace(/[ .]+$/u, "");
+  if (!name || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(name)) name = "_" + name;
+  return name;
+}
+function threadDeliveries(store, user, conversationId) {
+  const conversation = store.own(user, "conversation", conversationId);
+  store.projectFor(user, conversation.projectId);
+  const files = [];
+  const seen = /* @__PURE__ */ new Set();
+  const requests = /* @__PURE__ */ new Set();
+  let unavailableCount = 0;
+  let sequence = 0;
+  for (const message of conversation.messages) {
+    if (message.role === "user") requests.add(message.id);
+    if (message.role !== "assistant" || !message.attachmentIds?.length || message.status !== void 0 && message.status !== "complete") continue;
+    const manual = message.source === "service" && !!message.deliveryForMessageId && requests.has(message.deliveryForMessageId);
+    if (message.source === "service" && !manual) continue;
+    const run = !manual && message.runId ? store.get("run", message.runId) : void 0;
+    if (!manual && (!run || run.mode !== "mission" || run.ownerId !== user.id || run.projectId !== conversation.projectId || !requests.has(run.sourceMessageId ?? ""))) continue;
+    const paths = new Map(run?.verification?.outputFiles?.map((file) => [file.artifactId, file]));
+    const group = String(++sequence).padStart(3, "0");
+    const usedFiles = /* @__PURE__ */ new Set(), usedDirs = /* @__PURE__ */ new Set();
+    for (const key of message.attachmentIds) {
+      if (seen.has(key)) continue;
+      const artifact = store.get("artifact", key);
+      const output = paths.get(key);
+      if (artifact && (artifact.ownerId !== user.id || artifact.projectId !== conversation.projectId)) continue;
+      if (!artifact) {
+        seen.add(key);
+        unavailableCount++;
+        continue;
+      }
+      if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output && output.sha256 !== artifact.sha256) continue;
+      seen.add(key);
+      const path17 = output?.path ?? artifact.path ?? artifact.name;
+      const components = path17.split("/").map(portableName);
+      let archivePath = "";
+      for (let version = 1; ; version++) {
+        const prefix = version === 1 ? group : group + "-" + version;
+        const parts = [prefix, ...components];
+        archivePath = parts.join("/");
+        const folded = archivePath.toLowerCase();
+        const parents = parts.slice(1).map((_, index) => parts.slice(0, index + 1).join("/").toLowerCase());
+        if (usedFiles.has(folded) || usedDirs.has(folded) || parents.some((parent) => usedFiles.has(parent))) continue;
+        usedFiles.add(folded);
+        for (const parent of parents) usedDirs.add(parent);
+        break;
+      }
+      files.push({
+        artifactId: key,
+        path: path17,
+        archivePath,
+        bytes: artifact.bytes,
+        sha256: artifact.sha256,
+        mime: artifact.mime,
+        source: manual ? "operator" : "mission",
+        messageId: message.id,
+        ...run ? { runId: run.id } : {},
+        createdAt: message.createdAt
+      });
+    }
+  }
+  return { conversationId, files, unavailableCount, revision: hash(JSON.stringify([conversationId, files, unavailableCount])) };
+}
+function deliveryZip(knowledge, user, manifest) {
+  assert(manifest.files.length > 0, 404, "NO_DELIVERIES", "Nessun file consegnato disponibile.");
+  const local = [], central = [];
+  let offset = 0, directorySize = 0;
+  for (const entry of manifest.files) {
+    const { artifact, bytes } = knowledge.artifactBytes(user, entry.artifactId);
+    assert(bytes.length === entry.bytes && artifact.sha256 === entry.sha256, 409, "DELIVERY_INTEGRITY", "Il file scaricato non coincide con la consegna.");
+    const name = Buffer.from(entry.archivePath, "utf8");
+    assert(name.length <= 65535, 413, "ZIP_PATH", "Nome del file troppo lungo.");
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(67324752);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(2048, 6);
+    header.writeUInt16LE(33, 12);
+    header.writeUInt32LE(crc32(bytes), 14);
+    header.writeUInt32LE(bytes.length, 18);
+    header.writeUInt32LE(bytes.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    const directory = Buffer.alloc(46);
+    directory.writeUInt32LE(33639248);
+    directory.writeUInt16LE(20, 4);
+    header.copy(directory, 6, 4, 30);
+    directory.writeUInt32LE(offset, 42);
+    local.push(header, name, bytes);
+    central.push(directory, name);
+    offset += header.length + name.length + bytes.length;
+    directorySize += directory.length + name.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(101010256);
+  end.writeUInt16LE(manifest.files.length, 8);
+  end.writeUInt16LE(manifest.files.length, 10);
+  end.writeUInt32LE(directorySize, 12);
+  end.writeUInt32LE(offset, 16);
+  return { chunks: [...local, ...central, end], length: offset + directorySize + end.length };
+}
+
+// src/server.ts
 import { createServer } from "node:http";
 import { existsSync as existsSync2, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
-import path15 from "node:path";
+import path16 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/config.ts
@@ -385,7 +545,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
 // src/adapters/http-utils.ts
 var record = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var count = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
-var integer = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
+var integer2 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 var cleanLabel = (value2, fallback = "") => typeof value2 === "string" ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 300) : fallback;
 function baseURL(connection) {
   const fallback = connection.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : connection.kind === "openai-responses" ? "https://api.openai.com/v1" : void 0;
@@ -399,7 +559,7 @@ function baseURL(connection) {
   url2.pathname = url2.pathname.replace(/\/+$/, "");
   return url2;
 }
-function endpoint(connection, suffix) {
+function endpoint2(connection, suffix) {
   const url2 = baseURL(connection);
   if (connection.kind === "ollama") url2.pathname = url2.pathname.replace(/\/(?:api|v1)$/, "");
   else url2.pathname = url2.pathname.replace(/\/(?:chat\/completions|responses|embeddings)$/, "");
@@ -481,64 +641,13 @@ async function readJSON(response, signal, max = 16 * 1024 * 1024) {
   }
 }
 async function checkedJSON(connection, suffix, secret, signal, body2) {
-  const response = await pinnedFetch(endpoint(connection, suffix), { method: body2 === void 0 ? "GET" : "POST", headers: headers(connection, secret), ...body2 !== void 0 ? { body: JSON.stringify(body2) } : {}, signal });
+  const response = await pinnedFetch(endpoint2(connection, suffix), { method: body2 === void 0 ? "GET" : "POST", headers: headers(connection, secret), ...body2 !== void 0 ? { body: JSON.stringify(body2) } : {}, signal });
   const quota = quotaHeaders(response.headers, response.status);
   if (!response.ok) {
     await response.body?.cancel();
     throw new AdapterError(`Provider returned HTTP ${response.status}.`, response.status, quota);
   }
   return { data: await readJSON(response, signal), quota };
-}
-
-// src/util.ts
-import { createHash, randomUUID } from "node:crypto";
-var now = () => (/* @__PURE__ */ new Date()).toISOString();
-var id = (prefix = "id") => `${prefix}_${randomUUID().replaceAll("-", "")}`;
-var hash = (text) => createHash("sha256").update(text).digest("hex");
-var AppError = class extends Error {
-  status;
-  code;
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-};
-function assert(condition, status, code, message) {
-  if (!condition)
-    throw new AppError(status, code, message);
-}
-function object(value2) {
-  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
-  return value2;
-}
-function str(value2, name, max = 200, empty = false) {
-  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
-  return value2;
-}
-function integer2(value2, fallback, min, max) {
-  if (value2 === void 0)
-    return fallback;
-  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
-  return Number(value2);
-}
-function safeError(error) {
-  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
-}
-function endpoint2(value2) {
-  const raw = str(value2, "URL", 4e3);
-  let url2;
-  try {
-    url2 = new URL(raw);
-  } catch {
-    throw new AppError(400, "INVALID", "URL non valido.");
-  }
-  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
-  return url2.href.replace(/\/$/, "");
-}
-function textList(value2, max = 50) {
-  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
-  return [...new Set(value2)];
 }
 
 // src/scheduler.ts
@@ -898,20 +1007,20 @@ function loadConfig(file) {
   const base = defaultConfig();
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
-  cfg.port = integer2(cfg.port, 8081, 0, 65535);
+  cfg.port = integer(cfg.port, 8081, 0, 65535);
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
     assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");
-    const port = integer2(listener.port, 0, 0, 65535);
+    const port = integer(listener.port, 0, 0, 65535);
     assert(port === 0 || port !== cfg.port, 400, "CONFIG", "Le porte del coordinator e di inferenza devono essere distinte.");
     cfg.inferenceListener = { port, defaultChatModel: str(listener.defaultChatModel, "Modello chat della porta di inferenza").trim() };
   }
-  cfg.telemetryIntervalMs = integer2(cfg.telemetryIntervalMs, 1e4, 1e3, 3e5);
+  cfg.telemetryIntervalMs = integer(cfg.telemetryIntervalMs, 1e4, 1e3, 3e5);
   assert(typeof cfg.secureCookies === "boolean" && typeof cfg.demo === "boolean", 400, "CONFIG", "Flag configurazione non validi.");
   assert(cfg.publicDashboard === void 0 || typeof cfg.publicDashboard === "boolean", 400, "CONFIG", "publicDashboard deve essere booleano.");
   if (cfg.publicOrigin) {
-    const url2 = new URL(endpoint2(cfg.publicOrigin));
+    const url2 = new URL(endpoint(cfg.publicOrigin));
     assert(url2.pathname === "/", 400, "CONFIG", "publicOrigin deve essere solo origine.");
     cfg.publicOrigin = url2.origin;
   }
@@ -928,7 +1037,7 @@ function loadConfig(file) {
   const nodes = new Set(cfg.nodes.map((n) => n.id));
   const groups = new Set(cfg.resourceGroups.map((g) => g.id));
   for (const g of cfg.resourceGroups) {
-    g.capacity = integer2(g.capacity, 1, 1, 64);
+    g.capacity = integer(g.capacity, 1, 1, 64);
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
   for (const t of cfg.targets) {
@@ -943,12 +1052,12 @@ function loadConfig(file) {
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
-    if (p.maxConcurrent !== void 0) p.maxConcurrent = integer2(p.maxConcurrent, 4, 1, 16);
+    if (p.maxConcurrent !== void 0) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
     assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
     if (p.baseUrl)
-      p.baseUrl = endpoint2(p.baseUrl);
+      p.baseUrl = endpoint(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
       model.aliases = textList(model.aliases, 64).map((alias) => str(alias, "Alias modello", 200));
     const profiles = p.models?.filter((m) => m.mayaAbliteration !== void 0) ?? [];
@@ -974,8 +1083,8 @@ function loadConfig(file) {
     if (p.activation) {
       if (p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv), 400, "CONFIG", "Nome variabile lifecycle non valido.");
       if (p.activation.stop) {
-        p.activation.stop.url = endpoint2(p.activation.stop.url);
-        p.activation.stop.healthUrl = endpoint2(p.activation.stop.healthUrl);
+        p.activation.stop.url = endpoint(p.activation.stop.url);
+        p.activation.stop.healthUrl = endpoint(p.activation.stop.healthUrl);
       }
       const covered = cfg.resourceGroups.filter((g) => p.resourceGroupIds.includes(g.id) || g.nodeIds.some((n) => p.nodeIds.includes(n)));
       assert(covered.length > 0 && covered.every((g) => g.capacity === 1), 400, "CONFIG", "Gli engine commutabili richiedono risorse esclusive capacity:1.");
@@ -1276,7 +1385,7 @@ var Store = class {
 };
 
 // src/catalog.ts
-import path10 from "node:path";
+import path11 from "node:path";
 
 // src/routing.ts
 function compatibleModelProfile(original, candidate) {
@@ -1561,9 +1670,9 @@ async function enrichOllamaModels(connection, models, secret, signal) {
           model.capabilitySource = "provider";
         }
         const metadata2 = record(info.model_info), architecture = metadata2["general.architecture"];
-        const maximum = typeof architecture === "string" ? integer(metadata2[`${architecture}.context_length`]) : void 0;
+        const maximum = typeof architecture === "string" ? integer2(metadata2[`${architecture}.context_length`]) : void 0;
         const parameters = record(info.parameters);
-        const configured = integer(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
+        const configured = integer2(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
         if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
       } catch (error) {
         if (signal.aborted) throw error;
@@ -1844,14 +1953,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path16 = url2.pathname.replace(/\/+$/, "");
+  const path17 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path16.endsWith(":streamGenerateContent")) url2.pathname = path16;
-    else url2.pathname = `${path16}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path17.endsWith(":streamGenerateContent")) url2.pathname = path17;
+    else url2.pathname = `${path17}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path16.endsWith(suffix) ? path16 : path16 + suffix;
+    url2.pathname = path17.endsWith(suffix) ? path17 : path17 + suffix;
   }
   return url2;
 }
@@ -2378,7 +2487,7 @@ async function completeOllama(request) {
     }
   });
   if (Buffer.byteLength(body2) > 16 * 1024 * 1024) throw new AdapterError("The Ollama request exceeds 16 MiB.");
-  const response = await pinnedFetch(endpoint(request.connection, "/api/chat"), { method: "POST", body: body2, headers: headers(request.connection, request.secret), signal });
+  const response = await pinnedFetch(endpoint2(request.connection, "/api/chat"), { method: "POST", body: body2, headers: headers(request.connection, request.secret), signal });
   const quota = quotaHeaders(response.headers, response.status);
   if (!response.ok) {
     await response.body?.cancel();
@@ -2423,7 +2532,7 @@ async function completeOllama(request) {
   if (!terminal2) throw new AdapterError("Ollama stream ended before its completion marker.");
   signal.throwIfAborted();
   const metrics = baseMetrics(started, first, request.model);
-  const inputTokens = integer(terminal2.prompt_eval_count), outputTokens = integer(terminal2.eval_count), cachedInputTokens = integer(terminal2.prompt_eval_cached_count);
+  const inputTokens = integer2(terminal2.prompt_eval_count), outputTokens = integer2(terminal2.eval_count), cachedInputTokens = integer2(terminal2.prompt_eval_cached_count);
   const usage = inputTokens !== void 0 && outputTokens !== void 0 ? { inputTokens, outputTokens, ...cachedInputTokens !== void 0 ? { cachedInputTokens } : {} } : void 0;
   if (usage) metrics.sources.usage = "engine";
   addUsageMetrics(metrics, usage);
@@ -2539,7 +2648,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
   let pageToken;
   const cursors = /* @__PURE__ */ new Set();
   for (let page = 0; page < 20; page++) {
-    const url2 = endpoint(connection, connection.kind === "ollama" ? "/api/tags" : "/models");
+    const url2 = endpoint2(connection, connection.kind === "ollama" ? "/api/tags" : "/models");
     if (connection.kind === "gemini") {
       url2.searchParams.set("pageSize", "1000");
       if (pageToken) url2.searchParams.set("pageToken", pageToken);
@@ -2564,7 +2673,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       if (advertised.includes("tools")) capabilities.push("tools");
       if (advertised.includes("embedding") || methods.includes("embedContent") || methods.includes("batchEmbedContents")) capabilities.push("embedding");
       if (advertised.includes("vision")) capabilities.push("vision");
-      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length);
+      const contextWindow = integer2(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length);
       models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, capabilities, capabilitySource: advertised.length || methods.length ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
@@ -2640,13 +2749,13 @@ async function embedBatch(request, texts, signal) {
   if (ollama) vectors = Array.isArray(raw.embeddings) ? raw.embeddings : [];
   else {
     const rows = Array.isArray(raw.data) ? raw.data.map(record) : [];
-    if (rows.length !== texts.length || rows.some((row) => integer(row.index) === void 0) || new Set(rows.map((row) => row.index)).size !== rows.length || rows.some((row) => Number(row.index) >= rows.length)) throw new AdapterError("Embedding response has invalid input indices.");
+    if (rows.length !== texts.length || rows.some((row) => integer2(row.index) === void 0) || new Set(rows.map((row) => row.index)).size !== rows.length || rows.some((row) => Number(row.index) >= rows.length)) throw new AdapterError("Embedding response has invalid input indices.");
     vectors = rows.sort((a, b) => Number(a.index) - Number(b.index)).map((row) => row.embedding);
   }
   const dimensions = Array.isArray(vectors[0]) ? vectors[0].length : 0;
   if (vectors.length !== texts.length || dimensions < 1 || dimensions > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
   const usage = record(raw.usage);
-  const inputTokens = integer(ollama ? raw.prompt_eval_count : usage.prompt_tokens ?? usage.total_tokens);
+  const inputTokens = integer2(ollama ? raw.prompt_eval_count : usage.prompt_tokens ?? usage.total_tokens);
   return { model: cleanLabel(raw.model, request.model), dimensions, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
 }
 
@@ -4335,7 +4444,72 @@ function antigravityLoginCommand(connection, executable = "agy") {
 }
 
 // src/execution/workspace.ts
+import path8 from "node:path";
+
+// src/output-file.ts
 import path7 from "node:path";
+import { Buffer as Buffer2 } from "node:buffer";
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
+var MAX_DELIVERY_FILES = 256;
+var binaryTypes = {
+  ".pdf": "application/pdf",
+  ".zip": "application/zip",
+  ".gz": "application/gzip",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4"
+};
+var textTypes = {
+  ".csv": "text/csv",
+  ".md": "text/markdown",
+  ".html": "text/html",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".xml": "application/xml",
+  ".css": "text/css"
+};
+function outputMime(name, binary) {
+  const ext = path7.extname(name).toLowerCase();
+  return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
+}
+function describeOutput(name, bytes, sha2562) {
+  const extension = path7.extname(name).toLowerCase();
+  const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
+  if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
+  }
+  if (!binaryTypes[extension]) {
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+    }
+    if (text !== void 0 && !/[\u0000-\u0008\u000e-\u001f]/u.test(text)) return { path: name, sha256: sha2562, content: text };
+  }
+  return { path: name, sha256: sha2562, content: bytes.toString("base64"), encoding: "base64" };
+}
+function decodeOutput(content2, encoding) {
+  if (encoding === "base64" && (content2.length > 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) || content2.length % 4)) {
+    throw new AppError(413, "DELIVERY_LIMIT", "Il file supera il limite per documento oppure contiene dati incompleti.");
+  }
+  const bytes = Buffer2.from(content2, encoding ?? "utf8");
+  if (bytes.length > MAX_OUTPUT_BYTES) throw new AppError(413, "DELIVERY_LIMIT", "Il limite per documento \xE8 8 MiB.");
+  if (encoding === "base64" && bytes.toString("base64") !== content2) throw new AppError(409, "DELIVERY_INTEGRITY", "Rappresentazione binaria del documento non valida.");
+  return bytes;
+}
+
+// src/execution/workspace.ts
 import { constants } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
 import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath3 } from "node:fs/promises";
@@ -4347,16 +4521,16 @@ function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label2 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path7.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path8.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
     throw new Error(`Invalid ${label2}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value2;
 }
 async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path7.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath3(configuredRoot), target = path7.resolve(root, workspace);
+  if (!path8.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath3(configuredRoot), target = path8.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path7.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path7.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (path8.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path8.sep)) throw new Error("Managed worktree is outside the configured root.");
     if (await realpath3(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
@@ -4376,11 +4550,11 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await realpath3(this.root), target = path7.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path7.sep)) throw new Error("Path escapes the workspace.");
+    const root = await realpath3(this.root), target = path8.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path8.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
-    for (const part of path7.relative(root, target).split(path7.sep).filter(Boolean)) {
-      cursor = path7.join(cursor, part);
+    for (const part of path8.relative(root, target).split(path8.sep).filter(Boolean)) {
+      cursor = path8.join(cursor, part);
       try {
         if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
@@ -4390,13 +4564,33 @@ var Workspace = class {
     }
     return target;
   }
-  async read(relative, forDelivery = false) {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  async readOutput(relative) {
+    const target = await this.resolve(relative);
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
+      const bytes = Buffer.alloc(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error("File changed during delivery.");
+        offset += bytesRead;
+      }
+      const after = await lstat3(await this.resolve(relative));
+      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
+      return bytes;
+    } finally {
+      await handle.close();
+    }
+  }
+  async read(relative) {
+    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
-      if (forDelivery && stat.nlink !== 1) throw new Error("Hard-linked files cannot be delivered.");
-      const value2 = forDelivery ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) : await handle.readFile("utf8");
+      const value2 = await handle.readFile("utf8");
       if (value2.includes("\0")) throw new Error("Binary files are not text context.");
       return value2;
     } finally {
@@ -4417,7 +4611,7 @@ var Workspace = class {
           truncated = true;
           break;
         }
-        const absolute = path7.join(folder, entry.name), relative = path7.relative(this.root, absolute).split(path7.sep).join("/");
+        const absolute = path8.join(folder, entry.name), relative = path8.relative(this.root, absolute).split(path8.sep).join("/");
         if (entry.isSymbolicLink() || protectedPath(relative)) continue;
         if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
         else if (entry.isFile()) files.push(relative);
@@ -4436,7 +4630,7 @@ var Workspace = class {
       if (error.code !== "ENOENT") throw error;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path7.dirname(target), { recursive: true });
+    await mkdir(path8.dirname(target), { recursive: true });
     await this.resolve(relative, true);
     const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
     const handle = await open(target, flags, 384);
@@ -4466,11 +4660,11 @@ async function workspaceDigest(workspace, files) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path7.relative(workspace.root, directory) || ".");
+    await workspace.resolve(path8.relative(workspace.root, directory) || ".");
     const children = (await readdir2(directory)).sort();
     for (const name of children) {
-      const absolute = path7.join(directory, name);
-      const relative = path7.relative(workspace.root, absolute).split(path7.sep).join("/");
+      const absolute = path8.join(directory, name);
+      const relative = path8.relative(workspace.root, absolute).split(path8.sep).join("/");
       if (protectedPath(relative)) continue;
       workspace.signal.throwIfAborted();
       if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
@@ -4514,7 +4708,7 @@ async function workspaceDigest(workspace, files) {
 
 // src/execution/local.ts
 import { lstat as lstat4, mkdir as mkdir2, realpath as realpath4 } from "node:fs/promises";
-import path8 from "node:path";
+import path9 from "node:path";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
@@ -4663,7 +4857,7 @@ async function executeLocal(request) {
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path8.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    if (!path9.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
     const base = await realpath4(request.target.workspaceRoot);
     if (!(await lstat4(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
@@ -4699,8 +4893,12 @@ The operator-configured parent must already exist.`;
   }
   if (op.kind === "read-output") {
     try {
-      const content2 = await workspace.read(op.path, true);
-      return result(request, startedAt, "Delivery file read.", { content: content2, sha256: sha256(content2) });
+      const bytes = await workspace.readOutput(op.path);
+      const sha = sha256(bytes);
+      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha });
+      const content2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      if (content2.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
+      return result(request, startedAt, "Delivery file read.", { content: content2, sha256: sha });
     } catch (error) {
       if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
       throw error;
@@ -4764,6 +4962,16 @@ Workspace: ${request.workspace ?? "."}
 Recipe: ${command.id}
 Argv: ${JSON.stringify(command.argv)}
 Directory: ${command.cwd ?? "."}`)) return denied();
+    if (op.kind === "command" && op.captureOutputs) {
+      const before = /* @__PURE__ */ new Map(), after = /* @__PURE__ */ new Map();
+      await workspaceDigest(workspace, before);
+      const outcome = await runRecipe(request, workspace, command);
+      if (!outcome.ok) return outcome;
+      await workspaceDigest(workspace, after);
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path17, sha2562]) => ({ path: path17, beforeSha256: before.get(path17) ?? null, sha256: sha2562 }));
+      if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
+      return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
+    }
     return await runRecipe(request, workspace, command);
   }
   if (op.kind === "deploy") {
@@ -4925,6 +5133,7 @@ function sshArguments(target) {
 async function executeRemote(request) {
   request.signal.throwIfAborted();
   const args = sshArguments(request.target);
+  const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
     const child = spawn4("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, spawned = false;
@@ -4992,7 +5201,7 @@ async function executeRemote(request) {
     };
     child.stdout.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
-      if (buffer.length > MAX_FRAME) {
+      if (buffer.length > maxFrame) {
         fail(new Error("Remote protocol frame exceeds limit."));
         return;
       }
@@ -5026,11 +5235,11 @@ async function executeRemote(request) {
 }
 
 // src/execution/leases.ts
-import path9 from "node:path";
+import path10 from "node:path";
 import { realpath as realpath5 } from "node:fs/promises";
 var active = /* @__PURE__ */ new Set();
 var waiters = [];
-var overlaps = (a, b) => a.machine === b.machine && (a.workspace === b.workspace || a.workspace.startsWith(b.workspace + path9.sep) || b.workspace.startsWith(a.workspace + path9.sep));
+var overlaps = (a, b) => a.machine === b.machine && (a.workspace === b.workspace || a.workspace.startsWith(b.workspace + path10.sep) || b.workspace.startsWith(a.workspace + path10.sep));
 var available = (lease) => ![...active].some((other) => overlaps(lease, other));
 function releaseFor(lease) {
   let released = false;
@@ -5062,8 +5271,8 @@ function pump() {
 }
 async function acquireWorkspace(target, workspace = ".", signal) {
   signal.throwIfAborted();
-  const root = path9.resolve(target.workspaceRoot), resolved = path9.resolve(root, workspace);
-  if (resolved !== root && !resolved.startsWith(root + path9.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const root = path10.resolve(target.workspaceRoot), resolved = path10.resolve(root, workspace);
+  if (resolved !== root && !resolved.startsWith(root + path10.sep)) throw new Error("Workspace is outside the configured execution root.");
   const lease = { machine: target.kind === "local" ? "local" : `ssh:${target.nodeId}`, workspace: target.kind === "local" ? await realpath5(resolved) : resolved };
   signal.throwIfAborted();
   if (available(lease)) {
@@ -5133,7 +5342,7 @@ async function executeTool(call, request, readOnly = false) {
     case "run_command": {
       const recipeId = str2("recipeId");
       if (!agentCommandRecipes(request.target).some((command) => command.id === recipeId)) throw new Error("Command is reserved for an infrastructure or release controller, or is not configured.");
-      operation = { kind: "command", recipeId };
+      operation = { kind: "command", recipeId, ...request.captureOutputs ? { captureOutputs: true } : {} };
       break;
     }
     default:
@@ -5292,11 +5501,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path10.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path11.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path10.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path11.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -5557,8 +5766,8 @@ function resultMetrics(result2) {
 }
 
 // src/knowledge.ts
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path11 from "node:path";
+import { closeSync as closeSync2, openSync as openSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import path12 from "node:path";
 
 // src/knowledge-reader.ts
 var fold = (text) => text.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
@@ -5727,7 +5936,7 @@ var Knowledge = class {
   activeReindex = /* @__PURE__ */ new Set();
   constructor(store) {
     this.store = store;
-    this.blobDir = path11.join(store.directory, "artifacts");
+    this.blobDir = path12.join(store.directory, "artifacts");
     mkdirSync3(this.blobDir, { recursive: true, mode: 448 });
     this.store.db.exec(`CREATE TABLE IF NOT EXISTS knowledge_vectors (
             chunk TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -5749,45 +5958,96 @@ var Knowledge = class {
     this.store.projectFor(user, projectId);
     return this.store.all("artifact").filter((a) => a.projectId === projectId && a.ownerId === user.id);
   }
+  artifactBytes(user, key) {
+    const artifact = this.ownSource(user, "artifact", key);
+    this.store.projectFor(user, artifact.projectId);
+    assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
+    const bytes = readFileSync3(path12.join(this.blobDir, artifact.sha256));
+    assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
+    return { artifact, bytes };
+  }
   artifact(user, key) {
-    const a = this.ownSource(user, "artifact", key);
-    assert(/^[a-f0-9]{64}$/.test(a.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
-    const content2 = readFileSync3(path11.join(this.blobDir, a.sha256), "utf8");
-    assert(hash(content2) === a.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
-    return { artifact: a, content: content2 };
+    const { artifact, bytes } = this.artifactBytes(user, key);
+    assert(!artifact.encoding, 415, "BINARY", "Documento binario disponibile come download.");
+    return { artifact, content: bytes.toString("utf8") };
   }
   ownSource(user, kind, id2) {
     assert(this.store.db.prepare("SELECT 1 FROM entities WHERE id=? AND kind=? AND owner=?").get(id2, kind, user.id), 404, "NOT_FOUND", "Fonte non disponibile.");
     return this.store.own(user, kind, id2);
   }
   addArtifact(user, projectId, name, content2, kind = "attachment", runId) {
-    return this.store.transaction(() => this.saveArtifact(user, projectId, name, content2, kind, runId));
-  }
-  addOutputFiles(user, projectId, runId, files) {
-    return this.store.transaction(() => files.map((file) => {
-      const artifact = this.saveArtifact(user, projectId, file.path, file.content, "deliverable", runId);
-      assert(artifact.sha256 === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
-      return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
-    }));
-  }
-  saveArtifact(user, projectId, name, content2, kind, runId) {
     this.store.projectFor(user, projectId);
     str(name, "Nome", 200);
     str(content2, "Contenuto", 1048576, true);
     assert(!/[\x00-\x08\x0e-\x1f]/.test(content2), 400, "BINARY", "Sono supportati allegati testuali UTF-8.");
-    assert(Buffer.byteLength(content2) <= 1048576, 413, "SIZE", "Allegato oltre 1 MiB.");
-    const owned = this.store.all("artifact").filter((a2) => a2.ownerId === user.id);
-    assert(owned.length < 1e3 && owned.reduce((n, a2) => n + a2.bytes, 0) + Buffer.byteLength(content2) <= 64 * 1024 * 1024, 413, "STORAGE", "Limite allegati utente raggiunto (64 MiB).");
-    const a = { id: id("art"), projectId, ownerId: user.id, name: name.replace(/[\\/\r\n]/g, "_"), mime: "text/plain; charset=utf-8", bytes: Buffer.byteLength(content2), sha256: hash(content2), createdAt: now(), kind, ...runId ? { runId } : {} };
+    const bytes = Buffer.from(content2);
+    assert(bytes.length <= 1048576, 413, "SIZE", "Allegato oltre 1 MiB.");
+    return this.persistFiles((created) => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, "_"), bytes, kind, runId, created));
+  }
+  addOutputFiles(user, projectId, runId, files) {
+    this.store.projectFor(user, projectId);
+    assert(files.length <= MAX_DELIVERY_FILES && new Set(files.map((f) => f.path)).size === files.length, 413, "DELIVERY_LIMIT", "Elenco file duplicato o oltre il limite di 256 file.");
+    const previous = this.artifacts(user, projectId).filter((a) => a.kind === "deliverable" && a.runId === runId && a.path);
+    let total = 0;
+    return this.persistFiles((created) => files.map((file) => {
+      relativePath(file.path);
+      assert(file.path === path12.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
+      const bytes = decodeOutput(file.content, file.encoding);
+      total += bytes.length;
+      assert(total <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB.");
+      assert(hash(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
+      const existing = previous.find((a) => a.path === file.path && a.sha256 === file.sha256);
+      if (existing) this.artifactBytes(user, existing.id);
+      const artifact = existing ?? this.saveArtifact(user, projectId, path12.basename(file.path), bytes, "deliverable", runId, created, file);
+      return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
+    }));
+  }
+  persistFiles(save) {
+    const created = /* @__PURE__ */ new Set();
     try {
-      writeFileSync2(path11.join(this.blobDir, a.sha256), content2, { flag: "wx", mode: 384 });
-    } catch (e) {
-      if (e.code !== "EEXIST")
-        throw e;
+      return this.store.transaction(() => save(created));
+    } catch (error) {
+      const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
+      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path12.join(this.blobDir, digest2), { force: true });
+      throw error;
     }
-    this.store.put("artifact", a);
-    this.index(a.id, content2);
-    return a;
+  }
+  saveArtifact(user, projectId, name, bytes, kind, runId, created, file) {
+    const owned = this.store.all("artifact").filter((a) => a.ownerId === user.id);
+    assert(owned.length < 1e3 && owned.reduce((n, a) => n + a.bytes, 0) + bytes.length <= 64 * 1024 * 1024, 413, "STORAGE", "Limite allegati utente raggiunto (64 MiB).");
+    const artifact = {
+      id: id("art"),
+      projectId,
+      ownerId: user.id,
+      name,
+      bytes: bytes.length,
+      sha256: hash(bytes),
+      mime: file ? outputMime(name, !!file.encoding) : "text/plain; charset=utf-8",
+      createdAt: now(),
+      kind,
+      ...runId ? { runId } : {},
+      ...file ? { path: file.path } : {},
+      ...file?.encoding ? { encoding: file.encoding } : {}
+    };
+    const destination = path12.join(this.blobDir, artifact.sha256);
+    let fd;
+    try {
+      fd = openSync2(destination, "wx", 384);
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      assert(hash(readFileSync3(destination)) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato archiviato non valida.");
+    }
+    if (fd !== void 0) {
+      created.add(artifact.sha256);
+      try {
+        writeFileSync2(fd, bytes);
+      } finally {
+        closeSync2(fd);
+      }
+    }
+    this.store.put("artifact", artifact);
+    if (!artifact.encoding) this.index(artifact.id, bytes.toString("utf8"));
+    return artifact;
   }
   removeArtifact(user, key) {
     const a = this.ownSource(user, "artifact", key);
@@ -5796,7 +6056,7 @@ var Knowledge = class {
       this.unindex(key);
     });
     if (!this.store.all("artifact").some((other) => other.sha256 === a.sha256))
-      rmSync2(path11.join(this.blobDir, a.sha256), { force: true });
+      rmSync2(path12.join(this.blobDir, a.sha256), { force: true });
   }
   addMemory(user, projectId, input) {
     this.store.projectFor(user, projectId);
@@ -5896,7 +6156,7 @@ var Knowledge = class {
       ownerId: memory.ownerId,
       relatedSources: new Set(memory.sourceIds)
     });
-    for (const artifact of this.artifacts(user, projectId)) documents.set(artifact.id, {
+    for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding) documents.set(artifact.id, {
       id: artifact.id,
       title: artifact.name,
       kind: "attachment",
@@ -6092,7 +6352,7 @@ function storedVector(raw) {
 
 // src/connections.ts
 import { access, constants as constants2 } from "node:fs/promises";
-import path12 from "node:path";
+import path13 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
@@ -6121,14 +6381,14 @@ function presetFor(provider) {
   return provider.tag === "gemrouter" ? "gemrouter" : provider.kind === "openai-compatible" ? "custom" : provider.kind === "openai-responses" ? "openai" : provider.kind;
 }
 function baseUrl(value2, preset) {
-  let parsed = endpoint2(value2);
+  let parsed = endpoint(value2);
   parsed = preset.kind === "ollama" ? parsed.replace(/\/api\/(?:tags|chat|generate|embed)$/, "") : parsed.replace(/\/(?:chat\/completions|responses|models)$/, "");
   if (preset.kind === "openai-compatible" && new URL(parsed).pathname === "/") parsed += "/v1";
   return parsed;
 }
 async function executableAvailable(provider) {
   const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
-  const candidates = path12.isAbsolute(command) || command.includes(path12.sep) ? [path12.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path12.delimiter).filter(Boolean).map((folder) => path12.join(folder, command));
+  const candidates = path13.isAbsolute(command) || command.includes(path13.sep) ? [path13.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path13.delimiter).filter(Boolean).map((folder) => path13.join(folder, command));
   for (const candidate of candidates) try {
     await access(candidate, constants2.X_OK);
     return true;
@@ -6288,8 +6548,8 @@ var Connections = class {
     const secret = optional(body2.secret, "Credenziale", 65536);
     assert(!native || !secret, 400, "NATIVE_AUTH", "Per questa CLI usa il login ufficiale, senza incollare API key o token.");
     const suppliedUrl = optional(body2.baseUrl, "URL", 4e3);
-    const url2 = native ? void 0 : provider && (!suppliedUrl || endpoint2(suppliedUrl) === endpoint2(provider.baseUrl)) ? endpoint2(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? "", preset);
-    if (provider && url2) assert(endpoint2(provider.baseUrl) === url2, 409, "ENDPOINT_CHANGED", "L\u2019endpoint \xE8 cambiato: avvia una nuova connessione per non modificare gli account gi\xE0 collegati.");
+    const url2 = native ? void 0 : provider && (!suppliedUrl || endpoint(suppliedUrl) === endpoint(provider.baseUrl)) ? endpoint(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? "", preset);
+    if (provider && url2) assert(endpoint(provider.baseUrl) === url2, 409, "ENDPOINT_CHANGED", "L\u2019endpoint \xE8 cambiato: avvia una nuova connessione per non modificare gli account gi\xE0 collegati.");
     if (!provider) provider = this.visible(user).find((p) => p.kind === preset.kind && (native || p.baseUrl === url2) && (native || p.ownerId === user.id || this.catalog.config.providers.some((seed) => seed.id === p.id)));
     if (provider) assert(provider.enabled, 409, "DISABLED", "Questa connessione \xE8 disabilitata nella configurazione del servizio.");
     const reusedProvider = !!provider;
@@ -6383,7 +6643,7 @@ var Connections = class {
       if (native && discovered.account.status !== "ready" && discovered.account.status !== "cooldown") {
         disableNative();
         if (discovered.warnings.some((warning) => /Unable to inspect|unsupported|not negotiate/i.test(warning))) return result2("setup-required", "La CLI \xE8 presente ma non ha confermato il protocollo richiesto. Controlla la versione e la configurazione del servizio.", discovered.warnings, { kind: "configure-runtime", label: "Guida al runtime", docsUrl: preset.docsUrl, accountId: account.id });
-        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path12.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
+        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path13.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
@@ -6469,7 +6729,7 @@ function routingPreferences(user, catalog, value2, defaults) {
   const visible = new Set(catalog.models(user).map((route) => route.id));
   if (explicitAlternatives) assert(requestedAlternatives.every((routeId) => visible.has(routeId)), 404, "NOT_FOUND", "Una delle alternative di routing non \xE8 disponibile per questo account.");
   const fallbackRouteIds = requestedAlternatives.filter((routeId) => visible.has(routeId));
-  const maxWaitMs = input.maxWaitMs === void 0 ? defaults?.maxWaitMs : integer2(input.maxWaitMs, 8e3, 0, 12e4);
+  const maxWaitMs = input.maxWaitMs === void 0 ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8e3, 0, 12e4);
   return { strategy, fallbackRouteIds, ...maxWaitMs === void 0 ? {} : { maxWaitMs } };
 }
 
@@ -7085,7 +7345,7 @@ function publicBootstrap(version, config2, catalog, store) {
 }
 
 // src/orchestrator.ts
-import path14 from "node:path";
+import path15 from "node:path";
 import { realpath as realpath7 } from "node:fs/promises";
 
 // src/context.ts
@@ -7192,7 +7452,7 @@ function asksForChatOnly(value2) {
   return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value2) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value2);
 }
 var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
-var deliveryAction = /^(?:scriv(?:i|imi|ere)|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
 function requestedOutput(value2) {
   if (asksForChatOnly(value2)) return "inline";
   const request = value2.replace(requestPrefix, "");
@@ -7202,19 +7462,26 @@ function requestedOutput(value2) {
   if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object3)) return "inline";
   const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
   const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
-  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt)\b/u;
+  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
+  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
+  const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
+  if (format.test(object3) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object3)) return "workspace";
   if (inlineObject.test(object3) && !destination.test(object3) && !filename.test(object3)) return "inline";
   if (artifact.test(object3) || destination.test(object3) || filename.test(object3)) return "workspace";
 }
 function requestsSoftwareDelivery(text) {
   return requestedOutput(normalized(text)) === "workspace";
 }
+function asksForAllDeliveries(text) {
+  const value2 = normalized(text);
+  return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value2);
+}
 function asksForDeliveryReceipt(value2) {
+  if (asksForAllDeliveries(value2)) return true;
   if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value2)) return true;
   const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
   if (!location.test(value2)) return false;
-  return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value2) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value2.replace(location, ""));
+  return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value2) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value2.replace(location, ""));
 }
 function classifyRequest(text, options = {}) {
   if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
@@ -7244,6 +7511,19 @@ function classifyRequest(text, options = {}) {
   return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
 }
 
+// src/adapters/planner-policy.ts
+function serialDeliveryPlan(goal, expectsFiles, feedback) {
+  const choice = goal.normalize("NFKC").toLowerCase();
+  const explicitTeam = /\b(?:researcher|research agent|ricercator[ei]|analista|designer|architect|architetto|parallel[io]?|parallelamente|in parallel|multiple agents|multi-agent|più agenti)\b/u;
+  const multiTask = /\b(?:[2-9]\d*|1\d+|due|tre|quattro|cinque|two|three|four|five|multiple|several|diversi|più)\s+(?:(?:task|attività)\s+)?(?:task|tasks|attività|agent[ies]*|coder[s]?|writer[s]?|sviluppator[ei]|revisor[ei]|reviewers?)\b/u;
+  const modelPlan = /\b(?:pianific\w*|planner|planning)\s+(?:con|with|usando|using|tramite)\s+(?:il modello |the model )?(?:antigravity|flash|gemini|claude|opus|sonnet)\b/u;
+  if (!expectsFiles || explicitTeam.test(choice) || multiTask.test(choice) || modelPlan.test(choice)) {
+    throw new AppError(409, "PLANNER_CAPABILITY", "Per questo piano scegli un orchestratore HTTP con risposta strutturata o Codex. Il coordinator pu\xF2 assegnare direttamente una consegna a un solo agente di scrittura con revisione e verifiche.");
+  }
+  const instruction = "Realizza tutti i file e i documenti richiesti nell\u2019obiettivo utente. Rispetta ambito, vincoli e permessi e lascia la verifica finale al controller." + (feedback ? "\nFeedback della precedente iterazione:\n" + feedback.slice(-8500) : "");
+  return JSON.stringify({ tasks: [{ id: "deliver", title: "Prepara i file richiesti", role: "coder", instruction, dependsOn: [] }] });
+}
+
 // src/delivery.ts
 var digest = /^[0-9a-f]{64}$/u;
 function fileChange(value2) {
@@ -7251,9 +7531,26 @@ function fileChange(value2) {
   const change = value2;
   return typeof change.path === "string" && typeof change.sha256 === "string" && digest.test(change.sha256) && (change.beforeSha256 === null || typeof change.beforeSha256 === "string" && digest.test(change.beforeSha256));
 }
+function requestedNames(goal) {
+  const name = "[\\p{L}\\p{N}_.\\/-]+\\.[a-z0-9]{1,10}";
+  const item = "(?:`([^`\\n]{1,240}\\.[a-z0-9]{1,10})`|(" + name + "))";
+  const separators = "(?:\\s*(?:,|;|\\band\\b|\\be\\b|\\bed\\b|\\+)\\s*)";
+  const start = /\b(?:nel solo|nel file|nei file|in the file|files? (?:named|called)|create|crea|genera|prepara|prepare|generate|build and verify|write|scrivi|modify|modifica|consegna|deliver|produce|esporta|export|salva|save)\s+(?:(?:i (?:due |tre )?file|files?|the files?|il file)\s+)?/giu;
+  const out = [];
+  for (const m of goal.matchAll(start)) {
+    if (/(?:\bnon|\bsenza|\bdo not|\bdon't|\bnever)\s*$/iu.test(goal.slice(Math.max(0, m.index - 12), m.index))) continue;
+    const list = new RegExp("^" + item + "(?:" + separators + item + ")*", "iu").exec(goal.slice(m.index + m[0].length));
+    if (list) for (const token of list[0].matchAll(new RegExp(item, "giu"))) out.push(token[1] ?? token[2]);
+  }
+  return [...new Set(out)];
+}
 function hasRequestedOutput(goal, files) {
-  const named = /(?:\b(?:nel solo|nel file|in the file|create|crea|build and verify|write|scrivi|modify|modifica)\s+)`?([\w./-]+\.[\w]+)\b/iu.exec(goal)?.[1];
-  if (named) return files.some((file) => file.path === named || !named.includes("/") && file.path.endsWith("/" + named));
+  const named = requestedNames(goal);
+  const missing = named.filter((name) => !files.some((file) => file.path === name || !name.includes("/") && file.path.endsWith("/" + name)));
+  if (missing.length) throw new AppError(409, "DELIVERY_MISSING", "File richiesti assenti dalla consegna: " + missing.join(", ") + ". Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.");
+  const counts = { due: 2, two: 2, tre: 3, three: 3, quattro: 4, four: 4 };
+  const count4 = /\b(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
+  if (count4 && files.length < (counts[count4] ?? Number(count4))) return false;
   const language = /\b(?:in|using|con)\s+(?:linguaggio\s+)?(c\+\+|c#|typescript|javascript|python|rust|golang|java|c)(?=\s|[.,;:!?)]|$)/iu.exec(goal)?.[1]?.toLowerCase();
   const extensions = { c: /\.[ch]$/iu, "c++": /\.(?:cpp|cc|cxx|hpp|hh|hxx|h)$/iu, "c#": /\.cs$/iu, typescript: /\.[mc]?tsx?$/iu, javascript: /\.[mc]?jsx?$/iu, python: /\.py$/iu, rust: /\.rs$/iu, golang: /\.go$/iu, java: /\.java$/iu };
   const software = /\b(?:uno?|una|an?|the|il|lo|la|my|il mio)\s+(?:sof(?:t)?ware|applicazione|application|videogioco|gioco|game|program(?:ma)?|engine)\b/iu.test(goal);
@@ -7261,51 +7558,73 @@ function hasRequestedOutput(goal, files) {
     const documentation = /(?:^|\/)(?:readme|changelog|license|todo)(?:\.|$)|\.(?:md|rst|adoc|txt)$/iu;
     return files.some((file) => (language ? extensions[language].test(file.path) : !documentation.test(file.path)) && file.content.trim().length > 0);
   }
+  const subject = goal.split(/[.!?](?:\s|$)|\b(?:basat[oaie] su|a partire da|usando|utilizzando|using|from the|based on|senza modificare|without editing)\b/iu)[0];
+  const documents = /\b(?:document[oi]|documents?|report[s]?|relazion[ei]|guid[ae]|guides?|manual[ei]|manuals?|presentazion[ei]|presentations?|archivi[oi]|archives?|tabell[ae]|spreadsheet[s]?)\b/iu.test(subject);
+  const formatRequest = /\b(?:in (?:formato )?|(?:un[oa]?|an?|the) )(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/iu.test(subject);
+  if (documents || formatRequest || /^\s*(?:esporta|export|consegna|deliver|salva|save)\b/iu.test(subject)) {
+    const formats = [...subject.matchAll(/(?<![.\w])(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)(?![.\w])/giu)].map((m) => m[0].toLowerCase());
+    const absent = [...new Set(formats)].filter((format) => !files.some((f) => format === "markdown" ? /\.(?:md|markdown)$/iu.test(f.path) : f.path.toLowerCase().endsWith("." + format)));
+    if (absent.length) throw new AppError(409, "DELIVERY_MISSING", "Formati richiesti assenti nella consegna: " + absent.join(", ") + ".");
+    const separate = subject.match(/\b(?:e|and) (?:un[oa]?|an?) (?:document[oi]|document|report|relazione|guida|guide|manuale|manual|presentazione|presentation|tabella|spreadsheet)\b/giu);
+    if (separate && files.length < separate.length + 1) return false;
+  }
   return files.length > 0;
 }
-async function candidateOutput(target, workspace, run, store, signal) {
+async function candidateOutput(target, workspace, run, store, signal, required = true) {
   const changes = /* @__PURE__ */ new Map();
   for (const task of run.tasks.filter((task2) => task2.role === "coder")) {
     for (const id2 of task.evidenceIds) {
       const evidence = store.get("evidence", id2);
       if (!evidence?.ok || evidence.runId !== run.id || !Array.isArray(evidence.details?.fileChanges)) continue;
-      for (const observed of evidence.details.fileChanges.filter(fileChange)) {
-        const previous = changes.get(observed.path);
-        changes.set(observed.path, { ...observed, beforeSha256: previous ? previous.beforeSha256 : observed.beforeSha256 });
+      for (const observed2 of evidence.details.fileChanges.filter(fileChange)) {
+        const previous = changes.get(observed2.path);
+        changes.set(observed2.path, { ...observed2, beforeSha256: previous ? previous.beforeSha256 : observed2.beforeSha256 });
       }
     }
   }
-  const paths = run.worktree?.changedFiles ?? [...changes.values()].filter((change) => change.beforeSha256 !== change.sha256).map((change) => change.path);
-  assert(paths.length <= 256, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 256 file. Riduci lo scope del candidato.");
+  const observed = [...changes.values()].filter((change) => change.beforeSha256 !== change.sha256).map((change) => change.path);
+  const paths = [.../* @__PURE__ */ new Set([...run.worktree?.changedFiles ?? [], ...observed])].sort();
+  assert(paths.length <= MAX_DELIVERY_FILES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 256 file. Riduci lo scope del candidato.");
   const files = [];
   let bytes = 0;
-  for (const name of new Set(paths)) {
+  for (const name of paths) {
     relativePath(name);
     let data;
     try {
-      const result2 = await execute({ target, workspace, operation: { kind: "read-output", path: name }, signal, approve: async () => false });
+      const result2 = await execute({ target, workspace, operation: { kind: "read-output", path: name, raw: true }, signal, approve: async () => false });
       data = result2.ok ? result2.data : void 0;
     } catch (error) {
       signal.throwIfAborted();
-      throw new AppError(409, "DELIVERY_UNREADABLE", "Impossibile consegnare " + name + ". Il file deve essere un normale sorgente UTF-8 fino a 500 KB, accessibile al runner.");
+      throw new AppError(409, "DELIVERY_UNREADABLE", "Impossibile consegnare " + name + ". Il runner deve poter leggere un file regolare entro 8 MiB, senza collegamenti.");
     }
     if (data?.missing) continue;
-    assert(typeof data?.content === "string" && sha256(data.content) === data.sha256, 409, "DELIVERY_INTEGRITY", "Il runner non ha fornito il contenuto integrale verificabile di " + name);
-    if (!run.worktree) assert(changes.get(name)?.sha256 === data.sha256, 409, "DELIVERY_CHANGED", "Il contenuto \xE8 cambiato dopo la scrittura osservata: " + name);
-    bytes += Buffer.byteLength(data.content);
-    assert(bytes <= 16 * 1024 * 1024, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB per candidato.");
-    files.push({ path: name, sha256: data.sha256, content: data.content });
+    assert(typeof data?.content === "string" && (data.encoding === void 0 || data.encoding === "base64"), 409, "DELIVERY_INTEGRITY", "Rappresentazione del file non valida: " + name);
+    const raw = decodeOutput(data.content, data.encoding);
+    const sha = sha256(raw);
+    assert(sha === data.sha256, 409, "DELIVERY_INTEGRITY", "Il runner non ha fornito il contenuto integrale verificabile di " + name);
+    if (!run.worktree?.changedFiles?.includes(name)) {
+      const observed2 = changes.get(name);
+      if (observed2?.beforeSha256 === sha) continue;
+      assert(observed2?.sha256 === sha, 409, "DELIVERY_CHANGED", "Il contenuto \xE8 cambiato dopo la scrittura osservata: " + name);
+    }
+    bytes += raw.length;
+    assert(bytes <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB per candidato.");
+    files.push(describeOutput(name, raw, sha));
   }
-  assert(hasRequestedOutput(run.goal, files), 409, "DELIVERY_MISSING", "Nessun file di implementazione pertinente consegnabile. Il coordinator richiede una modifica osservata prima delle verifiche.");
+  if (required) assert(hasRequestedOutput(run.goal, files), 409, "DELIVERY_MISSING", "Nessun file di implementazione pertinente consegnabile o consegna incompleta. Il coordinator richiede una modifica osservata prima delle verifiche.");
   return files;
 }
-var stop = new Set("dove sta sono trova trovo posso scaricare hai messo salvato file codice programma software progetto consegna artefatto artefatti download nella cartella che avevi promesso creato scritto consegnato preparato generato della delle degli finale generati generato creati creato promesso promessi trovano risultato miei nostri where find download game application program artifact artifacts files code project promised created built wrote deliverable what delivered the for you did have can here our results build zip con tipo".split(" "));
+var stop = new Set("documento documenti document documents dove sta sono trova trovo posso scaricare hai messo salvato file codice programma software progetto consegna artefatto artefatti download nella cartella che avevi promesso creato scritto consegnato preparato generato della delle degli finale generati generato creati creato promesso promessi trovano risultato miei nostri where find download game application program artifact artifacts files code project promised created built wrote deliverable what delivered the for you did have can here our results build zip con tipo".split(" "));
 var words2 = (text) => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}_.+-]+/gu) ?? []).filter((token) => token.length >= 4 && !stop.has(token));
 function score(request, terms) {
   const tokens = words2(request);
   return terms.filter((term) => tokens.some((token) => term === token || Math.min(token.length, term.length) >= 5 && (term.startsWith(token) || token.startsWith(term)))).length;
 }
 function deliveryAnswer(store, knowledge, user, conversation, question) {
+  if (asksForAllDeliveries(question)) {
+    const { files, unavailableCount } = threadDeliveries(store, user, conversation.id);
+    return { text: files.length ? `Nel riepilogo delle consegne in fondo alla conversazione sono registrati ${files.length} file. Puoi scaricarli singolarmente o insieme come ZIP.${unavailableCount ? " File ritirati: " + unavailableCount + "." : ""}` : "Nessun documento consegnato disponibile in questa conversazione." };
+  }
   const manual = /* @__PURE__ */ new Map();
   for (const message of conversation.messages) {
     if (message.role === "assistant" && message.source === "service" && message.deliveryForMessageId && message.attachmentIds?.length) {
@@ -7313,7 +7632,8 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
       manual.set(requestId, [...manual.get(requestId) ?? [], ...message.attachmentIds]);
     }
   }
-  const requests = conversation.messages.filter((m) => m.role === "user" && (manual.has(m.id) || requestsSoftwareDelivery(m.text))).reverse();
+  const deliveredRequests = new Set(conversation.messages.filter((m) => m.role === "assistant" && m.source !== "service" && m.attachmentIds?.length && m.runId).map((m) => m.runId));
+  const requests = conversation.messages.filter((m) => m.role === "user" && (manual.has(m.id) || deliveredRequests.has(m.runId) || requestsSoftwareDelivery(m.text))).reverse();
   const terms = words2(question.replace(/\b(?:che (?:mi )?(?:hai|avevi)|(?:that )?you (?:promised|created|wrote)).*$/iu, ""));
   const candidates = requests.map((message) => ({ message, rank: score(message.text, terms) })).sort((a, b) => b.rank - a.rank);
   const chosen = candidates[0];
@@ -7326,7 +7646,7 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
   const visible = keys.map((key) => store.get("artifact", key)).filter((a) => {
     if (!a || a.ownerId !== user.id || a.projectId !== conversation.projectId || (manualKeys.has(a.id) ? a.kind !== "attachment" : a.kind !== "deliverable" || a.runId !== run?.id)) return false;
     try {
-      knowledge.artifact(user, a.id);
+      knowledge.artifactBytes(user, a.id);
       return true;
     } catch (error) {
       if (error instanceof AppError && error.code === "INTEGRITY" || error.code === "ENOENT") return false;
@@ -7339,7 +7659,7 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
 }
 
 // src/execution/worktree.ts
-import path13 from "node:path";
+import path14 from "node:path";
 import { lstat as lstat5, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
 var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 async function git(cwd, args, signal, input) {
@@ -7366,7 +7686,7 @@ async function repositoryIdentity(directory, signal) {
 }
 function managedPath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path13.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path14.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
@@ -7374,7 +7694,7 @@ async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
   assert(await realpath6(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath6(commonDir) === path13.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath6(commonDir) === path14.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
   const ref = await git(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -7386,10 +7706,10 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const root = await realpath6(target.workspaceRoot);
-  const parent = path13.dirname(path13.join(root, info.workspace));
+  const parent = path14.dirname(path14.join(root, info.workspace));
   await mkdir3(parent, { mode: 448, recursive: true });
   assert(await realpath6(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path13.join(root, info.workspace);
+  const checkout = path14.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
@@ -7464,7 +7784,7 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path13.join(await realpath6(target.workspaceRoot), info.workspace);
+  const checkout = path14.join(await realpath6(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
   assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
@@ -7771,6 +8091,10 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   task(run, label2, role, instruction, routeId, dependencies) {
     return { id: id("task"), runId: run.id, label: label2, role, instruction, dependencies, routeId, status: "queued", attempt: run.iteration + 1, evidenceIds: [] };
   }
+  antigravityRoute(routeId) {
+    const route = this.store.get("model", routeId);
+    return !!route && this.store.get("provider", route.providerId)?.kind === "antigravity";
+  }
   async mission(user, project, run, signal) {
     let feedback = "";
     const needsFiles = requestsSoftwareDelivery(run.goal);
@@ -7787,6 +8111,26 @@ ${t.output ?? t.error ?? ""}`).join("\n").slice(-2e4);
         run.status = "planning";
         run.phase = `Piano e assegnazioni \xB7 ciclo ${run.iteration + 1}/${run.maxIterations}`;
         let planner = run.tasks.find((t) => t.id === checkpoint.plannerTaskId);
+        const coordinatorPlans = this.antigravityRoute(run.routeId);
+        if (coordinatorPlans && !planner) {
+          const output = serialDeliveryPlan(run.goal, needsFiles, feedback);
+          const coderRoute = project.routes.coder ?? run.routeId;
+          if (this.antigravityRoute(coderRoute)) {
+            assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi. Puoi scegliere un altro coder nelle impostazioni del progetto.");
+          }
+          assert(!this.antigravityRoute(project.routes.reviewer ?? run.routeId), 409, "ACP_REVIEW", "Configura un revisore con lettura controllata, ad esempio Codex, prima di avviare questa consegna.");
+          const stamp = now();
+          planner = {
+            ...this.task(run, "Coordinator \xB7 piano di consegna", "primary", "Assegna la consegna a un writer seriale, poi al revisore e al verificatore.", "service", []),
+            output,
+            status: "succeeded",
+            startedAt: stamp,
+            endedAt: stamp
+          };
+          run.tasks.push(planner);
+          checkpoint.plannerTaskId = planner.id;
+          this.emit(run, "plan.coordinator", "Il coordinator ha predisposto il piano di consegna a un writer. Nessuna chiamata al modello per la pianificazione.", { selectedRouteId: run.routeId, planningSource: "coordinator" }, planner.id);
+        }
         if (!planner) {
           planner = this.task(run, "Orchestratore \xB7 piano", "primary", `${run.goal}
 ${feedback}
@@ -7810,7 +8154,7 @@ Return JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"resea
         tasks = planned.map((p) => ({ ...this.task(run, p.title, p.role, p.instruction, p.role === "coder" ? project.routes.coder ?? run.routeId : project.routes.researcher ?? run.routeId, p.dependsOn.map((d) => mapping.get(d))), id: mapping.get(p.id) }));
         run.tasks.push(...tasks);
         checkpoint.taskIds = tasks.map((t) => t.id);
-        this.emit(run, "plan.created", "Piano e dipendenze registrati", { iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds });
+        this.emit(run, "plan.created", "Piano e dipendenze registrati", { planningSource: planner.routeId === "service" ? "coordinator" : "model", iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds });
       }
       run.status = "executing";
       run.phase = "Squadra al lavoro";
@@ -7894,18 +8238,16 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       }
       const verifyAttempt = this.beginAttempt(run, tester);
       if (run.worktree) await this.captureCandidate(user, project, run, signal);
-      let outputs = [];
-      if (needsFiles) {
-        try {
-          outputs = await candidateOutput(this.target(project), project.workspace, run, this.store, signal);
-        } catch (error) {
-          if (!(error instanceof AppError) || error.code !== "DELIVERY_MISSING" || run.iteration + 1 >= run.maxIterations) throw error;
-          feedback = error.message + " Use the workspace write tool or the assigned worktree to produce the requested files.";
-          this.finishAttempt(run, tester, verifyAttempt, "failed", feedback);
-          tester.status = "failed";
-          tester.error = feedback;
-          continue;
-        }
+      let outputs;
+      try {
+        outputs = await candidateOutput(this.target(project), project.workspace, run, this.store, signal, needsFiles);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "DELIVERY_MISSING" || run.iteration + 1 >= run.maxIterations) throw error;
+        feedback = error.message + " Use the workspace write tool or the assigned worktree to produce every requested file.";
+        this.finishAttempt(run, tester, verifyAttempt, "failed", feedback);
+        tester.status = "failed";
+        tester.error = feedback;
+        continue;
       }
       const initialRevision = await this.snapshot(project, signal);
       const canReuse = checkpoint.verificationWorkspaceDigest === initialRevision.digest;
@@ -7944,8 +8286,8 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         run.worktree.state = "verified";
       }
       let delivered;
-      if (needsFiles) {
-        const after = await candidateOutput(this.target(project), project.workspace, run, this.store, signal);
+      if (outputs.length) {
+        const after = await candidateOutput(this.target(project), project.workspace, run, this.store, signal, needsFiles);
         assert(after.length === outputs.length && after.every((file, i) => file.path === outputs[i].path && file.sha256 === outputs[i].sha256), 409, "DELIVERY_CHANGED", "I file prodotti sono cambiati durante le verifiche. Rivedi il candidato.");
         try {
           delivered = this.knowledge.addOutputFiles(user, project.id, run.id, outputs);
@@ -7955,8 +8297,8 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       }
       checkpoint.verificationWorkspaceDigest = verified.digest;
       run.summary = assessment.summary;
-      this.recordVerification(user, project, run, verified, evidenceIds, delivered);
-      this.finalMessage(run, assessment.summary + "\n\nVerifiche configurate superate. " + (project.deploymentRecipeId ? "Il rilascio ha un gate separato." : "Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito."), delivered?.map((file) => file.artifactId));
+      const conclusion = assessment.summary + "\n\nVerifiche configurate superate. " + (project.deploymentRecipeId ? "Il rilascio ha un gate separato." : "Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.");
+      this.recordVerification(user, project, run, verified, evidenceIds, delivered, conclusion);
       const candidate = assessment.methodCandidate;
       if (candidate && !this.knowledge.visibleMemory(user, project.id).some((memory) => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
         const sources = [run.id, ...run.verification?.artifactId ? [run.verification.artifactId] : []];
@@ -8096,6 +8438,10 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       };
       reservation = await selectRoute(task.routeId, true);
       let { route, provider, account, connection, secret } = reservation;
+      if (run.mode === "mission" && provider.kind === "antigravity") {
+        assert(!readOnly, 409, "ACP_READ_ONLY", "Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.");
+        assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.");
+      }
       const compileStarted = Date.now();
       const previousEvidence = task.evidenceIds.map((key) => this.store.get("evidence", key)).filter((e) => !!e).slice(-5).map((e) => `${e.title} ok=${e.ok}
 ${e.output.slice(0, 2e3)}`).join("\n");
@@ -8143,15 +8489,15 @@ ${task.instruction}`,
         const target2 = this.target(project);
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
         const root = await realpath7(target2.workspaceRoot);
-        const cwd = await realpath7(path14.resolve(root, project.workspace ?? "."));
-        assert(cwd === root || cwd.startsWith(root + path14.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+        const cwd = await realpath7(path15.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path15.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
         this.reserveCall(run);
         const nativeStarted = performance.now();
         let text = "";
         let thinkingText = "";
         const collectedActions = [];
         this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs }, task.id);
-        const nativeWorkspace = !readOnly && !run.worktree && requestsSoftwareDelivery(run.goal) ? new Workspace(cwd, signal) : void 0;
+        const nativeWorkspace = !readOnly && !run.worktree ? new Workspace(cwd, signal) : void 0;
         const before = /* @__PURE__ */ new Map();
         if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before);
         const operation = readOnly ? void 0 : this.beginOperation(run, task, "native", provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
@@ -8219,7 +8565,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (nativeWorkspace) {
             const after = /* @__PURE__ */ new Map();
             await workspaceDigest(nativeWorkspace, after);
-            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path16, sha2562]) => ({ path: path16, beforeSha256: before.get(path16) ?? null, sha256: sha2562 }));
+            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path17, sha2562]) => ({ path: path17, beforeSha256: before.get(path17) ?? null, sha256: sha2562 }));
             this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
           }
           if (operation) this.finishOperation(run, operation, "succeeded");
@@ -8362,7 +8708,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           task.actions.push(action);
           let resultTool;
           try {
-            resultTool = completed ? { ok: true, output: "This operation was already performed in a previous attempt. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call, { target, workspace: project.workspace, signal, approve: (a) => this.approveExecution(run, task, a, signal, operation), onEvent: (e) => this.emit(run, "tool.status", e.message, { operationId: operation?.id }, task.id) }, readOnly);
+            resultTool = completed ? { ok: true, output: "This operation was already performed in a previous attempt. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === "coder", approve: (a) => this.approveExecution(run, task, a, signal, operation), onEvent: (e) => this.emit(run, "tool.status", e.message, { operationId: operation?.id }, task.id) }, readOnly);
           } catch (error) {
             const code = String(error.code);
             if (uncertainCodes.has(code) || operation?.state === "running") {
@@ -8376,7 +8722,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           const uncertain = Boolean(operation && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
           action.status = uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed";
           const fileReceipt = call.name === "write_file" && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
-          const evidence = this.evidence(run, task, "tool", call.name, resultTool.ok, resultTool.output, { ...fileChange(fileReceipt) ? { fileChanges: [fileReceipt] } : {}, execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : void 0, denied: resultTool.denied });
+          const commandChanges = call.name === "run_command" ? resultTool.data?.fileChanges : void 0;
+          const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
+          const evidence = this.evidence(run, task, "tool", call.name, resultTool.ok, resultTool.output, { ...changes.length ? { fileChanges: changes } : {}, execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : void 0, denied: resultTool.denied });
           if (operation) this.finishOperation(run, operation, uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed", evidence.id);
           if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", "Il comando \xE8 scaduto o stato interrotto. Verifica lo stato prima di continuare.");
           messages.push({ role: "tool", content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles }), toolCallId: call.id });
@@ -8590,14 +8938,17 @@ ${note}${candidate.diff}`;
     this.store.put("run", run);
     this.emit(run, "worktree.candidate", "Diff e commit candidato", { commit: candidate.commit, baseCommit: worktree.baseCommit, ref: candidate.ref, artifactId: worktree.reviewArtifactId, files: candidate.files.slice(0, 200), truncated: candidate.truncated });
   }
-  recordVerification(user, project, run, revision2, evidenceIds, outputFiles) {
+  recordVerification(user, project, run, revision2, evidenceIds, outputFiles, conclusion) {
     const definitionDigest = run.spec?.definitionDigest ?? this.definitionDigest(project);
     const candidateCommit = run.worktree?.candidateCommit;
     run.verification = { digest: sha256(JSON.stringify([revision2.digest, definitionDigest, candidateCommit])), workspaceDigest: revision2.digest, definitionDigest, gitCommit: revision2.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...outputFiles ? { outputFiles } : {} };
     if (run.worktree?.promotedDigest === run.verification.digest) run.worktree.state = "promoted";
     run.verificationPassed = true;
     run.verification.artifactId = this.deliveryReport(user, project, run, "verifica");
-    this.store.put("run", run);
+    this.store.transaction(() => {
+      this.store.put("run", run);
+      if (conclusion) this.finalMessage(run, conclusion, outputFiles?.map((file) => file.artifactId));
+    });
     this.emit(run, "verification.recorded", "Revisione del workspace verificata", { ...run.verification });
   }
   evidence(run, task, kind, title, ok, output, details) {
@@ -9187,7 +9538,7 @@ var Application = class {
       scheduler: this.scheduler,
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path15.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path16.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -9535,8 +9886,8 @@ var Application = class {
       const signal = AbortSignal.any([controller.signal, this.shutdown.signal]);
       const result2 = await this.knowledge.search(user, project.id, query, {
         signal,
-        limit: integer2(input.limit, 8, 1, 24),
-        maxChars: integer2(input.maxChars, 6400, 128, 12e3),
+        limit: integer(input.limit, 8, 1, 24),
+        maxChars: integer(input.maxChars, 6400, 128, 12e3),
         ...modelKey ? { modelKey, embed: this.catalog.embedder(user, modelKey) } : {}
       });
       res.setHeader("Cache-Control", "no-store");
@@ -9622,6 +9973,29 @@ var Application = class {
         return;
       }
     }
+    if (segments[1] === "conversations" && segments[3] === "deliveries" && method === "GET") {
+      const manifest = threadDeliveries(this.store, user, key);
+      if (segments.length === 4) {
+        json(res, 200, manifest);
+        return;
+      }
+      assert(segments.length === 5 && segments[4] === "download", 404, "NOT_FOUND", "Download non disponibile.");
+      const revision2 = url2.searchParams.get("revision");
+      assert(revision2 === null || revision2 === manifest.revision, 409, "DELIVERY_CHANGED", "La consegna \xE8 cambiata. Aggiorna l\u2019elenco prima di scaricare.");
+      const zip = deliveryZip(this.knowledge, user, manifest);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="yed1z-${key.slice(-12).replace(/[^a-zA-Z0-9_-]/g, "_")}.zip"`,
+        "Content-Length": zip.length,
+        "ETag": '"' + manifest.revision + '"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      });
+      const stream = Readable2.from(zip.chunks, { objectMode: false });
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+      return;
+    }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "deliveries" && method === "POST") {
       operator2(user);
       const input = await body(req);
@@ -9674,8 +10048,8 @@ var Application = class {
         routing: b.routing === void 0 ? void 0 : routingPreferences(user, this.catalog, b.routing),
         attachmentIds: b.attachmentIds === void 0 ? [] : textList(b.attachmentIds, 12),
         permissions: p,
-        maxIterations: integer2(b.maxIterations, 3, 1, 6),
-        maxParallel: integer2(b.maxParallel, 3, 1, 6),
+        maxIterations: integer(b.maxIterations, 3, 1, 6),
+        maxParallel: integer(b.maxParallel, 3, 1, 6),
         parentRunId: b.parentRunId === void 0 ? void 0 : str(b.parentRunId, "Missione di origine", 120),
         workspaceIsolation
       });
@@ -9764,7 +10138,7 @@ var Application = class {
       assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity"].includes(String(b.kind)), 400, "PROVIDER", "Tipo provider non valido.");
       const p = { id: id("prv"), label: str(b.label, "Nome", 120), kind: b.kind, nodeIds: b.nodeIds ? textList(b.nodeIds) : [], resourceGroupIds: b.resourceGroupIds ? textList(b.resourceGroupIds) : [], enabled: true, ownerId: user.id, createdAt: now() };
       if (!["codex", "antigravity"].includes(p.kind))
-        p.baseUrl = endpoint2(b.baseUrl ?? (p.kind === "openai-responses" ? "https://api.openai.com/v1" : p.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : void 0));
+        p.baseUrl = endpoint(b.baseUrl ?? (p.kind === "openai-responses" ? "https://api.openai.com/v1" : p.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : void 0));
       else
         p.command = p.kind === "codex" ? "codex" : "agy";
       if (b.tag !== void 0) {
@@ -9840,7 +10214,7 @@ var Application = class {
       assert(account.providerId === providerId, 400, "ACCOUNT", "Account e provider devono corrispondere.");
       assert(!this.store.all("model").some((m2) => m2.accountId === accountId && m2.model === modelName), 409, "MODEL_EXISTS", "Modello gi\xE0 registrato. Modifica la rotta esistente.");
       const label2 = b.label === void 0 ? modelName : str(b.label, "Nome", 200);
-      const contextWindow = b.contextWindow === void 0 ? void 0 : integer2(b.contextWindow, 16384, 4096, 2e6);
+      const contextWindow = b.contextWindow === void 0 ? void 0 : integer(b.contextWindow, 16384, 4096, 2e6);
       const capabilities = b.capabilities ? textList(b.capabilities) : [];
       assert(capabilities.every((c) => ["chat", "tools", "embedding", "vision"].includes(c)), 400, "CAPABILITY", "Capacit\xE0 non valida.");
       const m = this.store.put("model", {
@@ -9873,7 +10247,7 @@ var Application = class {
         m.archived = !b.enabled;
       }
       if (b.contextWindow !== void 0)
-        m.contextWindow = integer2(b.contextWindow, 16384, 4096, 2e6);
+        m.contextWindow = integer(b.contextWindow, 16384, 4096, 2e6);
       if (b.capabilities !== void 0) {
         m.capabilities = textList(b.capabilities);
         assert(m.capabilities.every((x) => ["chat", "tools", "embedding", "vision"].includes(x)), 400, "CAPABILITY", "Capacit\xE0 non valida.");
@@ -9907,12 +10281,12 @@ var Application = class {
       return;
     }
     if (segments[1] === "artifacts" && method === "GET") {
-      const { artifact, content: content2 } = this.knowledge.artifact(user, key);
+      const { artifact, bytes } = this.knowledge.artifactBytes(user, key);
       if (segments[3] === "download") {
-        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": `attachment; filename="${artifact.name.replace(/[^a-zA-Z0-9._-]/g, "_")}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-        res.end(content2);
+        res.writeHead(200, { "Content-Type": artifact.mime, "Content-Length": bytes.length, "Content-Disposition": `attachment; filename="${artifact.name.replace(/[^a-zA-Z0-9._-]/g, "_")}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(bytes);
       } else {
-        json(res, 200, { ...artifact, content: content2 });
+        json(res, 200, { ...artifact, content: bytes.toString(artifact.encoding ?? "utf8") });
       }
       return;
     }
@@ -10014,7 +10388,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path15.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path16.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -10089,7 +10463,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path15.resolve(this.staticDir, page);
+      const target = path16.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -10116,7 +10490,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path15.join(this.staticDir, file[0]);
+      const target = path16.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -10189,7 +10563,7 @@ var Application = class {
     const local = configured?.tag === "local" || configured?.tag === "cluster";
     const limit = local ? Math.max(32e3, route.maxOutputTokens ?? route.contextWindow ?? 32e3) : 32e3;
     const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
-    const maxOutputTokens = requestedLimit == null ? void 0 : integer2(requestedLimit, 4096, 1, limit);
+    const maxOutputTokens = requestedLimit == null ? void 0 : integer(requestedLimit, 4096, 1, limit);
     const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
     const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || void 0;
     const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: "pinned", fallbackRouteIds: [] });
@@ -10476,9 +10850,9 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path15.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path15.join(directory, "config.json");
+  const directory = path16.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path16.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const app = new Application({ directory, config: loadConfig(file), staticDir: path15.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
+  const app = new Application({ directory, config: loadConfig(file), staticDir: path16.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

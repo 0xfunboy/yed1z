@@ -39,6 +39,47 @@ var vscode = __toESM(require("vscode"), 1);
 var import_node_crypto = require("node:crypto");
 var import_node_path = __toESM(require("node:path"), 1);
 
+// web/download.ts
+function isDeliveryDownload(path2) {
+  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path2) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path2);
+}
+function downloadFilename(input) {
+  const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
+  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "yed1z";
+  if (name.length <= 180) return name;
+  const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
+  return name.slice(0, 180 - extension.length) + extension;
+}
+var maxDownload = 70 * 1024 * 1024;
+async function downloadBytes(response) {
+  if (!response.body || Number(response.headers.get("content-length")) > maxDownload) {
+    await response.body?.cancel();
+    throw new Error("Download non disponibile o troppo grande.");
+  }
+  const chunks = [];
+  const reader = response.body.getReader();
+  let length = 0;
+  try {
+    for (; ; ) {
+      const part = await reader.read();
+      if (part.done) break;
+      length += part.value.byteLength;
+      if (length > maxDownload) throw new Error("Download troppo grande.");
+      chunks.push(part.value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+  const data = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return data;
+}
+
 // vscode/src/client.ts
 function gatewayUrl(raw) {
   const url = new URL(raw);
@@ -56,7 +97,7 @@ function apiPath(raw) {
     const eventCursor = eventPath && fields.length === 1 && fields[0] === "after" && /^\d{1,15}$/.test(url.searchParams.get("after") ?? "");
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
     const sourceHash = sourcePath && /^[a-f0-9]{64}$/i.test(url.searchParams.get("hash") ?? "") && url.searchParams.getAll("hash").length === 1 && (fields.length === 1 || fields.length === 2 && /^\d{1,10}$/.test(url.searchParams.get("revision") ?? ""));
-    if (!eventCursor && !sourceHash) throw new Error("Parametri API non consentiti.");
+    if (!eventCursor && !sourceHash && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
@@ -270,16 +311,33 @@ var CommandView = class {
       }
       return;
     }
-    if (message.type !== "api" || typeof message.id !== "string" || message.id.length > 120 || this.requests.has(message.id)) return;
+    if (message.type !== "api" && message.type !== "downloadFile" || typeof message.id !== "string" || message.id.length > 120 || this.requests.has(message.id)) return;
     const id = message.id, controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12e4);
     this.requests.set(id, controller);
     try {
       if (this.requests.size > 16) throw new Error("Troppe richieste contemporanee.");
-      const path2 = apiPath(message.path), method = typeof message.method === "string" ? message.method : "GET";
-      const personalAppearance = method === "PATCH" && path2 === "/api/me/appearance";
-      if (method !== "GET" && !vscode.workspace.isTrusted && path2 !== "/api/logout" && !personalAppearance) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
+      const endpointPath = apiPath(message.path);
+      if (message.type === "downloadFile") {
+        if (!isDeliveryDownload(endpointPath) || typeof message.name !== "string") throw new Error("Percorso di download non valido.");
+        const name = downloadFilename(message.name);
+        const response2 = await (await this.client()).request("GET", endpointPath, void 0, controller.signal);
+        if (!response2.ok) {
+          const error = await boundedJson(response2).catch(() => ({}));
+          await this.post({ type: "api.result", id, ok: false, status: response2.status, data: { error: error?.error ?? "Download non riuscito." } });
+          return;
+        }
+        const bytes = await downloadBytes(response2);
+        const destination = await vscode.window.showSaveDialog({ title: "Salva consegna yed1z", defaultUri: vscode.Uri.file(name) });
+        controller.signal.throwIfAborted();
+        if (destination) await vscode.workspace.fs.writeFile(destination, bytes);
+        await this.post({ type: "api.result", id, ok: true, status: 200 });
+        return;
+      }
+      const method = typeof message.method === "string" ? message.method : "GET";
+      const personalAppearance = method === "PATCH" && endpointPath === "/api/me/appearance";
+      if (method !== "GET" && !vscode.workspace.isTrusted && endpointPath !== "/api/logout" && !personalAppearance) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
-      if (method === "POST" && ["/api/accounts", "/api/connections"].includes(path2) && body && typeof body === "object" && !Array.isArray(body)) {
+      if (method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };
         if (account.requestSecret === true) {
           const secret = await vscode.window.showInputBox({ title: "yed1z \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });
@@ -289,7 +347,7 @@ var CommandView = class {
         delete account.requestSecret;
         body = account;
       }
-      if (method === "POST" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(path2) && body && typeof body === "object" && !Array.isArray(body)) {
+      if (method === "POST" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const response2 = { ...body };
         if (response2.requestCode === true) {
           const code = await vscode.window.showInputBox({ title: "yed1z \xB7 Risposta di autorizzazione", prompt: "Incolla il codice o URL restituito dal provider dopo il login.", password: true, ignoreFocusOut: true, validateInput: (value) => value.trim().length > 4096 ? "Risposta troppo lunga." : null });
@@ -299,7 +357,7 @@ var CommandView = class {
         delete response2.requestCode;
         body = response2;
       }
-      const response = await (await this.client()).request(method, path2, body, controller.signal);
+      const response = await (await this.client()).request(method, endpointPath, body, controller.signal);
       let data;
       try {
         data = await boundedJson(response);

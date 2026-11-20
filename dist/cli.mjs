@@ -3798,6 +3798,12 @@ function bindAntigravityProfile(connection, location) {
 
 // src/execution/workspace.ts
 import path7 from "node:path";
+
+// src/output-file.ts
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
+
+// src/execution/workspace.ts
 import { constants } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
 import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath3 } from "node:fs/promises";
@@ -3852,13 +3858,33 @@ var Workspace = class {
     }
     return target;
   }
-  async read(relative, forDelivery = false) {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  async readOutput(relative) {
+    const target = await this.resolve(relative);
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
+      const bytes = Buffer.alloc(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error("File changed during delivery.");
+        offset += bytesRead;
+      }
+      const after = await lstat3(await this.resolve(relative));
+      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
+      return bytes;
+    } finally {
+      await handle.close();
+    }
+  }
+  async read(relative) {
+    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
-      if (forDelivery && stat.nlink !== 1) throw new Error("Hard-linked files cannot be delivered.");
-      const value2 = forDelivery ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) : await handle.readFile("utf8");
+      const value2 = await handle.readFile("utf8");
       if (value2.includes("\0")) throw new Error("Binary files are not text context.");
       return value2;
     } finally {
@@ -4161,8 +4187,12 @@ The operator-configured parent must already exist.`;
   }
   if (op.kind === "read-output") {
     try {
-      const content = await workspace.read(op.path, true);
-      return result(request, startedAt, "Delivery file read.", { content, sha256: sha256(content) });
+      const bytes = await workspace.readOutput(op.path);
+      const sha = sha256(bytes);
+      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha });
+      const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
+      return result(request, startedAt, "Delivery file read.", { content, sha256: sha });
     } catch (error) {
       if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
       throw error;
@@ -4226,6 +4256,16 @@ Workspace: ${request.workspace ?? "."}
 Recipe: ${command.id}
 Argv: ${JSON.stringify(command.argv)}
 Directory: ${command.cwd ?? "."}`)) return denied();
+    if (op.kind === "command" && op.captureOutputs) {
+      const before = /* @__PURE__ */ new Map(), after = /* @__PURE__ */ new Map();
+      await workspaceDigest(workspace, before);
+      const outcome = await runRecipe(request, workspace, command);
+      if (!outcome.ok) return outcome;
+      await workspaceDigest(workspace, after);
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path12, sha2562]) => ({ path: path12, beforeSha256: before.get(path12) ?? null, sha256: sha2562 }));
+      if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
+      return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
+    }
     return await runRecipe(request, workspace, command);
   }
   if (op.kind === "deploy") {
@@ -4387,6 +4427,7 @@ function sshArguments(target) {
 async function executeRemote(request) {
   request.signal.throwIfAborted();
   const args = sshArguments(request.target);
+  const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
     const child = spawn4("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, spawned = false;
@@ -4454,7 +4495,7 @@ async function executeRemote(request) {
     };
     child.stdout.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
-      if (buffer.length > MAX_FRAME) {
+      if (buffer.length > maxFrame) {
         fail(new Error("Remote protocol frame exceeds limit."));
         return;
       }
