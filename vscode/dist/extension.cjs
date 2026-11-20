@@ -210,6 +210,10 @@ var CommandView = class {
       await this.openPortal();
       return;
     }
+    if (message.type === "downloadCopilotConfig") {
+      await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + "/downloads/chatLanguageModels.json"));
+      return;
+    }
     if (message.type === "openCockpit") {
       const path2 = message.path === "/" ? "/" : "/cockpit";
       await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + path2));

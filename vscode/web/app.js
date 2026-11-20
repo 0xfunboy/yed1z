@@ -380,6 +380,8 @@
     Consegna: "Delivery",
     "Apri documento": "Open document",
     "Scarica documento": "Download document",
+    "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
+    "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.": "Add the yed1z group to your VS Code models and set your yed1z key.",
     "Dimentica questo allegato?": "Forget this attachment?",
     "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
     "Elimina documento": "Delete document",
@@ -1021,6 +1023,7 @@
       attachSelection: () => host.postMessage({ type: "attachSelection" }),
       openAuth: (url) => host.postMessage({ type: "openAuth", url }),
       openCockpit: (path) => host.postMessage({ type: "openCockpit", path }),
+      downloadCopilotConfig: () => host.postMessage({ type: "downloadCopilotConfig" }),
       copyText: (text) => host.postMessage({ type: "copyText", text }),
       openDiff: (text) => host.postMessage({ type: "openDiff", text }),
       saveFile(name, content, mime) {
@@ -3901,6 +3904,24 @@
       toolbar.append(search);
       if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
       page.append(toolbar);
+      const copilot = this.el("div", "copilot-config");
+      const downloadLabel = this.t("Scarica JSON per Copilot Chat");
+      const hint = this.el("small", "fine-print", this.t("Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z."));
+      hint.id = "copilot-config-help";
+      if (this.api.native) {
+        const button = this.button(downloadLabel, () => this.api.downloadCopilotConfig?.(), { icon: "download" });
+        button.setAttribute("aria-describedby", hint.id);
+        copilot.append(button);
+      } else {
+        const link = this.el("a", "button", downloadLabel);
+        link.href = "/downloads/chatLanguageModels.json";
+        link.download = "chatLanguageModels.json";
+        link.setAttribute("aria-describedby", hint.id);
+        link.prepend(this.icon("download"));
+        copilot.append(link);
+      }
+      copilot.append(hint);
+      page.append(copilot);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
       for (const provider of this.data.providers) {

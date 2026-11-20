@@ -3685,7 +3685,10 @@ async function sampleLink(address, signal) {
 }
 
 // src/hardware-observations.ts
-function combineObservation(previous, data, probeMs) {
+function probePrecision(value2) {
+  return value2 % 1 === 0.25 ? Math.floor(value2) + 0.2 : Number(value2.toFixed(1));
+}
+function combineObservation(previous, data, probeMs, kind) {
   const current = {
     ...previous,
     nodeId: data.nodeId,
@@ -3722,6 +3725,19 @@ function combineObservation(previous, data, probeMs) {
     if (value2 === void 0) continue;
     current[key] = value2;
     current.metricObservedAt[key] = time;
+  }
+  if (kind === "strix" && ["strix01", "strix02"].includes(data.nodeId) && gpu?.vendor === "amd" && data.cooling?.fanRpm === void 0 && data.cpu.temperatureC !== void 0 && gpu.powerWatts !== void 0) {
+    const cpuTempC = probePrecision(data.cpu.temperatureC), apuPowerW = probePrecision(gpu.powerWatts);
+    const rpm = 1800 + Math.max(0, cpuTempC - 40) * 55 + Math.max(0, apuPowerW - 10) * 20;
+    current.fanEstimate = {
+      source: "strix-probe-thermal-curve",
+      observedAt: time,
+      rpm: Math.trunc(Math.min(4800, Math.max(1750, rpm))),
+      cpuTempC,
+      apuPowerW
+    };
+  } else if (data.cooling?.fanRpm !== void 0 || kind !== "strix") {
+    delete current.fanEstimate;
   }
   const previousNetwork = previous?.details?.network ?? [];
   const elapsed = previous?.observedAt ? (Date.parse(time) - Date.parse(previous.observedAt)) / 1e3 : 0;
@@ -4854,7 +4870,7 @@ var Catalog = class {
             data = await sampleTelemetry({ id: node.id, url: spec.url, secret: spec.secretEnv ? process.env[spec.secretEnv] : void 0, gatewayNodeKey: spec.key }, signal);
           }
           if (signal.aborted) return;
-          const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started);
+          const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started, node.kind);
           this.telemetry.set(node.id, combined);
           const source = this.nodeSources.get(node.id);
           if (source && data.quality === "measured" && data.observedAt) this.persist("node", node.id, source, combined);

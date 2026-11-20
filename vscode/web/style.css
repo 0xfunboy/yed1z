@@ -4555,6 +4555,8 @@ textarea,
 
 .accounts-toolbar { gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
 .accounts-toolbar .accounts-search { margin-bottom: 0; }
+.copilot-config { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 16px; }
+.copilot-config .fine-print { margin: 0; }
 .delegate-list { min-width: 0; margin-block: 12px; padding: 8px; border: 1px solid var(--line); max-height: 230px; overflow: auto; }
 .delegate-list .delegate { display: flex; flex-direction: row-reverse; align-items: center; justify-content: start; gap: 10px; margin: 0; padding: 8px 4px; }
 .delegate-list input[type=checkbox] { width: auto; }

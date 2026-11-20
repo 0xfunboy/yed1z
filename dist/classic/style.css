@@ -544,6 +544,18 @@ body:not(.crt-active) .crt-overlay {
   color: var(--neon-cyan);
 }
 
+.client-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  color: var(--neon-cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.client-download-help { color: var(--text-muted); font-size: 10px; line-height: 1.4; }
+.client-download:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 .wf-stat-line {
   display: flex;
   justify-content: space-between;
