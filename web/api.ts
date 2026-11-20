@@ -1,5 +1,6 @@
 import type { RunEvent } from '../src/contracts.ts';
 import { translator, type Language } from './language.ts';
+import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -18,6 +19,7 @@ export interface ClientApi {
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
   downloadCopilotConfig?(): void;
+  downloadFile?(path: string, name: string): Promise<void>;
   copyText?(text: string): void;
   openDiff?(text: string): void;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
@@ -55,6 +57,21 @@ export function createBrowserApi(win: Window): ClientApi {
       if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : t`Richiesta non riuscita (${response.status}).`, response.status,
         typeof data.code === 'string' ? data.code : undefined);
       return data as T;
+    },
+    async downloadFile(path, name) {
+      if (!isDeliveryDownload(path)) throw new Error(t('Percorso di download non valido.'));
+      const response = await win.fetch(path, { credentials: 'same-origin', redirect: 'error' });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new ApiError(typeof error.error === 'string' ? error.error : t('Download non riuscito.'), response.status);
+      }
+      const data = await downloadBytes(response);
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+      const link = win.document.createElement('a');
+      link.href = url; link.download = downloadFilename(name);
+      win.document.body.append(link);
+      link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     subscribe(onEvent, onState) {
       let lastEventId = 0;
@@ -113,6 +130,14 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     }
   };
   win.addEventListener('message', listener);
+  function hostRequest<T>(message: Record<string, unknown>): Promise<T> {
+    const id = `ui-${++sequence}`;
+    return new Promise<T>((resolve, reject) => {
+      const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'), 504, 'timeout')); }, 120_000);
+      requests.set(id, { resolve: value => resolve(value as T), reject, timeout });
+      host.postMessage({ ...message, id });
+    });
+  }
   return {
     native: true,
     getLanguage() {
@@ -122,12 +147,11 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     saveLanguage(language) { host.setState?.({ ...host.getState?.(), language }); },
     request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
-      const id = `ui-${++sequence}`;
-      return new Promise<T>((resolve, reject) => {
-        const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'), 504, 'timeout')); }, 120_000);
-        requests.set(id, { resolve: value => resolve(value as T), reject, timeout });
-        host.postMessage({ type: 'api', id, method, path, ...(body === undefined ? {} : { body }) });
-      });
+      return hostRequest<T>({ type: 'api', method, path, ...(body === undefined ? {} : { body }) });
+    },
+    downloadFile(path, name) {
+      if (!isDeliveryDownload(path)) return Promise.reject(new Error(t('Percorso di download non valido.')));
+      return hostRequest<void>({ type: 'downloadFile', path, name });
     },
     subscribe(onEvent, onState) {
       events.add(onEvent); if (onState) states.add(onState);

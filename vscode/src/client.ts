@@ -1,3 +1,5 @@
+import { isDeliveryDownload } from '../../web/download.ts';
+
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
 export function gatewayUrl(raw:string):string{
   const url=new URL(raw);
@@ -16,7 +18,7 @@ export function apiPath(raw:unknown):string{
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
     const sourceHash = sourcePath && /^[a-f0-9]{64}$/i.test(url.searchParams.get('hash') ?? '') && url.searchParams.getAll('hash').length === 1
       && (fields.length === 1 || fields.length === 2 && /^\d{1,10}$/.test(url.searchParams.get('revision') ?? ''));
-    if (!eventCursor && !sourceHash) throw new Error('Parametri API non consentiti.');
+    if (!eventCursor && !sourceHash && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }

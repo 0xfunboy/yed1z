@@ -14,11 +14,11 @@ async function host(t:test.TestContext){
   const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-vscode-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const {build}=require('esbuild') as {build:(options:unknown)=>Promise<unknown>};
   const bundle=path.join(directory,'extension.cjs');await build({entryPoints:[path.resolve(import.meta.dirname,'../vscode/src/extension.ts')],outfile:bundle,bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],logLevel:'silent'});
-  const external:string[]=[],posts:Record<string,unknown>[]=[],secrets=new Map<string,string>(),state=new Map<string,unknown>(),inputs:Array<string|undefined>=[],errors:string[]=[],commands:string[]=[],writes:Array<{path:string;content:string}>=[];
+  const external:string[]=[],posts:Record<string,unknown>[]=[],secrets=new Map<string,string>(),state=new Map<string,unknown>(),inputs:Array<string|undefined>=[],errors:string[]=[],commands:string[]=[],writes:Array<{path:string;content:string}>=[],writtenBytes:Buffer[]=[];
   let receive:(value:unknown)=>void=()=>{},disposeView:()=>void=()=>{};
   const uri=(value:string)=>({path:value,fsPath:value,toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},
-    workspace:{isTrusted:true,asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
+    workspace:{isTrusted:true,asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
     commands:{executeCommand:async(command:string)=>{commands.push(command);}},env:{openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
   const context={extensionUri:uri(directory),globalState:{get:<T>(key:string,fallback:T)=>state.has(key)?state.get(key):fallback,update:async(key:string,value:unknown)=>{state.set(key,value);}},secrets:{get:async(key:string)=>secrets.get(key),store:async(key:string,value:string)=>{secrets.set(key,value);}},subscriptions:[]};
@@ -31,7 +31,7 @@ async function host(t:test.TestContext){
   const wait=async(predicate:()=>boolean)=>{const until=Date.now()+3000;while(!predicate()){if(Date.now()>until)throw new Error('Host response timeout.');await new Promise(resolve=>setTimeout(resolve,5));}};
   const send=async(message:Record<string,unknown>)=>{receive(message);await wait(()=>posts.some(item=>item.id===message.id));return posts.find(item=>item.id===message.id)!;};
   const connect=(endpoint:string,token='host-private-key')=>{state.set('yed1z.endpoint',endpoint);secrets.set('yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex'),token);};
-  return{instance,webview,external,posts,secrets,state,inputs,errors,commands,writes,vscode,send,receive,wait,connect};
+  return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,writes,vscode,send,receive,wait,connect};
 }
 async function server(t:test.TestContext,handler:RequestListener){
   const app=createServer(handler);await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>app.close(()=>resolve())));const address=app.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;
@@ -97,4 +97,30 @@ test('editor opens Control Room, classic hardware and fleet at their distinct ga
   h.receive({type:'downloadCopilotConfig', url:'https://unrelated.test/file'});
   await h.wait(()=>h.external.length===4);
   assert.deepEqual(h.external,['https://portal.test/control','https://portal.test/','https://portal.test/cockpit','https://portal.test/downloads/chatLanguageModels.json']);
+});
+
+test('native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles', async t => {
+  const h = await host(t);
+  const pdf = Buffer.from([0x25,0x50,0x44,0x46,0x00,0xc3,0x80,0xff]);
+  const observed: string[] = [];
+  const endpoint = await server(t, (req, res) => {
+    observed.push(req.url!);
+    assert.equal(req.headers.authorization, 'Bearer host-private-key');
+    if (req.url === '/api/artifacts/art_a/download') {
+      res.setHeader('Content-Type','application/pdf'); res.end(pdf);
+    } else {
+      res.writeHead(409,{'Content-Type':'application/json'}); res.end('{"error":"Consegne cambiate"}');
+    }
+  });
+  h.connect(endpoint);
+  const path = '/api/artifacts/art_a/download';
+  assert.equal((await h.send({type:'downloadFile',id:'file',path,name:'../../review.pdf'})).ok,true);
+  assert.deepEqual(h.writtenBytes,[pdf]);
+  assert.equal(h.writes[0]!.path,'/chosen/export.md');
+  const archive = '/api/conversations/c1/deliveries/download?revision='+'b'.repeat(64);
+  const stale = await h.send({type:'downloadFile',id:'archive',path:archive,name:'archive.zip'});
+  assert.equal(stale.status,409); assert.equal(h.writtenBytes.length,1);
+  assert.equal((await h.send({type:'downloadFile',id:'forbidden',path:'/api/bootstrap',name:'oops'})).ok,false);
+  assert.deepEqual(observed,[path,archive]);
+  assert.doesNotMatch(JSON.stringify(h.posts), /host-private-key|%PDF|JVBERg/);
 });

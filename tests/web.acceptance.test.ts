@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mountApp } from '../web/app.ts';
 import { ApiError, createNativeApi, createBrowserApi, type ClientApi } from '../web/api.ts';
 import { renderMarkdown } from '../web/markdown.ts';
-import type { Bootstrap, RunEvent, Run, Conversation, ModelRoute, Artifact } from '../src/contracts.ts';
+import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, ModelRoute, Artifact } from '../src/contracts.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const now = new Date().toISOString();
@@ -46,10 +46,15 @@ class FixtureApi implements ClientApi {
   connectionGate?: Promise<void>;
   detectionGate?: Promise<void>;
   journal: RunEvent[] = [];
+  deliveries = new Map<string, ConversationDeliveries | Promise<ConversationDeliveries>>();
+  downloads: Array<[string, string]> = [];
+  async downloadFile(path: string, name: string): Promise<void> { this.downloads.push([path, name]); }
   async request<T>(method: string, path: string, body?: any): Promise<T> {
     this.calls.push({ method, path, body });
     const fault = this.fault?.(method, path, body); if (fault) throw fault;
     if (path === '/api/bootstrap') return structuredClone(this.state) as T;
+    const deliveries = /^\/api\/conversations\/([^/]+)\/deliveries$/.exec(path);
+    if (deliveries && method === 'GET') return (await this.deliveries.get(deliveries[1]!) ?? {conversationId: deliveries[1], revision:'0'.repeat(64), files:[], unavailableCount:0}) as T;
     if (path === '/api/me/appearance' && method === 'PATCH') {
       this.state.user.appearance = { ...this.state.user.appearance, ...body };
       return structuredClone(this.state.user.appearance) as T;
@@ -834,4 +839,60 @@ test('connections and usage links open the personal views without a project ID',
   dom.window.dispatchEvent(new dom.window.Event('hashchange'));await flush();
   assert.match(root.querySelector('dialog')!.textContent!, /Consumi/);
   assert(api.calls.some(call=>call.path==='/api/usage'));assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
+});
+
+
+test('thread footer delivers files across turns and model changes, preserves duplicate paths, and downloads the displayed revision', async t => {
+  const client = new FixtureApi();
+  const thread = client.state.conversations[0]!;
+  const revision = 'a'.repeat(64);
+  const manifest: ConversationDeliveries = {conversationId:thread.id,revision,unavailableCount:1,files:[
+    {artifactId:'art_a',path:'docs/guide.pdf',archivePath:'one/docs/guide.pdf',bytes:21,sha256:'a'.repeat(64),mime:'application/pdf',source:'mission',runId:'r1',messageId:'m2',createdAt:now},
+    {artifactId:'art_b',path:'docs/guide.pdf',archivePath:'two/docs/guide.pdf',bytes:57,sha256:'b'.repeat(64),mime:'application/pdf',source:'operator',messageId:'m3',createdAt:now},
+  ]};
+  client.deliveries.set(thread.id, manifest);
+  const {root, app, flush, click, buttonText} = await setup(t, client);
+  await flush();
+  const section = () => root.querySelector<HTMLElement>('#messages > .thread-deliveries')!;
+  assert.equal(root.querySelector('#messages')!.lastElementChild, section());
+  assert.equal(section().querySelectorAll('li').length, 2);
+  assert.match(section().textContent!, /one\/docs\/guide.pdf/);
+  assert.match(section().textContent!, /two\/docs\/guide.pdf/);
+  assert.match(section().textContent!, /non più disponibili: 1/);
+  assert.doesNotMatch(section().textContent!, /Metodo.md/);
+  const links = () => section().querySelectorAll<HTMLButtonElement>('li button');
+  links()[1]!.click(); buttonText('Scarica tutto (.zip)', section()).click();
+  await flush();
+  assert.deepEqual(client.downloads, [['/api/artifacts/art_b/download','guide.pdf'],['/api/conversations/c1/deliveries/download?revision='+revision,'Portale-distribuito.zip']]);
+  thread.routeId = 'remote'; thread.updatedAt = '2026-11-20T18:00:00Z';
+  thread.messages.push({id:'m4',role:'assistant',text:'Turno successivo',routeId:'remote',createdAt:thread.updatedAt});
+  await app.refresh(); await flush(); click('#language-switch');
+  assert.equal(section().previousElementSibling!.getAttribute('data-message-id'), 'm4');
+  assert.equal(links().length, 2); assert.match(section().textContent!, /Delivered files/);
+  assert.ok(buttonText('Download all (.zip)', section()));
+});
+
+test('a late manifest response never appears on a different conversation', async t => {
+  const client = new FixtureApi(); const original = client.state.conversations[0]!;
+  const other = {...original,id:'c_part2',title:'Second thread'};
+  client.state.conversations.push(other);
+  let finish!: (v:ConversationDeliveries) => void;
+  client.deliveries.set(original.id, new Promise(resolve => { finish = resolve; }));
+  const {root, click, flush} = await setup(t, client);
+  click('button[data-conversation-id="c_part2"]'); await flush();
+  finish({conversationId:original.id,revision:'0'.repeat(64),unavailableCount:2,files:[]}); await flush();
+  assert.equal(root.querySelector<HTMLElement>('.thread-deliveries')!.hidden,true);
+  assert.doesNotMatch(root.querySelector('#messages')!.textContent!, /File non più disponibili/);
+});
+
+test('a coordinator delivery plan is recorded as service work in the conversation team panel', async t => {
+  const client = new FixtureApi();
+  const run = runFixture('planning');
+  const plan = {...run.tasks[0]!, id:'plan', routeId:'service', role:'primary' as const, status:'running' as const, label:'Coordinator · piano di consegna'};
+  run.tasks = [plan]; client.state.runs = [run];
+  const {root, click} = await setup(t, client);
+  click('.task-card[data-task-id="plan"]');
+  assert.match(root.querySelector('.task-model')!.textContent!, /Coordinator/);
+  assert.match(root.querySelector('#task-detail .detail-meta')!.textContent!, /MotoreCoordinatorAccount—/);
+  assert.match(root.querySelector('[data-activity-node="models"]')!.textContent!, /Nessuna inferenza/);
 });

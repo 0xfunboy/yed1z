@@ -143,6 +143,14 @@ Per chiedere un programma da scaricare usa **Auto** o **Squadra**. Ad esempio, �
 
 «Dove sta il gioco che mi avevi promesso?» consulta le consegne registrate nella conversazione anche dopo un cambio di modello. Una consegna aggiunta successivamente da un operatore compare in un nuovo messaggio firmato dal servizio con il nome dell’operatore. I messaggi originari conservano data e contenuto.
 
+### Scaricare tutti i documenti della conversazione
+
+Al termine di ogni missione verificata, le scritture registrate dalla squadra e i file del candidato Git confluiscono in **File consegnati**, sotto l’ultimo messaggio. Da lì puoi scaricare un singolo file o l’intero ZIP con **Scarica tutto (.zip)**. Il pannello resta disponibile dopo nuovi turni, cambio di modello e riapertura dal web o da VS Code. «Mostrami tutti i documenti della conversazione» consulta lo stesso registro.
+
+Per esempio, chiedi «Prepara una guida in `docs/guida.md` e una tabella in `dati/costi.csv`». I due percorsi restano distinguibili. Se un turno successivo produce una nuova versione, lo ZIP conserva entrambe le consegne in cartelle numerate. Una conversazione ramificata eredita solo le consegne dei messaggi copiati nel ramo. Il pannello segnala i file ritirati. Se il contenuto della raccolta cambia durante il download, aggiorna l’elenco per scaricare la nuova revisione.
+
+Puoi consegnare testi, sorgenti e file binari come PDF, DOCX, immagini e ZIP prodotti nel workspace. Il coordinator conserva i byte e il digest SHA-256 osservati, fino a 8 MiB per file, 256 file e 16 MiB per missione. Fai produrre i documenti prima della verifica in una cartella del progetto, per esempio `consegne/`. Il runner esclude cache di build come `dist/` e `build/`, credenziali e collegamenti simbolici. Configura sul progetto una verifica che apra, compili o controlli i documenti richiesti. Testo libero della chat, documenti caricati come input e prove tecniche hanno una funzione separata. L’operatore può collegare un allegato a una richiesta con una ricevuta esplicita.
+
 Con la **graffetta**, seleziona un allegato del progetto oppure carica un documento di testo o Markdown. Il limite indicato dalla UI è 1 MiB per documento. In VS Code puoi aggiungere la selezione dell’editor. I file scelti compaiono nel composer e possono essere rimossi dalla richiesta successiva. La scheda Conoscenza consente di gestire il documento archiviato. **Contesto** apre il rapporto dell’ultimo task disponibile con fonti, budget ed esclusioni. **Esporta conversazione** salva in JSON la conversazione selezionata.
 
 <a id="rami"></a>

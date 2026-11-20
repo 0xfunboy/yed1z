@@ -1,6 +1,7 @@
-import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation, Telemetry } from '../src/contracts.ts';
+import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation, Telemetry } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi } from './api.ts';
 import { renderMarkdown } from './markdown.ts';
+import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
 import { mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
@@ -11,6 +12,7 @@ import type { RequestedMode, RoutingPreferences } from '../src/contracts.ts';
 
 type View = 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases';
 type ElementTag = keyof HTMLElementTagNameMap;
+interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
 interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
@@ -46,6 +48,8 @@ export class ControlRoom {
   private events: RunEvent[] = [];
   private taskProgress = new Map<string, { text: string; cursor: number; incomplete: boolean }>();
   private telemetryHistory = new Map<string, Array<{ observedAt: string; gpuPercent: number }>>();
+  private deliveryState?: DeliveryState;
+  private deliveriesExpanded = false;
   private drafts = new Map<string, { text: string; attachmentIds: string[]; routeId: string }>();
   private disposers: Array<() => void> = [];
   private subscription?: () => void;
@@ -754,8 +758,91 @@ export class ControlRoom {
     } else {
       if (conversation.messages.length > this.messageLimit) messages.append(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
       for (const message of conversation.messages.slice(-this.messageLimit)) messages.append(this.messageElement(message));
+      this.appendThreadDeliveries(messages, conversation, changed);
+
     }
     if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+  }
+
+  private appendThreadDeliveries(messages: HTMLElement, conversation: Conversation, changed: boolean): void {
+    if (!this.data || this.data.user.id === 'guest') return;
+    if (changed) this.deliveriesExpanded = false;
+    const panel = this.el('section', 'thread-deliveries');
+    panel.hidden = true; panel.setAttribute('aria-label', this.t('File consegnati'));
+    messages.append(panel);
+    const artifacts = this.data.artifacts.filter(file => file.projectId === conversation.projectId);
+    const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map(file => file.id)]);
+    if (this.deliveryState?.key === key) { this.showThreadDeliveries(panel, this.deliveryState); return; }
+    const state: DeliveryState = { key, conversationId: conversation.id };
+    this.deliveryState = state;
+    const epoch = this.identityEpoch;
+    void this.api.request<ConversationDeliveries>('GET', `/api/conversations/${encodeURIComponent(conversation.id)}/deliveries`).then(manifest => {
+      if (manifest.conversationId !== conversation.id || !Array.isArray(manifest.files)) throw new Error(this.t('Elenco delle consegne non disponibile.'));
+      state.manifest = manifest;
+    }).catch(error => { state.error = this.errorMessage(error); }).finally(() => {
+      if (this.disposed || epoch !== this.identityEpoch || this.deliveryState !== state || this.conversationId !== conversation.id) return;
+      const current = messages.querySelector<HTMLElement>('.thread-deliveries');
+      if (!current) return;
+      const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
+      this.showThreadDeliveries(current, state);
+      if (atBottom) messages.scrollTop = messages.scrollHeight;
+    });
+  }
+
+  private showThreadDeliveries(panel: HTMLElement, state: DeliveryState): void {
+    panel.replaceChildren();
+    const manifest = state.manifest;
+    if (state.error) {
+      panel.hidden = false;
+      panel.append(this.el('span', 'fine-print', this.t('Elenco delle consegne non disponibile.')), this.button(this.t('Riprova'), () => {
+        this.deliveryState = undefined; this.renderMessages();
+      }, { className: 'text-button', title: state.error }));
+      return;
+    }
+    if (!manifest || (!manifest.files.length && !manifest.unavailableCount)) { panel.hidden = true; return; }
+    panel.hidden = false;
+    const head = this.el('div', 'delivery-head');
+    const heading = this.el('h3', '', this.t('File consegnati'));
+    heading.append(this.el('span', 'delivery-count', String(manifest.files.length))); head.append(heading);
+    if (manifest.files.length) {
+      head.append(this.button(this.t('Scarica tutto (.zip)'), async () => {
+        const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
+        try {
+          await this.saveDownload(url, safeFilename(this.conversation?.title ?? 'yed1z') + '.zip');
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) { this.deliveryState = undefined; this.renderMessages(); }
+          throw error;
+        }
+      }, { className: 'button small subtle', icon: 'download' }));
+    }
+    panel.append(head);
+    const list = this.el('ul', 'delivery-files');
+    for (const file of manifest.files) {
+      const item = this.el('li');
+      const copy = this.el('div', 'delivery-file');
+      copy.append(this.el('code', '', file.path));
+      const meta = [this.bytes(file.bytes), file.source === 'operator' ? this.t('Consegna operatore') : this.t('Missione'), this.time(file.createdAt)].join(' · ');
+      copy.append(this.el('small', '', meta));
+      if (file.archivePath !== file.path) copy.append(this.el('small', 'delivery-archive-path', this.t`Nello ZIP: ${file.archivePath}`));
+      const download = this.button('', () => this.saveDownload(`/api/artifacts/${encodeURIComponent(file.artifactId)}/download`, file.path.split('/').pop()!), {
+        className: 'icon-button', icon: 'download', title: this.t`Scarica ${file.archivePath}`,
+      });
+      item.title = 'SHA-256 ' + file.sha256;
+      item.append(copy, download); list.append(item);
+    }
+    if (manifest.files.length > 8) {
+      const details = this.el('details');
+      details.open = this.deliveriesExpanded;
+      const summary = this.el('summary', '', this.t`Mostra elenco (${manifest.files.length})`); details.append(summary, list);
+      details.addEventListener('toggle', () => { if (details.isConnected) this.deliveriesExpanded = details.open; });
+      panel.append(details);
+    } else if (manifest.files.length) panel.append(list);
+    if (manifest.unavailableCount) panel.append(this.el('p', 'fine-print', this.t`File non più disponibili: ${manifest.unavailableCount}`));
+  }
+
+  private async saveDownload(url: string, name: string): Promise<void> {
+    if (!this.api.downloadFile) throw new Error(this.t('Download non disponibile in questo client.'));
+    await this.api.downloadFile(url, downloadFilename(name));
   }
 
   private messageElement(message: ChatMessage): HTMLElement {
@@ -947,7 +1034,7 @@ export class ControlRoom {
       const visibleStatus = taskPaused(task) ? 'paused' : task.status;
       const button = this.el('button', `task-card ${visibleStatus} ${task.id === this.taskId ? 'selected' : ''}`); button.type = 'button'; button.dataset.taskId = task.id;
       const role = this.el('div', 'task-role'); role.append(this.el('i', `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(this.roleLabels[task.role] ?? task.role), this.el('span', 'task-number', String(index + 1).padStart(2, '0')));
-      const footer = this.el('div', 'task-footer'); footer.append(this.el('span', 'task-model', task.role === 'tester' ? this.t('Verifiche eseguibili') : task.role === 'release' ? this.t('Ricetta di rilascio') : this.route(task.routeId)?.label ?? task.routeId), this.el('span', '', this.labels[visibleStatus] ?? visibleStatus));
+      const footer = this.el('div', 'task-footer'); footer.append(this.el('span', 'task-model', task.role === 'tester' ? this.t('Verifiche eseguibili') : task.role === 'release' ? this.t('Ricetta di rilascio') : task.routeId === 'service' ? 'Coordinator' : this.route(task.routeId)?.label ?? task.routeId), this.el('span', '', this.labels[visibleStatus] ?? visibleStatus));
       button.append(role, this.el('p', 'task-title', task.label), footer);
       if (task.dependencies.length) button.append(this.el('p', 'task-deps', this.t`Dopo: ${task.dependencies.map(id => run.tasks.find(item => item.id === id)?.label ?? id).join(' · ')}`));
       button.addEventListener('click', () => { this.taskId = task.id; this.taskTab = 'output'; this.renderTeam(); }); list.append(button);
@@ -966,9 +1053,10 @@ export class ControlRoom {
     const redraw = () => { if (this.view === 'journey') this.renderPage(); else this.renderTeam(); };
     const heading = this.el('div', 'row spread'); heading.append(this.el('h3', '', task.label), this.button('', () => { this.taskId = ''; redraw(); }, { className: 'icon-button', icon: 'close', title: this.t('Chiudi dettaglio agente') })); target.append(heading);
     const route = this.route(task.routeId); const account = this.account(route?.accountId); const meta = this.el('dl', 'detail-meta');
-    const deterministic = ['tester', 'release'].includes(task.role); const targetConfig = this.data?.targets.find(item => item.id === (run.spec?.targetId ?? this.project?.targetId));
+    const coordinatorPlan = task.routeId === 'service';
+    const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = this.data?.targets.find(item => item.id === (run.spec?.targetId ?? this.project?.targetId));
     const nodeNames = route?.nodeIds.map(id => this.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
-    for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
+    for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
     target.append(meta);
     if (task.routing) target.append(this.el('p', 'routing-decision', this.t`${task.routing.switched ? this.t('Alternativa selezionata') : this.t('Modello selezionato')} · ${task.routing.reason} · attesa osservata ${this.value(task.routing.waitMs / 1000, ' s')}`));
     if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(this.button(this.t('Cambia modello / account'), () => this.modelDialog(task), { className: 'text-button', disabled: !this.operator }));
@@ -1499,7 +1587,8 @@ export class ControlRoom {
       const artifacts = this.data!.artifacts.filter(item => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const artifact of artifacts) {
         const card = this.el('article', 'file-card'); const info = this.el('div', 'grow'); info.append(this.el('h3', '', artifact.name), this.el('p', '', `${this.bytes(artifact.bytes)} · ${this.relativeTime(artifact.createdAt)} · ${artifact.kind === 'attachment' ? this.t('Documento') : artifact.kind === 'evidence' ? this.t('Evidenza') : this.t('Consegna')}`)); const actions = this.el('div', 'file-actions');
-        actions.append(this.button('', () => this.openArtifact(artifact.id), { className: 'icon-button', icon: 'file', title: this.t('Apri documento') }), this.button('', () => this.downloadArtifact(artifact), { className: 'icon-button', icon: 'download', title: this.t('Scarica documento') }));
+        if (artifact.encoding !== 'base64') actions.append(this.button('', () => this.openArtifact(artifact.id), { className: 'icon-button', icon: 'file', title: this.t('Apri documento') }));
+        actions.append(this.button('', () => this.downloadArtifact(artifact), { className: 'icon-button', icon: 'download', title: this.t('Scarica documento') }));
         if (artifact.kind === 'attachment') actions.append(this.button('', () => this.confirm(this.t('Dimentica questo allegato?'), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => { await this.api.request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`); this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); await this.refresh(); }), { className: 'icon-button', icon: 'trash', title: this.t('Elimina documento'), disabled: !this.canWrite }));
         card.append(this.el('div', 'file-icon', artifact.name.split('.').pop()?.slice(0, 4).toUpperCase() ?? 'TXT'), info, actions); page.append(card);
       }
@@ -1772,7 +1861,7 @@ export class ControlRoom {
   }
 
   private clearPrivateView(): void {
-    this.identityEpoch++;
+    this.identityEpoch++; this.deliveryState = undefined;
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.loading = undefined; this.data = undefined; this.connected = false; this.sending = false;
@@ -2137,14 +2226,20 @@ export class ControlRoom {
 
   private renderAttachments(): void { const container = this.q('#attachments-preview'); container.replaceChildren(); container.hidden = !this.selectedAttachments.length; for (const artifact of this.selectedAttachments) { const chip = this.el('span', 'attachment-chip'); chip.append(this.icon('file'), this.el('span', 'truncate', artifact.name), this.button('', () => { this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); this.renderAttachments(); }, { className: 'icon-button', icon: 'close', title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` })); container.append(chip); } }
   private async openArtifact(id: string, diff = false): Promise<void> {
+    const metadata = this.data?.artifacts.find(file => file.id === id);
+    if (metadata?.encoding === 'base64') { await this.downloadArtifact(metadata); return; }
     const artifact = await this.api.request<Artifact & { content: string }>('GET', `/api/artifacts/${encodeURIComponent(id)}`);
+    if (artifact.encoding === 'base64') { await this.downloadArtifact(artifact); return; }
     if (!diff) { this.textDialog(artifact.name, artifact.content); return; }
     if (this.api.openDiff) { this.api.openDiff(artifact.content); return; }
     const { body } = this.modal(artifact.name);
     const preview = this.el('pre', 'verified-diff');
     preview.append(this.el('code', '', artifact.content)); body.append(preview);
   }
-  private async downloadArtifact(artifact: Artifact): Promise<void> { const value = await this.api.request<Artifact & { content: string }>('GET', `/api/artifacts/${encodeURIComponent(artifact.id)}`); await this.downloadText(artifact.name, value.content, 'text/plain;charset=utf-8'); }
+  private async downloadArtifact(artifact: Artifact): Promise<void> {
+    await this.saveDownload(`/api/artifacts/${encodeURIComponent(artifact.id)}/download`, artifact.path?.split('/').pop() || artifact.name);
+  }
+
 
   private contextElement(report: ContextReport): HTMLElement {
     const summary = this.el('div');

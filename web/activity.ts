@@ -36,7 +36,9 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const running = run?.tasks.filter(task => task.status === 'running').length ?? 0;
   const done = run?.tasks.filter(task => task.status === 'succeeded').length ?? 0;
   const evidence = data.evidence.filter(item => item.runId === run?.id);
-  const usedRoutes = [...new Set(run?.tasks.filter(task => task.status === 'running').map(task => task.routeId) ?? [])];
+  const runningTasks = run?.tasks.filter(task => task.status === 'running') ?? [];
+  const usedRoutes = [...new Set(runningTasks.filter(task => task.routeId !== 'service' && !['tester', 'release'].includes(task.role)).map(task => task.routeId))];
+  const serviceWork = options.serviceReply || (runningTasks.length > 0 && usedRoutes.length === 0);
   const modelLabels = usedRoutes.map(id => data.models.find(model => model.id === id)?.label ?? t('Modello precedente'));
   const title = run?.mode === 'chat' && run.status === 'succeeded' ? t('Risposta ricevuta') : waiting ? run!.phase : run ? phases[run.status] ? t(phases[run.status]!) : run.phase : t('Il tuo sistema, pronto a lavorare');
   const section = create('section', `hud-activity ${options.expanded ? 'expanded' : ''}`);
@@ -50,7 +52,7 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: string }> = [
     { id: 'knowledge', index: '01', label: 'KNOWLEDGE', value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: '▤' },
     { id: 'orchestrator', index: '02', label: t('ORCHESTRATORE'), value: options.serviceReply ? t('Risposta del servizio') : waiting ? t('Attende una risorsa') : run ? run.mode === 'chat' ? t('Risposta diretta') : t('Coordina la squadra') : t('In ascolto'), detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: '◈' },
-    { id: 'models', index: '03', label: t('INFERENZA'), value: options.serviceReply ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: options.serviceReply ? t('Risposta deterministica del servizio') : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: '⬡' },
+    { id: 'models', index: '03', label: t('INFERENZA'), value: serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: serviceWork ? 'Coordinator' : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: '⬡' },
     { id: 'team', index: '04', label: t('AGENTI'), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t('Su richiesta'), detail: run?.mode === 'chat' ? t('Chat diretta, senza pianificazione') : t('Dipendenze e controllo dei task'), state: active && running ? 'live' : '', glyph: '⌘' },
     { id: 'evidence', index: '05', label: t('EVIDENZE'), value: evidence.length ? t`${evidence.filter(item => item.ok).length}/${evidence.length} positive` : t('Nessuna verifica'), detail: run?.releasedAt ? t('Rilascio registrato') : t('Test, review e risultati reali'), state: run?.status === 'verifying' || run?.status === 'deploying' ? 'live' : '', glyph: '✓' },
   ];

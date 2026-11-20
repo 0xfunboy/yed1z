@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -70,20 +71,37 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(message.type==='openAuth'&&typeof message.url==='string'){
       try{const url=new URL(message.url);if(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&['auth.openai.com','auth0.openai.com','chatgpt.com','accounts.google.com'].includes(url.hostname))await vscode.env.openExternal(vscode.Uri.parse(url.href));}catch{}return;
     }
-    if(message.type!=='api'||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
+    if((message.type!=='api' && message.type!=='downloadFile')||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
     const id=message.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120_000);this.requests.set(id,controller);
     try{
       if(this.requests.size>16)throw new Error('Troppe richieste contemporanee.');
-      const path=apiPath(message.path),method=typeof message.method==='string'?message.method:'GET';
-      const personalAppearance=method==='PATCH'&&path==='/api/me/appearance';
-      if(method!=='GET'&&!vscode.workspace.isTrusted&&path!=='/api/logout'&&!personalAppearance)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
+      const endpointPath = apiPath(message.path);
+      if (message.type === 'downloadFile') {
+        if (!isDeliveryDownload(endpointPath) || typeof message.name !== 'string') throw new Error('Percorso di download non valido.');
+        const name = downloadFilename(message.name);
+        const response = await (await this.client()).request('GET', endpointPath, undefined, controller.signal);
+        if (!response.ok) {
+          const error = await boundedJson(response).catch(() => ({})) as {error?: string};
+          await this.post({type:'api.result',id,ok:false,status:response.status,data:{error:error?.error ?? 'Download non riuscito.'}});
+          return;
+        }
+        const bytes = await downloadBytes(response);
+        const destination = await vscode.window.showSaveDialog({title:'Salva consegna yed1z', defaultUri:vscode.Uri.file(name)});
+        controller.signal.throwIfAborted();
+        if (destination) await vscode.workspace.fs.writeFile(destination, bytes);
+        await this.post({type:'api.result',id,ok:true,status:200});
+        return;
+      }
+      const method=typeof message.method==='string'?message.method:'GET';
+      const personalAppearance=method==='PATCH'&&endpointPath==='/api/me/appearance';
+      if(method!=='GET'&&!vscode.workspace.isTrusted&&endpointPath!=='/api/logout'&&!personalAppearance)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
-      if(method==='POST'&&['/api/accounts','/api/connections'].includes(path)&&body&&typeof body==='object'&&!Array.isArray(body)){
+      if(method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath)&&body&&typeof body==='object'&&!Array.isArray(body)){
         const account={...body as Record<string,unknown>};
         if(account.requestSecret===true){const secret=await vscode.window.showInputBox({title:'yed1z · Chiave del provider',prompt:'La chiave viene inviata al gateway e non entra nel webview.',password:true,ignoreFocusOut:true});if(!secret)throw new Error('Inserimento della chiave annullato.');account.secret=secret;}
         delete account.requestSecret;body=account;
       }
-      if (method === 'POST' && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(path) && body && typeof body === 'object' && !Array.isArray(body)) {
+      if (method === 'POST' && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(endpointPath) && body && typeof body === 'object' && !Array.isArray(body)) {
         const response = { ...body as Record<string, unknown> };
         if (response.requestCode === true) {
           const code = await vscode.window.showInputBox({ title: 'yed1z · Risposta di autorizzazione', prompt: 'Incolla il codice o URL restituito dal provider dopo il login.', password: true, ignoreFocusOut: true, validateInput: value => value.trim().length > 4096 ? 'Risposta troppo lunga.' : null });
@@ -93,7 +111,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         delete response.requestCode;
         body = response;
       }
-      const response=await(await this.client()).request(method,path,body,controller.signal);
+      const response=await(await this.client()).request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
       await this.post({type:'api.result',id,ok:response.ok,status:response.status,data});
     }catch(error){await this.post({type:'api.result',id,ok:false,status:controller.signal.aborted?499:502,data:{error:controller.signal.aborted?'Richiesta interrotta.':error instanceof Error?error.message:'Gateway non raggiungibile.',code:'host_error'}});}
