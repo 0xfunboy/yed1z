@@ -18,7 +18,7 @@ function asksForChatOnly(value: string): boolean {
 }
 
 const requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
-const deliveryAction = /^(?:scriv(?:i|imi|ere)|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+const deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
 
 function requestedOutput(value: string): 'inline' | 'workspace' | undefined {
   if (asksForChatOnly(value)) return 'inline';
@@ -29,8 +29,10 @@ function requestedOutput(value: string): 'inline' | 'workspace' | undefined {
   if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return 'inline';
   const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
   const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
-  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt)\b/u;
+  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
+  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
+  const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
+  if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return 'workspace';
   if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return 'inline';
   if (artifact.test(object) || destination.test(object) || filename.test(object)) return 'workspace';
 }
@@ -40,12 +42,17 @@ export function requestsSoftwareDelivery(text: string): boolean {
   return requestedOutput(normalized(text)) === 'workspace';
 }
 
+export function asksForAllDeliveries(text: string): boolean {
+  const value = normalized(text);
+  return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value);
+}
 function asksForDeliveryReceipt(value: string): boolean {
+  if (asksForAllDeliveries(value)) return true;
   if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value)) return true;
   const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
   if (!location.test(value)) return false;
   return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value)
-    || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ''));
+    || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ''));
 }
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.

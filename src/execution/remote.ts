@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { MAX_OUTPUT_BYTES } from '../output-file.ts';
 import { cleanEnvironment } from './process.ts';
 import type { ExecutionApproval, ExecutionRequest, ExecutionResult, ExecutionTarget } from './types.ts';
 
@@ -24,6 +25,7 @@ export function sshArguments(target: ExecutionTarget): string[] {
 /** A one-shot SSH runner; stdin remains open solely for correlated approval replies. */
 export async function executeRemote(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const args=sshArguments(request.target);
+  const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,spawned=false;
@@ -56,7 +58,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
       else throw new Error('Unexpected remote protocol message.');
     };
     child.stdout.on('data',(chunk:Buffer)=>{
-      buffer+=chunk.toString('utf8');if(buffer.length>MAX_FRAME){fail(new Error('Remote protocol frame exceeds limit.'));return;}
+      buffer+=chunk.toString('utf8');if(buffer.length>maxFrame){fail(new Error('Remote protocol frame exceeds limit.'));return;}
       let index:number;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);void frame(line).catch(fail);}
     });
     child.stderr.on('data',(chunk:Buffer)=>{stderr=(stderr+chunk.toString('utf8')).slice(-3000);});

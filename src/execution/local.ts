@@ -75,8 +75,13 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
   if (op.kind === 'list') { const data = await workspace.list(op.directory); return result(request, startedAt, data.files.join('\n') + (data.truncated ? '\n[bounded listing truncated]' : ''), data); }
   if (op.kind === 'read-output') {
     try {
-      const content = await workspace.read(op.path, true);
-      return result(request, startedAt, 'Delivery file read.', { content, sha256: sha256(content) });
+      const bytes = await workspace.readOutput(op.path);
+      const sha = sha256(bytes);
+      if (op.raw) return result(request, startedAt, 'Delivery file read.', { encoding: 'base64', content: bytes.toString('base64'), sha256: sha });
+      // Support coordinators deployed before binary delivery.
+      const content = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+      if (content.includes('\0') || bytes.length > MAX_FILE_BYTES) throw new Error('This coordinator supports text delivery only.');
+      return result(request, startedAt, 'Delivery file read.', { content, sha256: sha });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return result(request, startedAt, 'Delivery file absent.', { missing: true });
       throw error;
@@ -116,6 +121,17 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const command = recipe(request, op.recipeId);
     if (op.kind === 'verify' && command.verification !== true) throw new Error('This recipe is not an operator-defined verification.');
     if (op.kind === 'command' && !await approval(request, 'command', command.label, `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nRecipe: ${command.id}\nArgv: ${JSON.stringify(command.argv)}\nDirectory: ${command.cwd ?? '.'}`)) return denied();
+    if (op.kind === 'command' && op.captureOutputs) {
+      const before = new Map<string, string>(), after = new Map<string, string>();
+      await workspaceDigest(workspace, before);
+      const outcome = await runRecipe(request, workspace, command);
+      if (!outcome.ok) return outcome;
+      await workspaceDigest(workspace, after);
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha)
+        .map(([path, sha256]) => ({path, beforeSha256: before.get(path) ?? null, sha256}));
+      if (fileChanges.length > 256) throw new Error('La ricetta ha modificato più di 256 file. Ispeziona il workspace prima di proseguire.');
+      return { ...outcome, changedFiles: fileChanges.map(change => change.path), data: {fileChanges} };
+    }
     return await runRecipe(request, workspace, command);
   }
   if (op.kind === 'deploy') {

@@ -402,6 +402,10 @@ export interface Approval {
     decidedBy?: string;
 }
 export interface Artifact {
+    /** Original workspace path, recorded for files collected from verified runs. */
+    path?: string;
+    /** Binary files have no text preview. The JSON representation uses base64. */
+    encoding?: 'base64';
     id: string;
     projectId: string;
     ownerId: string;
@@ -546,4 +550,23 @@ export interface Bootstrap {
 export interface ApiError {
     error: string;
     code: string;
+}
+
+export interface ConversationDeliveryFile {
+    artifactId: string;
+    path: string;
+    archivePath: string;
+    bytes: number;
+    sha256: string;
+    mime: string;
+    source: 'mission' | 'operator';
+    messageId: string;
+    runId?: string;
+    createdAt: string;
+}
+export interface ConversationDeliveries {
+    conversationId: string;
+    revision: string;
+    files: ConversationDeliveryFile[];
+    unavailableCount: number;
 }

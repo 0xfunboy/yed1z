@@ -40,12 +40,12 @@ export interface WorkspaceRevision {
 export type Operation =
   | { kind: 'prepare' }
   | { kind: 'snapshot' }
-  | { kind: 'read-output'; path: string }
+  | { kind: 'read-output'; path: string; raw?: boolean }
   | { kind: 'list'; directory?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }
   | { kind: 'write'; path: string; content: string; expectedSha256?: string }
-  | { kind: 'command'; recipeId: string }
+  | { kind: 'command'; recipeId: string; captureOutputs?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string }
   | { kind: 'telemetry' };
@@ -85,6 +85,8 @@ export interface ExecutionResult {
   denied?: boolean;
 }
 export interface ExecutionRequest {
+  /** Set by the coordinator for a coder command whose output should be collected. */
+  captureOutputs?: boolean;
   target: ExecutionTarget;
   workspace?: string;
   operation: Operation;

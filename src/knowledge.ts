@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Artifact, KnowledgePassage, KnowledgeSearchResult, KnowledgeSource, Memory, Project, User } from './contracts.ts';
 import { querySlots, readSemanticSlots, selectMemoryPassages, type ReaderPassage, type SemanticSignal, type VectorPassage } from './knowledge-reader.ts';
+import { decodeOutput, MAX_DELIVERY_BYTES, MAX_DELIVERY_FILES, outputMime, type OutputFile } from './output-file.ts';
+import { relativePath } from './execution/workspace.ts';
 import { Store } from './store.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
 export type Retrieved = Omit<KnowledgePassage, 'citation' | 'signals'> & Partial<Pick<KnowledgePassage, 'citation' | 'signals'>>;
@@ -50,43 +52,79 @@ export class Knowledge {
         return this.visibleMemories(user, new Set([projectId]));
     }
     artifacts(user: User, projectId: string): Artifact[] { this.store.projectFor(user, projectId); return this.store.all<Artifact>('artifact').filter(a => a.projectId === projectId && a.ownerId === user.id); }
-    artifact(user: User, key: string): {
-        artifact: Artifact;
-        content: string;
-    } { const a = this.ownSource<Artifact>(user, 'artifact', key); assert(/^[a-f0-9]{64}$/.test(a.sha256), 500, 'INTEGRITY', 'Hash allegato non valido.'); const content = readFileSync(path.join(this.blobDir, a.sha256), 'utf8'); assert(hash(content) === a.sha256, 500, 'INTEGRITY', 'Integrità allegato non valida.'); return { artifact: a, content }; }
+    artifactBytes(user: User, key: string): { artifact: Artifact; bytes: Buffer } {
+        const artifact = this.ownSource<Artifact>(user, 'artifact', key);
+        this.store.projectFor(user, artifact.projectId);
+        assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, 'INTEGRITY', 'Hash allegato non valido.');
+        const bytes = readFileSync(path.join(this.blobDir, artifact.sha256));
+        assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, 'INTEGRITY', 'Integrità allegato non valida.');
+        return { artifact, bytes };
+    }
+    artifact(user: User, key: string): { artifact: Artifact; content: string } {
+        const { artifact, bytes } = this.artifactBytes(user, key);
+        assert(!artifact.encoding, 415, 'BINARY', 'Documento binario disponibile come download.');
+        return { artifact, content: bytes.toString('utf8') };
+    }
     private ownSource<T extends Memory | Artifact>(user: User, kind: 'memory' | 'artifact', id: string): T {
         assert(this.store.db.prepare('SELECT 1 FROM entities WHERE id=? AND kind=? AND owner=?').get(id, kind, user.id), 404, 'NOT_FOUND', 'Fonte non disponibile.');
         return this.store.own<T>(user, kind, id);
     }
     addArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'] = 'attachment', runId?: string): Artifact {
-        return this.store.transaction(() => this.saveArtifact(user, projectId, name, content, kind, runId));
-    }
-    addOutputFiles(user: User, projectId: string, runId: string, files: Array<{ path: string; content: string; sha256: string }>) {
-        return this.store.transaction(() => files.map(file => {
-            const artifact = this.saveArtifact(user, projectId, file.path, file.content, 'deliverable', runId);
-            assert(artifact.sha256 === file.sha256, 409, 'DELIVERY_INTEGRITY', 'Contenuto della consegna cambiato.');
-            return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
-        }));
-    }
-    private saveArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'], runId?: string): Artifact {
         this.store.projectFor(user, projectId);
         str(name, 'Nome', 200);
         str(content, 'Contenuto', 1048576, true);
         assert(!/[\x00-\x08\x0e-\x1f]/.test(content), 400, 'BINARY', 'Sono supportati allegati testuali UTF-8.');
-        assert(Buffer.byteLength(content) <= 1048576, 413, 'SIZE', 'Allegato oltre 1 MiB.');
+        const bytes = Buffer.from(content);
+        assert(bytes.length <= 1048576, 413, 'SIZE', 'Allegato oltre 1 MiB.');
+        return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'), bytes, kind, runId, created));
+    }
+    addOutputFiles(user: User, projectId: string, runId: string, files: OutputFile[]) {
+        this.store.projectFor(user, projectId);
+        assert(files.length <= MAX_DELIVERY_FILES && new Set(files.map(f => f.path)).size === files.length, 413, 'DELIVERY_LIMIT', 'Elenco file duplicato o oltre il limite di 256 file.');
+        const previous = this.artifacts(user, projectId).filter(a => a.kind === 'deliverable' && a.runId === runId && a.path);
+        let total = 0;
+        return this.persistFiles(created => files.map(file => {
+            relativePath(file.path);
+            assert(file.path === path.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== '.', 400, 'DELIVERY_PATH', 'Percorso documento non valido.');
+            const bytes = decodeOutput(file.content, file.encoding);
+            total += bytes.length;
+            assert(total <= MAX_DELIVERY_BYTES, 413, 'DELIVERY_LIMIT', 'Consegna oltre il limite di 16 MiB.');
+            assert(hash(bytes) === file.sha256, 409, 'DELIVERY_INTEGRITY', 'Contenuto della consegna cambiato.');
+            const existing = previous.find(a => a.path === file.path && a.sha256 === file.sha256);
+            if (existing) this.artifactBytes(user, existing.id);
+            const artifact = existing ?? this.saveArtifact(user, projectId, path.basename(file.path), bytes, 'deliverable', runId, created, file);
+            return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
+        }));
+    }
+    private persistFiles<T>(save: (created: Set<string>) => T): T {
+        const created = new Set<string>();
+        try { return this.store.transaction(() => save(created)); }
+        catch (error) {
+            const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
+            for (const digest of created) if (!referenced.get(digest)) rmSync(path.join(this.blobDir, digest), {force:true});
+            throw error;
+        }
+    }
+    private saveArtifact(user: User, projectId: string, name: string, bytes: Buffer, kind: Artifact['kind'], runId: string | undefined, created: Set<string>, file?: OutputFile): Artifact {
         const owned = this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id);
-        assert(owned.length < 1000 && owned.reduce((n, a) => n + a.bytes, 0) + Buffer.byteLength(content) <= 64 * 1024 * 1024, 413, 'STORAGE', 'Limite allegati utente raggiunto (64 MiB).');
-        const a: Artifact = { id: id('art'), projectId, ownerId: user.id, name: name.replace(/[\\/\r\n]/g, '_'), mime: 'text/plain; charset=utf-8', bytes: Buffer.byteLength(content), sha256: hash(content), createdAt: now(), kind, ...(runId ? { runId } : {}) };
-        try {
-            writeFileSync(path.join(this.blobDir, a.sha256), content, { flag: 'wx', mode: 0o600 });
-        }
+        assert(owned.length < 1000 && owned.reduce((n, a) => n + a.bytes, 0) + bytes.length <= 64 * 1024 * 1024, 413, 'STORAGE', 'Limite allegati utente raggiunto (64 MiB).');
+        const artifact: Artifact = { id: id('art'), projectId, ownerId: user.id, name, bytes: bytes.length, sha256: hash(bytes),
+            mime: file ? outputMime(name, !!file.encoding) : 'text/plain; charset=utf-8', createdAt: now(), kind,
+            ...(runId ? { runId } : {}), ...(file ? {path:file.path} : {}), ...(file?.encoding ? {encoding:file.encoding} : {}) };
+        const destination = path.join(this.blobDir, artifact.sha256);
+        let fd: number | undefined;
+        try { fd = openSync(destination, 'wx', 0o600); }
         catch (e) {
-            if ((e as NodeJS.ErrnoException).code !== 'EEXIST')
-                throw e;
+            if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+            assert(hash(readFileSync(destination)) === artifact.sha256, 500, 'INTEGRITY', 'Integrità allegato archiviato non valida.');
         }
-        this.store.put('artifact', a);
-        this.index(a.id, content);
-        return a;
+        if (fd !== undefined) {
+            created.add(artifact.sha256);
+            try { writeFileSync(fd, bytes); } finally { closeSync(fd); }
+        }
+        this.store.put('artifact', artifact);
+        if (!artifact.encoding) this.index(artifact.id, bytes.toString('utf8'));
+        return artifact;
     }
     removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))
         rmSync(path.join(this.blobDir, a.sha256), { force: true }); }
@@ -169,7 +207,7 @@ export class Knowledge {
             id: memory.id, title: memory.title, kind: 'memory', scope: memory.scope, revision: memory.revision,
             sourceHash: hash(memory.content), ownerId: memory.ownerId, relatedSources: new Set(memory.sourceIds),
         });
-        for (const artifact of this.artifacts(user, projectId)) documents.set(artifact.id, {
+        for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding) documents.set(artifact.id, {
             id: artifact.id, title: artifact.name, kind: 'attachment', scope: 'private', sourceHash: artifact.sha256,
             ownerId: artifact.ownerId, relatedSources: new Set(),
         });

@@ -515,8 +515,8 @@ tool calling o ampiezza del contesto.
 | Endpoint | Contratto |
 | --- | --- |
 | `POST /api/artifacts` | `{projectId,name,content}` → `201 Artifact`; UTF-8/Markdown, massimo 1 MiB; nessun parser PDF/OCR o upload binario. |
-| `GET /api/artifacts/:id` | Metadati più `content`, solo proprietario autorizzato. |
-| `GET /api/artifacts/:id/download` | Allegato `text/plain`, stessi controlli. |
+| `GET /api/artifacts/:id` | Metadati più `content`, solo proprietario autorizzato. Per i risultati binari `encoding: "base64"` descrive il contenuto del JSON. |
+| `GET /api/artifacts/:id/download` | Byte originali, MIME del file e `Content-Disposition: attachment`, con verifica SHA-256 e accesso del proprietario. |
 | `DELETE /api/artifacts/:id` | `{ok:true}`; bloccato finché l'utente ha qualunque run non terminale. |
 | `POST /api/memories` | `{projectId,title,content,kind,scope?,sourceIds?}` → `201 Memory` candidata. |
 | `PATCH /api/memories/:id` | Proprietario; `{title?,content?,scope?,status?}` → nuova revisione di `Memory`. |
@@ -525,6 +525,16 @@ tool calling o ampiezza del contesto.
 | `POST /api/telemetry/refresh` | `{}` → `{telemetry}`, sonde preconfigurate, nessun host fornito dal client; utente non viewer. |
 | `GET /api/users` | Admin; `{users}`. |
 | `POST /api/users` | Admin; `{name,role}` → `201 {user,token}`, nuova chiave mostrata una volta. |
+
+**Consegne di un thread**
+
+| Metodo e risorsa | Risposta |
+| --- | --- |
+| `GET /api/conversations/:id/deliveries` | `{conversationId, revision, files, unavailableCount}`. Ogni file comprende percorso originale, percorso ZIP, ID artefatto, byte, MIME, SHA-256, origine, messaggio e data. |
+| `GET /api/conversations/:id/deliveries/download?revision=<revision>` | ZIP dei file disponibili a quella revisione. Una raccolta vuota restituisce 404. Una revisione superata restituisce 409. |
+| `POST /api/conversations/:id/deliveries` | Un operatore proprietario collega fino a 12 allegati testuali privati del progetto a un messaggio utente con `{messageId,attachmentIds}`. Restituisce 201 alla creazione o 200 per la stessa ricevuta. |
+
+Le liste e i download controllano identità e accesso al progetto. Una risposta di consultazione può mostrare nuovamente un file già consegnato. Il manifesto identifica quella consegna una sola volta. Percorsi uguali in consegne successive conservano la propria revisione, con nomi distinti nello ZIP. Un file cancellato contribuisce soltanto al conteggio degli elementi indisponibili.
 
 La memoria usa `kind:method|decision|brief|document`, scope `private|project` e
 stato `candidate|approved|retired`. Default: candidato privato. Solo le approvate

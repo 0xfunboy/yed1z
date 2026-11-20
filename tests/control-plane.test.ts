@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
@@ -498,4 +499,51 @@ test('manual recovery receipts combine only readable uploads from the selected r
   assert.match(partial.text, /Alcuni file/);
   f.app.knowledge.removeArtifact(f.alice.user, uploads[1].id);
   assert.match((await ask()).text, /non sono più disponibili/);
+});
+
+test('thread delivery ZIP contains every output revision with original bytes, skips inputs and honours branches and withdrawal', async t => {
+  const f = await fixture(t);
+  const c = f.conversation();
+  const root = '/api/conversations/' + c.id;
+  const a = f.app.knowledge.addArtifact(f.alice.user, f.project.id, 'brief.txt', 'Uploaded input, not a handoff');
+  const r = persistedRun(f.project, c, f.routes.planner.id);
+  const request = { id: id('msg'), role: 'user' as const, text: 'Prepara i documenti', createdAt: now(), runId: r.id, attachmentIds: [a.id] };
+  r.sourceMessageId = request.id;
+  const pdf = Buffer.from([0x25,0x50,0x44,0x46,0x2d,0x31,0x2e,0x37,0x0a,0x00,0xff]);
+  const outputs = [
+    {path:'docs/Guida.md', content:'# Versione uno\n'},
+    {path:'manuali/Guida.md', content:'# Secondo documento\n'},
+    {path:'allegati/bozza.pdf', content:pdf.toString('base64'), encoding:'base64' as const}
+  ].map(v => ({...v, sha256: createHash('sha256').update(Buffer.from(v.content,v.encoding ?? 'utf8')).digest('hex')}));
+  const delivered = f.app.knowledge.addOutputFiles(f.alice.user, f.project.id, r.id, outputs);
+  r.status = 'succeeded';
+  r.verification = { verifiedAt: now(), digest: 'a', workspaceDigest: 'b', evidenceIds: [], definitionDigest: 'c', outputFiles: delivered };
+  f.app.store.put('run', r);
+  const message = { id: id('msg'), role: 'assistant' as const, status: 'complete' as const, text: 'Verificato', createdAt: now(), runId:r.id, attachmentIds:delivered.map(d=>d.artifactId) };
+  c.messages.push(request, message);
+  f.app.store.put('conversation', c);
+  const branch = (await f.api(root + '/branch', { body:{messageId: message.id} })).data;
+  const later = f.app.knowledge.addArtifact(f.alice.user, f.project.id, 'Guida.md', '# Versione due');
+  assert.equal((await f.api(root + '/deliveries', { body:{messageId:request.id, attachmentIds:[later.id]} })).status,201);
+  const url=root+'/deliveries';
+  const m=(await f.api(url)).data;
+  assert.equal(m.files.length,4); assert.equal(m.unavailableCount,0); assert.ok(m.files.every((item: {artifactId:string})=>item.artifactId!==a.id));
+  assert.deepEqual(m.files.map((item: {path:string})=>item.path),[...outputs.map(o=>o.path),'Guida.md']);
+  const inherited=(await f.api('/api/conversations/'+branch.id+'/deliveries')).data;
+  assert.equal(inherited.files.length,3);
+  const download=url+'/download?revision='+m.revision;
+  const blob=await fetch(f.url+download,{headers:{Authorization:'Bearer '+f.alice.token}});
+  assert.equal(blob.status,200); assert.match(blob.headers.get('content-type')!,/application\/zip/);
+  const zip=path.join(f.root,'handoff.zip');await writeFile(zip, Buffer.from(await blob.arrayBuffer()));
+  assert.match((await execFileAsync('unzip',['-t',zip])).stdout,/No errors/);
+  for (const [i,file] of m.files.entries()) {
+    const {stdout}=await execFileAsync('unzip',['-p',zip,file.archivePath],{encoding:'buffer'});
+    assert.deepEqual(stdout,i===3?Buffer.from('# Versione due'):Buffer.from(outputs[i].content,outputs[i].encoding??'utf8'));
+  }
+  const raw=await fetch(f.url+'/api/artifacts/'+delivered[2].artifactId+'/download',{headers:{Authorization:'Bearer '+f.alice.token}});
+  assert.equal(raw.headers.get('content-type'),'application/pdf');assert.deepEqual(Buffer.from(await raw.arrayBuffer()),pdf);
+  assert.ok([403,404].includes((await f.api(url,{token:f.bob.token})).status));
+  f.app.knowledge.removeArtifact(f.alice.user,later.id);
+  assert.equal((await f.api(download)).status,409);
+  const revised=(await f.api(url)).data;assert.equal(revised.unavailableCount,1);assert.equal(revised.files.length,3);
 });

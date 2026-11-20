@@ -41,7 +41,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':operation={kind:'search',query:str('query')!,directory:str('directory',true)};break;
     case 'write_file':operation={kind:'write',path:str('path')!,content:str('content')!,expectedSha256:str('expectedSha256',true)};break;
-    case 'run_command':{const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId};break;}
+    case 'run_command':{const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId,...(request.captureOutputs ? {captureOutputs:true} : {})};break;}
     default:throw new Error('Unsupported tool.');
   }
   return await execute({...request,operation});

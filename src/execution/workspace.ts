@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { MAX_OUTPUT_BYTES } from '../output-file.ts';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, open, readdir, readlink, realpath } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { lstat, mkdir, open, readdir, readlink, realpath } from 'node:fs/promise
 export const MAX_FILE_BYTES = 500_000;
 export const WORKTREE_DIRECTORY = 'yed1z-worktrees';
 const EXCLUDED = new Set(['.git', 'node_modules', '.venv', 'venv', '.next', 'dist', 'build', '.ssh', '.aws', '.azure', '.gnupg', '.cloudflared', '.codex', WORKTREE_DIRECTORY]);
-export const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
+export const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 export function protectedPath(relative: string): boolean {
   return relative.split(/[\\/]/).some(part => EXCLUDED.has(part) ||
     (/^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part)) ||
@@ -48,13 +49,31 @@ export class Workspace {
     }
     return target;
   }
-  async read(relative: string, forDelivery = false): Promise<string> {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  async readOutput(relative: string): Promise<Buffer> {
+    const target = await this.resolve(relative);
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error('Expected a regular file up to 8 MiB without hard links.');
+      const bytes = Buffer.alloc(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const {bytesRead} = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error('File changed during delivery.');
+        offset += bytesRead;
+      }
+      const after = await lstat(await this.resolve(relative));
+      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error('File changed during delivery.');
+      return bytes;
+    } finally { await handle.close(); }
+  }
+  async read(relative: string): Promise<string> {
+    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error('Only text files up to 500 KB are supported.');
-      if (forDelivery && stat.nlink !== 1) throw new Error('Hard-linked files cannot be delivered.');
-      const value = forDelivery ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) : await handle.readFile('utf8'); if (value.includes('\0')) throw new Error('Binary files are not text context.');
+      const value = await handle.readFile('utf8'); if (value.includes('\0')) throw new Error('Binary files are not text context.');
       return value;
     } finally { await handle.close(); }
   }

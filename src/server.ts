@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { deliveryZip, threadDeliveries } from './thread-deliveries.ts';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -613,6 +615,21 @@ export class Application {
             }
         }
 
+        if (segments[1] === 'conversations' && segments[3] === 'deliveries' && method === 'GET') {
+            const manifest = threadDeliveries(this.store, user, key);
+            if (segments.length === 4) { json(res, 200, manifest); return; }
+            assert(segments.length === 5 && segments[4] === 'download', 404, 'NOT_FOUND', 'Download non disponibile.');
+            const revision = url.searchParams.get('revision');
+            assert(revision === null || revision === manifest.revision, 409, 'DELIVERY_CHANGED', 'La consegna è cambiata. Aggiorna l’elenco prima di scaricare.');
+            const zip = deliveryZip(this.knowledge, user, manifest);
+            res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="yed1z-${key.slice(-12).replace(/[^a-zA-Z0-9_-]/g, '_')}.zip"`,
+                'Content-Length': zip.length, 'ETag': '"' + manifest.revision + '"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+            const stream = Readable.from(zip.chunks, { objectMode: false });
+            res.on('close', () => stream.destroy());
+            stream.pipe(res);
+            return;
+        }
+
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'deliveries' && method === 'POST') {
             operator(user);
             const input = await body(req);
@@ -905,12 +922,12 @@ export class Application {
         }
 
         if (segments[1] === 'artifacts' && method === 'GET') {
-            const { artifact, content } = this.knowledge.artifact(user, key);
+            const { artifact, bytes } = this.knowledge.artifactBytes(user, key);
             if (segments[3] === 'download') {
-                res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${artifact.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-                res.end(content);
+                res.writeHead(200, { 'Content-Type': artifact.mime, 'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${artifact.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+                res.end(bytes);
             } else {
-                json(res, 200, { ...artifact, content });
+                json(res, 200, { ...artifact, content: bytes.toString(artifact.encoding ?? 'utf8') });
             }
             return;
         }

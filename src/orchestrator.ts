@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
-import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
+import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
 import type { Config } from './config.ts';
 import { routeResources } from './config.ts';
 import { Catalog, resultMetrics } from './catalog.ts';
@@ -13,6 +13,7 @@ import { conversationMessageChars, LARGE_WINDOW_TOKENS } from './message-limits.
 import { classifyRequest, requestsSoftwareDelivery, type ServiceIntent } from './intent.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete, runNativeAgent } from './adapters/index.ts';
+import { serialDeliveryPlan } from './adapters/planner-policy.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from './adapters/types.ts';
 import { acquireWorkspace, execute, executeTool, recipeDigest, toolDefinitions } from './execution/index.ts';
@@ -297,6 +298,10 @@ export class Orchestrator {
         this.save(run);
     }
     task(run: Run, label: string, role: AgentTask['role'], instruction: string, routeId: string, dependencies: string[]): AgentTask { return { id: id('task'), runId: run.id, label, role, instruction, dependencies, routeId, status: 'queued', attempt: run.iteration + 1, evidenceIds: [] }; }
+    private antigravityRoute(routeId: string): boolean {
+        const route = this.store.get<ModelRoute>('model', routeId);
+        return !!route && this.store.get<Provider>('provider', route.providerId)?.kind === 'antigravity';
+    }
     async mission(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         let feedback = '';
         const needsFiles = requestsSoftwareDelivery(run.goal);
@@ -312,6 +317,21 @@ export class Orchestrator {
                 run.status = 'planning';
                 run.phase = `Piano e assegnazioni · ciclo ${run.iteration + 1}/${run.maxIterations}`;
                 let planner = run.tasks.find(t => t.id === checkpoint.plannerTaskId);
+                const coordinatorPlans = this.antigravityRoute(run.routeId);
+                if (coordinatorPlans && !planner) {
+                    const output = serialDeliveryPlan(run.goal, needsFiles, feedback);
+                    const coderRoute = project.routes.coder ?? run.routeId;
+                    if (this.antigravityRoute(coderRoute)) {
+                        assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi. Puoi scegliere un altro coder nelle impostazioni del progetto.');
+                    }
+                    assert(!this.antigravityRoute(project.routes.reviewer ?? run.routeId), 409, 'ACP_REVIEW', 'Configura un revisore con lettura controllata, ad esempio Codex, prima di avviare questa consegna.');
+                    const stamp = now();
+                    planner = { ...this.task(run, 'Coordinator · piano di consegna', 'primary', 'Assegna la consegna a un writer seriale, poi al revisore e al verificatore.', 'service', []),
+                        output, status: 'succeeded', startedAt: stamp, endedAt: stamp };
+                    run.tasks.push(planner);
+                    checkpoint.plannerTaskId = planner.id;
+                    this.emit(run, 'plan.coordinator', 'Il coordinator ha predisposto il piano di consegna a un writer. Nessuna chiamata al modello per la pianificazione.', { selectedRouteId: run.routeId, planningSource: 'coordinator' }, planner.id);
+                }
                 if (!planner) {
                     planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most 8 tasks. Use researcher for read-only inspection, coder for changes. Capture dependencies; avoid overlapping edits. No release task.`, run.routeId, []);
                     run.tasks.push(planner);
@@ -333,7 +353,7 @@ export class Orchestrator {
                 tasks = planned.map(p => ({ ...this.task(run, p.title, p.role, p.instruction, p.role === 'coder' ? (project.routes.coder ?? run.routeId) : (project.routes.researcher ?? run.routeId), p.dependsOn.map(d => mapping.get(d)!)), id: mapping.get(p.id)! }));
                 run.tasks.push(...tasks);
                 checkpoint.taskIds = tasks.map(t => t.id);
-                this.emit(run, 'plan.created', 'Piano e dipendenze registrati', { iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds });
+                this.emit(run, 'plan.created', 'Piano e dipendenze registrati', { planningSource: planner.routeId === 'service' ? 'coordinator' : 'model', iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds });
             }
             run.status = 'executing';
             run.phase = 'Squadra al lavoro';
@@ -418,18 +438,16 @@ export class Orchestrator {
             }
             const verifyAttempt = this.beginAttempt(run, tester);
             if (run.worktree) await this.captureCandidate(user, project, run, signal);
-            let outputs: OutputFile[] = [];
-            if (needsFiles) {
-                try {
-                    outputs = await candidateOutput(this.target(project), project.workspace, run, this.store, signal);
-                } catch (error) {
-                    if (!(error instanceof AppError) || error.code !== 'DELIVERY_MISSING' || run.iteration + 1 >= run.maxIterations) throw error;
-                    feedback = error.message + ' Use the workspace write tool or the assigned worktree to produce the requested files.';
-                    this.finishAttempt(run, tester, verifyAttempt, 'failed', feedback);
-                    tester.status = 'failed';
-                    tester.error = feedback;
-                    continue;
-                }
+            let outputs: OutputFile[];
+            try {
+                outputs = await candidateOutput(this.target(project), project.workspace, run, this.store, signal, needsFiles);
+            } catch (error) {
+                if (!(error instanceof AppError) || error.code !== 'DELIVERY_MISSING' || run.iteration + 1 >= run.maxIterations) throw error;
+                feedback = error.message + ' Use the workspace write tool or the assigned worktree to produce every requested file.';
+                this.finishAttempt(run, tester, verifyAttempt, 'failed', feedback);
+                tester.status = 'failed';
+                tester.error = feedback;
+                continue;
             }
             const initialRevision = await this.snapshot(project, signal);
             const canReuse = checkpoint.verificationWorkspaceDigest === initialRevision.digest;
@@ -468,8 +486,8 @@ export class Orchestrator {
                 run.worktree.state = 'verified';
             }
             let delivered: DeliveredFiles | undefined;
-            if (needsFiles) {
-                const after = await candidateOutput(this.target(project), project.workspace, run, this.store, signal);
+            if (outputs.length) {
+                const after = await candidateOutput(this.target(project), project.workspace, run, this.store, signal, needsFiles);
                 assert(after.length === outputs.length && after.every((file, i) => file.path === outputs[i].path && file.sha256 === outputs[i].sha256), 409, 'DELIVERY_CHANGED', 'I file prodotti sono cambiati durante le verifiche. Rivedi il candidato.');
                 try {
                     delivered = this.knowledge.addOutputFiles(user, project.id, run.id, outputs);
@@ -479,8 +497,8 @@ export class Orchestrator {
             }
             checkpoint.verificationWorkspaceDigest = verified.digest;
             run.summary = assessment.summary;
-            this.recordVerification(user, project, run, verified, evidenceIds, delivered);
-            this.finalMessage(run, assessment.summary + '\n\nVerifiche configurate superate. ' + (project.deploymentRecipeId ? 'Il rilascio ha un gate separato.' : 'Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.'), delivered?.map(file => file.artifactId));
+            const conclusion = assessment.summary + '\n\nVerifiche configurate superate. ' + (project.deploymentRecipeId ? 'Il rilascio ha un gate separato.' : 'Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
+            this.recordVerification(user, project, run, verified, evidenceIds, delivered, conclusion);
             const candidate = assessment.methodCandidate;
             if (candidate && !this.knowledge.visibleMemory(user, project.id).some(memory => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
                 const sources = [run.id, ...(run.verification?.artifactId ? [run.verification.artifactId] : [])];
@@ -615,6 +633,10 @@ export class Orchestrator {
             };
             reservation = await selectRoute(task.routeId, true);
             let { route, provider, account, connection, secret } = reservation;
+            if (run.mode === 'mission' && provider.kind === 'antigravity') {
+                assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
+                assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
+            }
             const compileStarted = Date.now();
             const previousEvidence = task.evidenceIds.map(key => this.store.get<Evidence>('evidence', key)).filter((e): e is Evidence => !!e).slice(-5).map(e => `${e.title} ok=${e.ok}\n${e.output.slice(0, 2000)}`).join('\n');
             let chatTimeoutMs: number | undefined;
@@ -661,7 +683,7 @@ export class Orchestrator {
                 let thinkingText = '';
                 const collectedActions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs }, task.id);
-                const nativeWorkspace = !readOnly && !run.worktree && requestsSoftwareDelivery(run.goal) ? new Workspace(cwd, signal) : undefined;
+                const nativeWorkspace = !readOnly && !run.worktree ? new Workspace(cwd, signal) : undefined;
                 const before = new Map<string, string>();
                 if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before);
                 const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
@@ -862,7 +884,7 @@ export class Orchestrator {
                     try {
                         resultTool = completed
                             ? { ok: true, output: 'This operation was already performed in a previous attempt. Inspect the workspace before taking further action.', evidence: [] }
-                            : await executeTool(call, { target, workspace: project.workspace, signal, approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly);
+                            : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly);
                     }
                     catch (error) {
                         const code = String((error as { code?: string }).code);
@@ -877,7 +899,9 @@ export class Orchestrator {
                     const uncertain = Boolean(operation && resultTool.evidence.some(e => e.cancelled || e.timedOut));
                     action.status = uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed';
                     const fileReceipt = call.name === 'write_file' && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
-                    const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(fileChange(fileReceipt) ? { fileChanges: [fileReceipt] } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied });
+                    const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
+                    const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
+                    const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied });
                     if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                     if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
                     messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles }), toolCallId: call.id });
@@ -1051,14 +1075,17 @@ export class Orchestrator {
         this.store.put('run', run);
         this.emit(run, 'worktree.candidate', 'Diff e commit candidato', { commit: candidate.commit, baseCommit: worktree.baseCommit, ref: candidate.ref, artifactId: worktree.reviewArtifactId, files: candidate.files.slice(0, 200), truncated: candidate.truncated });
     }
-    recordVerification(user: User, project: Project, run: Run, revision: WorkspaceRevision, evidenceIds: string[], outputFiles?: DeliveredFiles): void {
+    recordVerification(user: User, project: Project, run: Run, revision: WorkspaceRevision, evidenceIds: string[], outputFiles?: DeliveredFiles, conclusion?: string): void {
         const definitionDigest = run.spec?.definitionDigest ?? this.definitionDigest(project)!;
         const candidateCommit = run.worktree?.candidateCommit;
         run.verification = { digest: sha256(JSON.stringify([revision.digest, definitionDigest, candidateCommit])), workspaceDigest: revision.digest, definitionDigest, gitCommit: revision.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...(outputFiles ? { outputFiles } : {}) };
         if (run.worktree?.promotedDigest === run.verification.digest) run.worktree.state = 'promoted';
         run.verificationPassed = true;
         run.verification.artifactId = this.deliveryReport(user, project, run, 'verifica');
-        this.store.put('run', run);
+        this.store.transaction(() => {
+            this.store.put('run', run);
+            if (conclusion) this.finalMessage(run, conclusion, outputFiles?.map(file => file.artifactId));
+        });
         this.emit(run, 'verification.recorded', 'Revisione del workspace verificata', { ...run.verification });
     }
     evidence(run: Run, task: AgentTask | undefined, kind: Evidence['kind'], title: string, ok: boolean, output: string, details?: Record<string, unknown>): Evidence {
