@@ -59,6 +59,16 @@ export class Knowledge {
         return this.store.own<T>(user, kind, id);
     }
     addArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'] = 'attachment', runId?: string): Artifact {
+        return this.store.transaction(() => this.saveArtifact(user, projectId, name, content, kind, runId));
+    }
+    addOutputFiles(user: User, projectId: string, runId: string, files: Array<{ path: string; content: string; sha256: string }>) {
+        return this.store.transaction(() => files.map(file => {
+            const artifact = this.saveArtifact(user, projectId, file.path, file.content, 'deliverable', runId);
+            assert(artifact.sha256 === file.sha256, 409, 'DELIVERY_INTEGRITY', 'Contenuto della consegna cambiato.');
+            return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
+        }));
+    }
+    private saveArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'], runId?: string): Artifact {
         this.store.projectFor(user, projectId);
         str(name, 'Nome', 200);
         str(content, 'Contenuto', 1048576, true);
@@ -74,7 +84,8 @@ export class Knowledge {
             if ((e as NodeJS.ErrnoException).code !== 'EEXIST')
                 throw e;
         }
-        this.store.transaction(() => { this.store.put('artifact', a); this.index(a.id, content); });
+        this.store.put('artifact', a);
+        this.index(a.id, content);
         return a;
     }
     removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))

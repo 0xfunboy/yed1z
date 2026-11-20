@@ -285,12 +285,13 @@ var Workspace = class {
     }
     return target;
   }
-  async read(relative) {
+  async read(relative, forDelivery = false) {
     const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
-      const value2 = await handle.readFile("utf8");
+      if (forDelivery && stat.nlink !== 1) throw new Error("Hard-linked files cannot be delivered.");
+      const value2 = forDelivery ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) : await handle.readFile("utf8");
       if (value2.includes("\0")) throw new Error("Binary files are not text context.");
       return value2;
     } finally {
@@ -353,7 +354,7 @@ var Workspace = class {
     }
   }
 };
-async function workspaceDigest(workspace) {
+async function workspaceDigest(workspace, files) {
   const manifest = createHash("sha256");
   let entries = 0;
   let bytes = 0;
@@ -394,7 +395,9 @@ async function workspaceDigest(workspace) {
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
-        manifest.update(JSON.stringify(["file", relative, info.mode & 511, content.digest("hex")]));
+        const digest = content.digest("hex");
+        files?.set(relative, digest);
+        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest]));
       } finally {
         await file.close();
       }
@@ -589,6 +592,15 @@ The operator-configured parent must already exist.`;
     const data = await workspace.list(op.directory);
     return result(request, startedAt, data.files.join("\n") + (data.truncated ? "\n[bounded listing truncated]" : ""), data);
   }
+  if (op.kind === "read-output") {
+    try {
+      const content = await workspace.read(op.path, true);
+      return result(request, startedAt, "Delivery file read.", { content, sha256: sha256(content) });
+    } catch (error) {
+      if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
+      throw error;
+    }
+  }
   if (op.kind === "read") {
     const content = await workspace.read(op.path), lines = content.split("\n");
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
@@ -637,7 +649,7 @@ ${before ?? "(new file)"}
 ${op.content}`;
     if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`), changedFiles: [op.path] };
+    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
   }
   if (op.kind === "command" || op.kind === "verify") {
     const command = recipe(request, op.recipeId);

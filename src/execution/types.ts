@@ -40,6 +40,7 @@ export interface WorkspaceRevision {
 export type Operation =
   | { kind: 'prepare' }
   | { kind: 'snapshot' }
+  | { kind: 'read-output'; path: string }
   | { kind: 'list'; directory?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }

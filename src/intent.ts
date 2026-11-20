@@ -1,6 +1,6 @@
 import type { RequestedMode } from './contracts.ts';
 
-export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models';
+export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
 export interface RequestIntent {
   mode: 'chat' | 'mission';
   kind: 'conversation' | 'work' | 'service';
@@ -8,12 +8,53 @@ export interface RequestIntent {
   service?: ServiceIntent;
 }
 
+function normalized(text: string): string {
+  return text.normalize('NFKC').toLocaleLowerCase('it-IT').trim().replace(/[?!.,;:]+$/u, '').replace(/\s+/gu, ' ').trimEnd();
+}
+
+function asksForChatOnly(value: string): boolean {
+  return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value)
+    || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value);
+}
+
+const requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
+const deliveryAction = /^(?:scriv(?:i|imi|ere)|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+
+function requestedOutput(value: string): 'inline' | 'workspace' | undefined {
+  if (asksForChatOnly(value)) return 'inline';
+  const request = value.replace(requestPrefix, '');
+  const action = deliveryAction.exec(request);
+  if (!action) return;
+  const object = request.slice(action[0].length).trimStart();
+  if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return 'inline';
+  const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
+  const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
+  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
+  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt)\b/u;
+  if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return 'inline';
+  if (artifact.test(object) || destination.test(object) || filename.test(object)) return 'workspace';
+}
+
+/** A successful run for a workspace deliverable must include evidence. */
+export function requestsSoftwareDelivery(text: string): boolean {
+  return requestedOutput(normalized(text)) === 'workspace';
+}
+
+function asksForDeliveryReceipt(value: string): boolean {
+  if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value)) return true;
+  const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
+  if (!location.test(value)) return false;
+  return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value)
+    || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ''));
+}
+
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
 export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number } = {}): RequestIntent {
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
-  const value = text.normalize('NFKC').trim().toLocaleLowerCase('it-IT').replace(/[?!.,;:]+$/u, '').replace(/\s+/gu, ' ');
+  const value = normalized(text);
   if (!options.attachmentCount && value.length < 160) {
+    if (asksForDeliveryReceipt(value)) return { mode: 'chat', kind: 'service', service: 'delivery', reason: 'Richiesta della consegna registrata nella conversazione.' };
     const patterns: Array<[ServiceIntent, RegExp]> = [
       ['greeting', /^(?:(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)(?: yed1z)?(?:[,! ]+)?(?:come (?:stai|va)|how are you)?|come (?:stai|va)|how are you)$/u],
       ['thanks', /^(?:grazie(?: mille| di tutto)?|thank you|thanks|perfetto grazie)$/u],
@@ -24,7 +65,13 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
     ];
     for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
   }
-  if (options.mode === 'chat') return { mode: 'chat', kind: 'conversation', reason: 'Conversazione selezionata esplicitamente.' };
+  if (options.mode === 'chat') {
+    if (requestedOutput(value) === 'workspace') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare una consegna nel workspace.' };
+    return { mode: 'chat', kind: 'conversation', reason: 'Conversazione selezionata esplicitamente.' };
+  }
+  const output = requestedOutput(value);
+  if (output === 'inline') return { mode: 'chat', kind: 'conversation', reason: 'Risposta richiesta in chat.' };
+  if (output === 'workspace') return { mode: 'mission', kind: 'work', reason: 'Richiesta di creare o modificare un artefatto nel workspace.' };
   const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
   const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
   if (directive.test(value) || desiredWork.test(value)) return { mode: 'mission', kind: 'work', reason: 'Richiesta esplicita di modifica o esecuzione.' };

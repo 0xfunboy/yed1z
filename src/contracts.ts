@@ -215,6 +215,8 @@ export interface ChatMessage {
     metrics?: Metrics;
     attachmentIds?: string[];
     source?: 'model' | 'service';
+    /** User request to which an operator subsequently attached a delivery. */
+    deliveryForMessageId?: string;
     thinking?: string;
     thinkingMs?: number;
     actions?: ChatMessageAction[];
@@ -277,6 +279,8 @@ export interface VerificationReceipt {
     verifiedAt: string;
     evidenceIds: string[];
     artifactId?: string;
+    /** Exact files observed in the implementation and preserved after verification. */
+    outputFiles?: Array<{ path: string; sha256: string; artifactId: string }>;
 }
 export interface RunCheckpoint {
     iteration: number;

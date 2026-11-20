@@ -6,7 +6,7 @@ import { mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
-import { classifyRequest } from '../src/intent.ts';
+import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
 import type { RequestedMode, RoutingPreferences } from '../src/contracts.ts';
 
 type View = 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases';
@@ -788,9 +788,29 @@ export class ControlRoom {
       article.append(details);
     }
     const body = this.el('div', 'message-body'); body.append(renderMarkdown(this.document, message.text || (message.status === 'streaming' ? this.t('Preparazione della risposta…') : ''))); article.append(body);
-    if (message.attachmentIds?.length) { const files = this.el('div', 'response-metrics'); for (const id of message.attachmentIds) { const artifact = this.data?.artifacts.find(item => item.id === id); files.append(this.button(artifact?.name ?? this.t('Allegato'), () => this.openArtifact(id), { className: 'context-chip', icon: 'file' })); } article.append(files); }
+    if (message.attachmentIds?.length) {
+      const files = this.el('div', 'response-metrics');
+      for (const id of message.attachmentIds) {
+        const artifact = this.data?.artifacts.find(item => item.id === id);
+        if (!artifact) { files.append(this.el('span', 'fine-print', this.t('File non più disponibile'))); continue; }
+        if (message.role === 'assistant') {
+          files.append(this.button(this.t`Scarica ${artifact.name}`, () => this.downloadArtifact(artifact), { className: 'context-chip', icon: 'download', title: `${artifact.bytes} B · SHA-256 ${artifact.sha256}` }));
+        } else {
+          files.append(this.button(artifact.name, () => this.openArtifact(id), { className: 'context-chip', icon: 'file' }));
+        }
+      }
+      article.append(files);
+    }
     if (message.metrics) article.append(this.metricsElement(message.metrics));
-    if (message.runId) { const run = this.data?.runs.find(item => item.id === message.runId); if (run) { const row = this.el('div', 'response-metrics'); row.append(this.button(`${run.mode === 'mission' ? this.t('Squadra') : this.t('Attività')} · ${this.labels[run.status]}`, () => this.openRun(run, 'control'), { className: 'context-chip', icon: 'people' })); article.append(row); } }
+    if (message.runId) {
+      const run = this.data?.runs.find(item => item.id === message.runId);
+      if (run) {
+        const row = this.el('div', 'response-metrics');
+        const label = run.mode === 'chat' && run.status === 'succeeded' ? this.t('Risposta ricevuta') : `${run.mode === 'mission' ? this.t('Squadra') : this.t('Attività')} · ${this.labels[run.status]}`;
+        row.append(this.button(label, () => this.openRun(run, 'control'), { className: 'context-chip', icon: 'people' }));
+        article.append(row);
+      }
+    }
     if (message.status === 'error' || message.status === 'cancelled') { const row = this.el('div', 'response-metrics'); row.append(this.pill(message.status, message.status === 'error' ? this.t('Risposta incompleta') : this.t('Risposta interrotta'))); article.append(row); }
     return article;
   }
@@ -853,6 +873,13 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : account?.status === 'cooldown' ? this.t('Quota in attesa. Puoi scegliere un altro account o autorizzare un’alternativa.') : intent.mode === 'mission' ? this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
+    if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
+      if (mode.value === 'chat') {
+        this.q('#composer-status').textContent = this.operator ? this.t('Per creare e scaricare file, seleziona Auto o Squadra.') : this.t('Per creare file nel workspace serve un operatore del progetto.');
+      } else if (!this.autonomy.write) {
+        this.q('#composer-status').textContent = this.t('La squadra chiederà conferma prima di scrivere nel workspace.');
+      }
+    }
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
     if (blocker && next.dataset.blocker !== blocker.text) {

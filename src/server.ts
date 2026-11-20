@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Account, Artifact, Bootstrap, Conversation, Evidence, Memory, ModelRoute, Project, Provider, Role, Run, RunEvent, User } from './contracts.ts';
+import type { Account, Artifact, Bootstrap, ChatMessage, Conversation, Evidence, Memory, ModelRoute, Project, Provider, Role, Run, RunEvent, User } from './contracts.ts';
 import { defaultConfig, loadConfig, type Config, routeResources } from './config.ts';
 import { Store } from './store.ts';
 import { Scheduler } from './scheduler.ts';
@@ -611,6 +611,34 @@ export class Application {
                 json(res, 200, { ok: true });
                 return;
             }
+        }
+
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'deliveries' && method === 'POST') {
+            operator(user);
+            const input = await body(req);
+            const conversation = this.store.own<Conversation>(user, 'conversation', key);
+            this.store.projectFor(user, conversation.projectId);
+            const requestId = str(input.messageId, 'Messaggio', 120);
+            assert(conversation.messages.some(message => message.id === requestId && message.role === 'user'), 404, 'MESSAGE', 'Richiesta non trovata nella conversazione.');
+            const ids = textList(input.attachmentIds, 12);
+            assert(ids.length > 0, 400, 'DELIVERY', 'Allega almeno un file alla consegna.');
+            for (const artifactId of ids) {
+                const { artifact } = this.knowledge.artifact(user, artifactId);
+                assert(artifact.projectId === conversation.projectId, 400, 'PROJECT', 'Allegato di un altro progetto.');
+                assert(artifact.kind === 'attachment', 400, 'DELIVERY', 'Scegli un file caricato per questa consegna.');
+            }
+            const previous = conversation.messages.find(message => message.deliveryForMessageId === requestId && message.attachmentIds?.length === ids.length && ids.every(id => message.attachmentIds!.includes(id)));
+            if (previous) { json(res, 200, previous); return; }
+            const createdAt = now();
+            const message: ChatMessage = { id: id('msg'), role: 'assistant', source: 'service', status: 'complete', createdAt,
+                text: 'Consegna aggiunta da ' + user.name + '. I file sono disponibili qui sotto.',
+                deliveryForMessageId: requestId, attachmentIds: ids };
+            conversation.messages.push(message);
+            conversation.updatedAt = createdAt;
+            this.store.put('conversation', conversation);
+            this.changed(user, conversation.projectId);
+            json(res, 201, message);
+            return;
         }
 
         if (segments[1] === 'conversations' && segments[3] === 'messages' && method === 'POST') {

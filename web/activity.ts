@@ -38,7 +38,7 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const evidence = data.evidence.filter(item => item.runId === run?.id);
   const usedRoutes = [...new Set(run?.tasks.filter(task => task.status === 'running').map(task => task.routeId) ?? [])];
   const modelLabels = usedRoutes.map(id => data.models.find(model => model.id === id)?.label ?? t('Modello precedente'));
-  const title = waiting ? run!.phase : run ? phases[run.status] ? t(phases[run.status]!) : run.phase : t('Il tuo sistema, pronto a lavorare');
+  const title = run?.mode === 'chat' && run.status === 'succeeded' ? t('Risposta ricevuta') : waiting ? run!.phase : run ? phases[run.status] ? t(phases[run.status]!) : run.phase : t('Il tuo sistema, pronto a lavorare');
   const section = create('section', `hud-activity ${options.expanded ? 'expanded' : ''}`);
   section.dataset.phase = waiting ? 'queued' : run?.status ?? 'idle';
   section.setAttribute('aria-label', t('Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze'));

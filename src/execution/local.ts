@@ -73,6 +73,15 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     return result(request, startedAt, `Workspace SHA256 ${data.digest}`, data);
   }
   if (op.kind === 'list') { const data = await workspace.list(op.directory); return result(request, startedAt, data.files.join('\n') + (data.truncated ? '\n[bounded listing truncated]' : ''), data); }
+  if (op.kind === 'read-output') {
+    try {
+      const content = await workspace.read(op.path, true);
+      return result(request, startedAt, 'Delivery file read.', { content, sha256: sha256(content) });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return result(request, startedAt, 'Delivery file absent.', { missing: true });
+      throw error;
+    }
+  }
   if (op.kind === 'read') {
     const content = await workspace.read(op.path), lines = content.split('\n');
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
@@ -101,7 +110,7 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const detail = `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nFile: ${op.path}\n\n--- Before\n${before ?? '(new file)'}\n\n+++ After\n${op.content}`;
     if (!await approval(request, 'write', `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`), changedFiles: [op.path] };
+    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === undefined ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
   }
   if (op.kind === 'command' || op.kind === 'verify') {
     const command = recipe(request, op.recipeId);

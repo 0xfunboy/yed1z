@@ -48,12 +48,13 @@ export class Workspace {
     }
     return target;
   }
-  async read(relative: string): Promise<string> {
+  async read(relative: string, forDelivery = false): Promise<string> {
     const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error('Only text files up to 500 KB are supported.');
-      const value = await handle.readFile('utf8'); if (value.includes('\0')) throw new Error('Binary files are not text context.');
+      if (forDelivery && stat.nlink !== 1) throw new Error('Hard-linked files cannot be delivered.');
+      const value = forDelivery ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) : await handle.readFile('utf8'); if (value.includes('\0')) throw new Error('Binary files are not text context.');
       return value;
     } finally { await handle.close(); }
   }
@@ -93,7 +94,7 @@ export class Workspace {
 }
 
 /** Digest source and project files without enumerating credentials, dependencies and build caches. */
-export async function workspaceDigest(workspace: Workspace): Promise<string> {
+export async function workspaceDigest(workspace: Workspace, files?: Map<string, string>): Promise<string> {
   const manifest = createHash('sha256');
   let entries = 0;
   let bytes = 0;
@@ -134,7 +135,9 @@ export async function workspaceDigest(workspace: Workspace): Promise<string> {
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
           throw new Error('Workspace changed while creating the verification snapshot. Retry the check.');
         }
-        manifest.update(JSON.stringify(['file', relative, info.mode & 0o777, content.digest('hex')]));
+        const digest = content.digest('hex');
+        files?.set(relative, digest);
+        manifest.update(JSON.stringify(['file', relative, info.mode & 0o777, digest]));
       } finally {
         await file.close();
       }

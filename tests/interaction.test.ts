@@ -282,7 +282,11 @@ test('auto work requests require execution setup while explicit chat overrides w
     assert.equal(missingVerification.status, 409); assert.equal(missingVerification.data.code, 'VERIFICATION');
     const explicitChat = await f.send(conversation, { text: 'Crea una funzione TypeScript per ordinare un array', mode: 'chat' });
     assert.equal(explicitChat.status, 202); const run = await f.done(explicitChat.data);
-    assert.equal(run.mode, 'chat'); assert.equal(run.status, 'succeeded'); assert.equal(f.calls.length, 1); assert.deepEqual(await readdir(f.workspace), []);
+    assert.equal(run.mode, 'chat'); assert.equal(run.status, 'succeeded'); assert.equal(f.calls.length, 0);
+    assert.match(run.summary ?? '', /Auto o Squadra/u); assert.deepEqual(await readdir(f.workspace), []);
+    const snippet = await f.send(conversation, { text: 'Scrivi un esempio di funzione TypeScript, solo in chat', mode: 'chat' });
+    assert.equal(snippet.status, 202); assert.equal((await f.done(snippet.data)).status, 'succeeded');
+    assert.equal(f.calls.length, 1); assert.deepEqual(await readdir(f.workspace), []);
 });
 
 test('busy preferred model uses an allowed alternative while preserving conversation and actual response route', async t => {

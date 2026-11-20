@@ -379,6 +379,12 @@
     Evidenza: "Evidence",
     Consegna: "Delivery",
     "Apri documento": "Open document",
+    "Per creare e scaricare file, seleziona Auto o Squadra.": "To create and download files, select Auto or Team.",
+    "Per creare file nel workspace serve un operatore del progetto.": "A project operator can create files in the workspace.",
+    "La squadra chieder\xE0 conferma prima di scrivere nel workspace.": "The team will ask for approval before writing to the workspace.",
+    "Risposta ricevuta": "Reply received",
+    "File non pi\xF9 disponibile": "File no longer available",
+    "Scarica {0}": "Download {0}",
     "Scarica documento": "Download document",
     "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
     "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.": "Add the yed1z group to your VS Code models and set your yed1z key.",
@@ -1203,7 +1209,7 @@
     const evidence = data.evidence.filter((item) => item.runId === run?.id);
     const usedRoutes = [...new Set(run?.tasks.filter((task) => task.status === "running").map((task) => task.routeId) ?? [])];
     const modelLabels = usedRoutes.map((id) => data.models.find((model) => model.id === id)?.label ?? t("Modello precedente"));
-    const title = waiting ? run.phase : run ? phases[run.status] ? t(phases[run.status]) : run.phase : t("Il tuo sistema, pronto a lavorare");
+    const title = run?.mode === "chat" && run.status === "succeeded" ? t("Risposta ricevuta") : waiting ? run.phase : run ? phases[run.status] ? t(phases[run.status]) : run.phase : t("Il tuo sistema, pronto a lavorare");
     const section = create("section", `hud-activity ${options.expanded ? "expanded" : ""}`);
     section.dataset.phase = waiting ? "queued" : run?.status ?? "idle";
     section.setAttribute("aria-label", t("Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze"));
@@ -1670,10 +1676,42 @@
   }
 
   // src/intent.ts
+  function normalized(text) {
+    return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
+  }
+  function asksForChatOnly(value) {
+    return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value);
+  }
+  var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
+  var deliveryAction = /^(?:scriv(?:i|imi|ere)|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+  function requestedOutput(value) {
+    if (asksForChatOnly(value)) return "inline";
+    const request = value.replace(requestPrefix, "");
+    const action = deliveryAction.exec(request);
+    if (!action) return;
+    const object = request.slice(action[0].length).trimStart();
+    if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return "inline";
+    const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
+    const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
+    const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
+    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt)\b/u;
+    if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
+    if (artifact.test(object) || destination.test(object) || filename.test(object)) return "workspace";
+  }
+  function requestsSoftwareDelivery(text) {
+    return requestedOutput(normalized(text)) === "workspace";
+  }
+  function asksForDeliveryReceipt(value) {
+    if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value)) return true;
+    const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
+    if (!location.test(value)) return false;
+    return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ""));
+  }
   function classifyRequest(text, options = {}) {
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
-    const value = text.normalize("NFKC").trim().toLocaleLowerCase("it-IT").replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ");
+    const value = normalized(text);
     if (!options.attachmentCount && value.length < 160) {
+      if (asksForDeliveryReceipt(value)) return { mode: "chat", kind: "service", service: "delivery", reason: "Richiesta della consegna registrata nella conversazione." };
       const patterns = [
         ["greeting", /^(?:(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)(?: yed1z)?(?:[,! ]+)?(?:come (?:stai|va)|how are you)?|come (?:stai|va)|how are you)$/u],
         ["thanks", /^(?:grazie(?: mille| di tutto)?|thank you|thanks|perfetto grazie)$/u],
@@ -1684,7 +1722,13 @@
       ];
       for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
     }
-    if (options.mode === "chat") return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
+    if (options.mode === "chat") {
+      if (requestedOutput(value) === "workspace") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare una consegna nel workspace." };
+      return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
+    }
+    const output = requestedOutput(value);
+    if (output === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
+    if (output === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
     const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
@@ -2816,7 +2860,15 @@
         const files = this.el("div", "response-metrics");
         for (const id of message.attachmentIds) {
           const artifact = this.data?.artifacts.find((item) => item.id === id);
-          files.append(this.button(artifact?.name ?? this.t("Allegato"), () => this.openArtifact(id), { className: "context-chip", icon: "file" }));
+          if (!artifact) {
+            files.append(this.el("span", "fine-print", this.t("File non pi\xF9 disponibile")));
+            continue;
+          }
+          if (message.role === "assistant") {
+            files.append(this.button(this.t`Scarica ${artifact.name}`, () => this.downloadArtifact(artifact), { className: "context-chip", icon: "download", title: `${artifact.bytes} B \xB7 SHA-256 ${artifact.sha256}` }));
+          } else {
+            files.append(this.button(artifact.name, () => this.openArtifact(id), { className: "context-chip", icon: "file" }));
+          }
         }
         article.append(files);
       }
@@ -2825,7 +2877,8 @@
         const run = this.data?.runs.find((item) => item.id === message.runId);
         if (run) {
           const row = this.el("div", "response-metrics");
-          row.append(this.button(`${run.mode === "mission" ? this.t("Squadra") : this.t("Attivit\xE0")} \xB7 ${this.labels[run.status]}`, () => this.openRun(run, "control"), { className: "context-chip", icon: "people" }));
+          const label = run.mode === "chat" && run.status === "succeeded" ? this.t("Risposta ricevuta") : `${run.mode === "mission" ? this.t("Squadra") : this.t("Attivit\xE0")} \xB7 ${this.labels[run.status]}`;
+          row.append(this.button(label, () => this.openRun(run, "control"), { className: "context-chip", icon: "people" }));
           article.append(row);
         }
       }
@@ -2903,6 +2956,13 @@
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : account?.status === "cooldown" ? this.t("Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa.") : intent.mode === "mission" ? this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
+      if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
+        if (mode.value === "chat") {
+          this.q("#composer-status").textContent = this.operator ? this.t("Per creare e scaricare file, seleziona Auto o Squadra.") : this.t("Per creare file nel workspace serve un operatore del progetto.");
+        } else if (!this.autonomy.write) {
+          this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
+        }
+      }
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
       if (blocker && next.dataset.blocker !== blocker.text) {

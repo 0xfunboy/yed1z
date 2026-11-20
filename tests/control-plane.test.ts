@@ -53,6 +53,36 @@ test('durable auth hashes keys, encrypts provider secrets and enforces one coord
   const hashes=f.app.store.db.prepare('SELECT hash FROM auth').all();assert.ok(hashes.every(row=>row.hash!==f.alice.token));assert.throws(()=>new Store(f.directory),errorCode('LOCKED'));
   assert.equal((await stat(path.join(f.directory,'master.key'))).mode&0o777,0o600);
 });
+test('operator delivery preserves the request, checks file integrity and ownership, and a retry adds a single receipt', async t => {
+  const f = await fixture(t);
+  const conversation = f.conversation();
+  const request = { id: id('msg'), role: 'user' as const, text: 'Crea un gioco', createdAt: now() };
+  conversation.messages.push(request);
+  f.app.store.put('conversation', conversation);
+  const file = f.app.knowledge.addArtifact(f.alice.user, f.project.id, 'voxel.html', '<html>fixture</html>');
+  const foreign = f.app.knowledge.addArtifact(f.bob.user, f.project.id, 'private.txt', 'private');
+  const url = '/api/conversations/' + conversation.id + '/deliveries';
+  const receipt = { messageId: request.id, attachmentIds: [file.id] };
+  assert.equal((await f.api(url, { body: receipt, token: f.bob.token })).status, 403);
+  assert.equal((await f.api(url, { body: { ...receipt, attachmentIds: [foreign.id] } })).status, 404);
+  assert.equal((await f.api(url, { body: { ...receipt, messageId: 'unknown' } })).status, 404);
+  const first = await f.api(url, { body: receipt });
+  assert.equal(first.status, 201);
+  assert.equal(first.data.source, 'service');
+  assert.equal(first.data.deliveryForMessageId, request.id);
+  assert.deepEqual(first.data.attachmentIds, [file.id]);
+  assert.equal(first.data.runId, undefined);
+  const retry = await f.api(url, { body: receipt });
+  assert.equal(retry.status, 200); assert.equal(retry.data.id, first.data.id);
+  const stored = f.app.store.require<Conversation>('conversation', conversation.id);
+  assert.equal(stored.messages.length, 2); assert.deepEqual(stored.messages[0], request);
+  const response = await fetch(f.url + '/api/artifacts/' + file.id + '/download', { headers: { Authorization: 'Bearer ' + f.alice.token } });
+  assert.match(response.headers.get('content-disposition') ?? '', /attachment; filename="voxel.html"/);
+  assert.equal(await response.text(), '<html>fixture</html>');
+  await writeFile(path.join(f.directory, 'artifacts', file.sha256), 'tampered');
+  assert.equal((await f.api(url, { body: receipt })).status, 500);
+  assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.length, 2);
+});
 test('project membership does not expose another owner’s conversations or event history',async t=>{
   const f=await fixture(t),a=f.conversation(),b=f.conversation(f.bob.user);assert.equal(f.app.store.projectFor(f.bob.user,f.project.id).id,f.project.id);assert.throws(()=>f.app.store.projectFor(f.carol.user,f.project.id),errorCode('NOT_FOUND'));
   assert.throws(()=>f.app.store.own(f.bob.user,'conversation',a.id),errorCode('NOT_FOUND'));assert.equal(f.app.store.own<Conversation>(f.bob.user,'conversation',b.id).id,b.id);
@@ -185,7 +215,7 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
 });
 
-async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean}={}){
+async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean}={}){
   const calls:Array<{model:string;role:string}>=[];
   const endpoint=await httpFixture(t,(req,res)=>{
     if(req.url==='/health'){res.statusCode=options.healthStatus??200;res.end(res.statusCode===200?'healthy':'down');return;}
@@ -193,13 +223,14 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
       const request=JSON.parse(raw),messages=request.messages as Array<{role:string;content:string}>;const system=messages.find(m=>m.role==='system')?.content??'';const role=system.match(/Your role: ([a-z]+)/)?.[1]??'unknown';calls.push({model:request.model,role});
       let content='',toolCalls:unknown[]|undefined;
       if(role==='primary')content=JSON.stringify({tasks:[{id:'implementation',title:'Create product',role:'coder',instruction:'Create product.ts with the required implementation.',dependsOn:[]}]});
-      else if(role==='coder'&&!messages.some(m=>m.role==='tool'))toolCalls=[{id:'call_write',type:'function',function:{name:'write_file',arguments:JSON.stringify({path:'product.ts',content:options.badProduct?'export const answer = 0;\n':'export const answer = 42;\n'})}}];
+      else if(role==='coder'&&!options.claimOnly&&!messages.some(m=>m.role==='tool'))toolCalls=[{id:'call_write',type:'function',function:{name:'write_file',arguments:JSON.stringify({path:'product.ts',content:options.badProduct?'export const answer = 0;\n':'export const answer = 42;\n'})}}];
       else if(role==='coder')content='Created product.ts.';
       else if(role==='reviewer')content=JSON.stringify({approved:true,issues:[],summary:'Implementation created and reviewed.',methodCandidate:{title:'Verify before release',content:'Run the configured product test before approving release.'}});
       res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:'fixture',object:'chat.completion',model:request.model,choices:[{index:0,message:{role:'assistant',content,...(toolCalls?{tool_calls:toolCalls}:{})},finish_reason:toolCalls?'tool_calls':'stop'}],usage:{prompt_tokens:100,completion_tokens:20,total_tokens:120}}));
     });
   });
   const f=await fixture(t,{modelUrl:endpoint+'/v1',healthUrl:endpoint+'/health'}),conversation=f.conversation();
+  if (options.claimOnly) await writeFile(path.join(f.workspace,'product.ts'), 'export const answer = 42;\n');
   if (options.worktree) {
     await gitFixture(f.workspace, 'init', '-q');
     await writeFile(path.join(f.workspace, 'README.md'), '# Source fixture\n');
@@ -207,7 +238,7 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
     await gitFixture(f.workspace, 'commit', '-qm', 'Initial fixture');
     assert.equal((await f.api(`/api/projects/${f.project.id}`, { method: 'PATCH', body: { workspaceIsolation: 'git-worktree' } })).status, 200);
   }
-  const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:'Build and verify product.ts. Stop before release.',routeId:f.routes.planner.id,mode:'mission',permissions:{write:true,commands:true,deploy:false},maxIterations:1,maxParallel:3}});assert.equal(response.status,202);await f.app.orchestrator.idle(response.data.id);
+  const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:options.claimOnly ? 'scrivi un sofware in C tipo minecraft' : 'Build and verify product.ts. Stop before release.',routeId:f.routes.planner.id,mode:'mission',permissions:{write:true,commands:true,deploy:false},maxIterations:1,maxParallel:3}});assert.equal(response.status,202);await f.app.orchestrator.idle(response.data.id);
   return{...f,runId:response.data.id as string,calls};
 }
 test('real HTTP mission plans, changes files, reviews, verifies and waits for release before deployment',async t=>{
@@ -409,4 +440,62 @@ test('only an operator can use configured lifecycle credentials on the shared sw
     assert.ok(response.status >= 400);
   }
   assert.deepEqual(changes, ['/switch', '/stop']);
+});
+
+test('software delivery cannot succeed on a coder promise, reviewer approval and old passing tests', async t => {
+  const f = await missionFixture(t, { claimOnly: true });
+  const run = f.app.store.require<Run>('run', f.runId);
+  const recipe = f.config.targets[0].commands.find(entry => entry.id === 'verify')!;
+  await execFileAsync(recipe.argv[0], recipe.argv.slice(1), { cwd: f.workspace });
+  assert.equal(run.status, 'failed');
+  assert.match(run.error ?? '', /Nessun file/);
+  assert.equal(run.verificationPassed, false);
+  assert.equal(f.app.knowledge.artifacts(f.alice.user, run.projectId).length, 0);
+  const request = await f.api(`/api/conversations/${run.conversationId}/messages`, { body: {
+    text: 'dove sta il minecraf che mi avevi promesso?', routeId: f.routes.reviewer.id
+  } });
+  assert.equal(request.data.intent, 'service');
+  assert.equal(request.data.budget.callsUsed, 0);
+  assert.match(request.data.summary, /non ha registrato file/);
+  assert.doesNotMatch(request.data.summary, /sola lettura|filesystem/);
+});
+
+test('source download is bound to the verified run and the originating request even after changing model', async t => {
+  const f = await missionFixture(t);
+  const run = f.app.store.require<Run>('run', f.runId);
+  const files = run.verification?.outputFiles;
+  assert.equal(files?.length, 1);
+  const output = files![0];
+  assert.equal(output.path, 'product.ts');
+  assert.notEqual(output.artifactId, run.verification?.artifactId);
+  const conversation = f.app.store.require<Conversation>('conversation', run.conversationId);
+  assert.deepEqual(conversation.messages.at(-1)?.attachmentIds, [output.artifactId]);
+  await writeFile(path.join(f.workspace, 'product.ts'), 'replaced later');
+  const url = f.url + '/api/artifacts/' + output.artifactId + '/download';
+  assert.equal(await (await fetch(url, { headers: { Authorization: 'Bearer ' + f.alice.token } })).text(), 'export const answer = 42;\n');
+  assert.equal((await fetch(url, { headers: { Authorization: 'Bearer ' + f.bob.token } })).status, 404);
+  const followup = await f.api('/api/conversations/' + conversation.id + '/messages', {body:{text:'Dove sono i file?', routeId:f.routes.reviewer.id}});
+  assert.equal(followup.data.budget.callsUsed, 0);
+  assert.deepEqual(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.attachmentIds, [output.artifactId]);
+});
+
+test('manual recovery receipts combine only readable uploads from the selected request and respect partial withdrawal', async t => {
+  const f = await fixture(t), conversation = f.conversation();
+  const request = {id:id('msg'), role:'user' as const, text:'scrivi un sofware in C tipo minecraft', createdAt:now()};
+  conversation.messages.push(request);
+  const uploads = ['readme.txt','voxel.c'].map(name => f.app.knowledge.addArtifact(f.alice.user, f.project.id, name, 'some text'));
+  for (const a of uploads) conversation.messages.push({id:id('msg'), role:'assistant', source:'service', text:'consegna', createdAt:now(), deliveryForMessageId:request.id, attachmentIds:[a.id]});
+  conversation.messages.push({id:id('msg'), role:'user', text:'Crea un programma calcolatrice', createdAt:now()});
+  f.app.store.put('conversation', conversation);
+  const ask = async () => {
+    await f.api('/api/conversations/' + conversation.id + '/messages', { body: {text:'dove sta il minecraf che mi avevi promesso?'} });
+    return f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)!;
+  };
+  assert.deepEqual((await ask()).attachmentIds, uploads.map(a => a.id));
+  f.app.knowledge.removeArtifact(f.alice.user, uploads[0].id);
+  const partial = await ask();
+  assert.deepEqual(partial.attachmentIds, [uploads[1].id]);
+  assert.match(partial.text, /Alcuni file/);
+  f.app.knowledge.removeArtifact(f.alice.user, uploads[1].id);
+  assert.match((await ask()).text, /non sono più disponibili/);
 });
