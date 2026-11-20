@@ -48,10 +48,10 @@ var ClassicHud = (() => {
     const label = at ? [historical ? copy[lang].last : void 0, provenance ?? (historical ? void 0 : copy[lang].observed), at].filter(Boolean).join(" \xB7 ") : "";
     el.title = label || (value === "\u2014" ? copy[lang].unknown : "");
     el.replaceChildren(value);
-    if ((historical || provenance) && value !== "\u2014" && label) {
+    if (historical && value !== "\u2014" && at) {
       const small = document.createElement("small");
       small.className = "reading-time";
-      small.textContent = label;
+      small.textContent = [copy[lang].last, at].join(" \xB7 ");
       el.append(small);
     }
   }

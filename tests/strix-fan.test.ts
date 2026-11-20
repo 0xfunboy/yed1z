@@ -34,7 +34,7 @@ test('the legacy Strix fan curve reproduces both gauges and never borrows missin
   assert.equal(combineObservation(undefined,sample('strix01',first,75,85),1,'cuda').fanEstimate,undefined);
 });
 
-test('dial shows the dated estimate in either language, keeps the last estimate offline and gives a same-sample tachometer zero priority', async t => {
+test('dial keeps the dated estimate in the tooltip in either language, keeps the last estimate offline and gives a same-sample tachometer zero priority', async t => {
   const dom=new JSDOM('<span id="node01-fan-val"></span><canvas id="dial-node01-fan"></canvas>',{runScripts:'outside-only'});
   t.after(()=>dom.window.close());
   const bundle=await build({entryPoints:[fileURLToPath(new URL('../web/classic-hud.ts',import.meta.url))],bundle:true, format:'iife',globalName:'ClassicHud',write:false});
@@ -43,11 +43,11 @@ test('dial shows the dated estimate in either language, keeps the last estimate 
   let gauge: unknown[]=[];
   const hot=combineObservation(undefined,sample('strix01',first,75,85),1,'strix');
   const draw=(node:typeof hot, lang='it', connected=true) => (dom.window as any).ClassicHud.readings({upstreamTelemetry:[node]},lang,connected,(...args: unknown[])=>{gauge=args;},()=>{});
-  draw(hot);assert.match(field.textContent!,/4\.?800 RPMStima · /);assert.match(field.title,/75 °C · APU 85 W/);
+  draw(hot);assert.match(field.textContent!,/^4\.?800 RPM$/);assert.match(field.title,/Stima · .+ · Curva storica · Tctl 75 °C · APU 85 W/);
   assert.deepEqual(gauge,['dial-node01-fan',4800,0,5000,' RPM',3500,4400]);
-  draw(hot,'en',false);assert.match(field.textContent!,/4,800 RPMLast · Estimate · /);
+  draw(hot,'en',false);assert.match(field.textContent!,/^4,800 RPMLast · .+$/);assert.doesNotMatch(field.textContent!,/Estimate/);assert.match(field.title,/Last · Estimate/);
   draw({...hot,fanRpm:0,metricObservedAt:{fanRpm:first}},'en');
   assert.equal(field.textContent,'0 RPM');assert.doesNotMatch(field.title,/Estimate/);
   draw({...hot,fanRpm:0,metricObservedAt:{fanRpm:'2026-11-19T08:20:00.000Z'}},'en');
-  assert.match(field.textContent!,/4,800 RPMEstimate/);
+  assert.equal(field.textContent,'4,800 RPM');assert.match(field.title,/Estimate/);
 });

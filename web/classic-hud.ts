@@ -49,10 +49,10 @@ function field(id: string, value: string, when: string | undefined, historical: 
   const label = at ? [historical ? copy[lang].last : undefined, provenance ?? (historical ? undefined : copy[lang].observed), at].filter(Boolean).join(' · ') : '';
   el.title = label || (value === '—' ? copy[lang].unknown : '');
   el.replaceChildren(value);
-  if ((historical || provenance) && value !== '—' && label) {
+  if (historical && value !== '—' && at) {
     const small = document.createElement('small');
     small.className = 'reading-time';
-    small.textContent = label;
+    small.textContent = [copy[lang].last, at].join(' · ');
     el.append(small);
   }
 }
