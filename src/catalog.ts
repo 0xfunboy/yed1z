@@ -414,7 +414,7 @@ export class Catalog {
                         data = await sampleTelemetry({ id: node.id, url: spec.url, secret:spec.secretEnv ? process.env[spec.secretEnv] : undefined, gatewayNodeKey: spec.key as 'node01' | 'node02' | 'aireward' | undefined }, signal);
                     }
                     if (signal.aborted) return;
-                    const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started);
+                    const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started, node.kind);
                     this.telemetry.set(node.id, combined);
                     const source = this.nodeSources.get(node.id);
                     if (source && data.quality === 'measured' && data.observedAt) this.persist('node', node.id, source, combined);

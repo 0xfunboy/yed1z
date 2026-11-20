@@ -80,6 +80,13 @@ export interface Telemetry extends HardwareMeasurements {
     quality: 'measured' | 'legacy-unverified' | 'unknown';
     lastAttemptAt?: string;
     metricObservedAt?: Partial<Record<keyof HardwareMeasurements, string>>;
+    fanEstimate?: {
+        source: 'strix-probe-thermal-curve';
+        rpm: number;
+        observedAt: string;
+        cpuTempC: number;
+        apuPowerW: number;
+    };
     details?: Record<string, unknown>;
     error?: string;
 }

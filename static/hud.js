@@ -41,14 +41,14 @@ var ClassicHud = (() => {
     const el = byId(id);
     if (el && el.textContent !== value) el.textContent = value;
   }
-  function field(id, value, when, historical, lang) {
+  function field(id, value, when, historical, lang, provenance) {
     const el = byId(id);
     if (!el) return;
     const at = stamp(when, lang);
-    const label = at ? (historical ? copy[lang].last : copy[lang].observed) + " \xB7 " + at : "";
+    const label = at ? [historical ? copy[lang].last : void 0, provenance ?? (historical ? void 0 : copy[lang].observed), at].filter(Boolean).join(" \xB7 ") : "";
     el.title = label || (value === "\u2014" ? copy[lang].unknown : "");
     el.replaceChildren(value);
-    if (historical && value !== "\u2014" && label) {
+    if ((historical || provenance) && value !== "\u2014" && label) {
       const small = document.createElement("small");
       small.className = "reading-time";
       small.textContent = label;
@@ -64,6 +64,8 @@ var ClassicHud = (() => {
       const live = connected && n?.status === "online";
       if (live) online++;
       const fan = prefix === "aireward" && numeric(n?.gpuFanPercent) ? "gpuFanPercent" : "fanRpm";
+      const estimate = prefix !== "aireward" ? n?.fanEstimate : void 0;
+      const useEstimate = estimate && (!numeric(n?.fanRpm) || Date.parse(estimate.observedAt) > Date.parse(n?.metricObservedAt?.fanRpm ?? n?.observedAt ?? ""));
       const metrics = [
         ["temp-val", "cpuTempC", "\xB0C", "temp", 105],
         ["cpu-temp-val", "cpuTempC", "\xB0C", "cpu-temp", 105],
@@ -73,11 +75,18 @@ var ClassicHud = (() => {
         ["gpu-load", "gpuPercent", "%"],
         ["sclk", "gpuClockMHz", " MHz"],
         ["nvme-temp", "nvmeTempC", "\xB0C"],
-        ["fan-val", fan, fan === "fanRpm" ? " RPM" : "%", "fan", fan === "fanRpm" ? 6e3 : 100]
+        ["fan-val", fan, fan === "fanRpm" ? " RPM" : "%", "fan", fan === "fanRpm" ? 5e3 : 100]
       ];
       for (const [suffix, key, unit, dialId, max] of metrics) {
-        const v = n?.[key], observed = n?.metricObservedAt?.[key] ?? n?.observedAt;
-        field(prefix + "-" + suffix, numeric(v) ? number(v, lang) + unit : "\u2014", numeric(v) ? observed : void 0, !live || observed !== n?.observedAt, lang);
+        const fanEstimate = key === fan && useEstimate ? estimate : void 0;
+        const v = fanEstimate?.rpm ?? n?.[key];
+        const observed = fanEstimate?.observedAt ?? n?.metricObservedAt?.[key] ?? n?.observedAt;
+        const provenance = fanEstimate ? lang === "it" ? "Stima" : "Estimate" : void 0;
+        field(prefix + "-" + suffix, numeric(v) ? number(v, lang) + unit : "\u2014", numeric(v) ? observed : void 0, !live || observed !== n?.observedAt, lang, provenance);
+        if (fanEstimate) {
+          const el = byId(prefix + "-" + suffix);
+          if (el) el.title += " \xB7 " + (lang === "it" ? "Curva storica" : "Legacy curve") + " \xB7 Tctl " + number(fanEstimate.cpuTempC, lang) + " \xB0C \xB7 APU " + number(fanEstimate.apuPowerW, lang) + " W";
+        }
         if (fan === "fanRpm" && key === fan && !numeric(v) && n?.status === "online") {
           const name = lang === "it" ? "RPM non esposti" : "RPM unavailable";
           text(prefix + "-" + suffix, name);
@@ -87,7 +96,8 @@ var ClassicHud = (() => {
         if (dialId && max) {
           const canvas = byId("dial-" + prefix + "-" + dialId);
           if (!canvas) continue;
-          dial(canvas.id, numeric(v) ? v : NaN, 0, max, unit, max * 0.82, max * 0.93);
+          const strixFan = key === "fanRpm" && prefix !== "aireward";
+          dial(canvas.id, numeric(v) ? v : NaN, 0, max, unit, strixFan ? 3500 : max * 0.82, strixFan ? 4400 : max * 0.93);
         }
       }
       for (const [key, used, total] of [["ram", "ramUsedBytes", "ramTotalBytes"], ["disk", "diskUsedBytes", "diskTotalBytes"], ["vram", "gpuMemoryUsedBytes", "gpuMemoryTotalBytes"]]) {

@@ -1,3 +1,5 @@
+import type { Telemetry } from '../src/contracts.ts';
+
 /** Public instruments use only coordinator observations. Times stay attached to their readings. */
 type Language = 'it' | 'en';
 type Source = 'harness' | 'api';
@@ -5,6 +7,7 @@ type NumericField = 'decode_tps' | 'prefill_tps' | 'ttft_ms';
 interface Sample extends Partial<Record<NumericField, number | null>> { created: string; source?: Source }
 interface NodeReading {
   nodeId: string; status: string; observedAt?: string; metricObservedAt?: Record<string, string>;
+  fanEstimate?: Telemetry['fanEstimate'];
   [key: string]: unknown;
 }
 interface LinkReading { id: string; address?:string; subnet?:string; rttMs?: number; rttObservedAt?: string; rttStatus?: string; speedMbps?: number; speedObservedAt?: string }
@@ -39,14 +42,14 @@ function text(id: string, value: string) {
   const el = byId(id);
   if (el && el.textContent !== value) el.textContent = value;
 }
-function field(id: string, value: string, when: string | undefined, historical: boolean, lang: Language) {
+function field(id: string, value: string, when: string | undefined, historical: boolean, lang: Language, provenance?: string) {
   const el = byId(id);
   if (!el) return;
   const at = stamp(when, lang);
-  const label = at ? (historical ? copy[lang].last : copy[lang].observed) + ' · ' + at : '';
+  const label = at ? [historical ? copy[lang].last : undefined, provenance ?? (historical ? undefined : copy[lang].observed), at].filter(Boolean).join(' · ') : '';
   el.title = label || (value === '—' ? copy[lang].unknown : '');
   el.replaceChildren(value);
-  if (historical && value !== '—' && label) {
+  if ((historical || provenance) && value !== '—' && label) {
     const small = document.createElement('small');
     small.className = 'reading-time';
     small.textContent = label;
@@ -62,16 +65,25 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
     const live = connected && n?.status === 'online';
     if (live) online++;
     const fan = prefix === 'aireward' && numeric(n?.gpuFanPercent) ? 'gpuFanPercent' : 'fanRpm';
+    const estimate = prefix !== 'aireward' ? n?.fanEstimate : undefined;
+    const useEstimate = estimate && (!numeric(n?.fanRpm) || Date.parse(estimate.observedAt) > Date.parse(n?.metricObservedAt?.fanRpm ?? n?.observedAt ?? ''));
     const metrics: [string, string, string, string?, number?][] = [
       ['temp-val','cpuTempC','°C','temp',105], ['cpu-temp-val','cpuTempC','°C','cpu-temp',105],
       ['gpu-temp','gpuTempC','°C'], ['gpu-temp-val','gpuTempC','°C','gpu-temp',100],
       ['power-val','gpuPowerW',' W','power',prefix === 'aireward' ? 350 : 140],
       ['gpu-load','gpuPercent','%'], ['sclk','gpuClockMHz',' MHz'], ['nvme-temp','nvmeTempC','°C'],
-      ['fan-val',fan,fan === 'fanRpm' ? ' RPM' : '%','fan',fan === 'fanRpm' ? 6000 : 100]
+      ['fan-val',fan,fan === 'fanRpm' ? ' RPM' : '%','fan',fan === 'fanRpm' ? 5000 : 100]
     ];
     for (const [suffix,key,unit,dialId,max] of metrics) {
-      const v = n?.[key], observed = n?.metricObservedAt?.[key] ?? n?.observedAt;
-      field(prefix+'-'+suffix, numeric(v) ? number(v,lang)+unit : '—', numeric(v) ? observed : undefined, !live || observed !== n?.observedAt, lang);
+      const fanEstimate = key === fan && useEstimate ? estimate : undefined;
+      const v = fanEstimate?.rpm ?? n?.[key];
+      const observed = fanEstimate?.observedAt ?? n?.metricObservedAt?.[key] ?? n?.observedAt;
+      const provenance = fanEstimate ? (lang === 'it' ? 'Stima' : 'Estimate') : undefined;
+      field(prefix+'-'+suffix, numeric(v) ? number(v,lang)+unit : '—', numeric(v) ? observed : undefined, !live || observed !== n?.observedAt, lang, provenance);
+      if (fanEstimate) {
+        const el = byId(prefix+'-'+suffix);
+        if (el) el.title += ' · ' + (lang === 'it' ? 'Curva storica' : 'Legacy curve') + ' · Tctl ' + number(fanEstimate.cpuTempC,lang)+' °C · APU '+number(fanEstimate.apuPowerW,lang)+' W';
+      }
       if (fan === 'fanRpm' && key === fan && !numeric(v) && n?.status === 'online') {
         const name = lang === 'it' ? 'RPM non esposti' : 'RPM unavailable';
         text(prefix+'-'+suffix,name);
@@ -81,7 +93,8 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
       if (dialId && max) {
         const canvas = byId('dial-'+prefix+'-'+dialId) as HTMLCanvasElement | null;
         if (!canvas) continue;
-        dial(canvas.id,numeric(v) ? v : NaN,0,max,unit,max*.82,max*.93);
+        const strixFan = key === 'fanRpm' && prefix !== 'aireward';
+        dial(canvas.id,numeric(v) ? v : NaN,0,max,unit,strixFan ? 3500 : max*.82,strixFan ? 4400 : max*.93);
       }
     }
     for (const [key,used,total] of [['ram','ramUsedBytes','ramTotalBytes'],['disk','diskUsedBytes','diskTotalBytes'],['vram','gpuMemoryUsedBytes','gpuMemoryTotalBytes']]) {
