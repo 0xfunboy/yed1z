@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { Project, Account, Metrics, ModelRoute, Provider, Quota, Telemetry, User } from './contracts.ts';
+import type { Project, Account, Metrics, ModelRoute, NetworkLink, Provider, Quota, Telemetry, User } from './contracts.ts';
 import { routeResources, type Config } from './config.ts';
 import { Store } from './store.ts';
 import { Scheduler } from './scheduler.ts';
@@ -8,20 +8,71 @@ import { InferenceLoadMonitor } from './inference-load.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { discoverModels, embed, inspectNative, loginNative, sampleTelemetry } from './adapters/index.ts';
 import { normalizeTelemetry } from './adapters/telemetry.ts';
+import { observedSubnet, sampleLink, type LinkMeasurement } from './adapters/link-telemetry.ts';
+import { combineObservation } from './hardware-observations.ts';
 import type { AdapterConnection, InferenceResult, QuotaObservation } from './adapters/types.ts';
 import { bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { execute } from './execution/index.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
-import { AppError, assert, id, now, safeError } from './util.ts';
+import { AppError, assert, hash, id, now, safeError } from './util.ts';
 export class Catalog {
     store: Store;
     config: Config;
     scheduler: Scheduler;
     telemetry = new Map<string, Telemetry>();
+    linkTelemetry = new Map<string, LinkMeasurement>();
+    private nodeSources = new Map<string, string>();
+    private linkSources = new Map<string, string>();
     loadObservations = new Map<string, ProviderLoadObservation>();
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
-    constructor(store: Store, config: Config, scheduler: Scheduler) { this.store = store; this.config = config; this.scheduler = scheduler; }
+    constructor(store: Store, config: Config, scheduler: Scheduler) {
+        this.store = store; this.config = config; this.scheduler = scheduler;
+        // Scope last-known readings to the configured source, including changes
+        // to the SSH destination when a logical node ID is reused.
+        for (const node of config.nodes.filter(n => n.telemetry)) {
+            const target = config.targets.find(t => t.id === node.telemetry?.targetId);
+            const source = hash(JSON.stringify([node.host, node.telemetry, target?.kind, target?.sshHost, target?.sshPort]));
+            this.nodeSources.set(node.id, source);
+            const old = this.restore<Telemetry>('node', node.id, source);
+            if (old) this.telemetry.set(node.id, { ...old, status: 'stale' });
+        }
+        for (const link of config.links) {
+            const local = config.targets.some(t => t.nodeId === link.from && t.kind === 'local');
+            if (!local || !link.address) continue;
+            const source = hash(JSON.stringify([link.from, link.to, link.address]));
+            this.linkSources.set(link.id, source);
+            const old = this.restore<LinkMeasurement>('link', link.id, source);
+            if (old) this.linkTelemetry.set(link.id, { ...old, rttStatus: 'stale' });
+        }
+    }
+    private restore<T>(kind: string, id: string, source: string): T | undefined {
+        const row = this.store.db.prepare('SELECT sample FROM hardware_observations WHERE kind=? AND id=? AND source=?').get(kind, id, source);
+        if (typeof row?.sample === 'string') return JSON.parse(row.sample) as T;
+    }
+    private persist(kind: string, id: string, source: string, sample: Telemetry | LinkMeasurement) {
+        this.store.db.prepare('INSERT INTO hardware_observations(kind,id,source,sample) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET source=excluded.source,sample=excluded.sample')
+            .run(kind, id, source, JSON.stringify(sample));
+    }
+    measuredLinks(includeSubnet = false): NetworkLink[] {
+        return this.config.links.map(({ id, from, to, address, label, status }) => {
+            const node = this.telemetry.get(from), interfaces = node?.details?.network;
+            const subnet = includeSubnet && address && node?.quality === 'measured' && Array.isArray(interfaces)
+                ? observedSubnet(address, interfaces) : undefined;
+            return { id, from, to, address, label, status, ...this.linkTelemetry.get(id),
+                ...(subnet && { subnet, subnetObservedAt: node?.observedAt }) };
+        });
+    }
+    private async refreshLinks(signal: AbortSignal) {
+        await Promise.allSettled(this.config.links.map(async link => {
+            const source = this.linkSources.get(link.id);
+            if (!source || !link.address) return;
+            const reading = await sampleLink(link.address, signal);
+            const combined = { ...this.linkTelemetry.get(link.id), ...reading };
+            this.linkTelemetry.set(link.id, combined);
+            if (reading.rttObservedAt || reading.speedObservedAt) this.persist('link', link.id, source, combined);
+        }));
+    }
     private matchesMayaConfig(route: ModelRoute): boolean {
         const configured = this.config.providers.find(p => p.id === route.providerId)?.models?.find(m => m.model === route.model);
         return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
@@ -340,6 +391,7 @@ export class Catalog {
         if (this.refreshing)
             return this.refreshing;
         this.refreshing = (async () => {
+            const linkSamples = this.refreshLinks(signal);
             await Promise.allSettled(this.config.nodes.map(async (node) => {
                 const spec = node.telemetry;
                 if (!spec) {
@@ -352,23 +404,28 @@ export class Catalog {
                     if (spec.kind === 'native' && spec.targetId) {
                         const target = this.config.targets.find(t => t.id === spec.targetId);
                         assert(target, 400, 'CONFIG', 'Target telemetria mancante.');
-                        const result = await execute({ target, operation: { kind: 'telemetry' }, signal, approve: async () => false });
+                        const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+                        const result = await execute({ target, operation: { kind: 'telemetry' }, signal: timeout, approve: async () => false });
+                        assert(result.ok, 502, 'TELEMETRY', 'Il target non ha completato la lettura.');
                         data = normalizeTelemetry(result.data, { id: node.id });
                     }
                     else {
                         assert(spec.url, 400, 'CONFIG', 'URL telemetria mancante.');
                         data = await sampleTelemetry({ id: node.id, url: spec.url, secret:spec.secretEnv ? process.env[spec.secretEnv] : undefined, gatewayNodeKey: spec.key as 'node01' | 'node02' | 'aireward' | undefined }, signal);
                     }
-                    const previous = this.telemetry.get(node.id), previousNetwork = (previous?.details?.network ?? []) as NonNullable<typeof data.network>;
-                    const elapsed = data.observedAt && previous?.observedAt ? (Date.parse(data.observedAt) - Date.parse(previous.observedAt)) / 1000 : 0;
-                    const network = data.network?.map(n => { const before = previousNetwork.find(old => old.name === n.name); const rx = elapsed > 0 && n.rxBytes !== undefined && before?.rxBytes !== undefined && n.rxBytes >= before.rxBytes ? (n.rxBytes - before.rxBytes) / elapsed : undefined; const tx = elapsed > 0 && n.txBytes !== undefined && before?.txBytes !== undefined && n.txBytes >= before.txBytes ? (n.txBytes - before.txBytes) / elapsed : undefined; return { ...n, rxBytesPerSecond: rx, txBytesPerSecond: tx }; });
-                    const gpu = data.gpus[0];
-                    this.telemetry.set(node.id, { nodeId: node.id, status: data.status, observedAt: data.observedAt, quality: data.quality, cpuPercent: data.cpu.utilization, cpuTempC: data.cpu.temperatureC, ramUsedBytes: data.memory.usedBytes, ramTotalBytes: data.memory.totalBytes, gpuPercent: gpu?.utilization, gpuTempC: gpu?.temperatureC, gpuPowerW: gpu?.powerWatts, gpuMemoryUsedBytes: gpu?.memoryUsedBytes, gpuMemoryTotalBytes: gpu?.memoryTotalBytes, details: { gpus: data.gpus, disk: data.disk, network, probeMs: Date.now() - started, errors: data.errors } });
+                    if (signal.aborted) return;
+                    const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started);
+                    this.telemetry.set(node.id, combined);
+                    const source = this.nodeSources.get(node.id);
+                    if (source && data.quality === 'measured' && data.observedAt) this.persist('node', node.id, source, combined);
                 }
                 catch (error) {
-                    this.telemetry.set(node.id, { nodeId: node.id, status: 'offline', quality: 'unknown', error: safeError(error) });
+                    if (signal.aborted) return;
+                    const previous = this.telemetry.get(node.id);
+                    this.telemetry.set(node.id, { ...previous, nodeId: node.id, status: 'offline', quality: previous?.quality ?? 'unknown', lastAttemptAt: now(), error: safeError(error) });
                 }
             }));
+            await linkSamples;
             return [...this.telemetry.values()];
         })();
         try {

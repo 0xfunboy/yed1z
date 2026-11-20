@@ -49,13 +49,17 @@ export class AdapterError extends Error {
   readonly quota?: QuotaObservation;
   constructor(message: string, status?: number, quota?: QuotaObservation) { super(message); this.name = 'AdapterError'; this.status = status; this.quota = quota; }
 }
-export async function readJSON(response: Response, signal: AbortSignal, max = 16 * 1024 * 1024): Promise<unknown> {
+export async function readBoundedText(response: Response, signal: AbortSignal, max: number): Promise<string> {
   if (!response.body) throw new AdapterError('Provider returned an empty body.', response.status);
   let size = 0; const chunks: Uint8Array[] = []; const reader = response.body.getReader(); let done = false;
   try {
     while (true) { signal.throwIfAborted(); const item = await reader.read(); if (item.done) { done = true; break; } size += item.value.length; if (size > max) throw new AdapterError('Provider response exceeds the size limit.'); chunks.push(item.value); }
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AdapterError('Provider returned malformed JSON.', response.status); }
+    return Buffer.concat(chunks).toString('utf8');
   } finally { if (!done) await reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+export async function readJSON(response: Response, signal: AbortSignal, max = 16 * 1024 * 1024): Promise<unknown> {
+  const text = await readBoundedText(response, signal, max);
+  try { return JSON.parse(text); } catch { throw new AdapterError('Provider returned malformed JSON.', response.status); }
 }
 export async function checkedJSON(connection: AdapterConnection, suffix: string, secret: string | undefined, signal: AbortSignal, body?: unknown): Promise<{ data: unknown; quota: QuotaObservation }> {
   const response = await pinnedFetch(endpoint(connection, suffix), { method: body === undefined ? 'GET' : 'POST', headers: headers(connection, secret), ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal });

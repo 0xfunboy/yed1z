@@ -22,7 +22,8 @@ export interface LocalTelemetry {
   hostname: string;
   cpu: { utilization?: number; temperatureC?: number };
   memory: { usedBytes?: number; totalBytes?: number };
-  disk?: { usedBytes?: number; totalBytes?: number };
+  disk?: { usedBytes?: number; totalBytes?: number; nvmeCompositeC?: number };
+  cooling?: { fanRpm?: number };
   gpus: GpuTelemetry[];
   network?: NetworkInterfaceTelemetry[];
   errors: string[];
@@ -49,10 +50,10 @@ async function cpuCounters(): Promise<{ total: number; idle: number } | undefine
     return { total: fields.slice(0, 8).reduce((a, b) => a + b, 0), idle: fields[3] + fields[4] };
   } catch { return; }
 }
-async function gpuSysfs(): Promise<GpuTelemetry[]> {
+export async function gpuSysfs(drmRoot = '/sys/class/drm'): Promise<GpuTelemetry[]> {
   const result: GpuTelemetry[] = [];
-  for (const name of (await dirs('/sys/class/drm')).filter(name => /^card\d+$/.test(name)).slice(0, 16)) {
-    const root = `/sys/class/drm/${name}/device`;
+  for (const name of (await dirs(drmRoot)).filter(name => /^card\d+$/.test(name)).slice(0, 16)) {
+    const root = join(drmRoot, name, 'device');
     let vendor = ''; try { vendor = (await readFile(join(root, 'vendor'), 'utf8')).trim(); } catch { continue; }
     if (vendor !== '0x1002') continue;
     const sensors = await dirs(join(root, 'hwmon'));
@@ -61,9 +62,53 @@ async function gpuSysfs(): Promise<GpuTelemetry[]> {
       value(join(root, 'gpu_busy_percent')), value(join(root, 'mem_info_vram_used')), value(join(root, 'mem_info_vram_total')),
       hwmon ? value(join(hwmon, 'temp1_input'), 1000) : undefined, hwmon ? value(join(hwmon, 'power1_average'), 1_000_000) : undefined,
     ]);
-    result.push({ name: `AMD ${name}`, vendor: 'amd', ...(utilization !== undefined ? { utilization } : {}), ...(memoryUsedBytes !== undefined ? { memoryUsedBytes } : {}), ...(memoryTotalBytes !== undefined ? { memoryTotalBytes } : {}), ...(temperatureC !== undefined ? { temperatureC } : {}), ...(powerWatts !== undefined ? { powerWatts } : {}) });
+    let clockMHz: number | undefined;
+    if (hwmon) {
+      for (const label of (await dirs(hwmon)).filter(f => /^freq\d+_label$/.test(f))) {
+        if ((await readFile(join(hwmon, label), 'utf8').catch(() => '')).trim().toLowerCase() === 'sclk')
+          clockMHz = await value(join(hwmon, label.replace('_label', '_input')), 1_000_000);
+        if (clockMHz !== undefined) break;
+      }
+    }
+    if (clockMHz === undefined) {
+      const table = await readFile(join(root, 'pp_dpm_sclk'), 'utf8').catch(() => '');
+      const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active) clockMHz = numeric(active[1]);
+    }
+    result.push({ name: `AMD ${name}`, vendor: 'amd', utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
   return result;
+}
+
+/** Only read exported hwmon channels. NVMe Composite is the hottest controller
+ * composite reading. A board fan uses the first non-GPU board tachometer. */
+export async function readHwmon(hwmonRoot = '/sys/class/hwmon') {
+  let cpuTempC: number | undefined, nvmeCompositeC: number | undefined, fanRpm: number | undefined;
+  for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
+    const root = join(hwmonRoot, directory);
+    const sensor = (await readFile(join(root, 'name'), 'utf8').catch(() => '')).trim();
+    if (!sensor) continue;
+    const files = await dirs(root);
+    if (sensor === 'nvme' || ['coretemp', 'k10temp', 'zenpower', 'cpu_thermal'].includes(sensor)) {
+      for (const input of files.filter(f => /^temp\d+_input$/.test(f)).slice(0, 32)) {
+        if (sensor === 'nvme') {
+          const label = await readFile(join(root, input.replace('_input', '_label')), 'utf8').catch(() => '');
+          if (label.trim().toLowerCase() !== 'composite') continue;
+        }
+        const c = await value(join(root, input), 1000);
+        if (c === undefined || c > 150) continue;
+        if (sensor === 'nvme') nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
+        else cpuTempC = Math.max(cpuTempC ?? c, c);
+      }
+    }
+    if (fanRpm === undefined && !['amdgpu', 'nouveau', 'nvidia', 'nvme'].includes(sensor)) {
+      for (const input of files.filter(f => /^fan\d+_input$/.test(f)).sort()) {
+        const rpm = await value(join(root, input));
+        if (rpm !== undefined) { fanRpm = rpm; break; }
+      }
+    }
+  }
+  return { cpuTempC, nvmeCompositeC, fanRpm };
 }
 async function nvidia(signal?: AbortSignal): Promise<GpuTelemetry[]> {
   const result = await exec('nvidia-smi', ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,clocks.current.sm,fan.speed', '--format=csv,noheader,nounits'], { timeout: 2500, maxBuffer: 64 * 1024, signal, env: { PATH: '/usr/local/bin:/usr/bin:/bin' } });
@@ -124,16 +169,12 @@ export async function collectLocalTelemetry(signal?: AbortSignal): Promise<Local
   if (nv.status === 'fulfilled') result.gpus.push(...nv.value);
   if (amd.status === 'fulfilled') result.gpus.push(...amd.value);
   if (!result.gpus.length) result.errors.push('gpu_sensor_unavailable');
-  for (const directory of (await dirs('/sys/class/hwmon')).slice(0, 64)) {
-    const root = join('/sys/class/hwmon', directory); let sensor = '';
-    try { sensor = (await readFile(join(root, 'name'), 'utf8')).trim(); } catch { continue; }
-    if (!['coretemp', 'k10temp', 'zenpower', 'cpu_thermal'].includes(sensor)) continue;
-    for (const input of (await dirs(root)).filter(p => /^temp\d+_input$/.test(p)).slice(0, 32)) {
-      const c = await value(join(root, input), 1000); if (c !== undefined && c <= 150) result.cpu.temperatureC = Math.max(result.cpu.temperatureC ?? c, c);
-    }
-  }
+  const sensors = await readHwmon();
+  result.cpu.temperatureC = sensors.cpuTempC;
+  if (sensors.fanRpm !== undefined) result.cooling = { fanRpm: sensors.fanRpm };
+  result.disk = { nvmeCompositeC: sensors.nvmeCompositeC };
   try {
-    const info = await statfs('/'); result.disk = { totalBytes: info.blocks * info.bsize, usedBytes: (info.blocks - info.bfree) * info.bsize };
+    const info = await statfs('/'); result.disk.totalBytes = info.blocks * info.bsize; result.disk.usedBytes = (info.blocks - info.bfree) * info.bsize;
   } catch { result.errors.push('disk_sensor_unavailable'); }
   try { result.network = await network(); if (!result.network.length) result.errors.push('network_sensor_unavailable'); }
   catch { result.errors.push('network_sensor_unavailable'); }

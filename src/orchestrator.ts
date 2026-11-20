@@ -771,7 +771,7 @@ export class Orchestrator {
                 }
                 this.catalog.succeeded(account, result.quota);
                 last = { ...resultMetrics(result), queueMs, contextMs, loadMs };
-                this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
+                this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
                 if (result.usage) {
                     totals.inputTokens += result.usage.inputTokens;
                     totals.outputTokens += result.usage.outputTokens;

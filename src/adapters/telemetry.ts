@@ -34,7 +34,8 @@ export function normalizeTelemetry(payload: unknown, target: Pick<TelemetryTarge
   result.status = !result.observedAt ? 'unknown' : now - Date.parse(result.observedAt) > (target.staleAfterMs ?? 15_000) ? 'stale' : 'online';
   result.cpu = finiteFields(raw.cpu, ['utilization', 'temperatureC']);
   result.memory = finiteFields(raw.memory, ['usedBytes', 'totalBytes']);
-  result.disk = finiteFields(raw.disk, ['usedBytes', 'totalBytes']);
+  result.disk = finiteFields(raw.disk, ['usedBytes', 'totalBytes', 'nvmeCompositeC']);
+  result.cooling = finiteFields(raw.cooling, ['fanRpm']);
   result.gpus = Array.isArray(raw.gpus) ? raw.gpus.slice(0, 16).map(value => {
     const gpu = record(value);
     return { name: cleanLabel(gpu.name, 'GPU'), ...(gpu.vendor === 'amd' || gpu.vendor === 'nvidia' ? { vendor: gpu.vendor } : {}), ...finiteFields<Record<string, number>>(gpu, ['utilization', 'temperatureC', 'memoryUsedBytes', 'memoryTotalBytes', 'powerWatts', 'clockMHz', 'fanPercent']) } as GpuTelemetry;

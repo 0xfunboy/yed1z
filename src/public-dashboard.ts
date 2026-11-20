@@ -25,7 +25,11 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
   return {
     version, user: { ...guestUser }, projects: [], conversations: [], providers, accounts: [], models,
     nodes: config.nodes.map(n => ({ id: n.id, label: n.label, kind: n.kind, capabilities: n.capabilities })),
-    links: config.links.map(l => ({ id: l.id, from: l.from, to: l.to, label: l.label, status: l.status })),
+    links: catalog.measuredLinks().map(l => ({
+      id: l.id, from: l.from, to: l.to, label: l.label, status: l.status,
+      rttMs: l.rttMs, rttObservedAt: l.rttObservedAt, rttStatus: l.rttStatus,
+      speedMbps: l.speedMbps, speedObservedAt: l.speedObservedAt
+    })),
     resourceGroups: config.resourceGroups,
     telemetry: publicTelemetry([...catalog.telemetry.values()]), runs: [], approvals: [], memories: [], artifacts: [], evidence: [], targets: [],
     resourceUsage: catalog.scheduler.snapshot(), routeAvailability: [], demo: config.demo

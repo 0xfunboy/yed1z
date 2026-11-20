@@ -502,6 +502,45 @@ test('facade records actual usage and public monitoring redacts client identity'
     assert.ok(!JSON.stringify(monitor).includes('private prompt marker'));assert.ok(!JSON.stringify(monitor).includes(f.owner.user.id));
 });
 
+test('HUD aggregates API and harness calls once, keeps individual measurements and scopes the session ledger',async t=>{
+    const f=await fixture(t,{complete:async request=>{
+        const result=answer('23'); request.onText(result.text);
+        result.metrics.decodeTokensPerSecond=23;
+        if (request.messages.some(m=>typeof m.content==='string' && m.content.includes('harness-marker'))) {
+            result.metrics.ttftMs=0;
+        } else result.metrics.prefillTokensPerSecond=72;
+        return result;
+    }});
+    const route=f.routes['primary-provider'];
+    assert.equal((await f.api('/v1/chat/completions',{model:route.id,messages:[{role:'user',content:'api-marker'}]})).status,200);
+    const thread=await f.conversation();
+    const reply=await f.send(thread,{mode:'chat',text:'Please calculate 14 + 9. harness-marker'});
+    assert.equal((await f.done(reply.data)).status,'succeeded');
+    f.app.store.put('legacy-gateway-usage',{id:'archive',ownerId:f.owner.user.id,importedAt:now(),totals:{total_requests:710,total_tokens:1600}});
+    const guest=(await f.api('/api/telemetry',undefined,null)).data;
+    assert.equal(guest.stats.legacy,undefined);
+    assert.deepEqual(guest.stats.activity,{api:{completed:1,inFlight:0},harness:{completed:1,activeRuns:0}});
+    assert.equal(guest.stats.totals.total_tokens,104);
+    assert.deepEqual(guest.stats.samples.map((s:{source:string})=>s.source),['api','harness']);
+    assert.equal(guest.stats.samples[1].prefill_tps,null);
+    assert.equal(guest.stats.lastMeasured.prefill_tps.source,'api');
+    assert.equal(guest.speeds.prefill_tps,72);
+    assert.equal(guest.stats.lastMeasured.ttft_ms.value,0);
+    assert.equal(guest.stats.lastMeasured.ttft_ms.source,'harness');
+    assert.equal(guest.stats.daily_tokens[now().slice(0,10)].other,104);
+    assert.deepEqual(guest.stats.recent_sessions,[]);
+    const guestJson=JSON.stringify(guest);
+    for(const privateValue of [f.owner.user.name,f.owner.user.id,f.project.id,thread.id,reply.data.id,'api-marker','harness-marker']) assert.ok(!guestJson.includes(privateValue));
+    const viewer=f.app.store.createUser('Independent viewer','viewer');
+    assert.deepEqual((await f.api('/api/telemetry',undefined,viewer.token)).data.stats.recent_sessions,[]);
+    assert.equal((await f.api('/api/telemetry',undefined,viewer.token)).data.stats.legacy,undefined);
+    const ownerStats=(await f.api('/api/telemetry')).data.stats;
+    assert.equal(ownerStats.legacy.totals.total_requests,710);
+    assert.equal(ownerStats.totals.total_requests,2);
+    const own=ownerStats.recent_sessions;
+    assert.deepEqual(own.map((s:{app:string})=>s.app),['Harness','API']);
+});
+
 test('Responses protocol retains tool namespaces, tool output and response event order',async t=>{
     const f=await fixture(t,{ complete:async r=>{
         if(r.messages.at(-1)?.role==='tool'){r.onText('OK');return answer('OK');}
@@ -695,4 +734,27 @@ test('Maya variants retain one CUDA account and physical model across public cha
     const blocked = await chat(variant,{routing:{strategy:'auto',fallbackRouteIds:[f.routes['primary-provider'].id],maxWaitMs:0}});
     assert.equal(blocked.status,429);
     assert.equal(upstream.length,attempts);
+});
+
+test('only authenticated telemetry includes configured peer and measured IPv4 subnet, with routed peers left unclassified', async t => {
+    const f = await fixture(t);
+    const base = { from: 'primary', to: 'alternate', label: 'Mesh', status: 'configured' as const };
+    f.app.config.links = [
+        { ...base, id:'mesh', address:'10.12.30.254' },
+        { ...base, id:'routed', address:'192.0.2.19' }
+    ];
+    const observedAt = new Date().toISOString();
+    f.app.catalog.telemetry.set('primary', { nodeId:'primary', status:'online', quality:'measured', observedAt,
+        details:{network:[{name:'tb0',addresses:['10.12.30.253/30','2001:db8::1/64'],up:true}]} });
+    for (const [url, credential] of [['/api/telemetry',null],['/api/dashboard',null],['/api/dashboard',f.owner.token]]) {
+        const response = await f.api(url!,undefined,credential);
+        assert.equal(response.status,200);assert.ok(response.data.links.length===2);
+        for (const l of response.data.links) { assert.equal(l.address,undefined); assert.equal(l.subnet,undefined); }
+        assert.doesNotMatch(JSON.stringify(response.data),/10\.12\.30|192\.0\.2\.19|2001:db8/);
+    }
+    const authorized = (await f.api('/api/telemetry',undefined,f.owner.token)).data;
+    assert.equal(authorized.links[0].address,'10.12.30.254');assert.equal(authorized.links[0].subnet,'10.12.30.252/30');
+    assert.equal(authorized.links[0].subnetObservedAt,observedAt);assert.equal(authorized.links[1].address,'192.0.2.19');
+    assert.equal(authorized.links[1].subnet,undefined);assert.ok(!JSON.stringify(authorized).includes('10.12.30.253'));
+    assert.equal((await f.api('/api/telemetry',undefined,'invalid')).status,401);
 });

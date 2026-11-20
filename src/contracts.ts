@@ -40,7 +40,15 @@ export interface NetworkLink {
     to: string;
     label: string;
     address?: string;
+    /** Derived from an observed source-interface CIDR; authenticated clients only. */
+    subnet?: string;
+    subnetObservedAt?: string;
     status: 'configured' | 'observed' | 'unknown';
+    rttMs?: number;
+    rttObservedAt?: string;
+    rttStatus?: Telemetry['status'];
+    speedMbps?: number;
+    speedObservedAt?: string;
 }
 export interface ResourceGroup {
     id: string;
@@ -48,11 +56,7 @@ export interface ResourceGroup {
     nodeIds: string[];
     capacity: number;
 }
-export interface Telemetry {
-    nodeId: string;
-    status: 'online' | 'offline' | 'stale' | 'unknown';
-    observedAt?: string;
-    quality: 'measured' | 'legacy-unverified' | 'unknown';
+export interface HardwareMeasurements {
     cpuPercent?: number;
     cpuTempC?: number;
     ramUsedBytes?: number;
@@ -62,6 +66,20 @@ export interface Telemetry {
     gpuPowerW?: number;
     gpuMemoryUsedBytes?: number;
     gpuMemoryTotalBytes?: number;
+    gpuClockMHz?: number;
+    gpuFanPercent?: number;
+    fanRpm?: number;
+    diskUsedBytes?: number;
+    diskTotalBytes?: number;
+    nvmeTempC?: number;
+}
+export interface Telemetry extends HardwareMeasurements {
+    nodeId: string;
+    status: 'online' | 'offline' | 'stale' | 'unknown';
+    observedAt?: string;
+    quality: 'measured' | 'legacy-unverified' | 'unknown';
+    lastAttemptAt?: string;
+    metricObservedAt?: Partial<Record<keyof HardwareMeasurements, string>>;
     details?: Record<string, unknown>;
     error?: string;
 }

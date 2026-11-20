@@ -60,8 +60,10 @@ export class Store {
       CREATE INDEX IF NOT EXISTS events_owner ON events(owner,id);
       CREATE INDEX IF NOT EXISTS events_run ON events(owner,run,id);
       CREATE INDEX IF NOT EXISTS events_completed_inference ON events(owner,run) WHERE json_extract(data, '$.type')='inference.completed';
+      CREATE INDEX IF NOT EXISTS events_completed_created ON events(created) WHERE json_extract(data, '$.type')='inference.completed';
       CREATE TABLE IF NOT EXISTS inference_usage(id TEXT PRIMARY KEY,owner TEXT NOT NULL,route TEXT NOT NULL,account TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER,total_ms INTEGER,ttft_ms REAL,decode_tps REAL,prefill_tps REAL,created TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS inference_usage_created ON inference_usage(created);
+      CREATE TABLE IF NOT EXISTS hardware_observations(kind TEXT NOT NULL,id TEXT NOT NULL,source TEXT NOT NULL,sample TEXT NOT NULL,PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS memory_versions(id TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(id,revision));
       CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY,document TEXT NOT NULL,content TEXT NOT NULL,model TEXT,vector TEXT);
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);

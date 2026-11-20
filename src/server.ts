@@ -14,6 +14,8 @@ import { routingPreferences } from './request-policy.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from './chat-wire.ts';
 import { accountUsage } from './usage.ts';
+import { DashboardUsage } from './dashboard-usage.ts';
+import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
@@ -120,6 +122,8 @@ export class Application {
     streams = new Map<string, Set<ServerResponse>>();
     failures = new Map<string, { count: number; until: number }>();
     inFlightCount = 0;
+    dashboardUsage: DashboardUsage;
+    speculativeTelemetry: SpeculativeTelemetry;
     readiness = new Map<string, { ready: boolean; observedAt: number }>();
     samplingEngines = false;
 
@@ -128,8 +132,15 @@ export class Application {
         this.samplingEngines = true;
         try {
             await Promise.allSettled(this.config.providers.filter(p => p.enabled && p.activation).map(async p => {
-                const ready = await isEngineReady(p.activation!, this.shutdown.signal);
+                let ready: boolean;
+                try { ready = await isEngineReady(p.activation!, this.shutdown.signal); }
+                catch {
+                    this.readiness.delete(p.id);
+                    await this.speculativeTelemetry.observe(p, false, this.shutdown.signal);
+                    return;
+                }
                 this.readiness.set(p.id, { ready, observedAt: Date.now() });
+                await this.speculativeTelemetry.observe(p, ready, this.shutdown.signal);
             }));
         } finally { this.samplingEngines = false; }
     }
@@ -150,6 +161,8 @@ export class Application {
         this.config = options.config;
         this.store = new Store(options.directory);
         this.store.recover();
+        this.dashboardUsage = new DashboardUsage(this.store.db);
+        this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
         this.scheduler = new Scheduler(this.config.resourceGroups);
         this.catalog = new Catalog(this.store, this.config, this.scheduler);
         this.knowledge = new Knowledge(this.store);
@@ -235,7 +248,7 @@ export class Application {
             accounts,
             models,
             nodes: this.config.nodes.map(n => { const { telemetry, ...visible } = n; return visible; }),
-            links: this.config.links,
+            links: this.catalog.measuredLinks(),
             resourceGroups: this.config.resourceGroups,
             telemetry: [...this.catalog.telemetry.values()],
             runs: this.store.all<Run>('run').filter(r => r.ownerId === user.id && ids.has(r.projectId)).slice(0, 200),
@@ -265,7 +278,7 @@ export class Application {
             .map(p => ({ providerId: p.id, label: p.label }));
     }
 
-    publicDashboard(): Record<string, unknown> {
+    publicDashboard() {
         const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
         return {
             version: VERSION,
@@ -280,8 +293,8 @@ export class Application {
                 id: p.id, label: p.label, nodeIds: p.nodeIds, switchable: Boolean(p.activation), canStop: Boolean(p.activation?.stop), status: this.engineStatus(p.id),
                 load: this.catalog.loadMonitor.snapshot(this.config.providers).find(l => l.providerId === p.id)?.status ?? 'unknown'
             })),
-            stats: { totals: this.store.db.prepare('SELECT count(*) AS total_requests, CASE WHEN count(input_tokens)+count(output_tokens)>0 THEN coalesce(sum(input_tokens),0)+coalesce(sum(output_tokens),0) END AS total_tokens FROM inference_usage').get(),
-                source: 'gateway', scope: 'gateway_api', latest: this.store.db.prepare('SELECT created,total_ms,ttft_ms,decode_tps,prefill_tps FROM inference_usage ORDER BY created DESC LIMIT 1').get() ?? null }
+            speculative: this.speculativeTelemetry.snapshot(),
+            stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size)
         };
     }
 
@@ -368,23 +381,14 @@ export class Application {
             const active = this.activeEngines();
             const strix = active.find(e => e.providerId.startsWith('strix-'))?.providerId.slice(6);
             const cuda = active.find(e => e.providerId.startsWith('cuda-'))?.providerId.slice(5);
-            const latest = this.store.db.prepare('SELECT ttft_ms,decode_tps,prefill_tps FROM inference_usage ORDER BY created DESC LIMIT 1').get();
+            const { lastMeasured } = state.stats;
             const actor = this.guestOrUser(req);
-            const stats = state.stats as Record<string, unknown>;
-            stats.daily_tokens = Object.fromEntries(this.store.db.prepare(`
-                SELECT substr(u.created,1,10) AS day,sum(coalesce(input_tokens,0)+coalesce(output_tokens,0)) AS total,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%qwen%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS qwen,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%deepseek%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS deepseek,
-                sum(CASE WHEN lower(json_extract(e.data,'$.model')) LIKE '%glm%' THEN coalesce(input_tokens,0)+coalesce(output_tokens,0) END) AS glm
-                FROM inference_usage u LEFT JOIN entities e ON e.id=u.route WHERE u.created>=date('now','-30 days') AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)
-                GROUP BY 1 ORDER BY 1`).all().map(r => [String(r.day), r]));
-            stats.recent_sessions = actor.isGuest ? [] : this.store.db.prepare(`
-                SELECT substr(u.created,12,8) AS time,json_extract(e.data,'$.label') AS model,u.input_tokens AS prompt,u.output_tokens AS gen,u.total_ms/1000.0 AS duration,u.decode_tps AS velocity
-                FROM inference_usage u LEFT JOIN entities e ON e.id=u.route WHERE u.owner=? ORDER BY u.created DESC LIMIT 15`).all(actor.user.id)
-                .map(row => ({ ...row, user: actor.user.name, app: 'API', status: 'COMPLETED' }));
-            json(res, 200, { ...state, active_model: strix ?? cuda ?? active[0]?.label ?? null, activeEngines: active,
+            const recent_sessions = actor.isGuest ? [] : this.dashboardUsage.sessions(actor.user.id, actor.user.name);
+            const legacy = actor.isGuest ? undefined : this.dashboardUsage.latestImport(actor.user.id);
+            json(res, 200, { ...state, links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
+                stats: { ...state.stats, recent_sessions, legacy }, active_model: strix ?? cuda ?? active[0]?.label ?? null, activeEngines: active,
                 active_strix: strix ?? null, active_aireward: cuda === 'qwen' ? 'qwen38-strata' : cuda === 'deepseek' ? 'ds41-strata' : cuda === 'glm' ? 'glm-5.3-flash' : null,
-                speeds: { decode_tps: latest?.decode_tps ?? null, prefill_tps: latest?.prefill_tps ?? null, ttft_ms: latest?.ttft_ms ?? null, dspark_acc: null },
+                speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
                 in_flight: this.inFlightCount, server_time: now(), upstreamTelemetry: state.telemetry });
             return;
         }
@@ -1073,6 +1077,7 @@ export class Application {
         // Control Room Web Assets
         const files: Record<string, [string, string]> = {
             '/static/style.css': ['../classic/style.css', 'text/css; charset=utf-8'],
+            '/static/hud.js': ['../classic/hud.js', 'text/javascript; charset=utf-8'],
             '/static/app.js': ['../classic/app.js', 'text/javascript; charset=utf-8'],
             '/static/assets/strix_halo_dual_cluster.jpg': ['../classic/assets/strix_halo_dual_cluster.jpg', 'image/jpeg'],
             '/static/assets/strix_halo_die_schematic.jpg': ['../classic/assets/strix_halo_die_schematic.jpg', 'image/jpeg'],
