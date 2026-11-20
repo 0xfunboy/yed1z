@@ -3,47 +3,55 @@ import { createAppearance } from './appearance.ts';
 type Engine = { id: string; label: string; nodeIds: string[]; status: string; switchable: boolean; canStop?: boolean };
 interface Snapshot {
     nodes: NodeConfig[]; links: NetworkLink[]; telemetry: Telemetry[]; engines: Engine[];
-    stats: { totals: { total_tokens: number | null; total_requests: number }; latest?: { ttft_ms?: number; decode_tps?: number } };
+    stats: {
+        totals: { total_tokens: number | null; total_requests: number };
+        activity: { api: {completed:number}; harness: {completed:number} };
+        lastMeasured: Partial<Record<'ttft_ms' | 'decode_tps',{value:number; created:string}>>;
+    };
 }
 const field = (id: string) => document.getElementById(id)!;
 const el = (tag: string, value = '', className = '') => { const e = document.createElement(tag); e.textContent = value; e.className = className; return e; };
 const measure = (n: number | null | undefined, unit = '', scale = 1) => typeof n === 'number' && Number.isFinite(n) ? (n / scale).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + unit : '—';
-const theme = field('theme') as HTMLSelectElement;
-const effects = field('effects') as HTMLButtonElement;
-const appearance = createAppearance(window, enabled => {
-    effects.textContent = enabled ? 'FX ON' : 'FX OFF';
-    effects.setAttribute('aria-pressed', String(enabled));
-    effects.disabled = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    effects.title = effects.disabled ? 'Il sistema richiede movimento ridotto.' : 'Effetti visivi';
+const theme = field('theme') as HTMLButtonElement;
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const appearance = createAppearance(window, () => {
+    const nextLight = document.documentElement.dataset.theme === 'dark';
+    theme.textContent = nextLight ? '☀' : '☾';
+    theme.title = nextLight ? 'Attiva il tema chiaro' : 'Attiva il tema scuro';
+    theme.setAttribute('aria-label',theme.title);
 });
 let appearanceRevision = 0;
 let appearanceQueue = Promise.resolve();
 function changeAppearance(change?: Appearance) {
     if (change) { appearanceRevision++; appearance.update(change); }
     const revision = appearanceRevision;
-    theme.value = appearance.value.theme;
     appearanceQueue = appearanceQueue.then(async () => {
         try {
             const options = change ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) } : { cache: 'no-store' as const };
             const response = await fetch('/api/me/appearance', options);
             const saved = response.ok ? await response.json() as Appearance : undefined;
-            if (saved && revision === appearanceRevision) {
-                appearance.update(saved);
-                theme.value = appearance.value.theme;
-            }
+            if (saved && revision === appearanceRevision) appearance.update(saved);
         } catch { /* Signed-out and disconnected monitors retain the local appearance. */ }
     });
 }
-theme.onchange = () => changeAppearance({ theme: theme.value as Appearance['theme'] });
-effects.onclick = () => changeAppearance({ motion: appearance.value.motion === 'on' ? 'off' : 'on' });
-window.addEventListener('storage', () => { theme.value = appearance.value.theme; });
+theme.onclick = () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    changeAppearance({theme: next === (systemDark.matches ? 'dark' : 'light') ? 'system' : next});
+};
 changeAppearance();
 const status: Record<string,string> = { online:'In linea', offline:'Fuori linea', unknown:'Da verificare', stale:'Campione precedente', standby:'Motore non pronto', ready:'Pronto' };
 function tile(label: string, value: string) { const item = el('div','','metric'); item.append(el('span',label),el('strong',value)); return item; }
 let pendingAction='start';
 let pending: string | undefined, loading = false, generation = 0, controller: AbortController | undefined;
 function summary(data: Snapshot) {
-    field('metrics').replaceChildren(tile('Richieste API registrate', measure(data.stats.totals.total_requests)), tile('Token misurati via API', measure(data.stats.totals.total_tokens)),tile('Ultimo primo token', measure(data.stats.latest?.ttft_ms,' ms')),tile('Ultimo decode', measure(data.stats.latest?.decode_tps,' tok/s')));
+    const { activity, totals, lastMeasured } = data.stats;
+    field('metrics').replaceChildren(
+        tile('Chiamate API completate', measure(activity.api.completed)),
+        tile('Chiamate harness completate', measure(activity.harness.completed)),
+        tile('Token misurati', measure(totals.total_tokens)),
+        tile('Ultimo primo token', measure(lastMeasured.ttft_ms?.value,' ms')),
+        tile('Ultimo decode', measure(lastMeasured.decode_tps?.value,' tok/s'))
+    );
     field('node-count').textContent = data.nodes.length + ' nodi';
     field('fleet').replaceChildren(...data.nodes.map(node => {
         const t = data.telemetry.find(t => t.nodeId === node.id), tag = t?.status ?? 'unknown';

@@ -1,0 +1,265 @@
+/** Public instruments use only coordinator observations. Times stay attached to their readings. */
+type Language = 'it' | 'en';
+type Source = 'harness' | 'api';
+type NumericField = 'decode_tps' | 'prefill_tps' | 'ttft_ms';
+interface Sample extends Partial<Record<NumericField, number | null>> { created: string; source?: Source }
+interface NodeReading {
+  nodeId: string; status: string; observedAt?: string; metricObservedAt?: Record<string, string>;
+  [key: string]: unknown;
+}
+interface LinkReading { id: string; address?:string; subnet?:string; rttMs?: number; rttObservedAt?: string; rttStatus?: string; speedMbps?: number; speedObservedAt?: string }
+interface Snapshot {
+  server_time?: string; in_flight?: number;
+  speculative?: {accepted:number; drafted:number; percent:number; observedAt:string; providerId:string; model?:string; status:string};
+  upstreamTelemetry?: NodeReading[]; links?: LinkReading[];
+  engines?: {id: string; label: string; nodeIds: string[]; status: string}[];
+  models?: {providerId: string; model: string; label: string; nodeIds: string[]; enabled: boolean}[];
+  stats?: {
+    samples?: Sample[]; latest?: Sample; totals?: {total_tokens?: number};
+    legacy?: {totals: {total_requests?: number; total_tokens?: number}; importedAt?: string};
+    lastMeasured?: Partial<Record<NumericField, {value: number; created: string; source?: Source}>>;
+    activity?: {api: {completed: number; inFlight: number}; harness: {completed: number; activeRuns: number}};
+  };
+}
+interface Dial {
+  (id: string, value: number, min: number, max: number, unit: string, warn: number, critical: number): void;
+}
+const byId = (id: string) => document.getElementById(id);
+const numeric = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const number = (value: number, lang: Language, decimals = 1) => value.toLocaleString(lang, {maximumFractionDigits: decimals});
+const copy = {
+  it: {last: 'Ultimo', observed: 'Misurato', unknown: 'Nessuna misura', scope: 'inferenze misurate', noTiming: 'In attesa di una misura di inferenza', api: 'API', harness: 'Harness', active: 'in corso', finished: 'completate', runs: 'run attive', offline: 'Scollegato', waiting: 'In attesa', other: 'Altri', online: 'Online', stale: 'Ultimo campione', nodes: 'nodi online', standby: 'Standby', ready: 'Pronto'},
+  en: {last: 'Last', observed: 'Measured', unknown: 'No reading', scope: 'measured inferences', noTiming: 'Waiting for an inference measurement', api: 'API', harness: 'Harness', active: 'in flight', finished: 'completed', runs: 'active runs', offline: 'Disconnected', waiting: 'Waiting', other: 'Other', online: 'Online', stale: 'Last sample', nodes: 'nodes online', standby: 'Standby', ready: 'Ready'}
+};
+function stamp(iso: string | undefined, lang: Language) {
+  const time = Date.parse(iso ?? '');
+  return Number.isFinite(time) ? new Date(time).toLocaleString(lang, {month:'2-digit',day:'2-digit', hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '';
+}
+function text(id: string, value: string) {
+  const el = byId(id);
+  if (el && el.textContent !== value) el.textContent = value;
+}
+function field(id: string, value: string, when: string | undefined, historical: boolean, lang: Language) {
+  const el = byId(id);
+  if (!el) return;
+  const at = stamp(when, lang);
+  const label = at ? (historical ? copy[lang].last : copy[lang].observed) + ' · ' + at : '';
+  el.title = label || (value === '—' ? copy[lang].unknown : '');
+  el.replaceChildren(value);
+  if (historical && value !== '—' && label) {
+    const small = document.createElement('small');
+    small.className = 'reading-time';
+    small.textContent = label;
+    el.append(small);
+  }
+}
+const nodeIds = [['node01', 'strix01'], ['node02', 'strix02'], ['aireward', 'aireward']] as const;
+function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string, pct: number) => void) {
+  const l = copy[lang];
+  let online = 0;
+  for (const [prefix,id] of nodeIds) {
+    const n = data.upstreamTelemetry?.find(n => n.nodeId === id);
+    const live = connected && n?.status === 'online';
+    if (live) online++;
+    const fan = prefix === 'aireward' && numeric(n?.gpuFanPercent) ? 'gpuFanPercent' : 'fanRpm';
+    const metrics: [string, string, string, string?, number?][] = [
+      ['temp-val','cpuTempC','°C','temp',105], ['cpu-temp-val','cpuTempC','°C','cpu-temp',105],
+      ['gpu-temp','gpuTempC','°C'], ['gpu-temp-val','gpuTempC','°C','gpu-temp',100],
+      ['power-val','gpuPowerW',' W','power',prefix === 'aireward' ? 350 : 140],
+      ['gpu-load','gpuPercent','%'], ['sclk','gpuClockMHz',' MHz'], ['nvme-temp','nvmeTempC','°C'],
+      ['fan-val',fan,fan === 'fanRpm' ? ' RPM' : '%','fan',fan === 'fanRpm' ? 6000 : 100]
+    ];
+    for (const [suffix,key,unit,dialId,max] of metrics) {
+      const v = n?.[key], observed = n?.metricObservedAt?.[key] ?? n?.observedAt;
+      field(prefix+'-'+suffix, numeric(v) ? number(v,lang)+unit : '—', numeric(v) ? observed : undefined, !live || observed !== n?.observedAt, lang);
+      if (fan === 'fanRpm' && key === fan && !numeric(v) && n?.status === 'online') {
+        const name = lang === 'it' ? 'RPM non esposti' : 'RPM unavailable';
+        text(prefix+'-'+suffix,name);
+        const el = byId(prefix+'-'+suffix);
+        if (el) el.title = name;
+      }
+      if (dialId && max) {
+        const canvas = byId('dial-'+prefix+'-'+dialId) as HTMLCanvasElement | null;
+        if (!canvas) continue;
+        dial(canvas.id,numeric(v) ? v : NaN,0,max,unit,max*.82,max*.93);
+      }
+    }
+    for (const [key,used,total] of [['ram','ramUsedBytes','ramTotalBytes'],['disk','diskUsedBytes','diskTotalBytes'],['vram','gpuMemoryUsedBytes','gpuMemoryTotalBytes']]) {
+      const u = n?.[used], t = n?.[total];
+      const times = [used,total].filter(k => numeric(n?.[k])).map(k => n?.metricObservedAt?.[k] ?? n?.observedAt).filter((at): at is string => !!at).sort();
+      const label = numeric(u) || numeric(t) ? [u,t].map(v => numeric(v) ? number(v / 2**30,lang) : '—').join(' / ')+' GiB' : '—';
+      field(prefix+'-'+key+'-text',label,times[0],!live || times[0] !== n?.observedAt,lang);
+      bar(prefix+'-'+key+'-leds', numeric(t) && t > 0 && numeric(u) ? u*100/t : 0);
+    }
+    const pill = byId(prefix+'-alert-pill');
+    if (pill) {
+      pill.className = 'alert-pill-retro alert-'+(live ? 'healthy' : 'warn');
+      pill.textContent = live ? l.online : n?.status === 'offline' || !connected ? l.offline : n?.observedAt ? l.stale : l.waiting;
+      pill.title = stamp(n?.observedAt,lang);
+    }
+  }
+  text('hud-nodes-online',connected ? online+' / '+nodeIds.length+' '+l.nodes : l.offline);
+  for (const [id,target] of [['tb','link-rtt-val'],['lan','lan-rtt-val']]) {
+    const link = data.links?.find(l => l.id === id);
+    const speed = link?.speedMbps;
+    const rate = numeric(speed) ? (speed >= 1000 ? number(speed/1000,lang)+' Gbps' : number(speed,lang)+' Mbps') : undefined;
+    const destination = connected ? (id === 'tb' ? link?.subnet ?? link?.address : link?.address) : undefined;
+    const label = [rate, destination ? '['+destination+']' : undefined].filter(Boolean).join(' ') || '—';
+    field(id === 'tb' ? 'link-speed-val' : 'lan-speed-val', label, link?.speedObservedAt, !connected || link?.rttStatus !== 'online' || link?.speedObservedAt !== link?.rttObservedAt,lang);
+    const value = link?.rttMs;
+    field(target, numeric(value) ? number(value,lang,3)+' ms' : '—', link?.rttObservedAt, !connected || link?.rttStatus !== 'online',lang);
+  }
+}
+type ScopeMode = 'network' | 'throughput';
+type TracePoint = { at: string; value: number; breakBefore: boolean };
+const networkTraces = new Map<string,{points: TracePoint[]; interrupted: boolean}>();
+let chosenMode: ScopeMode | undefined;
+export function chooseScope(mode: ScopeMode) { chosenMode = mode; }
+export function forgetNetwork() { networkTraces.clear(); }
+
+function collectNetwork(links: LinkReading[], connected: boolean) {
+  for (const id of ['tb','lan']) {
+    const stream = networkTraces.get(id) ?? {points: [], interrupted:false};
+    networkTraces.set(id,stream);
+    const link = links.find(item => item.id === id);
+    const live = connected && link?.rttStatus === 'online';
+    const at = link?.rttObservedAt, value = link?.rttMs;
+    if (at && Number.isFinite(Date.parse(at)) && numeric(value) && (!stream.points.length || Date.parse(at) > Date.parse(stream.points.at(-1)!.at))) {
+      stream.points.push({at,value,breakBefore:stream.interrupted || !live});
+      if (stream.points.length > 120) stream.points.shift();
+      stream.interrupted = !live;
+    } else if (!live) {
+      stream.interrupted = true;
+    }
+  }
+}
+
+function drawScope(samples: Sample[], lang: Language) {
+  const points = samples.filter(s => numeric(s.decode_tps) || numeric(s.prefill_tps));
+  const mode = chosenMode ?? (points.length ? 'throughput' : 'network');
+  for (const m of ['throughput','network']) byId('scope-'+m)?.setAttribute('aria-pressed',String(mode === m));
+  const canvas = byId('osc-canvas') as HTMLCanvasElement | null;
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return;
+  const network = mode === 'network';
+  text('scope-ch1',network ? 'USB4' : 'Decode');
+  text('scope-ch2',network ? 'LAN' : 'Prefill');
+  const traces = network
+    ? ['tb','lan'].map(id => networkTraces.get(id)?.points ?? [])
+    : (['decode_tps','prefill_tps'] as const).map(field => points.flatMap((s,i) => numeric(s[field]) ? [{at:s.created,value:s[field],breakBefore:!numeric(points[i-1]?.[field]), index:i}] : []));
+  const networkTimes = network ? traces.flatMap(line => line.map(p => Date.parse(p.at))) : [];
+  const latest = network ? (networkTimes.length ? new Date(Math.max(...networkTimes)).toISOString() : undefined) : points.at(-1)?.created;
+  const oldest = networkTimes.length ? Math.min(...networkTimes) : 0, newest = networkTimes.length ? Math.max(...networkTimes) : 0;
+  const quantity = network ? networkTimes.length : points.length;
+  const unit = network ? (lang === 'it' ? 'letture RTT' : 'RTT readings') : copy[lang].scope;
+  const empty = network ? (lang === 'it' ? 'In attesa di una misura RTT' : 'Waiting for an RTT reading') : copy[lang].noTiming;
+  text('scope-caption',quantity ? quantity+' '+unit+' · '+stamp(latest,lang) : empty);
+  canvas.setAttribute('aria-label',byId('scope-caption')?.textContent ?? '');
+  const width = Math.max(1, Math.round(canvas.clientWidth || 300)), height = Math.max(1,Math.round(canvas.clientHeight || 150));
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(width*dpr) || canvas.height !== Math.round(height*dpr)) {
+    canvas.width = Math.round(width*dpr); canvas.height = Math.round(height*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
+  const max = Math.max(network ? .001 : 1,...traces.flatMap(line => line.map(p=>p.value)));
+  text('scope-scale', quantity ? '0–'+number(max,lang,network ? 3 : 1)+(network ? ' ms' : ' tok/s') : '');
+  for (const [index,line] of traces.entries()) {
+    ctx.strokeStyle = ctx.fillStyle = index === 0 ? '#50edac' : '#b8a3ff';
+    ctx.lineWidth = 1.6; ctx.beginPath();
+    line.forEach((p,i) => {
+      // Throughput is indexed by real inference; RTT uses elapsed observation time.
+      const position = network
+        ? (newest === oldest ? .5 : (Date.parse(p.at)-oldest)/(newest-oldest))
+        : (points.length === 1 ? .5 : (p as TracePoint & {index:number}).index/(points.length-1));
+      const x = 5 + position*(width-10), y = height-5-(height-12)*p.value/max;
+      if (!i || p.breakBefore) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      ctx.fillRect(x-1.5,y-1.5,3,3);
+    });
+    ctx.stroke();
+  }
+}
+function inference(data: Snapshot, lang: Language, connected: boolean) {
+  const c = copy[lang], s = data.stats, a = s?.activity;
+  const samples = s?.samples ?? (s?.latest ? [s.latest] : []);
+  collectNetwork(data.links ?? [],connected);
+  drawScope(samples,lang);
+  const metrics: [NumericField,string[],string][] = [
+    ['decode_tps',['wf-tps-val','osc-decode-val'],' tok/s'],['prefill_tps',['osc-prefill-val'],' tok/s'],['ttft_ms',['wf-ttft-val'],' ms']
+  ];
+  for (const [key,targets,unit] of metrics) {
+    const measured = s?.lastMeasured?.[key];
+    const sample = measured ?? [...samples].reverse().find(row => numeric(row[key]));
+    const value = measured?.value ?? (sample as Sample | undefined)?.[key];
+    for (const id of targets) {
+      field(id,numeric(value) ? number(value,lang)+unit : '—',sample?.created,true,lang);
+      const el = byId(id);
+      if (el && sample?.source) el.title += ' · '+c[sample.source];
+    }
+  }
+  const spec = data.speculative;
+  for (const id of ['osc-acc-val','wf-acc-val']) {
+    const el = byId(id);
+    field(id,numeric(spec?.percent) ? number(spec.percent,lang)+'%' : '—',spec?.observedAt,!connected || spec?.status !== 'online',lang);
+    if (el && spec) {
+      const detail = lang === 'it' ? 'accettati/proposti dall’avvio del motore' : 'accepted/drafted since engine startup';
+      el.title += ' · '+spec.accepted+'/'+spec.drafted+' '+detail+' · '+spec.providerId+(spec.model ? ' / '+spec.model : '');
+    }
+  }
+  const legacy = s?.legacy;
+  const summary = byId('legacy-totals');
+  if (summary) {
+    summary.hidden = !legacy;
+    if (legacy) {
+      const label = lang === 'it' ? 'Storico importato' : 'Imported history';
+      const requests = lang === 'it' ? 'richieste' : 'requests';
+      const total = legacy.totals;
+      summary.textContent = label+(legacy.importedAt ? ' · '+stamp(legacy.importedAt,lang) : '')+' · '+
+        (numeric(total?.total_requests) ? number(total.total_requests,lang) : '—')+' '+requests+' · '+
+        (numeric(total?.total_tokens) ? number(total.total_tokens,lang) : '—')+' token';
+    } else summary.textContent = '';
+  }
+  text('wf-inflight-val',numeric(data.in_flight) ? number(data.in_flight,lang)+' REQ' : '—');
+  for (const source of ['api','harness'] as const) {
+    const counts = a?.[source], active = source === 'api' ? a?.api.inFlight : a?.harness.activeRuns;
+    const summary = counts && numeric(active) ? number(active,lang)+' '+(source === 'api' ? c.active : c.runs)+' · '+number(counts.completed,lang)+' '+c.finished : '—';
+    field('activity-'+source,summary,data.server_time,!connected,lang);
+  }
+  const inFlight = (a?.api.inFlight ?? 0) + (a?.harness.activeRuns ?? 0);
+  document.body.classList.toggle('pipeline-working', connected && inFlight > 0);
+  text('total-tokens-badge',numeric(s?.totals?.total_tokens) ? number(s.totals.total_tokens,lang) : '—');
+}
+function routes(data: Snapshot, lang: Language) {
+  const list = byId('cuda-model-routes');
+  if (!list) return;
+  const engines = new Map(data.engines?.map(e => [e.id, e]));
+  const added = new Set<string>();
+  const links = [];
+  for (const model of data.models ?? []) {
+    const provider = engines.get(model.providerId);
+    if (!model.enabled || !model.nodeIds.includes('aireward') || !provider) continue;
+    const query = new URLSearchParams({view:'control', provider:model.providerId, model:model.model});
+    const href = '/control#'+query;
+    if (added.has(href)) continue;
+    added.add(href);
+    const a = document.createElement('a'), label = document.createElement('span'), state = document.createElement('small');
+    a.href = href;
+    label.textContent = model.label;
+    state.textContent = provider.status === 'ready' ? copy[lang].ready : provider.status === 'standby' ? copy[lang].standby : provider.status;
+    a.append(label,state); links.push(a);
+  }
+  // Preserve keyboard focus when a routine poll confirms an unchanged catalog.
+  const signature = JSON.stringify(links.map(a => [a.getAttribute('href'),a.textContent]));
+  if (signature !== list.dataset.routes) { list.replaceChildren(...links); list.dataset.routes = signature; }
+}
+export function readings(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string,pct: number) => void) {
+  nodes(data,lang,connected,dial,bar);
+  inference(data,lang,connected);
+  routes(data,lang);
+  const engineLabel = (data.engines ?? []).filter(e => e.status === 'ready').map(e => e.label).join(' + ');
+  text('active-model-title',engineLabel || (data.engines?.length ? copy[lang].standby : '—'));
+  text('feed-status',(connected ? 'Online' : copy[lang].offline)+(data.server_time ? ' · '+stamp(data.server_time,lang) : ''));
+}
+export function dailyBreakdown(totals: Record<string, number|undefined>): number[] {
+  const [deepseek,qwen,glm] = ['deepseek','qwen','glm'].map(k => totals[k] ?? 0);
+  return [deepseek,qwen,glm,totals.other ?? Math.max(0,(totals.total ?? 0)-deepseek-qwen-glm)];
+}

@@ -73,7 +73,7 @@ try {
   for (const page of ['/', '/control', '/cockpit']) {
     const html = await (await fetch(url + page)).text();
     const assets = [...html.matchAll(/(?:src|href)="(\/(?:assets|static)\/[\w.-]+\.(?:js|css)\?v=([a-f0-9]{16}))"/g)];
-    assert.equal(assets.length, 2, `Versioned JS and CSS on ${page}`);
+    assert.equal(assets.length, page === '/' ? 3 : 2, `Versioned JS and CSS on ${page}`);
     for (const [, asset, version] of assets) {
       const response = await fetch(url + asset);
       assert.equal(response.status, 200);

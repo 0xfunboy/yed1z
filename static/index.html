@@ -30,7 +30,7 @@
         <span class="tag-bracket">[</span>
         <span class="tag-text">CLUSTER_ID: HYBRID_TRINITY_GFX1151_GA102</span>
         <span class="tag-sep">|</span>
-        <span class="tag-text">BACKPLANE: 40Gbps USB4 + 1Gbps LAN MESH</span>
+        <span class="tag-text">BACKPLANE: USB4 + LAN</span>
         <span class="tag-bracket">]</span>
       </div>
     </div>
@@ -48,18 +48,12 @@
         <span class="hud-clock-label" data-i18n="sys_utc">SYS_UTC:</span>
         <span id="hud-clock-val" class="hud-clock-digits">00:00:00</span>
       </div>
-      <button id="lang-toggle-btn" class="hud-btn-retro" title="Toggle Language / Cambia Lingua">
-        <span class="btn-bracket">[</span> <span id="lang-label">IT / EN</span> <span class="btn-bracket">]</span>
+      <button id="lang-toggle-btn" class="hud-btn-retro" title="English / Italiano"><span id="lang-label">IT / EN</span></button>
+      <button id="theme-toggle" class="hud-btn-retro theme-icon" aria-label="Tema / Theme">
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/></svg>
       </button>
-      <button id="crt-toggle-btn" class="hud-btn-retro" title="Toggle CRT Phosphor Scanlines">
-        <span class="btn-bracket">[</span> <span data-i18n="crt_fx">CRT FX:</span> <span id="crt-mode-label">ON</span> <span class="btn-bracket">]</span>
-      </button>
-      <select id="theme-toggle" class="hud-btn-retro" aria-label="Tema / Theme">
-        <option value="system">Sistema / System</option><option value="light">Chiaro / Light</option><option value="dark">Scuro / Dark</option>
-      </select>
-      <a href="/control" id="control-room-nav-btn" class="hud-btn-retro highlight" title="Open AI Chat & Control Room">
-        <span class="btn-bracket">[</span> 💬 <span id="control-room-nav-label" data-i18n="control_room_btn">CONTROL ROOM</span> <span class="btn-bracket">]</span>
-      </a>
+      <a href="/control" id="control-room-nav-btn" class="hud-btn-retro highlight" title="Control Room"><span id="control-room-nav-label" data-i18n="control_room_btn">CONTROL ROOM</span> ↗</a>
     </div>
   </header>
 
@@ -73,11 +67,11 @@
       <div class="panel-header-bracket">
         <div class="bracket-title">
           <span class="sec-num">SEC.01</span>
-          <span class="sec-name">4D CLUSTER TOPOLOGY & REAL-TIME ARBITRATION PIPELINE</span>
+          <span class="sec-name" data-i18n="sec1_name">4D CLUSTER TOPOLOGY & REAL-TIME ARBITRATION PIPELINE</span>
         </div>
         <div class="bracket-status">
           <span class="status-pip live"></span>
-          <span class="status-msg">PIPELINE ACTIVE // FIFO MULTI-USER MUTEX ENGAGED</span>
+          <span class="status-msg" id="feed-status">—</span>
         </div>
       </div>
 
@@ -85,7 +79,7 @@
         <!-- 4D Hypercube / Tesseract Spatial Canvas -->
         <div class="tesseract-module">
           <div class="module-title-bar">
-            <span class="title-label">4D TESSERACT HYPER-PROJECTION</span>
+            <span class="title-label" data-i18n="tess_title">4D TESSERACT HYPER-PROJECTION</span>
             <span class="coord-tag" id="tesseract-coords">W: 1.000 | X: 0.707 | Y: 0.000 | Z: 0.707</span>
           </div>
           <div class="canvas-3d-wrapper">
@@ -100,15 +94,15 @@
           </div>
           <div class="tesseract-footer">
             <span class="tess-sub">INTERACTIVE SPATIAL ROTATION · DRAG TO ORIENT</span>
-            <span class="tess-fps" id="tess-fps">60 FPS</span>
+            <span class="tess-fps" id="tess-fps">—</span>
           </div>
         </div>
 
         <!-- Workflow & Arbitration Pipeline Diagram -->
         <div class="pipeline-module">
           <div class="module-title-bar">
-            <span class="title-label">AUTONOMOUS MULTI-USER PIPELINE WORKFLOW</span>
-            <span class="pipeline-sync-tag">REALTIME ZERO-COLLISION</span>
+            <span class="title-label" data-i18n="wf_title">AUTONOMOUS MULTI-USER PIPELINE WORKFLOW</span>
+
           </div>
 
           <div class="workflow-visualizer">
@@ -116,12 +110,12 @@
             <div class="wf-node" id="wf-client">
               <div class="wf-node-header">
                 <span class="wf-dot"></span>
-                <span class="wf-name">01. CLIENT APPS</span>
+                <span class="wf-name" data-i18n="wf_step1">01. CLIENT APPS</span>
               </div>
               <div class="wf-node-body">
-                <div class="wf-badge">GitHub Copilot Chat</div>
-                <div class="wf-badge">inference.yed1z.ai</div>
-                <div class="wf-meta">Multi-seat auth</div>
+                <div class="wf-badge">API <span id="activity-api">—</span></div>
+                <div class="wf-badge">Harness <span id="activity-harness">—</span></div>
+
               </div>
             </div>
 
@@ -137,7 +131,7 @@
             <div class="wf-node wf-node-core" id="wf-gateway">
               <div class="wf-node-header">
                 <span class="wf-dot active-pulse"></span>
-                <span class="wf-name">02. YED1Z GATEWAY</span>
+                <span class="wf-name" data-i18n="wf_step2">02. YED1Z GATEWAY</span>
               </div>
               <div class="wf-node-body">
                 <div class="wf-stat-line"><span>ROUTER:</span> <strong class="text-cyan">AUTO-DEMAND</strong></div>
@@ -151,14 +145,14 @@
               <svg class="wf-laser-line" viewBox="0 0 40 20">
                 <path d="M 0 10 L 40 10" stroke="var(--neon-purple)" stroke-width="2" stroke-dasharray="4 4" class="laser-anim-rev" />
               </svg>
-              <span class="wf-flow-pill">40Gbps USB4</span>
+              <span class="wf-flow-pill">USB4</span>
             </div>
 
             <!-- Stage 3: Tri-Node Hybrid Cluster -->
             <div class="wf-node" id="wf-cluster">
               <div class="wf-node-header">
                 <span class="wf-dot"></span>
-                <span class="wf-name">03. TRI-NODE CLUSTER</span>
+                <span class="wf-name" data-i18n="wf_step3">03. TRI-NODE CLUSTER</span>
               </div>
               <div class="wf-node-body">
                 <div class="wf-cluster-nodes">
@@ -175,7 +169,7 @@
                     <span>NODE 03 [AIREWARD RTX 3090]</span>
                   </div>
                 </div>
-                <div class="wf-meta">256 GB LPDDR5X + 24 GB GDDR6X · RTT 0.16ms / 0.45ms</div>
+                <div class="wf-meta">256 GB LPDDR5X + 24 GB GDDR6X · USB4 + LAN</div>
               </div>
             </div>
 
@@ -191,7 +185,7 @@
             <div class="wf-node" id="wf-engine">
               <div class="wf-node-header">
                 <span class="wf-dot"></span>
-                <span class="wf-name">04. SPECULATIVE ENGINE</span>
+                <span class="wf-name" data-i18n="wf_step4">04. SPECULATIVE ENGINE</span>
               </div>
               <div class="wf-node-body">
                 <div class="wf-stat-line"><span>SPEED:</span> <strong id="wf-tps-val" class="text-cyan">—</strong></div>
@@ -205,24 +199,32 @@
         <!-- Oscilloscope Waveform & Live Velocity HUD -->
         <div class="oscilloscope-module">
           <div class="module-title-bar">
-            <span class="title-label">CRT PHOSPHOR OSCILLOSCOPE</span>
-            <span class="osc-mode-tag">CH1: TOK/S · CH2: BUS JITTER</span>
+            <span class="title-label" data-i18n="osc_title">CRT PHOSPHOR OSCILLOSCOPE</span>
+            <div class="scope-mode" role="group" aria-label="Oscilloscopio / Oscilloscope">
+              <button type="button" id="scope-throughput" aria-pressed="true" data-i18n="scope_inference">Inferenza</button>
+              <button type="button" id="scope-network" aria-pressed="false" data-i18n="scope_network">Rete</button>
+            </div>
           </div>
           <div class="osc-canvas-wrapper">
-            <canvas id="osc-canvas" width="300" height="150"></canvas>
+            <canvas role="img" aria-describedby="scope-caption" id="osc-canvas" width="300" height="150"></canvas>
             <div class="osc-grid-overlay"></div>
           </div>
+          <div class="scope-meta">
+            <span class="osc-mode-tag"><i></i><span id="scope-ch1">Decode</span> <i></i><span id="scope-ch2">Prefill</span></span>
+            <span id="scope-scale"></span>
+          </div>
+          <p class="scope-caption" id="scope-caption">—</p>
           <div class="osc-telemetry-readouts">
             <div class="osc-readout-item">
-              <span class="osc-ro-k">DECODE VELOCITY</span>
+              <span class="osc-ro-k" data-i18n="osc_decode">DECODE VELOCITY</span>
               <span class="osc-ro-v text-cyan" id="osc-decode-val">—</span>
             </div>
             <div class="osc-readout-item">
-              <span class="osc-ro-k">PREFILL BURST</span>
+              <span class="osc-ro-k" data-i18n="osc_prefill">PREFILL BURST</span>
               <span class="osc-ro-v text-purple" id="osc-prefill-val">—</span>
             </div>
             <div class="osc-readout-item">
-              <span class="osc-ro-k">SPECULATIVE ACC</span>
+              <span class="osc-ro-k" data-i18n="osc_acc">SPECULATIVE ACC</span>
               <span class="osc-ro-v text-emerald" id="osc-acc-val">—</span>
             </div>
           </div>
@@ -237,11 +239,11 @@
       <div class="panel-header-bracket">
         <div class="bracket-title">
           <span class="sec-num">SEC.02</span>
-          <span class="sec-name">TRI-NODE CLUSTER HARDWARE TELEMETRY & CHASSIS INSPECTOR</span>
+          <span class="sec-name" data-i18n="sec2_name">TRI-NODE CLUSTER HARDWARE TELEMETRY & CHASSIS INSPECTOR</span>
         </div>
         <div class="bracket-status">
           <span class="status-pip live"></span>
-          <span class="status-msg">3 NODES SYNCHRONIZED // DUAL STRIX HALO APU + AIREWARD CUDA ACCELERATOR</span>
+          <span class="status-msg" id="hud-nodes-online">—</span>
         </div>
       </div>
 
@@ -306,7 +308,7 @@
             </div>
             <div class="strip-item">
               <span class="strip-k">CORE CLOCK (SCLK):</span>
-              <span class="strip-v text-cyan" id="node01-sclk">605 MHz</span>
+              <span class="strip-v text-cyan" id="node01-sclk">—</span>
             </div>
             <div class="strip-item">
               <span class="strip-k">GPU BUSY LOAD:</span>
@@ -399,7 +401,7 @@
             </div>
             <div class="strip-item">
               <span class="strip-k">CORE CLOCK (SCLK):</span>
-              <span class="strip-v text-cyan" id="node02-sclk">604 MHz</span>
+              <span class="strip-v text-cyan" id="node02-sclk">—</span>
             </div>
             <div class="strip-item">
               <span class="strip-k">GPU BUSY LOAD:</span>
@@ -484,7 +486,7 @@
           <div class="sensor-readout-strip">
             <div class="strip-item">
               <span class="strip-k">NVIDIA CORE SCLK:</span>
-              <span class="strip-v text-cyan" id="aireward-sclk">1950 MHz</span>
+              <span class="strip-v text-cyan" id="aireward-sclk">—</span>
             </div>
             <div class="strip-item">
               <span class="strip-k">CUDA BUSY LOAD:</span>
@@ -557,7 +559,7 @@
               </div>
               <div class="hud-hotspot hs-usb4" id="hs-usb4">
                 <span class="hs-marker"></span>
-                <span class="hs-label">40Gbps USB4 INTERCONNECT</span>
+                <span class="hs-label">USB4 INTERCONNECT</span>
               </div>
               <div class="hud-hotspot hs-node02" id="hs-node02">
                 <span class="hs-marker"></span>
@@ -566,11 +568,11 @@
             </div>
           </div>
 
-          <!-- Dual Interconnect Diagnostic Strip (USB4 Mesh + 1Gbps LAN Link) -->
+          <!-- Measured interconnect diagnostics -->
           <div class="interconnect-hud-banner">
             <div class="ic-item">
               <span class="ic-key">USB4 MESH:</span>
-              <span class="ic-val text-cyan">40 Gbps [10.55.0.0/30]</span>
+              <span class="ic-val text-cyan" id="link-speed-val">—</span>
             </div>
             <div class="ic-item">
               <span class="ic-key">USB4 RTT:</span>
@@ -578,7 +580,7 @@
             </div>
             <div class="ic-item">
               <span class="ic-key">LAN ACCEL:</span>
-              <span class="ic-val text-purple">192.168.178.47</span>
+              <span class="ic-val text-purple" id="lan-speed-val">—</span>
             </div>
             <div class="ic-item">
               <span class="ic-key">LAN RTT:</span>
@@ -620,14 +622,14 @@
                   <span class="btn-pip" id="pip-strix-ds41"></span>
                   <div class="btn-info">
                     <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-strix-ds41">🔒</span> DeepSeek V4.1 Dual TP2</span>
-                    <span class="btn-desc">Dual gfx1151 · 51.4 tok/s · Q2-iMat</span>
+                    <span class="btn-desc">Dual gfx1151 · Q2-iMat</span>
                   </div>
                 </button>
                 <button class="switch-btn is-locked" id="btn-switch-strix-qwen" onclick="switchModel('strix', 'qwen')">
                   <span class="btn-pip" id="pip-strix-qwen"></span>
                   <div class="btn-info">
                     <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-strix-qwen">🔒</span> Qwen 3.8 Flash Gufo</span>
-                    <span class="btn-desc">Uncensored · 42 tok/s · 187K Ctx</span>
+                    <span class="btn-desc">Uncensored · Dual Strix</span>
                   </div>
                 </button>
               </div>
@@ -644,7 +646,7 @@
                   <span class="btn-pip" id="pip-air-qwen"></span>
                   <div class="btn-info">
                     <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-air-qwen">🔒</span> Qwen 3.8 Strata IQ3_S</span>
-                    <span class="btn-desc">⚡ 100 tok/s MTP · Native CUDA + P-cores</span>
+                    <span class="btn-desc">Native CUDA · MTP</span>
                   </div>
                 </button>
                 <button class="switch-btn is-locked" id="btn-switch-air-ds41" onclick="switchModel('aireward', 'deepseek')">
@@ -658,13 +660,17 @@
                   <span class="btn-pip" id="pip-air-glm"></span>
                   <div class="btn-info">
                     <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-air-glm">🔒</span> GLM-5.3 Flash Maya-XS</span>
-                    <span class="btn-desc">⚡ 31 tok/s · Project Maya 68GB</span>
+                    <span class="btn-desc">Project Maya · 128K context</span>
                   </div>
                 </button>
               </div>
             </div>
           </div>
 
+          <nav class="model-routes" aria-label="Modelli RTX 3090">
+            <h3 data-i18n="cuda_routes">Apri un modello RTX 3090 in Control Room</h3>
+            <div id="cuda-model-routes"></div>
+          </nav>
           <div class="control-footer-status">
             <span class="cfs-label" data-i18n="active_engines">ACTIVE ENGINES:</span>
             <span class="cfs-val" id="cfs-active-summary">—</span>
@@ -695,12 +701,15 @@
             <span class="box-title" data-i18n="chart_title">DAILY TOKEN PRODUCTION BY MODEL</span>
             <div class="chart-legend-retro">
               <span class="legend-swatch swatch-ds"></span><span>DeepSeek V4.1</span>
-              <span class="legend-swatch swatch-qwen"></span><span>Qwen 3.8</span>
+              <span class="legend-swatch swatch-qwen"></span><span>Qwen</span>
+              <span class="legend-swatch swatch-glm"></span><span>GLM</span>
+              <span class="legend-swatch swatch-other"></span><span data-i18n="other">Altri</span>
             </div>
           </div>
           <div class="canvas-chart-holder">
             <canvas id="tokens-chart" width="460" height="200"></canvas>
           </div>
+          <p class="scope-caption" id="legacy-totals" hidden></p>
         </div>
 
         <!-- Anonymized Inference Sessions Stream Table -->
@@ -714,7 +723,7 @@
             <table class="hud-table">
               <thead>
                 <tr>
-                  <th data-i18n="th_req_id">REQ ID</th>
+
                   <th data-i18n="th_time">TIMESTAMP</th>
                   <th data-i18n="th_client">CLIENT / USER</th>
                   <th data-i18n="th_app">APPLICATION</th>
@@ -806,6 +815,7 @@
     </div>
   </div>
 
+  <script src="/static/hud.js"></script>
   <script src="/static/app.js?v=4.1"></script>
 </body>
 </html>

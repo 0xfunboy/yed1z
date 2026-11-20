@@ -6,6 +6,7 @@ import path from 'node:path';
 const root=fileURLToPath(new URL('..',import.meta.url));
 await mkdir(path.join(root,'dist/web'),{recursive:true});await mkdir(path.join(root,'vscode/dist'),{recursive:true});
 await Promise.all([
+  build({entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(root,'static/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
   build({entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(root,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(root,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
   build({entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(root,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
