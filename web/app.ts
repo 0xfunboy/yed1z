@@ -1561,6 +1561,23 @@ export class ControlRoom {
     const toolbar = this.el('div', 'row accounts-toolbar'); toolbar.append(search);
     if (this.data?.user.id !== 'guest') toolbar.append(this.button(this.t('Consumi'), () => this.usageDialog(), { icon: 'activity' }));
     page.append(toolbar);
+    const copilot = this.el('div', 'copilot-config');
+    const downloadLabel = this.t('Scarica JSON per Copilot Chat');
+    const hint = this.el('small', 'fine-print', this.t('Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.'));
+    hint.id = 'copilot-config-help';
+    if (this.api.native) {
+      const button = this.button(downloadLabel, () => this.api.downloadCopilotConfig?.(), { icon: 'download' });
+      button.setAttribute('aria-describedby', hint.id);
+      copilot.append(button);
+    } else {
+      const link = this.el('a', 'button', downloadLabel);
+      link.href = '/downloads/chatLanguageModels.json';
+      link.download = 'chatLanguageModels.json';
+      link.setAttribute('aria-describedby', hint.id);
+      link.prepend(this.icon('download'));
+      copilot.append(link);
+    }
+    copilot.append(hint); page.append(copilot);
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
     for (const provider of this.data!.providers) {

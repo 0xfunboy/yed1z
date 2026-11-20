@@ -94,6 +94,7 @@ test('editor opens Control Room, classic hardware and fleet at their distinct ga
   h.receive({type:'open-portal'});
   h.receive({type:'openCockpit',path:'/'});
   h.receive({type:'openCockpit'});
-  await h.wait(()=>h.external.length===3);
-  assert.deepEqual(h.external,['https://portal.test/control','https://portal.test/','https://portal.test/cockpit']);
+  h.receive({type:'downloadCopilotConfig', url:'https://unrelated.test/file'});
+  await h.wait(()=>h.external.length===4);
+  assert.deepEqual(h.external,['https://portal.test/control','https://portal.test/','https://portal.test/cockpit','https://portal.test/downloads/chatLanguageModels.json']);
 });

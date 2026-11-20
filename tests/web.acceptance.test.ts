@@ -336,6 +336,24 @@ test('renderer Markdown lascia HTML inerte e rifiuta link eseguibili o con crede
   assert.equal(body.querySelector('script'), null); assert.equal(body.querySelector('img'), null); assert.equal(body.querySelectorAll('a').length, 1); assert.equal(body.querySelector('a')!.getAttribute('rel'), 'noopener noreferrer'); assert.match(body.querySelector('pre')!.textContent!, /<img/); dom.window.close();
 });
 
+test('Copilot Chat configuration downloads from Models and accounts in either language and from the native panel', async t => {
+  const { root, click } = await setup(t);
+  click('[data-view="connections"]');
+  const download = () => root.querySelector<HTMLAnchorElement>('a[download="chatLanguageModels.json"]')!;
+  assert.equal(download().getAttribute('href'), '/downloads/chatLanguageModels.json');
+  assert.equal(download().textContent, 'Scarica JSON per Copilot Chat');
+  click('#language-switch');
+  assert.equal(download().textContent, 'Download JSON for Copilot Chat');
+
+  const api = new FixtureApi(); api.native = true;
+  let opens = 0;
+  Object.assign(api, {downloadCopilotConfig: () => { opens++; }});
+  const native = await setup(t, api);
+  native.click('[data-view="connections"]');
+  native.buttonText('Scarica JSON per Copilot Chat').click();
+  assert.equal(opens,1);
+});
+
 test('transport native correla richieste, sottoscrizione, salvataggio e cancella risposte non richieste', async () => {
   const dom = new JSDOM('<body></body>'); const sent: any[] = []; const api = createNativeApi(dom.window as unknown as Window, { postMessage: message => sent.push(message) });
   const result = api.request<{ ok: boolean }>('GET', '/api/bootstrap'); const id = sent[0].id;

@@ -37,6 +37,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(message.type==='configure'){await this.configure();return;}
     if(message.type==='host-context'){await this.postHost();return;}
     if(message.type==='open-portal'){await this.openPortal();return;}
+    if (message.type === 'downloadCopilotConfig') {
+      await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/downloads/chatLanguageModels.json'));
+      return;
+    }
     if (message.type === 'openCockpit') {
       const path = message.path === '/' ? '/' : '/cockpit';
       await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + path));

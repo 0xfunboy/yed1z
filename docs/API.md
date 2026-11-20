@@ -83,6 +83,7 @@ Il bootstrap ospite ha `routeAvailability:[]` e non espone `providerLoads`.
 | Campo | Interpretazione |
 |---|---|
 | `telemetry[].metricObservedAt` | Ora UTC dell’ultima lettura valida per ogni sensore. Anche una misura pari a zero ha un timestamp. Se manca il sensore, manca il valore. |
+| `telemetry[].fanRpm`, `telemetry[].fanEstimate` | Il primo campo contiene gli RPM osservati. Sui due EVO-X3, in assenza del tachimetro, il secondo conserva la stima della curva storica, con `rpm`, `source`, `observedAt`, `cpuTempC` e `apuPowerW`. |
 | `telemetry[].status`, `lastAttemptAt` | Stato del nodo e ora dell’ultimo tentativo. Una lettura parziale, un guasto o un riavvio mantengono le misure precedenti legate alla stessa sorgente. |
 | `links[].rttMs`, `rttObservedAt`, `rttStatus` | Ping osservato dal coordinator verso il peer configurato. `speedMbps` è la velocità dell’interfaccia riportata dal kernel, quando disponibile. Su `/api/telemetry` una sessione autenticata vede anche il peer configurato e, quando verificabile, la sottorete IPv4 locale. |
 | `speculative` | Conteggi accettati e proposti dall’avvio del motore identificato, percentuale, stato e ora di lettura. L’alias storico `speeds.dspark_acc` espone la stessa percentuale. |
@@ -93,6 +94,8 @@ Il bootstrap ospite ha `routeAvailability:[]` e non espone `providerLoads`.
 | `stats.recent_sessions` | Solo su `/api/telemetry`. Fino a 15 completamenti API e harness dell’utente autenticato. Per un ospite è una lista vuota. |
 
 Le statistiche coprono il traffico che passa dal coordinator. Una chiamata diretta alla porta nativa del modello può influire sui sensori fisici, ma la sua generazione non compare nel registro del gateway. I probe dei modelli, le letture hardware e le richieste HTTP alla dashboard non incrementano i contatori di inferenza.
+
+**Configurazione di Copilot Chat.** `GET /downloads/chatLanguageModels.json` scarica il gruppo pubblico `yed1z` con i sei profili locali. La risposta porta `Content-Disposition: attachment` e il nome atteso dall’editor. Ogni utente associa la propria credenziale al gruppo in VS Code. [Istruzioni di importazione](PROVA-MODELLI.md#profili-locali-in-vs-code)
 
 ### Stream SSE
 

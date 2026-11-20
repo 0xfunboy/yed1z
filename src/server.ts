@@ -1081,6 +1081,7 @@ export class Application {
             '/static/app.js': ['../classic/app.js', 'text/javascript; charset=utf-8'],
             '/static/assets/strix_halo_dual_cluster.jpg': ['../classic/assets/strix_halo_dual_cluster.jpg', 'image/jpeg'],
             '/static/assets/strix_halo_die_schematic.jpg': ['../classic/assets/strix_halo_die_schematic.jpg', 'image/jpeg'],
+            '/downloads/chatLanguageModels.json': ['../chatLanguageModels.json', 'application/json; charset=utf-8'],
             '/examples/vscode-local-models.json': ['../vscode-local-models.json', 'application/json; charset=utf-8'],
             '/assets/cockpit.js': ['cockpit.js', 'text/javascript; charset=utf-8'],
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
@@ -1094,6 +1095,7 @@ export class Application {
             assert(existsSync(target), 503, 'BUILD', 'Interfaccia non compilata: esegui npm run build.');
             res.writeHead(200, {
                 'Content-Type': file[1],
+                ...(pathname === '/downloads/chatLanguageModels.json' ? { 'Content-Disposition': 'attachment; filename="chatLanguageModels.json"' } : {}),
                 'Cache-Control': 'no-cache',
                 'X-Content-Type-Options': 'nosniff',
                 'Referrer-Policy': 'no-referrer',

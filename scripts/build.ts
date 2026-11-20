@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import copilotGroups from '../examples/vscode-local-models.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,12 @@ for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html'])
   await writeFile(filename, html);
 }
 await cp(path.join(root,'examples/vscode-local-models.json'),path.join(root,'dist/vscode-local-models.json'));
+// One provider group lets an editor configure a single credential for all local routes.
+const copilotDownload = [{
+  name: 'yed1z', vendor: 'customendpoint', apiType: 'chat-completions',
+  models: copilotGroups.flatMap(group => group.models)
+}];
+await writeFile(path.join(root,'dist/chatLanguageModels.json'), JSON.stringify(copilotDownload,null,2)+'\n');
 await cp(path.join(root,'dist/web'),path.join(root,'vscode/web'),{recursive:true});
 await cp(path.join(root,'LICENSE.md'),path.join(root,'vscode/LICENSE.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));

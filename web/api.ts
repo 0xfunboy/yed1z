@@ -17,6 +17,7 @@ export interface ClientApi {
   attachSelection?(): void;
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
+  downloadCopilotConfig?(): void;
   copyText?(text: string): void;
   openDiff?(text: string): void;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
@@ -137,6 +138,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     attachSelection: () => host.postMessage({ type: 'attachSelection' }),
     openAuth: url => host.postMessage({ type: 'openAuth', url }),
     openCockpit: path => host.postMessage({ type: 'openCockpit', path }),
+    downloadCopilotConfig: () => host.postMessage({ type: 'downloadCopilotConfig' }),
     copyText: text => host.postMessage({ type: 'copyText', text }),
     openDiff: text => host.postMessage({ type: 'openDiff', text }),
     saveFile(name, content, mime) {

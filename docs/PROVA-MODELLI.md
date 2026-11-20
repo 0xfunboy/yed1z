@@ -52,18 +52,24 @@ Il 19 novembre 2026 il client ufficiale OpenAI Python ha verificato sul dominio 
 
 ## Profili locali in VS Code
 
-Nel campo `models[].url` di un profilo `customendpoint` con `apiType: "chat-completions"` inserisci **l’URL completo** `https://inference.yed1z.ai/v1/chat/completions`. Usa la tua chiave personale del gateway nel profilo. Se hai già Qwen e DeepSeek configurati, aggiungi all’array esistente il solo gruppo `RTX 3090 - GLM` e sostituisci `metti la tua` con la stessa chiave yed1z. Per una nuova installazione puoi copiare tutti e tre i gruppi. [Configurazione JSON per VS Code](https://yed1z.ai/examples/vscode-local-models.json)
+Scarica **chatLanguageModels.json** dal pannello **App client** del monitor hardware oppure da **Modelli e account** nella Control Room. Il file contiene un gruppo `yed1z` con i sei modelli locali e il loro endpoint Chat Completions. [Scarica il JSON per Copilot Chat](https://yed1z.ai/downloads/chatLanguageModels.json)
+
+In VS Code apri la palette dei comandi con **F1** e scegli **Chat: Open Language Models (JSON)**. Si apre `chatLanguageModels.json` del tuo profilo. Se contiene già gruppi come Copilot o OpenAI, aggiungi l’oggetto `yed1z` all’array e conserva le altre voci. Salva, apri **Chat: Manage Language Models** e scegli **… → Update API Key** sul gruppo `yed1z`. La chiave personale del gateway serve per tutti e sei i modelli. VS Code la conserva nel proprio archivio delle credenziali. [Guida di VS Code ai modelli personalizzati](https://code.visualstudio.com/docs/agent-customization/language-models)
+
+Il file di esempio precedente resta disponibile per chi usa gruppi distinti per motore. [Esempio per gruppi separati](https://yed1z.ai/examples/vscode-local-models.json)
 
 | Nome nel selettore | ID modello | Budget input | Budget output | Livelli di ragionamento del profilo |
 |---|---|---:|---:|---|
 | Dual Strix - Qwen | `qwen38-uncensored-gufo` | 187392 | 8192 | `none`, `low`, `medium`, `xhigh` |
 | Dual Strix - DeepSeek | `ds41-abliterated-q2-imatrix` | 124928 | 6144 | `none`, `low`, `medium`, `high`, `xhigh` |
+| RTX 3090 · Qwen IQ3_S | `qwen38-strata-100tps` | 122880 | 8192 | Predefinito del motore |
+| RTX 3090 · DeepSeek | `ds41-strata-cuda` | 124928 | 6144 | Predefinito del motore |
 | RTX 3090 - GLM · standard | `glm-5.3-flash` | 122880 | 8192 | `none`, `low`, `high`, `max` |
 | RTX 3090 - GLM · abliterato | `glm-5.3-flash-abliterated` | 122880 | 8192 | `none`, `low`, `high`, `max` |
 
 GLM ha una finestra totale di 131072 token. Entrambe le voci supportano testo, streaming e strumenti del client. Sul motore installato `medium` corrisponde a `high` e `xhigh` a `max`. Per provare entrambi, seleziona la voce desiderata e chiedi «Quanto fa 7 × 9? Rispondi solo con il numero». Il profilo abliterato applica a ogni richiesta la direzione di abliterazione caricata da Maya. I due profili condividono i pesi, l’account, la quota e la prenotazione della GPU.
 
-Per una prova visuale con Qwen o DeepSeek, allega un PNG di un colore uniforme e chiedi «Di che colore è questa immagine?». Per provare gli strumenti, seleziona la modalità agente dell’editor e chiedi di leggere il titolo di un README presente nel progetto. L’editor gestisce l’accesso al file e restituisce il risultato al modello. Per provare il ragionamento, scegli `low` e invia un calcolo breve. Qwen e DeepSeek usano la stessa coppia di nodi Strix. Passare da uno all’altro può richiedere il caricamento del motore.
+Per una prova visuale con i profili Dual Strix di Qwen o DeepSeek, allega un PNG di un colore uniforme e chiedi «Di che colore è questa immagine?». Per provare gli strumenti, seleziona la modalità agente dell’editor e chiedi di leggere il titolo di un README presente nel progetto. L’editor gestisce l’accesso al file e restituisce il risultato al modello. Per provare il ragionamento, scegli `low` e invia un calcolo breve. Qwen e DeepSeek usano la stessa coppia di nodi Strix. Passare da uno all’altro può richiedere il caricamento del motore.
 
 Il collaudo Dual Strix ha chiesto i budget di uscita indicati nella tabella usando prompt brevi. Ha verificato la lettura di due PNG di colori diversi e la continuazione dopo il risultato di uno strumento. In una prova con Qwen inizialmente attivo, la prima risposta DeepSeek in streaming è arrivata in circa 142 secondi. Per integrazioni JSON pubbliche, se ricevi `503 MODEL_LOADING`, segui l’intestazione `Retry-After` prima di ripetere la richiesta. [Risultati del collaudo dei profili Dual Strix](evidence/operations/dual-strix-customendpoint-2026-11-19.json)
 

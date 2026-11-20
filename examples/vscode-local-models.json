@@ -91,5 +91,31 @@
         "maxOutputTokens": 8192
       }
     ]
+  },
+  {
+    "name": "RTX 3090 - Strata",
+    "vendor": "customendpoint",
+    "apiKey": "metti la tua",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "qwen38-strata-100tps",
+        "name": "Qwen 3.8 Flash Next IQ3_S · RTX 3090",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "maxInputTokens": 122880,
+        "maxOutputTokens": 8192
+      },
+      {
+        "id": "ds41-strata-cuda",
+        "name": "DeepSeek V4.1 Flash · RTX 3090",
+        "url": "https://inference.yed1z.ai/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "maxInputTokens": 124928,
+        "maxOutputTokens": 6144
+      }
+    ]
   }
 ]
