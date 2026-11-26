@@ -26,6 +26,7 @@ import type { RoutingPreferences, RequestedMode } from './contracts.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
 import { lifecycleSecret, stopStrataEngine } from './adapters/lifecycle.ts';
 import { isEngineReady } from './adapters/index.ts';
+import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
 
@@ -42,6 +43,13 @@ function json(res: ServerResponse, status: number, data: unknown): void {
         'X-Content-Type-Options': 'nosniff'
     });
     res.end(JSON.stringify(data));
+}
+
+// Gufo's vision prompt builder asserts that the cached shared prefix ends on a
+// token boundary. The failure is deterministic for a payload, so the facade
+// detects it and degrades the retry to text instead of failing the turn.
+function isPrefixBoundaryFailure(error: unknown): boolean {
+    return safeError(error).includes("stable prefix is not a token boundary");
 }
 
 function sendHttpError(res: ServerResponse, error: unknown, inference = false): void {
@@ -1289,7 +1297,7 @@ export class Application {
                     enableThinking: options.enableThinking ?? (options.reasoningEffort !== 'none' && options.templateReasoningEffort !== 'none'),
                     templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? 'xhigh'
                 } : options;
-                const result = await this.orchestrator.completion({ connection: resolved.connection,
+                const inferenceRequest: InferenceRequest = { connection: resolved.connection,
                     model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? defaultBudget },
                     secret: resolved.secret, messages, tools, signal, onText: text => {
                         receivedOutput ||= Boolean(text);
@@ -1305,7 +1313,19 @@ export class Application {
                             chatChunk({ tool_calls: [delta] }, null);
                             sentToolDeltas = true;
                         }
-                    } });
+                    } };
+                let result: InferenceResult;
+                try {
+                    result = await this.orchestrator.completion(inferenceRequest);
+                }
+                catch (error) {
+                    // The engine vision shared-prefix cache can fail deterministically on
+                    // some prompt boundaries; replaying the same payload never recovers, so
+                    // answer once from the text context instead of killing the turn.
+                    if (!hasImages || receivedOutput || streamed || !isPrefixBoundaryFailure(error)) throw error;
+                    this.store.emit({ ownerId: user.id, type: 'inference.vision_degraded', data: { requestId, routeId: route.id } });
+                    result = await this.orchestrator.completion({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
+                }
                 this.catalog.succeeded(resolved.account, result.quota);
                 const toolCalls = result.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } }));
                 const usage = result.usage ? { prompt_tokens: result.usage.inputTokens, completion_tokens: result.usage.outputTokens, total_tokens: result.usage.inputTokens + result.usage.outputTokens,

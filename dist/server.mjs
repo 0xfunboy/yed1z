@@ -9433,6 +9433,9 @@ function json(res, status, data) {
   });
   res.end(JSON.stringify(data));
 }
+function isPrefixBoundaryFailure(error) {
+  return safeError(error).includes("stable prefix is not a token boundary");
+}
 function sendHttpError(res, error, inference = false) {
   if (res.headersSent) {
     res.end();
@@ -10684,7 +10687,7 @@ var Application = class {
           enableThinking: options.enableThinking ?? (options.reasoningEffort !== "none" && options.templateReasoningEffort !== "none"),
           templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? "xhigh"
         } : options;
-        const result2 = await this.orchestrator.completion({
+        const inferenceRequest = {
           connection: resolved.connection,
           model: { ...engineOptions, id: route2.model, contextWindow: route2.contextWindow, maxOutputTokens: maxOutputTokens ?? defaultBudget },
           secret: resolved.secret,
@@ -10708,7 +10711,15 @@ var Application = class {
               sentToolDeltas = true;
             }
           }
-        });
+        };
+        let result2;
+        try {
+          result2 = await this.orchestrator.completion(inferenceRequest);
+        } catch (error) {
+          if (!hasImages || receivedOutput || streamed || !isPrefixBoundaryFailure(error)) throw error;
+          this.store.emit({ ownerId: user.id, type: "inference.vision_degraded", data: { requestId, routeId: route2.id } });
+          result2 = await this.orchestrator.completion({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
+        }
         this.catalog.succeeded(resolved.account, result2.quota);
         const toolCalls = result2.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } }));
         const usage = result2.usage ? {

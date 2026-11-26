@@ -62,7 +62,7 @@ async function httpFixture(t: test.TestContext, handler: RequestListener): Promi
   return `http://127.0.0.1:${address.port}`;
 }
 
-async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string } = {}) {
+async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[] } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-facade-')), workspace = path.join(root, 'workspace');
   await mkdir(workspace);
   const config: Config = {
@@ -72,7 +72,7 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
     providers: [{
       id: 'fixture-provider', label: 'Fixture inference', kind: 'openai-compatible', enabled: true,
       baseUrl: options.baseUrl ?? 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: ['fixture-resource'],
-      models: [{ model: 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: ['chat', 'tools'] }],
+        models: [{ model: 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
     }],
     targets: [{ id: 'fixture-target', nodeId: 'fixture-node', kind: 'local', workspaceRoot: workspace, commands: [], deployments: [] }],
   };
@@ -92,6 +92,26 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
   });
   return { app, config, owner, route, account, workspace, url, request };
 }
+
+test('a vision prompt-boundary engine failure replays the turn once from text instead of failing it', async t => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const calls: Array<{ images: number }> = [];
+  const f = await fixture(t, { capabilities: ['chat', 'tools', 'vision'], completion: async request => {
+    const images = request.messages.filter(message => message.contentParts?.some(part => part.type === 'image_url')).length;
+    calls.push({ images });
+    if (images) throw Object.assign(new Error('Provider returned HTTP 500: Qwen stable prefix is not a token boundary'), { status: 500 });
+    return result('text only answer');
+  } });
+  const response = await f.request('/v1/chat/completions', { model: f.route.id, messages: [
+    { role: 'user', content: [{ type: 'text', text: 'what is on the page?' }, { type: 'image_url', image_url: { url: png } }] },
+  ] });
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].images, 1);
+  assert.equal(calls[1].images, 0);
+  const body = await response.json() as ChatResponse;
+  assert.equal(body.choices[0].message?.content, 'text only answer');
+});
 
 test('pinned Chat streams send SSE comments during cold activation and idle generation without consuming the first role', { timeout: 10000 }, async t => {
   const activated = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
