@@ -28,9 +28,30 @@ function messageContent(value: unknown, role: Message['role'], maxChars: number)
     return parts.some(part => part.type === 'image_url') ? { content, contentParts: parts } : { content };
 }
 
+const MAX_WIRE_MESSAGES = 200;
+
+function wireRole(value: unknown): unknown {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>).role : undefined;
+}
+
+// Editors replay the whole thread on every turn, so an agent conversation always
+// outgrows a fixed budget. Dropping the oldest exchanges keeps the thread alive;
+// a hard error would kill it for every following message.
+function trimMessages(raw: unknown[]): unknown[] {
+    if (raw.length <= MAX_WIRE_MESSAGES) return raw;
+    let head = 0;
+    while (head < raw.length && (wireRole(raw[head]) === 'system' || wireRole(raw[head]) === 'developer')) head++;
+    let cut = Math.max(head, raw.length - (MAX_WIRE_MESSAGES - head));
+    // Tool results of a dropped assistant call would be orphaned at the front.
+    while (cut < raw.length && wireRole(raw[cut]) === 'tool') cut++;
+    if (cut >= raw.length) return raw;
+    return [...raw.slice(0, head), ...raw.slice(cut)];
+}
+
 export function chatMessages(value: unknown, maxChars: number): Message[] {
-    assert(Array.isArray(value) && value.length <= 200, 400, 'MESSAGES', 'Messaggi non validi.');
-    return value.map(raw => {
+    assert(Array.isArray(value), 400, 'MESSAGES', 'Messaggi non validi.');
+    return trimMessages(value).map(raw => {
         const m = object(raw);
         const role = m.role === 'developer' ? 'system' : m.role;
         assert(role === 'system' || role === 'user' || role === 'assistant' || role === 'tool', 400, 'ROLE', 'Ruolo messaggio non valido.');

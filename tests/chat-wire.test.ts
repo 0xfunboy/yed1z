@@ -56,3 +56,32 @@ test('accepts a full 128-function editor registry, preserves schema and checks r
     assert.throws(() => generationOptions({ tool_choice: 'required' }), { code: 'TOOLS' });
     assert.throws(() => generationOptions({ parallel_tool_calls: 1 }), { code: 'TOOLS' });
 });
+
+test('trims the oldest exchanges of an oversized agent thread instead of rejecting it', () => {
+    const toolRound = (index: number) => [
+        { role: 'assistant', content: null, tool_calls: [
+            { type: 'function', id: `call_${index}`, function: { name: 'lookup', arguments: '{}' } },
+        ] },
+        { role: 'tool', tool_call_id: `call_${index}`, content: `result ${index}` },
+    ];
+    const thread = [
+        { role: 'developer', content: 'Stay helpful.' },
+        { role: 'user', content: 'Original request.' },
+        ...Array.from({ length: 140 }, (_, i) => toolRound(i)).flat(),
+        { role: 'user', content: 'Latest request.' },
+    ];
+    assert.ok(thread.length > 200);
+    const messages = chatMessages(thread, 2000);
+    assert.ok(messages.length <= 200);
+    assert.deepEqual(messages[0], { role: 'system', content: 'Stay helpful.' });
+    assert.deepEqual(messages[messages.length - 1], { role: 'user', content: 'Latest request.' });
+    const kept = new Set(messages.filter(message => message.role === 'tool').map(message => message.toolCallId));
+    for (const callId of kept) {
+        const parent = messages.find(message => message.toolCalls?.some(toolCall => toolCall.id === callId));
+        assert.ok(parent, `tool result ${callId} kept without its assistant tool call`);
+    }
+    // A thread whose trailing block alone cannot fit keeps every message and fails validation instead.
+    const oversized = chatMessages([...Array.from({ length: 260 }, (_, i) => ({ role: 'user', content: `m${i}` }))], 2000);
+    assert.equal(oversized.length, 200);
+    assert.equal(oversized[0].content, 'm60');
+});

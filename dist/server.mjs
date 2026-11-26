@@ -6831,9 +6831,22 @@ function messageContent(value2, role, maxChars) {
   const content2 = str(parts.map((part) => part.type === "text" ? part.text : "").join(""), "Messaggio", maxChars, true);
   return parts.some((part) => part.type === "image_url") ? { content: content2, contentParts: parts } : { content: content2 };
 }
+var MAX_WIRE_MESSAGES = 200;
+function wireRole(value2) {
+  return value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2.role : void 0;
+}
+function trimMessages(raw) {
+  if (raw.length <= MAX_WIRE_MESSAGES) return raw;
+  let head = 0;
+  while (head < raw.length && (wireRole(raw[head]) === "system" || wireRole(raw[head]) === "developer")) head++;
+  let cut = Math.max(head, raw.length - (MAX_WIRE_MESSAGES - head));
+  while (cut < raw.length && wireRole(raw[cut]) === "tool") cut++;
+  if (cut >= raw.length) return raw;
+  return [...raw.slice(0, head), ...raw.slice(cut)];
+}
 function chatMessages(value2, maxChars) {
-  assert(Array.isArray(value2) && value2.length <= 200, 400, "MESSAGES", "Messaggi non validi.");
-  return value2.map((raw) => {
+  assert(Array.isArray(value2), 400, "MESSAGES", "Messaggi non validi.");
+  return trimMessages(value2).map((raw) => {
     const m = object(raw);
     const role = m.role === "developer" ? "system" : m.role;
     assert(role === "system" || role === "user" || role === "assistant" || role === "tool", 400, "ROLE", "Ruolo messaggio non valido.");
