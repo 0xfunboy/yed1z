@@ -20,7 +20,7 @@ __export(local_telemetry_exports, {
   gpuSysfs: () => gpuSysfs,
   readHwmon: () => readHwmon
 });
-import { readFile, readdir as readdir2, statfs } from "node:fs/promises";
+import { readFile, readdir as readdir3, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -34,7 +34,7 @@ async function value(file, divisor = 1) {
 }
 async function dirs(root) {
   try {
-    return await readdir2(root);
+    return await readdir3(root);
   } catch {
     return [];
   }
@@ -228,6 +228,8 @@ var init_local_telemetry = __esm({
 import { readFile as readFile2 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
+import path6 from "node:path";
+import os3 from "node:os";
 
 // src/execution/workspace.ts
 import path from "node:path";
@@ -284,9 +286,9 @@ var Workspace = class {
       cursor = path.join(cursor, part);
       try {
         if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
-      } catch (error) {
-        if (missing && error.code === "ENOENT") break;
-        throw error;
+      } catch (error2) {
+        if (missing && error2.code === "ENOENT") break;
+        throw error2;
       }
     }
     return target;
@@ -353,8 +355,8 @@ var Workspace = class {
     let before;
     try {
       before = await this.read(relative);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+    } catch (error2) {
+      if (error2.code !== "ENOENT") throw error2;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
     await mkdir(path.dirname(target), { recursive: true });
@@ -434,13 +436,14 @@ async function workspaceDigest(workspace, files) {
 }
 
 // src/execution/local.ts
-import { lstat as lstat2, mkdir as mkdir2, realpath as realpath2 } from "node:fs/promises";
-import path2 from "node:path";
+import { lstat as lstat3, mkdir as mkdir3, realpath as realpath2 } from "node:fs/promises";
+import path3 from "node:path";
 
 // src/execution/process.ts
 import { spawn } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 var MAX_OUTPUT = 96e3;
+var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
   const env = {};
   for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
@@ -457,13 +460,18 @@ async function runProcess(argv, options) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 18e5) throw new Error("Invalid execution timeout.");
   return await new Promise((resolve, reject) => {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const child = spawn(argv[0], argv.slice(1), {
+    const environment = cleanEnvironment();
+    for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
+      if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
+      environment[key] = value2;
+    }
+    const child = spawn(options.onProcess ? process.execPath : argv[0], options.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv)] : argv.slice(1), {
       cwd: options.cwd,
       shell: false,
-      env: cleanEnvironment(),
+      env: environment,
       windowsHide: true,
       detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe", "pipe"]
     });
     let output = "", size = 0, timedOut = false, cancelled = false, stopping = false;
     const digest = createHash2("sha256");
@@ -505,16 +513,36 @@ async function runProcess(argv, options) {
       clearTimeout(timer);
       options.signal.removeEventListener("abort", onAbort);
     };
+    child.on("spawn", () => {
+      const gate = child.stdio[3];
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "started" });
+        gate.end(options.onProcess ? "execute" : void 0);
+      } catch (error2) {
+        gate.end();
+        cleanup();
+        stop();
+        reject(error2);
+      }
+    });
+    child.stdio[3]?.on("error", () => {
+    });
     child.stdout.on("data", append);
     child.stderr.on("data", append);
     child.stdin.on("error", () => {
     });
-    child.on("error", (error) => {
+    child.on("error", (error2) => {
       cleanup();
-      reject(error);
+      reject(error2);
     });
     child.on("close", (code, signal) => {
       cleanup();
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "closed" });
+      } catch (error2) {
+        reject(error2);
+        return;
+      }
       resolve({
         ok: code === 0 && !timedOut && !cancelled,
         output,
@@ -533,6 +561,109 @@ async function runProcess(argv, options) {
   });
 }
 
+// src/execution/artifacts.ts
+import { createHash as createHash3 } from "node:crypto";
+import { constants as constants2 } from "node:fs";
+import { chmod, lstat as lstat2, mkdir as mkdir2, mkdtemp, open as open2, readdir as readdir2, rm, writeFile } from "node:fs/promises";
+import path2 from "node:path";
+import os from "node:os";
+var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
+function excluded(relative) {
+  const parts = relative.split("/");
+  return parts.some((part) => SKIP.has(part)) || protectedPath(parts.map((part) => ["dist", "build", ".next"].includes(part) ? "__build_output__" : part).join("/"));
+}
+async function collect(root, signal, destination) {
+  const entries = [];
+  let bytes = 0;
+  async function visit(directory, depth) {
+    signal.throwIfAborted();
+    if (depth > 64) throw new Error("Artifact exceeds the maximum directory depth.");
+    for (const name of (await readdir2(directory)).sort()) {
+      signal.throwIfAborted();
+      const absolute = path2.join(directory, name), relative = path2.relative(root, absolute).split(path2.sep).join("/");
+      if (excluded(relative)) continue;
+      if (entries.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
+      const before = await lstat2(absolute), copied = destination ? path2.join(destination, relative) : void 0;
+      if (before.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link (${relative}); materialize its intended content before verification.`);
+      if (before.isDirectory()) {
+        entries.push({ path: relative, kind: "directory" });
+        if (copied) await mkdir2(copied, { mode: 448 });
+        await visit(absolute, depth + 1);
+        continue;
+      }
+      if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
+      bytes += before.size;
+      if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
+      const source = await open2(absolute, constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0));
+      const output = copied ? await open2(copied, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY, 384) : void 0;
+      try {
+        const opened = await source.stat();
+        if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
+        const digest2 = createHash3("sha256");
+        let readBytes = 0;
+        if (before.size) {
+          for await (const raw of source.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
+            const chunk = raw;
+            digest2.update(chunk);
+            readBytes += chunk.length;
+            if (output) {
+              let offset = 0;
+              while (offset < chunk.length) {
+                const part = await output.write(chunk, offset, chunk.length - offset);
+                if (!part.bytesWritten) throw new Error("Artifact copy was incomplete.");
+                offset += part.bytesWritten;
+              }
+            }
+          }
+        }
+        const after = await lstat2(absolute), descriptor = await source.stat();
+        if (readBytes !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || descriptor.ctimeMs !== before.ctimeMs || after.mode !== before.mode) {
+          throw new Error("Artifact changed while its immutable snapshot was being prepared. Reverify.");
+        }
+        entries.push({ path: relative, kind: "file", sha256: digest2.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
+        if (output) {
+          await output.sync();
+          await output.chmod(292 | before.mode & 73);
+        }
+      } finally {
+        await source.close();
+        await output?.close();
+      }
+    }
+  }
+  await visit(root, 0);
+  const digest = createHash3("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
+  return { schema: 1, digest, entries, bytes };
+}
+async function artifactManifest(root, signal) {
+  return collect(root, signal);
+}
+async function stageArtifact(root, signal) {
+  const parent = await mkdtemp(path2.join(os.tmpdir(), "yed1z-artifact-"));
+  await chmod(parent, 448);
+  const stagedRoot = path2.join(parent, "content"), manifestPath = path2.join(parent, "manifest.json");
+  await mkdir2(stagedRoot, { mode: 448 });
+  const dispose = async () => {
+    async function thaw(directory) {
+      await chmod(directory, 448);
+      for (const entry of await readdir2(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path2.join(directory, entry.name));
+    }
+    await thaw(parent).catch(() => {
+    });
+    await rm(parent, { recursive: true, force: true });
+  };
+  try {
+    const manifest = await collect(root, signal, stagedRoot);
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
+    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path2.join(stagedRoot, entry.path), 365);
+    await chmod(stagedRoot, 365);
+    return { root: stagedRoot, manifestPath, manifest, dispose };
+  } catch (error2) {
+    await dispose();
+    throw error2;
+  }
+}
+
 // src/execution/local.ts
 function recipe(request, id) {
   const value2 = request.target.commands.find((item) => item.id === id);
@@ -549,18 +680,26 @@ function recipeDigest(target, kind, recipeId) {
   const deployment = target.deployments?.find((item) => item.id === recipeId);
   if (!deployment) throw new Error("Deployment recipe is not configured for this target.");
   const health = deployment.health;
-  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3]));
+  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3, deployment.artifact, health.version]));
 }
-async function runRecipe(request, workspace, command) {
-  const cwd = await workspace.resolve(command.cwd ?? ".");
+async function runRecipe(request, workspace, command, artifactEnvironment) {
+  await request.assertWritable?.();
+  let cwd;
+  if (artifactEnvironment) {
+    const relative = command.cwd ?? ".";
+    if (path3.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
+    cwd = await realpath2(path3.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path3.sep) || !(await lstat3(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
+  } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
-  const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs });
+  const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
   return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
 }
 async function approval(request, kind, title, detail) {
   request.signal.throwIfAborted();
   const allowed = await request.approve({ kind, title, detail, targetId: request.target.id, workspace: request.workspace ?? ".", digest: sha256(detail) });
   request.signal.throwIfAborted();
+  if (allowed) await request.assertWritable?.();
   return allowed === true;
 }
 function result(request, startedAt, output, data) {
@@ -573,28 +712,29 @@ async function revision(workspace) {
   const git = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
   const gitCommit = git?.ok && /^[0-9a-f]{40,64}$/u.test(git.output.trim()) ? git.output.trim() : void 0;
   const digest = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
-  return { digest, gitCommit };
+  return { digest, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
 async function executeLocal(request) {
   request.signal.throwIfAborted();
   const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request.operation;
+  if (["prepare", "write", "command", "verify", "deploy"].includes(op.kind)) await request.assertWritable?.();
   if (op.kind === "telemetry") {
     const { collectLocalTelemetry: collectLocalTelemetry2 } = await Promise.resolve().then(() => (init_local_telemetry(), local_telemetry_exports));
     const data = await collectLocalTelemetry2(request.signal);
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path2.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    if (!path3.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
     const base = await realpath2(request.target.workspaceRoot);
-    if (!(await lstat2(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
+    if (!(await lstat3(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
     let exists = false;
     try {
-      const entry = await lstat2(destination);
+      const entry = await lstat3(destination);
       if (!entry.isDirectory()) throw new Error("Project workspace is not a directory.");
       exists = true;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+    } catch (error2) {
+      if (error2.code !== "ENOENT") throw error2;
     }
     if (exists) return result(request, startedAt, "Workspace already available.", { targetId: request.target.id, workspace: relative, created: false });
     const detail = `Target: ${request.target.id}
@@ -602,7 +742,7 @@ Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
     if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
     await guard.resolve(relative, true);
-    await mkdir2(destination, { recursive: true, mode: 448 });
+    await mkdir3(destination, { recursive: true, mode: 448 });
     await guard.resolve(relative);
     return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
   }
@@ -626,9 +766,9 @@ The operator-configured parent must already exist.`;
       const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
       return result(request, startedAt, "Delivery file read.", { content, sha256: sha });
-    } catch (error) {
-      if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
-      throw error;
+    } catch (error2) {
+      if (error2.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
+      throw error2;
     }
   }
   if (op.kind === "read") {
@@ -649,7 +789,7 @@ The operator-configured parent must already exist.`;
           if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
           if (matches.length >= 100) break;
         }
-      } catch (error) {
+      } catch (error2) {
         request.signal.throwIfAborted();
       }
       if (matches.length >= 100) break;
@@ -662,8 +802,8 @@ The operator-configured parent must already exist.`;
     let before;
     try {
       before = await workspace.read(op.path);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+    } catch (error2) {
+      if (error2.code !== "ENOENT") throw error2;
     }
     if (before !== void 0 && op.expectedSha256 === void 0) throw new Error("Modifying an existing file requires expectedSha256 from read_file.");
     if (op.expectedSha256 !== void 0 && op.expectedSha256 !== sha256(before ?? "")) throw new Error("File hash changed. Read the current file before editing.");
@@ -695,7 +835,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path3, sha2562]) => ({ path: path3, beforeSha256: before.get(path3) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path7, sha2562]) => ({ path: path7, beforeSha256: before.get(path7) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -708,43 +848,55 @@ Directory: ${command.cwd ?? "."}`)) return denied();
   }
   throw new Error("Unsupported operation.");
 }
-async function checkHealth(request, deployment) {
+function validateHealthVersion(deployment) {
+  const version = deployment.health.version;
+  if (!version || Boolean(version.header) === Boolean(version.jsonField)) throw new Error("Deployment health requires exactly one artifact version header or JSON field. Upgrade the recipe before deploying.");
+  if (version.header && !/^[a-zA-Z0-9-]{1,100}$/u.test(version.header)) throw new Error("Invalid deployment version header.");
+  if (version.jsonField && (!/^[a-zA-Z0-9_.-]{1,200}$/u.test(version.jsonField) || version.jsonField.split(".").some((part) => ["__proto__", "prototype", "constructor"].includes(part)))) throw new Error("Invalid deployment version JSON field.");
+}
+async function checkHealth(request, deployment, expectedArtifactDigest, once = false) {
   const health = deployment.health, url = new URL(health.url);
   if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.hash) throw new Error("Invalid operator-configured health URL.");
-  const attempts = Math.max(1, Math.min(10, health.attempts ?? 3));
-  let status, detail = "";
+  const attempts = once ? 1 : Math.max(1, Math.min(10, health.attempts ?? 3));
+  let status, detail = "", artifactDigest;
   for (let i = 0; i < attempts; i++) {
     request.signal.throwIfAborted();
+    artifactDigest = void 0;
     try {
       const response = await fetch(url, { redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
       status = response.status;
-      let matches = true;
-      if (health.expectedText) {
-        if (!response.body) matches = false;
-        else {
-          const reader = response.body.getReader(), decoder = new TextDecoder();
-          let text = "", bytes = 0;
-          try {
-            while (true) {
-              const part = await reader.read();
-              if (part.done) break;
-              bytes += part.value.byteLength;
-              if (bytes > 1e6) throw new Error("Health response too large.");
-              text += decoder.decode(part.value, { stream: true });
-            }
-            text += decoder.decode();
-            matches = text.includes(health.expectedText);
-          } finally {
-            await reader.cancel().catch(() => {
-            });
+      let text = "";
+      if (response.body && (health.expectedText || health.version?.jsonField)) {
+        const reader = response.body.getReader(), decoder = new TextDecoder();
+        let bytes = 0;
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            bytes += part.value.byteLength;
+            if (bytes > 1e6) throw new Error("Health response too large.");
+            text += decoder.decode(part.value, { stream: true });
           }
+          text += decoder.decode();
+        } finally {
+          await reader.cancel().catch(() => {
+          });
         }
       } else await response.body?.cancel();
-      if (status === (health.expectedStatus ?? 200) && matches) return { ok: true, status, output: `Health verified: HTTP ${status}.` };
-      detail = `Health mismatch: HTTP ${status}${!matches ? ", expected text absent" : ""}.`;
-    } catch (error) {
+      let reported = health.version?.header ? response.headers.get(health.version.header) : void 0;
+      if (health.version?.jsonField) {
+        let value2 = JSON.parse(text);
+        for (const key of health.version.jsonField.split(".")) value2 = value2 && typeof value2 === "object" && Object.prototype.hasOwnProperty.call(value2, key) ? value2[key] : void 0;
+        reported = value2;
+      }
+      artifactDigest = typeof reported === "string" && /^[a-f0-9]{64}$/u.test(reported) ? reported : void 0;
+      const matchesText = !health.expectedText || text.includes(health.expectedText);
+      const matchesVersion = Boolean(artifactDigest) && (!expectedArtifactDigest || artifactDigest === expectedArtifactDigest);
+      if (status === (health.expectedStatus ?? 200) && matchesText && matchesVersion) return { ok: true, status, artifactDigest, output: `Health verified: HTTP ${status}; artifact SHA256 ${artifactDigest}.` };
+      detail = `Health mismatch: HTTP ${status}${!matchesText ? ", expected text absent" : ""}${!matchesVersion ? ", artifact identity absent or different" : ""}.`;
+    } catch (error2) {
       request.signal.throwIfAborted();
-      detail = `Health check failed: ${error instanceof Error ? error.message : "request error"}`;
+      detail = `Health check failed: ${error2 instanceof Error ? error2.message : "request error"}`;
     }
     if (i + 1 < attempts) await new Promise((resolve, reject) => {
       const timer = setTimeout(done, 300);
@@ -758,15 +910,48 @@ async function checkHealth(request, deployment) {
         reject(request.signal.reason);
       }
       request.signal.addEventListener("abort", abort, { once: true });
+      if (request.signal.aborted) abort();
     });
   }
-  return { ok: false, status, output: detail };
+  return { ok: false, status, output: detail, artifactDigest };
+}
+async function releaseStep(request, workspace, deployment, phase, recipeId, index, environment) {
+  const step = { id: `${phase}:${index}:${recipeId}`, phase, recipeId, state: "running", startedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  await request.assertWritable?.();
+  await request.recordStep?.(step);
+  try {
+    const result2 = await runRecipe(request, workspace, recipe(request, recipeId), environment);
+    for (const evidence of result2.evidence) {
+      evidence.stepId = step.id;
+      evidence.operationId = request.operationId;
+      evidence.artifactDigest = environment.YED1Z_ARTIFACT_DIGEST;
+    }
+    step.state = result2.evidence.some((item) => item.cancelled || item.timedOut) ? "uncertain" : result2.ok ? "succeeded" : "failed";
+    step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    step.evidence = result2.evidence;
+    await request.recordStep?.(step);
+    return result2;
+  } catch (error2) {
+    step.state = "uncertain";
+    step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await request.recordStep?.(step);
+    throw Object.assign(new Error(`Release step ${step.id} has an uncertain outcome: ${error2 instanceof Error ? error2.message : "execution error"}`), { code: "EXECUTION_UNCERTAIN" });
+  }
 }
 async function deploy(request, workspace, deployment, startedAt) {
   if (!deployment.verify.length || !deployment.steps.length) throw new Error("A deployment requires verification and deployment steps.");
+  if (deployment.artifact?.mode !== "snapshot") throw new Error('Deployment recipe must select artifact.mode="snapshot" and consume the approved artifact from its working directory.');
+  validateHealthVersion(deployment);
+  const operation = request.operation.kind === "deploy" ? request.operation : void 0;
+  if (operation?.expectedWorkspaceDigest && !operation.expectedArtifactDigest) throw new Error("The old verification receipt has no artifact identity. Reverify with the RC2 runner before deploying.");
+  if (operation?.expectedArtifactDigest && !/^[a-f0-9]{64}$/u.test(operation.expectedArtifactDigest)) throw new Error("Invalid approved artifact digest.");
   for (const id of deployment.verify) if (!recipe(request, id).verification) throw new Error("Deployment verification recipes must be explicitly marked verification.");
   for (const id of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request, id);
   const evidence = [], output = [];
+  const before = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && before.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && before.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: "Source or compiled artifact changed after verification. Reverify the candidate before releasing.", evidence };
+  }
   for (const id of deployment.verify) {
     const verified = await runRecipe(request, workspace, recipe(request, id));
     evidence.push(...verified.evidence);
@@ -774,63 +959,325 @@ async function deploy(request, workspace, deployment, startedAt) {
 ${verified.output}`);
     if (!verified.ok) return { ok: false, output: output.join("\n"), evidence };
   }
-  const expectedDigest = request.operation.kind === "deploy" ? request.operation.expectedWorkspaceDigest : void 0;
-  const detail = `Target: ${request.target.id}
+  const source = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && source.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: "Verification rebuilt a different source or artifact. A new verification receipt and approval are required.", evidence };
+  }
+  const staged = await stageArtifact(workspace.root, request.signal);
+  let effectDispatched = false;
+  try {
+    if (staged.manifest.digest !== source.artifactDigest) return { ok: false, output: "Artifact changed while staging. No deployment step ran.", evidence };
+    const previous = await checkHealth(request, deployment, void 0, true);
+    const previousArtifactDigest = previous.ok ? previous.artifactDigest : void 0;
+    const detail = `Target: ${request.target.id}
 Workspace: ${request.workspace ?? "."}
 Release: ${deployment.label}
-Workspace digest: ${expectedDigest ?? "not specified"}
+Source SHA256: ${source.digest}
+Artifact SHA256: ${staged.manifest.digest}
+Files: ${staged.manifest.entries.filter((entry) => entry.kind === "file").length}; bytes: ${staged.manifest.bytes}
+Previous running artifact: ${previousArtifactDigest ?? "not attested"}
 Verification passed: ${deployment.verify.join(", ")}
 Steps: ${deployment.steps.map((id) => JSON.stringify(recipe(request, id).argv)).join("\n")}
 Health: ${deployment.health.url}
-Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured"}`;
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: "Workspace changed after verification. Reverify the new revision before releasing.", evidence };
-  }
-  if (!await approval(request, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: "Workspace changed during release approval. No deployment step ran.", evidence };
-  }
-  let ok = true, healthStatus, rollback = "not-needed";
-  try {
-    for (const id of deployment.steps) {
-      const step = await runRecipe(request, workspace, recipe(request, id));
+Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured"}
+Deployment commands consume the frozen artifact snapshot, not the mutable checkout.`;
+    if (!await approval(request, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
+    const current = await revision(workspace);
+    if (current.digest !== source.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: "Source or compiled artifact changed during release approval. No deployment step ran.", evidence };
+    const environment = {
+      YED1Z_ARTIFACT_ROOT: staged.root,
+      YED1Z_ARTIFACT_DIGEST: staged.manifest.digest,
+      YED1Z_ARTIFACT_MANIFEST: staged.manifestPath,
+      YED1Z_PREVIOUS_ARTIFACT_DIGEST: previousArtifactDigest ?? ""
+    };
+    const frozen = new Workspace(staged.root, request.signal);
+    let ok = true, health, rollbackHealth;
+    let rollback = "not-needed";
+    for (const [index, id] of deployment.steps.entries()) {
+      if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
+      effectDispatched = true;
+      const step = await releaseStep(request, frozen, deployment, "deploy", id, index, environment);
       evidence.push(...step.evidence);
       output.push(`[deploy ${id}]
 ${step.output}`);
+      if (step.evidence.some((item) => item.cancelled || item.timedOut)) return { ok: false, output: output.join("\n") + "\nRelease interrupted; reconcile termination before rollback or retry.", evidence };
       if (!step.ok) {
         ok = false;
         break;
       }
     }
+    if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
     if (ok) {
-      const health = await checkHealth(request, deployment);
+      health = await checkHealth(request, deployment, staged.manifest.digest);
       ok = health.ok;
-      healthStatus = health.status;
       output.push(health.output);
     }
-  } catch (error) {
-    ok = false;
-    output.push(error instanceof Error ? error.message : "Deployment interrupted.");
-  }
-  if (!ok) {
-    rollback = deployment.rollback?.length ? "succeeded" : "not-configured";
-    const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request, signal: cleanupSignal };
-    for (const id of deployment.rollback ?? []) {
-      try {
-        const step = await runRecipe(cleanup, new Workspace(workspace.root, cleanupSignal), recipe(request, id));
+    if (!ok) {
+      rollback = deployment.rollback?.length ? "unverified" : "not-configured";
+      const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request, signal: cleanupSignal };
+      let stepsOk = true;
+      for (const [index, id] of (deployment.rollback ?? []).entries()) {
+        const step = await releaseStep(cleanup, new Workspace(staged.root, cleanupSignal), deployment, "rollback", id, index, environment);
         evidence.push(...step.evidence);
         output.push(`[rollback ${id}]
 ${step.output}`);
-        if (!step.ok) rollback = "failed";
-      } catch (error) {
-        rollback = "failed";
-        output.push(`Rollback error: ${error instanceof Error ? error.message : "unknown"}`);
+        if (!step.ok) stepsOk = false;
+        if (step.evidence.some((item) => item.cancelled || item.timedOut)) break;
       }
+      if (deployment.rollback?.length && stepsOk) {
+        if (previousArtifactDigest) {
+          rollbackHealth = await checkHealth(cleanup, deployment, previousArtifactDigest);
+          output.push(`[rollback health]
+${rollbackHealth.output}`);
+          rollback = rollbackHealth.ok ? "succeeded" : "failed";
+        } else output.push("Rollback commands completed, but the previous artifact identity was unknown; restoration is not attested.");
+      } else if (deployment.rollback?.length) rollback = "failed";
+    }
+    evidence.push({
+      kind: "deployment",
+      targetId: request.target.id,
+      workspace: request.workspace ?? ".",
+      recipeId: deployment.id,
+      startedAt,
+      finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      healthStatus: health?.status,
+      healthUrl: deployment.health.url,
+      rollback,
+      cancelled: request.signal.aborted,
+      artifactDigest: staged.manifest.digest,
+      sourceDigest: source.digest,
+      healthArtifactDigest: health?.artifactDigest,
+      previousArtifactDigest,
+      rollbackArtifactDigest: rollbackHealth?.artifactDigest,
+      operationId: request.operationId
+    });
+    return { ok, output: output.join("\n").slice(-96e3), evidence, data: { artifact: staged.manifest, source, previousArtifactDigest } };
+  } catch (error2) {
+    if (effectDispatched) throw Object.assign(new Error(`Deployment outcome requires reconciliation: ${error2 instanceof Error ? error2.message : "interrupted"}`), { code: "EXECUTION_UNCERTAIN" });
+    throw error2;
+  } finally {
+    await staged.dispose();
+  }
+}
+
+// src/resource-quarantine.ts
+import path4 from "node:path";
+import os2 from "node:os";
+import { realpath as realpath3 } from "node:fs/promises";
+async function canonicalLocal(candidate) {
+  const missing = [];
+  let current = candidate;
+  for (; ; ) {
+    try {
+      return path4.join(await realpath3(current), ...missing.reverse());
+    } catch (error2) {
+      if (!["ENOENT", "ENOTDIR"].includes(String(error2.code))) throw error2;
+      const parent = path4.dirname(current);
+      if (parent === current) throw error2;
+      missing.push(path4.basename(current));
+      current = parent;
     }
   }
-  evidence.push({ kind: "deployment", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: deployment.id, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), healthStatus, healthUrl: deployment.health.url, rollback, cancelled: request.signal.aborted });
-  return { ok, output: output.join("\n").slice(-96e3), evidence };
 }
+async function canonicalWorkspaceResource(target, workspace = ".") {
+  if (!path4.isAbsolute(target.workspaceRoot) || path4.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+    throw new Error("Invalid configured workspace resource.");
+  }
+  const root = path4.resolve(target.workspaceRoot), destination = path4.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root + path4.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os2.hostname()}` : `node:${target.nodeId}`);
+  if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path4.posix.normalize(destination) };
+}
+function workspaceResourcesOverlap(a, b) {
+  if (a.machineId !== b.machineId) return false;
+  const left = path4.posix.normalize(a.path), right = path4.posix.normalize(b.path);
+  return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
+}
+
+// src/execution/runner-journal.ts
+import { DatabaseSync } from "node:sqlite";
+import { chmodSync, mkdirSync, realpathSync } from "node:fs";
+import path5 from "node:path";
+
+// src/execution/process-identity.ts
+import { readFileSync, readdirSync } from "node:fs";
+function processIdentity(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8"), tail = stat.slice(stat.lastIndexOf(") ") + 2).trim().split(/\s+/u);
+    return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() + ":" + tail[19];
+  } catch {
+    return void 0;
+  }
+}
+function processStillRunning(pid, identity) {
+  try {
+    process.kill(pid, 0);
+  } catch (cause) {
+    return cause.code === "EPERM";
+  }
+  const current = processIdentity(pid);
+  return !identity || !current || identity === current;
+}
+function processGroupStillRunning(groupId) {
+  if (process.platform === "linux") {
+    try {
+      for (const entry of readdirSync("/proc")) {
+        if (!/^\d+$/u.test(entry)) continue;
+        try {
+          const stat = readFileSync(`/proc/${entry}/stat`, "utf8"), tail = stat.slice(stat.lastIndexOf(") ") + 2).trim().split(/\s+/u);
+          if (Number(tail[2]) === groupId && tail[0] !== "Z" && tail[0] !== "X") return true;
+        } catch {
+        }
+      }
+      return false;
+    } catch {
+    }
+  }
+  try {
+    process.kill(process.platform === "win32" ? groupId : -groupId, 0);
+    return true;
+  } catch (cause) {
+    return cause.code === "EPERM";
+  }
+}
+
+// src/execution/runner-journal.ts
+function validOperationId(value2) {
+  return typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,120}$/u.test(value2);
+}
+function error(code, message) {
+  return Object.assign(new Error(message), { code, effectDispatched: false });
+}
+var RunnerJournal = class {
+  db;
+  constructor(directory, workspaceRoots) {
+    if (!path5.isAbsolute(directory)) throw new Error("Runner state directory must be absolute.");
+    mkdirSync(directory, { recursive: true, mode: 448 });
+    const canonical = realpathSync(directory);
+    for (const configured of workspaceRoots) {
+      const root = realpathSync(configured);
+      if (canonical === root || canonical.startsWith(root + path5.sep)) throw new Error("Runner state must be outside every editable workspace root.");
+    }
+    chmodSync(canonical, 448);
+    const filename = path5.join(canonical, "receipts.sqlite");
+    this.db = new DatabaseSync(filename);
+    chmodSync(filename, 384);
+    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);");
+  }
+  close() {
+    this.db.close();
+  }
+  transaction(fn) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result2 = fn();
+      this.db.exec("COMMIT");
+      return result2;
+    } catch (cause) {
+      this.db.exec("ROLLBACK");
+      throw cause;
+    }
+  }
+  get(operationId) {
+    if (!validOperationId(operationId)) throw error("RUNNER_REQUEST", "Invalid durable operation ID.");
+    const row = this.db.prepare("SELECT body FROM receipts WHERE operation_id=?").get(operationId);
+    return row ? JSON.parse(row.body) : void 0;
+  }
+  put(receipt) {
+    this.db.prepare("INSERT INTO receipts(operation_id,state,machine_id,workspace_path,body) VALUES(?,?,?,?,?) ON CONFLICT(operation_id) DO UPDATE SET state=excluded.state,machine_id=excluded.machine_id,workspace_path=excluded.workspace_path,body=excluded.body").run(receipt.operationId, receipt.state, receipt.resource.machineId, receipt.resource.path, JSON.stringify(receipt));
+  }
+  fence(generation) {
+    if (!Number.isSafeInteger(generation) || generation < 1) throw error("RUNNER_GENERATION", "Invalid controller generation.");
+    this.db.prepare("INSERT INTO controller(id,generation) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation WHERE controller.generation<=excluded.generation").run(generation);
+    const current = this.db.prepare("SELECT generation FROM controller WHERE id=1").get().generation;
+    if (generation < current) throw error("RUNNER_FENCED", "This coordinator generation has been superseded.");
+  }
+  admit(operationId, target, workspace, operation, resource, generation) {
+    if (!validOperationId(operationId)) throw error("RUNNER_REQUEST", "Protocol 2 requires a durable operation ID.");
+    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, operation, generation]));
+    return this.transaction(() => {
+      this.fence(generation);
+      const existing = this.get(operationId);
+      if (existing) {
+        if (existing.requestDigest !== requestDigest) throw error("RUNNER_ID_CONFLICT", "Operation ID already names a different request or recipe.");
+        if (["succeeded", "failed", "denied"].includes(existing.state) && existing.result) return { receipt: existing, replay: true };
+        throw error("REMOTE_UNCERTAIN", "This operation has already been dispatched. Inspect its durable receipt; it will not be executed again.");
+      }
+      for (const row of this.db.prepare("SELECT operation_id,machine_id,workspace_path FROM receipts WHERE machine_id=? AND state IN ('running','uncertain')").all(resource.machineId)) {
+        if (workspaceResourcesOverlap(resource, { machineId: row.machine_id, path: row.workspace_path })) {
+          throw error("RESOURCE_QUARANTINED", `Execution resource is reserved or uncertain (${row.operation_id}). Inspect and reconcile its receipt.`);
+        }
+      }
+      const time = (/* @__PURE__ */ new Date()).toISOString();
+      const receipt = { protocol: 2, operationId, requestDigest, resource, generation, state: "running", runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      this.put(receipt);
+      return { receipt, replay: false };
+    });
+  }
+  process(operationId, event) {
+    this.transaction(() => {
+      const receipt = this.get(operationId);
+      if (!receipt || receipt.state !== "running") throw error("RUNNER_RECEIPT_STATE", "No running operation for this process.");
+      if (event.state === "started") this.fence(receipt.generation);
+      const entry = (receipt.processes ??= []).find((item) => item.pid === event.pid);
+      if (event.state === "started") {
+        if (entry) throw error("RUNNER_PROCESS_REPLAY", "A process ID cannot be registered twice within one operation.");
+        receipt.processes.push({ pid: event.pid, identity: processIdentity(event.pid), startedAt: (/* @__PURE__ */ new Date()).toISOString() });
+      } else if (entry) entry.closedAt = (/* @__PURE__ */ new Date()).toISOString();
+      receipt.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      this.put(receipt);
+    });
+  }
+  step(operationId, step) {
+    this.transaction(() => {
+      const receipt = this.get(operationId);
+      if (!receipt || receipt.state !== "running") throw error("RUNNER_RECEIPT_STATE", "No running operation for this release step.");
+      this.fence(receipt.generation);
+      const index = receipt.steps.findIndex((item) => item.id === step.id);
+      if (index >= 0) {
+        if (receipt.steps[index].state !== "running") throw error("RUNNER_STEP_REPLAY", "A completed release step cannot be replayed.");
+        receipt.steps[index] = step;
+      } else {
+        if (step.state !== "running") throw error("RUNNER_STEP_STATE", "Persist the release step intent before its result.");
+        receipt.steps.push(step);
+      }
+      receipt.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      this.put(receipt);
+    });
+  }
+  finish(operationId, result2, failure) {
+    return this.transaction(() => {
+      const receipt = this.get(operationId);
+      if (!receipt || receipt.state !== "running") throw error("RUNNER_RECEIPT_STATE", "No running operation to finish.");
+      receipt.state = failure || result2?.evidence.some((item) => item.cancelled || item.timedOut) || receipt.steps.some((step) => step.state === "uncertain") || receipt.processes?.some((item) => processGroupStillRunning(item.pid)) ? "uncertain" : result2?.denied ? "denied" : result2?.ok ? "succeeded" : "failed";
+      receipt.result = result2;
+      receipt.error = failure instanceof Error ? failure.message.slice(0, 2e3) : failure ? String(failure).slice(0, 2e3) : void 0;
+      receipt.finishedAt = receipt.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      for (const step of receipt.steps) if (step.state === "running") step.state = "uncertain";
+      this.put(receipt);
+      return receipt;
+    });
+  }
+  reconcile(operation) {
+    if (operation.executorStopped !== true || !["applied", "not_applied", "rolled_back"].includes(operation.outcome) || !operation.actorId || typeof operation.note !== "string" || operation.note.trim().length < 8 || operation.note.length > 12e3) throw error("RUNNER_RECONCILIATION", "Explicit executor stop confirmation, actor and observed evidence are required.");
+    return this.transaction(() => {
+      const receipt = this.get(operation.operationId);
+      if (!receipt) throw error("RUNNER_NOT_FOUND", "No receipt exists for that operation.");
+      if (receipt.state === "reconciled") {
+        if (receipt.reconciliation?.outcome === operation.outcome) return receipt;
+        throw error("RUNNER_RECEIPT_STATE", "This operation has already been reconciled with a different observed outcome.");
+      }
+      if (receipt.state === "succeeded" && operation.outcome !== "applied" || receipt.state === "denied" && operation.outcome !== "not_applied") throw error("RUNNER_RECEIPT_STATE", "Observed outcome conflicts with the durable completed receipt.");
+      if (processStillRunning(receipt.runnerPid, receipt.processIdentity) || receipt.processes?.some((item) => processGroupStillRunning(item.pid))) throw error("RUNNER_STILL_RUNNING", "The original runner or a recorded child process group is still alive. Stop or fence every executor before reconciliation.");
+      if (["running", "uncertain"].includes(receipt.state)) receipt.state = "reconciled";
+      receipt.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      receipt.reconciliation = { outcome: operation.outcome, note: operation.note.trim(), actorId: operation.actorId, executorStopped: true, decidedAt: receipt.updatedAt };
+      this.put(receipt);
+      return receipt;
+    });
+  }
+};
 
 // src/execution/runner.ts
 async function startRunner(argv = process.argv.slice(2)) {
@@ -842,8 +1289,10 @@ async function startRunner(argv = process.argv.slice(2)) {
   const configured = config.targets?.find((target2) => target2.id === argv[targetIndex + 1]);
   if (!configured) throw new Error("Execution target not present in the node configuration.");
   const target = { ...configured, kind: "local" };
+  const generation = configured.runnerGeneration ?? 1;
+  if (!Number.isSafeInteger(generation) || generation < 1) throw new Error("Invalid configured runner generation.");
   const controller = new AbortController();
-  let started = false, finished = false;
+  let started = false, finished = false, negotiated = false;
   const pending = /* @__PURE__ */ new Map();
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
@@ -857,69 +1306,142 @@ async function startRunner(argv = process.argv.slice(2)) {
   rl.on("close", () => {
     if (!finished) cancel();
   });
-  await new Promise((resolve, reject) => {
-    rl.on("line", (line) => {
-      if (finished) return;
-      if (Buffer.byteLength(line) > 2e6) {
-        cancel();
-        reject(new Error("Runner frame exceeds limit."));
-        return;
-      }
-      let frame;
-      try {
-        const value2 = JSON.parse(line);
-        if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new Error("Invalid runner frame.");
-        frame = value2;
-      } catch (error) {
-        cancel();
-        reject(error);
-        return;
-      }
-      if (frame.type === "approval" && typeof frame.id === "string") {
-        pending.get(frame.id)?.(frame.approved === true);
-        return;
-      }
-      if (frame.type !== "start" || started) {
-        cancel();
-        reject(new Error("Expected exactly one start frame."));
-        return;
-      }
-      started = true;
-      if (typeof frame.workspace !== "string" || !frame.operation || typeof frame.operation !== "object") {
-        cancel();
-        reject(new Error("Invalid execution request."));
-        return;
-      }
-      const approve = (approval2) => new Promise((approvalResolve) => {
-        const id = randomUUID();
-        const cleanup = (allowed) => {
-          clearTimeout(timer);
-          pending.delete(id);
-          controller.signal.removeEventListener("abort", abort);
-          approvalResolve(allowed && !controller.signal.aborted);
-        };
-        const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), 3e5);
-        pending.set(id, cleanup);
-        controller.signal.addEventListener("abort", abort, { once: true });
-        send({ type: "approval", id, approval: approval2 });
-      });
-      void executeLocal({ target, workspace: frame.workspace, operation: frame.operation, signal: controller.signal, approve, onEvent: (event) => send({ type: "event", event }) }).then((result2) => {
+  let journal;
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path6.join(os3.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).map((item) => item.workspaceRoot));
+  try {
+    await new Promise((resolve, reject) => {
+      const complete = (result2) => {
         finished = true;
         send({ type: "result", result: result2 });
         rl.close();
         process.stdin.pause();
         resolve();
-      }).catch((error) => {
+      };
+      const fail = (cause) => {
         finished = true;
+        cancel();
         rl.close();
         process.stdin.pause();
-        reject(error);
+        reject(cause);
+      };
+      rl.on("line", (line) => {
+        if (finished) return;
+        if (Buffer.byteLength(line) > 2e6) {
+          fail(new Error("Runner frame exceeds limit."));
+          return;
+        }
+        let frame;
+        try {
+          const value2 = JSON.parse(line);
+          if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new Error("Invalid runner frame.");
+          frame = value2;
+        } catch (error2) {
+          fail(error2);
+          return;
+        }
+        if (frame.type === "approval" && typeof frame.id === "string") {
+          pending.get(frame.id)?.(frame.approved === true);
+          return;
+        }
+        if (frame.type === "hello" && !negotiated && !started) {
+          try {
+            if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error("Runner protocol or configured controller generation differs. Upgrade both ends before dispatch."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false });
+            getJournal().fence(generation);
+            negotiated = true;
+            send({ type: "hello", protocol: 2, generation, capabilities: ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts"] });
+          } catch (error2) {
+            fail(error2);
+          }
+          return;
+        }
+        if (frame.type !== "start" || started) {
+          fail(new Error("Expected exactly one start frame."));
+          return;
+        }
+        started = true;
+        if (typeof frame.workspace !== "string" || !frame.operation || typeof frame.operation !== "object") {
+          fail(new Error("Invalid execution request."));
+          return;
+        }
+        const operation = frame.operation, mutating = ["prepare", "write", "command", "verify", "deploy"].includes(operation.kind);
+        if (!negotiated && (mutating || ["receipt", "reconcile_receipt"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
+          fail(Object.assign(new Error("Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false }));
+          return;
+        }
+        const approve = (approval2) => new Promise((approvalResolve) => {
+          const id = randomUUID();
+          const cleanup = (allowed) => {
+            clearTimeout(timer);
+            pending.delete(id);
+            controller.signal.removeEventListener("abort", abort);
+            approvalResolve(allowed && !controller.signal.aborted);
+          };
+          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), 3e5);
+          pending.set(id, cleanup);
+          controller.signal.addEventListener("abort", abort, { once: true });
+          send({ type: "approval", id, approval: approval2 });
+          if (controller.signal.aborted) abort();
+        });
+        const workspace = frame.workspace;
+        void (async () => {
+          if (operation.kind === "receipt" || operation.kind === "reconcile_receipt") {
+            const receipt = operation.kind === "receipt" ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
+            complete({ ok: Boolean(receipt), output: receipt ? `Operation ${receipt.operationId}: ${receipt.state}` : "Operation receipt not found.", data: receipt ?? null, evidence: [] });
+            return;
+          }
+          let admitted = false;
+          const operationId = typeof frame.operationId === "string" ? frame.operationId : void 0;
+          try {
+            if (mutating) {
+              if (!validOperationId(operationId)) throw Object.assign(new Error("Mutating operations require a durable operation ID."), { code: "RUNNER_REQUEST", effectDispatched: false });
+              const admission = getJournal().admit(operationId, target, workspace, operation, await canonicalWorkspaceResource(target, workspace), generation);
+              if (admission.replay) {
+                complete({ ...admission.receipt.result, data: { result: admission.receipt.result?.data, receipt: { operationId, state: admission.receipt.state, replayed: true } } });
+                return;
+              }
+              admitted = true;
+            }
+            const result2 = await executeLocal({
+              target,
+              workspace,
+              operation,
+              operationId,
+              signal: controller.signal,
+              approve,
+              assertWritable: negotiated ? async () => {
+                getJournal().fence(generation);
+              } : void 0,
+              recordStep: admitted ? async (step) => {
+                getJournal().step(operationId, step);
+              } : void 0,
+              recordProcess: admitted ? (event) => {
+                getJournal().process(operationId, event);
+              } : void 0,
+              onEvent: (event) => send({ type: "event", event })
+            });
+            if (admitted) {
+              const receipt = getJournal().finish(operationId, result2);
+              if (receipt.state === "uncertain" && result2.ok) throw Object.assign(new Error("A command returned while a recorded process group is still alive. Reconcile the node before continuing."), { code: "REMOTE_UNCERTAIN" });
+            }
+            complete(result2);
+          } catch (error2) {
+            if (admitted) {
+              if (getJournal().get(operationId)?.state === "running") getJournal().finish(operationId, void 0, error2);
+              throw Object.assign(new Error(error2 instanceof Error ? error2.message : "Runner operation interrupted."), { code: "REMOTE_UNCERTAIN", effectDispatched: true });
+            }
+            throw error2;
+          }
+        })().catch(fail);
       });
     });
-  });
+  } finally {
+    process.removeListener("SIGTERM", cancel);
+    process.removeListener("SIGINT", cancel);
+    journal?.close();
+  }
 }
 
 // src/execution/runner-entry.ts
-startRunner().catch((error) => {
-  process.stdout.write(JSON.stringify({ type: "error", error: error instanceof Error ? error.message : "Runner failed." }) + "\n", () => process.exit(1));
+startRunner().catch((error2) => {
+  process.stdout.write(JSON.stringify({ type: "error", error: error2 instanceof Error ? error2.message : "Runner failed.", code: error2?.code, effectDispatched: error2?.effectDispatched }) + "\n", () => process.exit(1));
 });

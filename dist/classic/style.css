@@ -1863,6 +1863,7 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
 .swatch-other { background: var(--neon-amber); }
 .model-routes { display: grid; gap: 6px; }
 .model-routes h3 { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.model-routes .all-model-routes { display: inline-flex; margin-top: 8px; }
 #cuda-model-routes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(170px,100%),1fr)); gap: 5px; }
 .model-routes a { padding: 5px 7px; border: 1px solid var(--border-line); color: var(--neon-cyan); background: var(--bg-subpod); text-decoration: none; font-size: 11px; overflow-wrap: anywhere; }
 .model-routes a:hover { border-color: var(--neon-cyan); }

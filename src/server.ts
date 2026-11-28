@@ -1499,7 +1499,11 @@ export class Application {
             const kind = this.store.require<Provider>('provider', candidate.providerId).kind;
             return kind !== 'codex' && kind !== 'antigravity';
         }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
-        const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
+        // A single local generation can hold the hardware through a long prefill.
+        // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
+        const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
+        const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
+        const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
         const created = Math.floor(Date.now() / 1000);
         assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
         while (remaining.length) {
@@ -1550,10 +1554,13 @@ export class Application {
                 assert(compatible || (options.templateReasoningEffort === undefined && (options.enableThinking === undefined || kind === 'ollama')), 400, 'TEMPLATE', 'Il protocollo del modello non supporta queste opzioni di template.');
                 assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
                 assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
-                if (b.stream === true && !responses && preferences.strategy === 'pinned') {
-                    heartbeat = setInterval(comment, 10_000);
+                if (pinnedChatStream) {
+                    const intervalMs = 10_000;
+                    heartbeat = setInterval(comment, intervalMs);
                     heartbeat.unref();
                     signal.addEventListener('abort', stopHeartbeat, { once: true });
+                    // After a long queue wait, send the headers before the edge read deadline.
+                    if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
                 }
                 await this.catalog.activate(route.providerId, signal, status => {
                     if (!streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();

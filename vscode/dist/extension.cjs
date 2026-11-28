@@ -35,6 +35,17 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
+
+// web/transport-limits.ts
+function isConversationTransfer(method, path2) {
+  if (typeof path2 !== "string") return false;
+  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path2) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(path2);
+}
+function gatewayTimeoutMs(method, path2) {
+  return isConversationTransfer(method, path2) ? 3e5 : 12e4;
+}
+
+// vscode/src/extension.ts
 var vscode = __toESM(require("vscode"), 1);
 var import_node_crypto = require("node:crypto");
 var import_node_path = __toESM(require("node:path"), 1);
@@ -96,8 +107,20 @@ function apiPath(raw) {
     const eventPath = url.pathname === "/api/events" || /^\/api\/runs\/[a-zA-Z0-9_-]+\/events$/.test(url.pathname);
     const eventCursor = eventPath && fields.length === 1 && fields[0] === "after" && /^\d{1,15}$/.test(url.searchParams.get("after") ?? "");
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
-    const sourceHash = sourcePath && /^[a-f0-9]{64}$/i.test(url.searchParams.get("hash") ?? "") && url.searchParams.getAll("hash").length === 1 && (fields.length === 1 || fields.length === 2 && /^\d{1,10}$/.test(url.searchParams.get("revision") ?? ""));
-    if (!eventCursor && !sourceHash && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
+    const uniqueKeys = new Set(fields).size === fields.length;
+    const params = url.searchParams;
+    const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
+    const history = (url.pathname === "/api/runs" || url.pathname === "/api/evidence") && uniqueKeys && fields.every((field) => {
+      const value = params.get(field);
+      if (field === "cursor") return /^[a-zA-Z0-9_-]+$/.test(value);
+      if (field === "limit") return /^\d{1,4}$/.test(value) && Number(value) > 0 && Number(value) <= (url.pathname === "/api/runs" ? 200 : 1e3);
+      return (field === "projectId" || field === (url.pathname === "/api/runs" ? "conversationId" : "runId")) && /^[a-zA-Z0-9_-]+$/.test(value);
+    });
+    const journey = /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey(?:\/[a-zA-Z0-9_-]+(?:\/notes)?)?$/.test(url.pathname) && uniqueKeys && fields.every((field) => {
+      const value = params.get(field);
+      return field === "limit" && /^\d{1,3}$/.test(value) && Number(value) > 0 && Number(value) <= 100 || field === "cursor" && /^[a-zA-Z0-9_-]{1,1600}$/.test(value);
+    });
+    if (!eventCursor && !sourceHash && !history && !journey && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
@@ -178,10 +201,16 @@ var GatewayClient = class {
   }
   async request(method, path2, body, signal) {
     const target = apiPath(path2);
-    const delegateUpdate = method === "PUT" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/.test(target);
-    if (!delegateUpdate && !["GET", "POST", "PATCH", "DELETE"].includes(method)) throw new Error("Metodo API non consentito.");
+    const scopedPut = method === "PUT" && [
+      /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/,
+      /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
+      /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/,
+      /^\/api\/conversations\/[a-zA-Z0-9_-]+\/checkpoint$/
+    ].some((pattern) => pattern.test(target));
+    if (!scopedPut && !["GET", "POST", "PATCH", "DELETE"].includes(method)) throw new Error("Metodo API non consentito.");
     const text = method === "GET" ? void 0 : JSON.stringify(body ?? {});
-    if (text && Buffer.byteLength(text) > 3e6) throw new Error("Richiesta troppo grande.");
+    const limit = isConversationTransfer(method, target) ? 7 * 1024 * 1024 : 3e6;
+    if (text && Buffer.byteLength(text) > limit) throw new Error("Richiesta troppo grande.");
     return await fetch(this.endpoint + target, { method, signal, redirect: "error", headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json", "X-Client-App": "yed1z-vscode" }, ...text === void 0 ? {} : { body: text } });
   }
 };
@@ -312,7 +341,7 @@ var CommandView = class {
       return;
     }
     if (message.type !== "api" && message.type !== "downloadFile" || typeof message.id !== "string" || message.id.length > 120 || this.requests.has(message.id)) return;
-    const id = message.id, controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12e4);
+    const id = message.id, controller = new AbortController(), timer = setTimeout(() => controller.abort(), gatewayTimeoutMs(message.method, message.path));
     this.requests.set(id, controller);
     try {
       if (this.requests.size > 16) throw new Error("Troppe richieste contemporanee.");
@@ -334,8 +363,8 @@ var CommandView = class {
         return;
       }
       const method = typeof message.method === "string" ? message.method : "GET";
-      const personalAppearance = method === "PATCH" && endpointPath === "/api/me/appearance";
-      if (method !== "GET" && !vscode.workspace.isTrusted && endpointPath !== "/api/logout" && !personalAppearance) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
+      const personalPreference = method === "PATCH" && ["/api/me/appearance", "/api/me/position"].includes(endpointPath) || method === "POST" && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
+      if (method !== "GET" && !vscode.workspace.isTrusted && endpointPath !== "/api/logout" && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
       if (method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };

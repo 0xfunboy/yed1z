@@ -1,8 +1,10 @@
 // src/node-bridge.ts
 import { createServer } from "node:http";
 import { timingSafeEqual, createHash } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
-import { Readable as Readable2 } from "node:stream";
+import { existsSync as existsSync2, readFileSync, realpathSync as realpathSync2 } from "node:fs";
+import { homedir } from "node:os";
+import path2 from "node:path";
+import { Readable as Readable2, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 
@@ -82,9 +84,9 @@ function pinnedLookup(resolve = resolveAll) {
   };
 }
 function pinnedFetch(input, init = {}, transport = {}) {
-  const url = new URL(input);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return Promise.reject(new Error("Provider URL must use HTTP(S) without embedded credentials."));
-  const hostname2 = url.hostname.replace(/^\[|\]$/g, "");
+  const url2 = new URL(input);
+  if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) return Promise.reject(new Error("Provider URL must use HTTP(S) without embedded credentials."));
+  const hostname2 = url2.hostname.replace(/^\[|\]$/g, "");
   try {
     if (DENIED_HOSTS.has(hostname2.toLowerCase().replace(/\.$/, ""))) throw new Error("Reserved metadata hostname is not an inference endpoint.");
     if (isIP(hostname2)) assertAllowedAddress(hostname2);
@@ -94,7 +96,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
   }
   return new Promise((resolve, reject) => {
     const headers = new Headers(init.headers);
-    headers.set("host", url.host);
+    headers.set("host", url2.host);
     headers.set("accept-encoding", "identity");
     headers.set("connection", "close");
     headers.delete("transfer-encoding");
@@ -105,13 +107,13 @@ function pinnedFetch(input, init = {}, transport = {}) {
       agent: false,
       lookup: pinnedLookup(transport.resolve),
       signal: init.signal,
-      ...url.protocol === "https:" ? {
+      ...url2.protocol === "https:" ? {
         servername: isIP(hostname2) ? void 0 : hostname2,
         ...transport.ca ? { ca: transport.ca } : {},
         rejectUnauthorized: true
       } : {}
     };
-    const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, (response) => {
+    const request = (url2.protocol === "https:" ? httpsRequest : httpRequest)(url2, options, (response) => {
       const status = response.statusCode ?? 0;
       if (status >= 300 && status < 400) {
         response.destroy();
@@ -141,8 +143,8 @@ function pinnedFetch(input, init = {}, transport = {}) {
           response.resume();
           resolve(new Response(null, { status, statusText: response.statusMessage, headers: responseHeaders }));
         } else {
-          const body = Readable.toWeb(stream);
-          resolve(new Response(body, { status, statusText: response.statusMessage, headers: responseHeaders }));
+          const body2 = Readable.toWeb(stream);
+          resolve(new Response(body2, { status, statusText: response.statusMessage, headers: responseHeaders }));
         }
       } catch (error) {
         response.destroy();
@@ -152,6 +154,52 @@ function pinnedFetch(input, init = {}, transport = {}) {
     request.on("error", reject);
     request.end(init.body ?? "");
   });
+}
+
+// src/adapters/http-utils.ts
+var record = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+var AdapterError = class extends Error {
+  status;
+  quota;
+  constructor(message, status, quota) {
+    super(message);
+    this.name = "AdapterError";
+    this.status = status;
+    this.quota = quota;
+  }
+};
+async function readBoundedText(response, signal, max) {
+  if (!response.body) throw new AdapterError("Provider returned an empty body.", response.status);
+  let size = 0;
+  const chunks = [];
+  const reader = response.body.getReader();
+  let done = false;
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const item = await reader.read();
+      if (item.done) {
+        done = true;
+        break;
+      }
+      size += item.value.length;
+      if (size > max) throw new AdapterError("Provider response exceeds the size limit.");
+      chunks.push(item.value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } finally {
+    if (!done) await reader.cancel().catch(() => {
+    });
+    reader.releaseLock();
+  }
+}
+async function readJSON(response, signal, max = 16 * 1024 * 1024) {
+  const text = await readBoundedText(response, signal, max);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AdapterError("Provider returned malformed JSON.", response.status);
+  }
 }
 
 // src/adapters/local-telemetry.ts
@@ -218,8 +266,8 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
     }
     if (clockMHz === void 0) {
       const table = await readFile(join(root, "pp_dpm_sclk"), "utf8").catch(() => "");
-      const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
-      if (active) clockMHz = numeric(active[1]);
+      const active2 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active2) clockMHz = numeric(active2[1]);
     }
     result.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
@@ -353,88 +401,613 @@ async function collectLocalTelemetry(signal) {
   return result;
 }
 
+// src/adapters/lifecycle.ts
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID } from "node:crypto";
+function url(value2) {
+  let parsed;
+  try {
+    parsed = new URL(value2);
+  } catch {
+    throw new AdapterError("Invalid engine endpoint.");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
+  return parsed;
+}
+function expected(spec) {
+  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id) => typeof id !== "string" || !id.trim() || id.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
+  return ids;
+}
+function timeout(spec) {
+  const n = spec.timeoutMs ?? 5 * 6e4;
+  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
+  return n;
+}
+function auth(secret) {
+  return secret ? { authorization: `Bearer ${secret}` } : {};
+}
+function configuredSecret(secret, environment) {
+  if (!environment) return secret;
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
+  return process.env[environment];
+}
+function switchCredential(spec) {
+  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
+  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("The node control protocol could not be verified.", response.status);
+  }
+  const state = record(await readJSON(response, signal, 65536));
+  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
+  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
+}
+async function isEngineReady(spec, signal) {
+  const target = url(spec.modelsUrl), ids = expected(spec);
+  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+  try {
+    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
+      return false;
+    }
+    const payload = record(await readJSON(response, attempt, 1024 * 1024));
+    const models = Array.isArray(payload.data) ? payload.data : [];
+    return models.some((item) => {
+      const model = record(item);
+      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    if (attempt.aborted) return false;
+    const code = record(error).code;
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
+    throw error;
+  }
+}
+async function waitEngineReady(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const pollMs = spec.pollMs ?? 1e3;
+  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
+  try {
+    onStatus("loading");
+    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
+    onStatus("ready");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
+    throw error;
+  }
+}
+async function ensureHttpEngine(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
+  const serialized = JSON.stringify(spec.body ?? {});
+  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  try {
+    onStatus("checking");
+    if (await isEngineReady(spec, scoped)) {
+      onStatus("ready");
+      return;
+    }
+    if (switchUrl) {
+      onStatus("switching");
+      const secret = switchCredential(spec);
+      const headers = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
+      }
+      if (response.status !== 204) {
+        const result = record(await readJSON(response, scoped, 1024 * 1024));
+        if (result.ok === false || result.error) throw new AdapterError("The node agent rejected engine activation.");
+        if (spec.nodeProtocol) {
+          const receipt = record(result.job);
+          if (result.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
+        }
+      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
+    }
+    await waitEngineReady(spec, scoped, onStatus);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
+    throw error;
+  }
+}
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
+}
+async function stopStrataEngine(spec, signal, legacySecret) {
+  const stop = url(spec.url), health = url(spec.healthUrl);
+  const scope = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
+  const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
+  const headers = spec.nodeProtocol ? await nodeHeaders(stop, secret, scope, spec.operationId) : {};
+  const response = await pinnedFetch(stop, { method: "POST", headers: { "content-type": "application/json", ...auth(secret), ...headers }, body: "{}", signal: scope });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
+  }
+  const acknowledged = record(await readJSON(response, scope, 65536));
+  if (acknowledged.ok !== true) throw new AdapterError("Arresto non confermato.");
+  if (spec.nodeProtocol) {
+    const receipt = record(acknowledged.job);
+    if (acknowledged.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers["x-yed1z-job-id"]) throw new AdapterError("Il nodo non ha confermato la ricevuta di arresto prevista.");
+    return;
+  }
+  while (true) {
+    const checked = await pinnedFetch(health, { signal: scope, headers: auth(healthSecret) });
+    if (checked.ok) {
+      const data = record(await readJSON(checked, scope, 65536));
+      if (data.strata_state === "idle" && (data.active_model === null || data.active_model === "none")) return;
+    } else await checked.body?.cancel();
+    await delay(350, void 0, { signal: scope });
+  }
+}
+
+// src/node-admission.ts
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import path from "node:path";
+var NodeAdmissionError = class extends Error {
+  status;
+  code;
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+};
+var validId = (value2) => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value2);
+var active = (job) => job.status === "running" || job.status === "uncertain";
+var NodeAdmission = class {
+  generation;
+  holder = randomUUID2();
+  resources;
+  durable;
+  db;
+  closed = false;
+  constructor(statePath = ":memory:", resources = [{ id: "engine", capacity: 1 }]) {
+    if (!resources.length || resources.length > 32 || new Set(resources.map((r) => r.id)).size !== resources.length || resources.some((r) => !validId(r.id) || !Number.isSafeInteger(r.capacity) || r.capacity < 1 || r.capacity > 64))
+      throw new NodeAdmissionError(400, "NODE_CONFIG", "Risorse del nodo non valide.");
+    this.resources = resources.map((r) => ({ ...r }));
+    this.durable = statePath !== ":memory:";
+    if (this.durable) {
+      if (!path.isAbsolute(statePath)) throw new NodeAdmissionError(400, "NODE_CONFIG", "Il journal del nodo richiede un percorso assoluto.");
+      const parent = path.dirname(statePath);
+      mkdirSync(parent, { recursive: true, mode: 448 });
+      if (realpathSync(parent) !== path.resolve(parent) || existsSync(statePath) && (!lstatSync(statePath).isFile() || lstatSync(statePath).isSymbolicLink())) throw new NodeAdmissionError(400, "NODE_CONFIG", "Il journal deve essere un file regolare, senza alias simbolici.");
+      const parentInfo = lstatSync(parent);
+      if (process.platform !== "win32" && ((parentInfo.mode & 18) !== 0 || process.getuid && parentInfo.uid !== process.getuid())) throw new NodeAdmissionError(400, "NODE_CONFIG", "La directory del journal deve appartenere al servizio e non essere scrivibile da altri utenti.");
+    }
+    this.db = new DatabaseSync(statePath);
+    if (this.durable) chmodSync(statePath, 384);
+    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS node_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS node_jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS node_jobs_status ON node_jobs(status);");
+    try {
+      this.generation = this.transaction(() => {
+        const schema = this.db.prepare("SELECT value FROM node_meta WHERE key='schema_version'").get();
+        if (schema && schema.value !== "1") throw new NodeAdmissionError(409, "NODE_SCHEMA", "Versione del journal del nodo non supportata; non usare un runtime precedente sullo stato nuovo.");
+        this.db.prepare("INSERT OR IGNORE INTO node_meta(key,value) VALUES('schema_version','1')").run();
+        const resources2 = JSON.stringify(this.resources.slice().sort((a, b) => a.id.localeCompare(b.id)));
+        const previousResources = this.db.prepare("SELECT value FROM node_meta WHERE key='resources'").get();
+        const outstanding = this.db.prepare("SELECT COUNT(*) AS count FROM node_jobs WHERE status IN ('running','uncertain')").get();
+        if (previousResources && previousResources.value !== resources2 && Number(outstanding.count) > 0) throw new NodeAdmissionError(409, "NODE_RESOURCE_CONFIG_BUSY", "Riconcilia i lavori pendenti prima di rinominare risorse o modificarne la capacit\xE0.");
+        this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('resources',?)").run(resources2);
+        const previous = this.db.prepare("SELECT value FROM node_meta WHERE key='generation'").get();
+        const generation2 = Number(previous?.value ?? "0") + 1;
+        this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('generation',?)").run(String(generation2));
+        for (const job of this.jobs("running")) this.put({ ...job, status: "uncertain", updatedAt: (/* @__PURE__ */ new Date()).toISOString(), reason: "Il controller del nodo \xE8 ripartito; l\u2019esito del lavoro precedente deve essere riconciliato." });
+        return generation2;
+      });
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
+  }
+  transaction(fn) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const value2 = fn();
+      this.db.exec("COMMIT");
+      return value2;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  put(job) {
+    this.db.prepare("INSERT OR REPLACE INTO node_jobs(id,status,data) VALUES(?,?,?)").run(job.id, job.status, JSON.stringify(job));
+  }
+  current() {
+    if (this.closed) throw new NodeAdmissionError(503, "NODE_CLOSED", "Il controller del nodo \xE8 fermo.");
+    const row = this.db.prepare("SELECT value FROM node_meta WHERE key='generation'").get();
+    if (Number(row.value) !== this.generation) throw new NodeAdmissionError(409, "NODE_FENCED", "Un nuovo controller ha preso in carico il nodo.");
+  }
+  jobs(status) {
+    const rows = status ? this.db.prepare("SELECT data FROM node_jobs WHERE status=? ORDER BY rowid DESC LIMIT 10000").all(status) : this.db.prepare("SELECT data FROM node_jobs ORDER BY rowid DESC LIMIT 10000").all();
+    return rows.map((row) => JSON.parse(String(row.data)));
+  }
+  get(id) {
+    const row = this.db.prepare("SELECT data FROM node_jobs WHERE id=?").get(id);
+    return row ? JSON.parse(String(row.data)) : void 0;
+  }
+  begin(input) {
+    return this.transaction(() => {
+      this.current();
+      if (input.expectedGeneration !== void 0 && input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, "NODE_FENCED", "La generazione del nodo \xE8 cambiata: rileggere stato e ricevuta.");
+      const id = input.id ?? randomUUID2();
+      if (!validId(id) || !/^[a-f0-9]{64}$/.test(input.requestDigest) || !["inference", "embedding", "lifecycle"].includes(input.kind)) throw new NodeAdmissionError(400, "NODE_JOB", "Identit\xE0 o digest del lavoro non valido.");
+      const resources = [...new Set(input.resources ?? this.resources.map((r) => r.id))].sort();
+      if (!resources.length || resources.some((id2) => !this.resources.some((r) => r.id === id2))) throw new NodeAdmissionError(400, "NODE_RESOURCE", "La richiesta usa risorse non registrate.");
+      const previous = this.get(id);
+      if (previous) {
+        if (previous.requestDigest !== input.requestDigest || previous.kind !== input.kind || JSON.stringify(previous.resources) !== JSON.stringify(resources)) throw new NodeAdmissionError(409, "NODE_ID_CONFLICT", "Identit\xE0 del lavoro gi\xE0 utilizzata per una richiesta differente.");
+        return { job: previous, duplicate: true };
+      }
+      const outstanding = this.db.prepare("SELECT data FROM node_jobs WHERE status IN ('running','uncertain')").all().map((row) => JSON.parse(String(row.data)));
+      for (const resource of resources) {
+        const overlapping = outstanding.filter((job2) => job2.resources.includes(resource));
+        if (overlapping.some((job2) => job2.status === "uncertain")) throw new NodeAdmissionError(423, "NODE_QUARANTINED", "Risorsa in quarantena: l\u2019esito di una richiesta precedente non \xE8 confermato.");
+        const capacity = this.resources.find((r) => r.id === resource).capacity;
+        if (overlapping.length && (input.kind === "lifecycle" || overlapping.some((job2) => job2.kind === "lifecycle")) || overlapping.length >= capacity)
+          throw new NodeAdmissionError(503, "NODE_BUSY", "Risorse del nodo occupate. La richiesta pu\xF2 attendere nella coda del coordinator.");
+      }
+      const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+      const job = { id, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
+      this.put(job);
+      return { job, duplicate: false };
+    });
+  }
+  settle(id, status, details = {}) {
+    if (this.closed) return;
+    this.transaction(() => {
+      this.current();
+      const job = this.get(id);
+      if (!job || job.generation !== this.generation || job.holder !== this.holder || job.status !== "running") return;
+      this.put({ ...job, ...details, status, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+    });
+  }
+  reconcile(id, input) {
+    return this.transaction(() => {
+      this.current();
+      if (input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, "NODE_FENCED", "La generazione del nodo \xE8 cambiata.");
+      const job = this.get(id);
+      if (!job) throw new NodeAdmissionError(404, "NODE_JOB", "Lavoro non trovato.");
+      if (job.status !== "uncertain") throw new NodeAdmissionError(409, "NODE_STATE", "Soltanto un lavoro incerto pu\xF2 essere riconciliato.");
+      if (input.executorStopped !== true || !["completed", "failed", "cancelled"].includes(input.outcome) || typeof input.evidence !== "string" || input.evidence.trim().length < 8 || input.evidence.length > 4e3 || typeof input.actor !== "string" || !input.actor.trim() || input.actor.length > 120)
+        throw new NodeAdmissionError(400, "NODE_RECONCILIATION", "Servono esito, prova della terminazione e operatore responsabile.");
+      const at = (/* @__PURE__ */ new Date()).toISOString();
+      const result = { ...job, status: input.outcome, updatedAt: at, reconciliation: { actor: input.actor, evidence: input.evidence.trim(), executorStopped: true, at } };
+      this.put(result);
+      return result;
+    });
+  }
+  snapshot() {
+    this.current();
+    const rows = this.db.prepare("SELECT data FROM node_jobs WHERE status IN ('running','uncertain')").all().map((row) => JSON.parse(String(row.data)));
+    return {
+      protocol: "yed1z-node/1",
+      generation: this.generation,
+      durable: this.durable,
+      activeRequests: rows.filter((r) => r.status === "running").length,
+      uncertainRequests: rows.filter((r) => r.status === "uncertain").length,
+      queuedRequests: 0,
+      capacity: rows.some((r) => r.status === "uncertain" || r.kind === "lifecycle") ? 0 : Math.min(...this.resources.map((r) => r.capacity)),
+      resources: this.resources.map((r) => ({ ...r, active: rows.filter((job) => job.resources.includes(r.id) && active(job)).length, quarantined: rows.some((job) => job.resources.includes(r.id) && job.status === "uncertain") }))
+    };
+  }
+  close() {
+    if (this.closed) return;
+    try {
+      for (const job of this.jobs("running")) if (job.generation === this.generation && job.holder === this.holder) this.settle(job.id, "uncertain", { reason: "Controller fermato prima della conferma di completamento." });
+    } catch {
+    }
+    this.closed = true;
+    this.db.close();
+  }
+};
+
 // src/node-bridge.ts
 var openAI = /* @__PURE__ */ new Map([["/v1/models", "GET"], ["/v1/chat/completions", "POST"], ["/v1/embeddings", "POST"], ["/v1/responses", "POST"]]);
 var ollama = /* @__PURE__ */ new Map([["/api/tags", "GET"], ["/api/show", "POST"], ["/api/chat", "POST"], ["/api/embed", "POST"]]);
 var digest = (input) => createHash("sha256").update(input).digest();
+var hash = (input) => createHash("sha256").update(input).digest("hex");
+function endpoint(value2) {
+  const result = new URL(value2);
+  if (!["http:", "https:"].includes(result.protocol) || result.username || result.password || result.search || result.hash) throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
+  return result;
+}
+function generation(req, required) {
+  const value2 = req.headers["x-yed1z-node-generation"];
+  if (value2 === void 0 && !required) return;
+  if (typeof value2 !== "string" || !/^\d{1,15}$/.test(value2) || !Number.isSafeInteger(Number(value2)) || Number(value2) < 1) throw new NodeAdmissionError(409, "NODE_GENERATION_REQUIRED", "Leggi /health e invia X-Yed1z-Node-Generation prima di controllare il nodo.");
+  return Number(value2);
+}
+async function body(req, maximum = 7 * 1024 * 1024) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const part of req) {
+    bytes += part.length;
+    if (bytes > maximum) throw new NodeAdmissionError(413, "NODE_BODY", "Richiesta troppo grande.");
+    chunks.push(Buffer.from(part));
+  }
+  return Buffer.concat(chunks);
+}
+function completionObserver(route, contentType, httpStatus, completed) {
+  const checksum = createHash("sha256");
+  const lines = /event-stream|ndjson/.test(contentType);
+  let pending = "", json = "", tooLarge = false, terminal = false;
+  const inspect = (value2) => {
+    if (!value2 || typeof value2 !== "object") return;
+    const v = value2;
+    if (v.done === true || ["completed", "incomplete", "failed", "cancelled"].includes(v.status) || ["response.completed", "response.failed", "response.incomplete"].includes(v.type)) terminal = true;
+    if (Array.isArray(v.choices) && v.choices.length && v.choices.every((choice) => typeof choice.finish_reason === "string" && choice.finish_reason)) terminal = true;
+    if (route.endsWith("/embeddings") && Array.isArray(v.data) || route.endsWith("/embed") && Array.isArray(v.embeddings)) terminal = true;
+  };
+  const line = (text) => {
+    let value2 = text.trim();
+    if (value2.startsWith("data:")) value2 = value2.slice(5).trim();
+    if (value2 === "[DONE]") {
+      terminal = true;
+      return;
+    }
+    try {
+      inspect(JSON.parse(value2));
+    } catch {
+    }
+  };
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      checksum.update(chunk);
+      const text = chunk.toString("utf8");
+      if (lines) {
+        pending += text;
+        let index;
+        while ((index = pending.indexOf("\n")) >= 0) {
+          line(pending.slice(0, index));
+          pending = pending.slice(index + 1);
+        }
+        if (Buffer.byteLength(pending) > 1024 * 1024) {
+          tooLarge = true;
+          pending = "";
+        }
+      } else if (!tooLarge) {
+        json += text;
+        if (Buffer.byteLength(json) > 16 * 1024 * 1024) {
+          tooLarge = true;
+          json = "";
+        }
+      }
+      callback(null, chunk);
+    },
+    flush(callback) {
+      try {
+        if (lines && pending) line(pending);
+        if (!lines && !tooLarge) {
+          try {
+            inspect(JSON.parse(json));
+          } catch {
+          }
+        }
+        completed(httpStatus >= 400 && httpStatus < 500 || httpStatus >= 200 && httpStatus < 300 && terminal && !tooLarge, checksum.digest("hex"));
+        callback();
+      } catch (error) {
+        callback(error instanceof Error ? error : new Error("Node receipt failed."));
+      }
+    }
+  });
+}
 function createNodeBridge(options) {
   if (!["openai", "ollama"].includes(options.kind)) throw new Error("Protocollo nodo non valido.");
-  const upstream = new URL(options.upstream);
-  if (!["http:", "https:"].includes(upstream.protocol) || upstream.username || upstream.password || upstream.search || upstream.hash)
-    throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
+  const upstream = endpoint(options.upstream);
   if (options.token.length < 24) throw new Error("La chiave del nodo deve avere almeno 24 caratteri.");
-  const expected = digest("Bearer " + options.token);
+  if (options.adminToken !== void 0 && (options.adminToken.length < 24 || options.adminToken === options.token)) throw new Error("La chiave di controllo deve essere distinta e avere almeno 24 caratteri.");
+  if (Object.keys(options.lifecycleActions ?? {}).some((id) => !/^[A-Za-z0-9_-]{1,80}$/.test(id))) throw new Error("ID ricetta nodo non valido.");
+  for (const item of Object.values(options.modelUpstreams ?? {})) {
+    endpoint(item.upstream);
+    if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error("Variabile credenziale non valida.");
+  }
+  const timeoutMs = options.timeoutMs ?? 6e5;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 36e5) throw new Error("Timeout nodo non valido.");
+  const expected2 = digest("Bearer " + options.token), admin = options.adminToken ? digest("Bearer " + options.adminToken) : void 0;
   const routes = options.kind === "openai" ? openAI : ollama;
-  return createServer(async (req, res) => {
-    const fail = (status, message) => {
-      if (!res.headersSent) res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ error: message }));
+  const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
+  const active2 = /* @__PURE__ */ new Map();
+  const server = createServer(async (req, res) => {
+    const fail = (status, code, message, extra) => {
+      if (!res.headersSent) res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...code === "NODE_BUSY" ? { "Retry-After": "1" } : {} });
+      res.end(JSON.stringify({ error: { code, message }, ...extra }));
     };
-    if (!timingSafeEqual(expected, digest(req.headers.authorization ?? ""))) {
-      fail(401, "Chiave del nodo richiesta.");
+    const supplied = digest(req.headers.authorization ?? "");
+    const isAdmin = !!admin && timingSafeEqual(admin, supplied);
+    if (!timingSafeEqual(expected2, supplied) && !isAdmin) {
+      fail(401, "NODE_AUTH", "Chiave del nodo richiesta.");
       return;
     }
-    if (req.method === "GET" && req.url === "/health") {
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ ok: true, kind: options.kind }));
-      return;
-    }
+    const json = (value2, status = 200) => {
+      res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify(value2));
+    };
     const controller = new AbortController();
-    res.on("close", () => controller.abort());
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6e5)]);
+    res.on("close", () => {
+      if (!res.writableFinished) controller.abort();
+    });
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
+    let job;
     try {
+      if (req.method === "GET" && (req.url === "/health" || req.url === "/load")) {
+        json({ ok: true, kind: options.kind, scope: "registered-ingress", ...admission.snapshot() });
+        return;
+      }
       if (req.method === "GET" && req.url === "/telemetry") {
-        const telemetry = await collectLocalTelemetry(signal);
-        res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify(telemetry));
+        json(await collectLocalTelemetry(signal));
+        return;
+      }
+      if (req.method === "GET" && req.url === "/node/v1/jobs") {
+        json({ jobs: admission.jobs().slice(0, 200), generation: admission.generation, truncated: admission.jobs().length > 200 });
+        return;
+      }
+      const jobRoute = /^\/node\/v1\/jobs\/([A-Za-z0-9._:-]{1,128})(?:\/(cancel|reconcile))?$/.exec(req.url ?? "");
+      if (jobRoute) {
+        const found = admission.get(jobRoute[1]);
+        if (!found) throw new NodeAdmissionError(404, "NODE_JOB", "Lavoro non trovato.");
+        if (req.method === "GET" && !jobRoute[2]) {
+          json({ job: found, generation: admission.generation });
+          return;
+        }
+        if (req.method !== "POST" || !jobRoute[2]) throw new NodeAdmissionError(405, "NODE_METHOD", "Metodo non ammesso.");
+        if (!isAdmin) throw new NodeAdmissionError(403, "NODE_CONTROL_AUTH", "Chiave di controllo operatore richiesta.");
+        const expectedGeneration = generation(req, true);
+        if (expectedGeneration !== admission.generation) throw new NodeAdmissionError(409, "NODE_FENCED", "La generazione del nodo \xE8 cambiata.");
+        if (jobRoute[2] === "cancel") {
+          await body(req, 8192);
+          active2.get(found.id)?.abort(new Error("Node cancellation requested."));
+          admission.settle(found.id, "uncertain", { reason: "Annullamento richiesto; la chiusura del trasporto non conferma la fine del calcolo." });
+          const current = admission.get(found.id);
+          json({ job: current, terminationConfirmed: ["completed", "failed", "cancelled"].includes(current.status) }, 202);
+          return;
+        }
+        const input = JSON.parse((await body(req, 8192)).toString("utf8"));
+        json({ job: admission.reconcile(found.id, { ...input, expectedGeneration }) });
+        return;
+      }
+      const actionRoute = /^\/node\/v1\/lifecycle\/([A-Za-z0-9_-]{1,80})$/.exec(req.url ?? "");
+      if (actionRoute && req.method === "POST") {
+        if (!isAdmin) throw new NodeAdmissionError(403, "NODE_CONTROL_AUTH", "Chiave di controllo operatore richiesta.");
+        const action = options.lifecycleActions && Object.hasOwn(options.lifecycleActions, actionRoute[1]) ? options.lifecycleActions[actionRoute[1]] : void 0;
+        if (!action) throw new NodeAdmissionError(404, "NODE_ACTION", "Ricetta del nodo non registrata.");
+        const payload2 = (await body(req, 8192)).toString("utf8");
+        if (payload2.trim() && JSON.stringify(JSON.parse(payload2)) !== "{}") throw new NodeAdmissionError(400, "NODE_ACTION", "Il client pu\xF2 selezionare soltanto una ricetta registrata, senza modificarla.");
+        const result = admission.begin({ id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
+        if (result.duplicate) {
+          fail(409, "NODE_JOB_EXISTS", "Operazione gi\xE0 registrata: consulta la ricevuta; nessun reinvio.", { job: result.job });
+          return;
+        }
+        job = result.job;
+        active2.set(job.id, controller);
+        res.setHeader("X-Yed1z-Job-Id", job.id);
+        res.setHeader("X-Yed1z-Node-Generation", admission.generation);
+        if (action.kind === "switch") await ensureHttpEngine(action.spec, signal);
+        else await stopStrataEngine(action.spec, signal);
+        admission.settle(job.id, "completed");
+        json({ ok: true, job: admission.get(job.id), terminationConfirmed: true });
         return;
       }
       const route = req.url ?? "";
       if (routes.get(route) !== req.method || !routes.has(route)) {
-        fail(404, "Endpoint non disponibile.");
+        fail(404, "NODE_ENDPOINT", "Endpoint non disponibile.");
         return;
       }
-      const chunks = [];
-      let bytes = 0;
-      for await (const part of req) {
-        bytes += part.length;
-        if (bytes > 7 * 1024 * 1024) {
-          fail(413, "Richiesta troppo grande.");
+      const payload = await body(req);
+      const mutating = req.method === "POST" && route !== "/api/show";
+      let selected = upstream, secret = options.upstreamToken, resources = options.inferenceResources;
+      if (mutating) {
+        const parsed = JSON.parse(payload.toString("utf8"));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new NodeAdmissionError(400, "NODE_BODY", "Richiesta modello non valida.");
+        const configured = typeof parsed.model === "string" && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : void 0;
+        if (configured) {
+          selected = endpoint(configured.upstream);
+          resources = configured.resources ?? resources;
+          secret = configured.secretEnv ? process.env[configured.secretEnv] : void 0;
+          if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, "NODE_CONFIG", "Credenziale del motore configurato non disponibile.");
+        }
+        const result = admission.begin({
+          id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0,
+          requestDigest: hash(selected.href + "\n" + route + "\n" + payload.toString("utf8")),
+          kind: /\/embed(?:dings)?$/.test(route) ? "embedding" : "inference",
+          resources,
+          expectedGeneration: generation(req, options.admission?.requireGeneration === true)
+        });
+        if (result.duplicate) {
+          fail(409, "NODE_JOB_EXISTS", "Operazione gi\xE0 registrata: consulta la ricevuta; nessun reinvio.", { job: result.job });
           return;
         }
-        chunks.push(Buffer.from(part));
+        job = result.job;
+        active2.set(job.id, controller);
+        res.setHeader("X-Yed1z-Job-Id", job.id);
+        res.setHeader("X-Yed1z-Node-Generation", admission.generation);
       }
-      const url = new URL(upstream);
-      url.pathname = upstream.pathname.replace(/\/(?:v1|api)\/?$/, "").replace(/\/$/, "") + route;
-      const response = await pinnedFetch(url, {
+      const url2 = new URL(selected);
+      url2.pathname = selected.pathname.replace(/\/(?:v1|api)\/?$/, "").replace(/\/$/, "") + route;
+      const response = await pinnedFetch(url2, {
         method: req.method,
         signal,
-        headers: { "content-type": "application/json", ...options.upstreamToken ? { authorization: "Bearer " + options.upstreamToken } : {} },
-        ...req.method === "POST" ? { body: Buffer.concat(chunks).toString("utf8") } : {}
+        headers: { "content-type": "application/json", ...secret ? { authorization: "Bearer " + secret } : {} },
+        ...req.method === "POST" ? { body: payload.toString("utf8") } : {}
       });
       const headers = { "Cache-Control": "no-store" };
       for (const name of ["content-type", "retry-after", "x-ratelimit-remaining-requests", "ratelimit-remaining"]) {
-        const v = response.headers.get(name);
-        if (v !== null) headers[name] = v;
+        const value2 = response.headers.get(name);
+        if (value2 !== null) headers[name] = value2;
       }
       res.writeHead(response.status, headers);
-      if (response.body) await pipeline(Readable2.fromWeb(response.body), res, { signal });
-      else res.end();
-    } catch {
-      if (!res.headersSent && !res.destroyed) fail(502, "Motore del nodo irraggiungibile o risposta interrotta.");
-      else if (!res.destroyed) res.destroy();
+      if (response.body) {
+        const stream = Readable2.fromWeb(response.body);
+        if (job) {
+          const current = job;
+          await pipeline(stream, completionObserver(route, response.headers.get("content-type") ?? "", response.status, (terminal, resultDigest) => {
+            admission.settle(current.id, terminal ? response.ok ? "completed" : "failed" : "uncertain", { resultDigest, httpStatus: response.status, ...!terminal ? { reason: "Risposta senza conferma terminale del protocollo; verificare il motore prima di liberare la risorsa." } : {} });
+          }), res, { signal });
+        } else await pipeline(stream, res, { signal });
+      } else {
+        if (job) admission.settle(job.id, response.status >= 400 && response.status < 500 ? "failed" : "uncertain", { httpStatus: response.status, reason: "Risposta priva di esito verificabile del motore." });
+        res.end();
+      }
+    } catch (error) {
+      if (job) {
+        try {
+          admission.settle(job.id, "uncertain", { reason: "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata." });
+        } catch {
+        }
+      }
+      if (!res.headersSent && !res.destroyed) {
+        if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message);
+        else if (error instanceof SyntaxError) fail(400, "NODE_BODY", "JSON non valido.");
+        else fail(502, "NODE_UPSTREAM", "Motore del nodo irraggiungibile o risposta interrotta.");
+      } else if (!res.destroyed) res.destroy();
+    } finally {
+      if (job) active2.delete(job.id);
     }
   });
-}
-if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const bind = process.env.YED1Z_NODE_BIND ?? "127.0.0.1", port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
-  const server = createNodeBridge({
-    upstream: process.env.YED1Z_NODE_UPSTREAM ?? "http://127.0.0.1:8080/v1",
-    kind: process.env.YED1Z_NODE_KIND ?? "openai",
-    token: process.env.YED1Z_NODE_TOKEN ?? "",
-    upstreamToken: process.env.YED1Z_ENGINE_TOKEN
+  server.on("close", () => {
+    for (const controller of active2.values()) controller.abort();
+    admission.close();
   });
-  server.listen(port, bind, () => process.stdout.write("Adapter di inferenza in ascolto su " + bind + ":" + port + "\n"));
+  return Object.assign(server, { admission });
+}
+if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync2(process.argv[1])).href) {
+  const bind = process.env.YED1Z_NODE_BIND || "127.0.0.1", port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
+  const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
+  const server = createNodeBridge({
+    ...config,
+    upstream: process.env.YED1Z_NODE_UPSTREAM ?? config.upstream ?? "http://127.0.0.1:8080/v1",
+    kind: process.env.YED1Z_NODE_KIND ?? config.kind ?? "openai",
+    token: process.env.YED1Z_NODE_TOKEN ?? "",
+    adminToken: process.env.YED1Z_NODE_ADMIN_TOKEN,
+    upstreamToken: process.env.YED1Z_ENGINE_TOKEN,
+    admission: { ...config.admission, statePath: process.env.YED1Z_NODE_STATE ?? config.admission?.statePath ?? path2.join(homedir(), ".local", "state", "yed1z-node", "admission.sqlite") }
+  });
+  server.listen(port, bind, () => process.stdout.write("Adapter di inferenza con ammissione persistente in ascolto su " + bind + ":" + port + "\n"));
+  const stop = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
 }
 export {
   createNodeBridge

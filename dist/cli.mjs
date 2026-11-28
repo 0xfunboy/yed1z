@@ -20,9 +20,9 @@ __export(local_telemetry_exports, {
   gpuSysfs: () => gpuSysfs,
   readHwmon: () => readHwmon
 });
-import { readFile, readdir, statfs } from "node:fs/promises";
+import { readFile, readdir as readdir3, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
-import { join as join2 } from "node:path";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 async function value(file, divisor = 1) {
@@ -34,7 +34,7 @@ async function value(file, divisor = 1) {
 }
 async function dirs(root) {
   try {
-    return await readdir(root);
+    return await readdir3(root);
   } catch {
     return [];
   }
@@ -51,33 +51,33 @@ async function cpuCounters() {
 async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result2 = [];
   for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = join2(drmRoot, name, "device");
+    const root = join(drmRoot, name, "device");
     let vendor = "";
     try {
-      vendor = (await readFile(join2(root, "vendor"), "utf8")).trim();
+      vendor = (await readFile(join(root, "vendor"), "utf8")).trim();
     } catch {
       continue;
     }
     if (vendor !== "0x1002") continue;
-    const sensors = await dirs(join2(root, "hwmon"));
-    const hwmon = sensors[0] ? join2(root, "hwmon", sensors[0]) : void 0;
+    const sensors = await dirs(join(root, "hwmon"));
+    const hwmon = sensors[0] ? join(root, "hwmon", sensors[0]) : void 0;
     const [utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts] = await Promise.all([
-      value(join2(root, "gpu_busy_percent")),
-      value(join2(root, "mem_info_vram_used")),
-      value(join2(root, "mem_info_vram_total")),
-      hwmon ? value(join2(hwmon, "temp1_input"), 1e3) : void 0,
-      hwmon ? value(join2(hwmon, "power1_average"), 1e6) : void 0
+      value(join(root, "gpu_busy_percent")),
+      value(join(root, "mem_info_vram_used")),
+      value(join(root, "mem_info_vram_total")),
+      hwmon ? value(join(hwmon, "temp1_input"), 1e3) : void 0,
+      hwmon ? value(join(hwmon, "power1_average"), 1e6) : void 0
     ]);
     let clockMHz;
     if (hwmon) {
       for (const label3 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
-        if ((await readFile(join2(hwmon, label3), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
-          clockMHz = await value(join2(hwmon, label3.replace("_label", "_input")), 1e6);
+        if ((await readFile(join(hwmon, label3), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join(hwmon, label3.replace("_label", "_input")), 1e6);
         if (clockMHz !== void 0) break;
       }
     }
     if (clockMHz === void 0) {
-      const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const table = await readFile(join(root, "pp_dpm_sclk"), "utf8").catch(() => "");
       const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
       if (active) clockMHz = numeric(active[1]);
     }
@@ -88,17 +88,17 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
 async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
   let cpuTempC, nvmeCompositeC, fanRpm;
   for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
-    const root = join2(hwmonRoot, directory);
-    const sensor = (await readFile(join2(root, "name"), "utf8").catch(() => "")).trim();
+    const root = join(hwmonRoot, directory);
+    const sensor = (await readFile(join(root, "name"), "utf8").catch(() => "")).trim();
     if (!sensor) continue;
     const files = await dirs(root);
     if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
       for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
         if (sensor === "nvme") {
-          const label3 = await readFile(join2(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          const label3 = await readFile(join(root, input.replace("_input", "_label")), "utf8").catch(() => "");
           if (label3.trim().toLowerCase() !== "composite") continue;
         }
-        const c = await value(join2(root, input), 1e3);
+        const c = await value(join(root, input), 1e3);
         if (c === void 0 || c > 150) continue;
         if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
         else cpuTempC = Math.max(cpuTempC ?? c, c);
@@ -106,7 +106,7 @@ async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
     }
     if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
       for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
-        const rpm = await value(join2(root, input));
+        const rpm = await value(join(root, input));
         if (rpm !== void 0) {
           fanRpm = rpm;
           break;
@@ -135,31 +135,31 @@ async function network() {
   const addresses = networkInterfaces();
   const names = (await dirs("/sys/class/net")).filter((name) => name !== "lo" && /^[A-Za-z0-9_.:@-]{1,64}$/.test(name)).slice(0, 128);
   return await Promise.all(names.map(async (name) => {
-    const root = join2("/sys/class/net", name), result2 = { name };
+    const root = join("/sys/class/net", name), result2 = { name };
     const observedAddresses = [...new Set((addresses[name] ?? []).map((row) => row.cidr ?? row.address).filter(Boolean))];
     if (observedAddresses.length) result2.addresses = observedAddresses.slice(0, 32);
     let state = "";
     try {
-      state = (await readFile(join2(root, "operstate"), "utf8")).trim();
+      state = (await readFile(join(root, "operstate"), "utf8")).trim();
     } catch {
     }
     if (state === "up") result2.up = true;
     else if (["down", "notpresent", "lowerlayerdown", "dormant"].includes(state)) result2.up = false;
     else {
-      const carrier = await value(join2(root, "carrier"));
+      const carrier = await value(join(root, "carrier"));
       if (carrier === 0 || carrier === 1) result2.up = carrier === 1;
     }
     try {
-      const mac = (await readFile(join2(root, "address"), "utf8")).trim();
+      const mac = (await readFile(join(root, "address"), "utf8")).trim();
       if (/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(mac)) result2.mac = mac;
     } catch {
     }
     const [speed, rx, tx, rxErrors, txErrors] = await Promise.all([
-      value(join2(root, "speed")),
-      value(join2(root, "statistics", "rx_bytes")),
-      value(join2(root, "statistics", "tx_bytes")),
-      value(join2(root, "statistics", "rx_errors")),
-      value(join2(root, "statistics", "tx_errors"))
+      value(join(root, "speed")),
+      value(join(root, "statistics", "rx_bytes")),
+      value(join(root, "statistics", "tx_bytes")),
+      value(join(root, "statistics", "rx_errors")),
+      value(join(root, "statistics", "tx_errors"))
     ]);
     if (speed !== void 0) result2.speedMbps = speed;
     for (const [key, n] of [["rxBytes", rx], ["txBytes", tx], ["rxErrors", rxErrors], ["txErrors", txErrors]]) {
@@ -226,13 +226,13 @@ var init_local_telemetry = __esm({
 
 // src/cli.ts
 import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as realpathSync3, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import path11 from "node:path";
+import path14 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/store.ts
 import { DatabaseSync, backup } from "node:sqlite";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import path2 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 
@@ -287,6 +287,247 @@ function textList(value2, max = 50) {
   return [...new Set(value2)];
 }
 
+// src/project-journey.ts
+var conversationFilter = " AND json_extract(data,'$.conversationId')=?";
+function purgeJourneyThread(store, projectId, threadId) {
+  const rows = store.db.prepare("SELECT id,kind FROM entities WHERE kind IN ('journey-note','journey-publication','journey-note-retired') AND project=?" + conversationFilter).all(projectId, threadId);
+  for (const row of rows) {
+    invalidateJourneySource(store, String(row.id));
+    store.remove(String(row.kind), String(row.id));
+  }
+}
+function invalidateJourneySource(store, key) {
+  const checkpoints = store;
+  checkpoints.invalidateSourceCheckpoints?.(key);
+}
+
+// src/execution/workspace.ts
+import path from "node:path";
+
+// src/output-file.ts
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
+
+// src/execution/workspace.ts
+import { constants } from "node:fs";
+import { createHash as createHash2 } from "node:crypto";
+import { lstat, mkdir, open, readdir, readlink, realpath } from "node:fs/promises";
+var MAX_FILE_BYTES = 5e5;
+var WORKTREE_DIRECTORY = "yed1z-worktrees";
+var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
+var sha256 = (value2) => createHash2("sha256").update(value2).digest("hex");
+function protectedPath(relative) {
+  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
+}
+function relativePath(value2, label3 = "path") {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+    throw new Error(`Invalid ${label3}: it must stay inside the configured workspace and cannot include protected credentials.`);
+  }
+  return value2;
+}
+async function workspaceRoot(configuredRoot, workspace = ".") {
+  if (!path.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath(configuredRoot), target = path.resolve(root, workspace);
+  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
+    if (path.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+  } else {
+    relativePath(workspace, "workspace");
+    const check = new Workspace(root, new AbortController().signal);
+    await check.resolve(workspace);
+  }
+  if (!(await lstat(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
+  return target;
+}
+var Workspace = class {
+  root;
+  signal;
+  constructor(root, signal) {
+    this.root = root;
+    this.signal = signal;
+  }
+  async resolve(relative, missing = false) {
+    this.signal.throwIfAborted();
+    relativePath(relative);
+    const root = await realpath(this.root), target = path.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path.sep)) throw new Error("Path escapes the workspace.");
+    let cursor = root;
+    for (const part of path.relative(root, target).split(path.sep).filter(Boolean)) {
+      cursor = path.join(cursor, part);
+      try {
+        if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
+      } catch (error) {
+        if (missing && error.code === "ENOENT") break;
+        throw error;
+      }
+    }
+    return target;
+  }
+  async readOutput(relative) {
+    const target = await this.resolve(relative);
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
+      const bytes = Buffer.alloc(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error("File changed during delivery.");
+        offset += bytesRead;
+      }
+      const after = await lstat(await this.resolve(relative));
+      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
+      return bytes;
+    } finally {
+      await handle.close();
+    }
+  }
+  async read(relative) {
+    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
+      const value2 = await handle.readFile("utf8");
+      if (value2.includes("\0")) throw new Error("Binary files are not text context.");
+      return value2;
+    } finally {
+      await handle.close();
+    }
+  }
+  async list(directory = ".") {
+    const start = await this.resolve(directory), files = [];
+    let directories = 0, truncated = false;
+    const visit = async (folder, depth) => {
+      this.signal.throwIfAborted();
+      if (depth > 12 || directories++ >= 2e3 || files.length >= 500) {
+        truncated = true;
+        return;
+      }
+      for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (files.length >= 500) {
+          truncated = true;
+          break;
+        }
+        const absolute = path.join(folder, entry.name), relative = path.relative(this.root, absolute).split(path.sep).join("/");
+        if (entry.isSymbolicLink() || protectedPath(relative)) continue;
+        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
+        else if (entry.isFile()) files.push(relative);
+      }
+    };
+    await visit(start, 0);
+    return { files, truncated };
+  }
+  async write(relative, after, expectedBefore) {
+    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
+    const target = await this.resolve(relative, true);
+    let before;
+    try {
+      before = await this.read(relative);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
+    await mkdir(path.dirname(target), { recursive: true });
+    await this.resolve(relative, true);
+    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
+    const handle = await open(target, flags, 384);
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
+      if (before !== void 0 && (stat.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
+      const bytes = Buffer.from(after);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
+        if (!written.bytesWritten) throw new Error("Incomplete write.");
+        offset += written.bytesWritten;
+      }
+      await handle.truncate(bytes.length);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
+};
+async function workspaceDigest(workspace, files) {
+  const manifest = createHash2("sha256");
+  let entries = 0;
+  let bytes = 0;
+  async function visit(directory, depth) {
+    workspace.signal.throwIfAborted();
+    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
+    await workspace.resolve(path.relative(workspace.root, directory) || ".");
+    const children = (await readdir(directory)).sort();
+    for (const name of children) {
+      const absolute = path.join(directory, name);
+      const relative = path.relative(workspace.root, absolute).split(path.sep).join("/");
+      if (protectedPath(relative)) continue;
+      workspace.signal.throwIfAborted();
+      if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
+      const info = await lstat(absolute);
+      if (info.isDirectory()) {
+        manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
+        await visit(absolute, depth + 1);
+        continue;
+      }
+      if (info.isSymbolicLink()) {
+        manifest.update(JSON.stringify(["symlink", relative, await readlink(absolute)]));
+        continue;
+      }
+      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
+      bytes += info.size;
+      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
+      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const opened = await file.stat();
+        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
+        const content = createHash2("sha256");
+        if (info.size > 0) {
+          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
+          for await (const chunk of stream) content.update(chunk);
+        }
+        const after = await lstat(absolute);
+        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
+        }
+        const digest = content.digest("hex");
+        files?.set(relative, digest);
+        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest]));
+      } finally {
+        await file.close();
+      }
+    }
+  }
+  await visit(workspace.root, 0);
+  return manifest.digest("hex");
+}
+
+// src/context.ts
+var estimateTokens = (text2) => Math.ceil(Buffer.byteLength(text2, "utf8") / 3) + 8;
+function historyDigest(history2) {
+  return sha256(JSON.stringify(history2.filter((message) => message.status !== "streaming").map((message) => [message.id, message.role, sha256(message.text)])));
+}
+function checkpointDraft(history2) {
+  const completed = history2.filter((message) => message.status !== "streaming");
+  return {
+    method: "extractive",
+    historyDigest: historyDigest(completed),
+    objective: "",
+    constraints: [],
+    decisions: [],
+    superseded: [],
+    openWork: [],
+    messageRefs: completed.map((message) => ({ id: message.id, role: message.role, sha256: sha256(message.text) })),
+    intentMessageIds: completed.filter((message) => message.role === "user").map((message) => message.id),
+    sourceRefs: [],
+    coversThroughMessageId: completed.at(-1)?.id,
+    semanticCoverage: "user-intents-only"
+  };
+}
+
 // src/store.ts
 var Store = class {
   db;
@@ -295,11 +536,11 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path.resolve(directory);
+    this.directory = path2.resolve(directory);
     mkdirSync(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path.join(this.directory, "coordinator.lock");
+      this.lock = path2.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync(this.lock, "utf8"));
         let active = true;
@@ -316,19 +557,24 @@ var Store = class {
       writeFileSync(fd, String(process.pid));
       closeSync(fd);
     }
-    const keyPath = path.join(this.directory, "master.key");
+    const keyPath = path2.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path.join(this.directory, "control.sqlite");
+    const dbPath = path2.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY,kind TEXT NOT NULL,owner TEXT,project TEXT,data TEXT NOT NULL,updated TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS entities_project_thread_time ON entities(kind,project,json_extract(data,'$.conversationId'),json_extract(data,'$.createdAt'),id);
+      CREATE INDEX IF NOT EXISTS entities_project_time ON entities(kind,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
+      CREATE INDEX IF NOT EXISTS entities_history ON entities(kind,owner,project,json_extract(data,'$.createdAt'),id);
+      CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
+      CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,project TEXT,run TEXT,data TEXT NOT NULL,created TEXT NOT NULL);
@@ -365,6 +611,27 @@ var Store = class {
   }
   remove(kind, key) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key);
+  }
+  deleteConversation(user, conversationId) {
+    this.transaction(() => {
+      const conversation = this.own(user, "conversation", conversationId);
+      const scope = [user.id, conversation.projectId, conversationId];
+      const open3 = this.db.prepare(`SELECT 1 FROM entities
+                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+                LIMIT 1`).get(...scope);
+      assert(!open3, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
+      this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
+                WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
+      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft')
+                AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
+      this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
+                WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
+      purgeJourneyThread(this, conversation.projectId, conversationId);
+      this.remove("conversation", conversationId);
+    });
   }
   transaction(fn) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -442,11 +709,232 @@ var Store = class {
       this.projectFor(user, x.projectId);
     return x;
   }
+  /** Keyset pages use immutable creation time + ID, not mutable updated time. ACL is rechecked on every page. */
+  listRuns(user, options = {}) {
+    if (options.conversationId) {
+      const conversation = this.own(user, "conversation", options.conversationId);
+      assert(!options.projectId || conversation.projectId === options.projectId, 404, "NOT_FOUND", "Conversazione non trovata.");
+    }
+    return this.historyPage(user, "run", options);
+  }
+  listEvidence(user, options = {}) {
+    if (options.runId) {
+      const run = this.own(user, "run", options.runId);
+      assert(!options.projectId || run.projectId === options.projectId, 404, "NOT_FOUND", "Missione non trovata.");
+    }
+    return this.historyPage(user, "evidence", options);
+  }
+  historyPage(user, kind, options) {
+    if (options.projectId) this.projectFor(user, options.projectId);
+    const limit = options.limit ?? (kind === "run" ? 50 : 100);
+    assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= (kind === "run" ? 200 : 1e3), 400, "LIMIT", "Dimensione pagina non valida.");
+    const filters = ["e.kind=?", "e.owner=?", "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+    const values = [kind, user.id, user.id, user.role, user.id];
+    if (options.projectId) {
+      filters.push("e.project=?");
+      values.push(options.projectId);
+    }
+    if (options.conversationId) {
+      filters.push("json_extract(e.data,'$.conversationId')=?");
+      values.push(options.conversationId);
+    }
+    if (options.runId) {
+      filters.push("json_extract(e.data,'$.runId')=?");
+      values.push(options.runId);
+    }
+    const total = Number(this.db.prepare("SELECT count(*) AS n FROM entities e WHERE " + filters.join(" AND ")).get(...values).n);
+    const scope = [1, kind, user.id, options.projectId ?? "", options.conversationId ?? "", options.runId ?? ""];
+    const created = "COALESCE(json_extract(e.data,'$.createdAt'),e.updated)";
+    if (options.cursor) {
+      let cursor;
+      try {
+        assert(options.cursor.length <= 4096 && /^[A-Za-z0-9_-]+$/.test(options.cursor), 400, "CURSOR", "Cursore non valido.");
+        cursor = JSON.parse(Buffer.from(options.cursor, "base64url").toString());
+      } catch {
+        throw new AppError(400, "CURSOR", "Cursore non valido.");
+      }
+      assert(Array.isArray(cursor) && cursor.length === 8 && JSON.stringify(cursor.slice(0, 6)) === JSON.stringify(scope) && typeof cursor[6] === "string" && typeof cursor[7] === "string", 400, "CURSOR", "Cursore non valido per questa ricerca.");
+      filters.push(`(${created} < ? OR (${created} = ? AND e.id < ?))`);
+      values.push(cursor[6], cursor[6], cursor[7]);
+    }
+    const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(" AND ")} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
+    const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
+    const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString("base64url") : null;
+    return { items: visible.map((row) => JSON.parse(String(row.data))), nextCursor, total, hasMore };
+  }
+  latestCheckpoint(conversationId) {
+    const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);
+    return row ? JSON.parse(String(row.data)) : void 0;
+  }
+  /** No LLM call. Persist the exact user-intent ledger when the complete history changes. */
+  refreshConversationCheckpoint(user, conversationId, options = {}) {
+    const conversation = this.own(user, "conversation", conversationId);
+    const history2 = conversation.messages.filter((message) => message.runId !== options.excludeRunId || !options.excludeRunId);
+    if (!history2.some((message) => message.status !== "streaming")) return void 0;
+    const draft = checkpointDraft(history2), previous = this.latestCheckpoint(conversationId);
+    if (previous && !previous.invalidatedAt) {
+      try {
+        this.validateCheckpoint(user, conversation, previous);
+        if (previous.method === "explicit" || previous.historyDigest === draft.historyDigest) return previous;
+      } catch {
+      }
+    }
+    const checkpoint = {
+      ...draft,
+      id: id("ctx"),
+      conversationId,
+      projectId: conversation.projectId,
+      ownerId: user.id,
+      revision: (previous?.revision ?? 0) + 1,
+      createdAt: now()
+    };
+    this.put("context-checkpoint", checkpoint);
+    return checkpoint;
+  }
+  saveConversationCheckpoint(user, conversationId, input) {
+    const conversation = this.own(user, "conversation", conversationId), previous = this.latestCheckpoint(conversationId);
+    assert(input.expectedRevision === void 0 || input.expectedRevision === (previous?.revision ?? 0), 409, "CHECKPOINT_CONFLICT", "Il checkpoint \xE8 cambiato: rileggi prima di aggiornarlo.");
+    const list = (value2) => {
+      assert(value2 === void 0 || Array.isArray(value2) && value2.length <= 100, 400, "CHECKPOINT", "Elenco checkpoint non valido.");
+      return (value2 ?? []).map((value3) => str(value3, "Voce checkpoint", 4e3));
+    };
+    assert(input.messageIds === void 0 || Array.isArray(input.messageIds) && input.messageIds.every((value2) => typeof value2 === "string"), 400, "CHECKPOINT", "Riferimenti messaggi non validi.");
+    const selected = new Set(input.messageIds ?? conversation.messages.filter((message) => message.status !== "streaming").map((message) => message.id));
+    const messages = conversation.messages.filter((message) => selected.has(message.id) && message.status !== "streaming");
+    assert(messages.length === selected.size, 400, "CHECKPOINT", "Il checkpoint cita messaggi assenti o incompleti.");
+    const draft = checkpointDraft(messages);
+    const checkpoint = {
+      ...draft,
+      id: id("ctx"),
+      conversationId,
+      projectId: conversation.projectId,
+      ownerId: user.id,
+      revision: (previous?.revision ?? 0) + 1,
+      createdAt: now(),
+      method: "explicit",
+      semanticCoverage: "operator-specified",
+      objective: str(input.objective, "Obiettivo", 12e3, true),
+      constraints: list(input.constraints),
+      decisions: list(input.decisions),
+      superseded: list(input.superseded),
+      openWork: list(input.openWork),
+      sourceRefs: input.sourceRefs ?? []
+    };
+    assert(JSON.stringify(checkpoint).length <= 256e3, 413, "CHECKPOINT", "Checkpoint oltre il limite.");
+    assert(Array.isArray(checkpoint.sourceRefs) && checkpoint.sourceRefs.length <= 128, 400, "CHECKPOINT", "Fonti checkpoint non valide.");
+    this.validateCheckpoint(user, conversation, checkpoint);
+    this.put("context-checkpoint", checkpoint);
+    this.emit({ ownerId: user.id, projectId: conversation.projectId, type: "context.checkpoint.saved", data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
+    return checkpoint;
+  }
+  conversationCheckpoint(user, conversationId, revision2) {
+    const conversation = this.own(user, "conversation", conversationId);
+    let checkpoint = this.latestCheckpoint(conversationId);
+    if (revision2 !== void 0) {
+      assert(Number.isSafeInteger(revision2) && revision2 >= 1, 400, "REVISION", "Revisione non valida.");
+      const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? AND json_extract(data,'$.revision')=?").get(conversationId, revision2);
+      checkpoint = row ? JSON.parse(String(row.data)) : void 0;
+    }
+    if (checkpoint) this.validateCheckpoint(user, conversation, checkpoint);
+    return checkpoint;
+  }
+  validateCheckpoint(user, conversation, checkpoint) {
+    assert(!checkpoint.invalidatedAt, 410, "CHECKPOINT_WITHDRAWN", "Checkpoint non pi\xF9 disponibile: una fonte \xE8 stata modificata o ritirata.");
+    assert(checkpoint.ownerId === user.id && checkpoint.conversationId === conversation.id && checkpoint.projectId === conversation.projectId, 404, "NOT_FOUND", "Checkpoint non disponibile.");
+    const messages = new Map(conversation.messages.map((message) => [message.id, message]));
+    for (const ref of checkpoint.messageRefs) {
+      const message = messages.get(ref.id);
+      assert(message && message.status !== "streaming" && message.role === ref.role && hash(message.text) === ref.sha256, 409, "CHECKPOINT_CHANGED", "I messaggi rappresentati dal checkpoint sono cambiati.");
+    }
+    for (const ref of checkpoint.sourceRefs) {
+      assert(ref && typeof ref.sourceId === "string" && ref.sourceId.length <= 200 && typeof ref.sourceHash === "string" && /^[a-f0-9]{64}$/.test(ref.sourceHash) && typeof ref.passageId === "string" && ref.passageId.length <= 300 && typeof ref.excerptHash === "string" && /^[a-f0-9]{64}$/.test(ref.excerptHash) && Number.isSafeInteger(ref.start) && Number.isSafeInteger(ref.end) && ref.start >= 0 && ref.end >= ref.start && (ref.scope === "private" || ref.scope === "project"), 400, "CHECKPOINT", "Citazione checkpoint non valida.");
+      const memory = this.get("memory", ref.sourceId), artifact = this.get("artifact", ref.sourceId);
+      if (memory) {
+        assert(memory.projectId === conversation.projectId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project") && memory.revision === ref.revision && hash(memory.content) === ref.sourceHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Fonte checkpoint non pi\xF9 accessibile alla revisione richiesta.");
+        assert(ref.end <= memory.content.length && hash(memory.content.slice(ref.start, ref.end)) === ref.excerptHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Estratto checkpoint non corrispondente alla fonte.");
+      } else assert(artifact && artifact.projectId === conversation.projectId && artifact.ownerId === user.id && artifact.sha256 === ref.sourceHash && ref.revision === void 0, 409, "CHECKPOINT_SOURCE_CHANGED", "Fonte checkpoint non pi\xF9 accessibile.");
+    }
+  }
+  /** Remove derived text immediately on withdrawal, scope change, edit or forget. Originals keep their own retention policy. */
+  invalidateSourceCheckpoints(sourceId) {
+    const rows = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND EXISTS(SELECT 1 FROM json_each(entities.data,'$.sourceRefs') ref WHERE json_extract(ref.value,'$.sourceId')=?)").all(sourceId);
+    for (const row of rows) {
+      const checkpoint = JSON.parse(String(row.data));
+      this.put("context-checkpoint", { ...checkpoint, objective: "", constraints: [], decisions: [], superseded: [], openWork: [], invalidatedAt: now(), invalidationReason: "Source changed or withdrawn" });
+    }
+    const manifests = this.db.prepare("SELECT data FROM entities WHERE kind='context-manifest' AND EXISTS(SELECT 1 FROM json_each(entities.data,'$.report.sources') source WHERE json_extract(source.value,'$.id')=?)").all(sourceId);
+    for (const row of manifests) {
+      const manifest = JSON.parse(String(row.data));
+      delete manifest.assembledMessages;
+      manifest.unavailableReason = "Una fonte \xE8 stata modificata o ritirata; conservati soltanto digest e provenienza.";
+      this.put("context-manifest", manifest);
+    }
+  }
+  recordContextManifest(user, input) {
+    const run = this.own(user, "run", input.runId), task = run.tasks.find((task2) => task2.id === input.taskId);
+    assert(task, 404, "NOT_FOUND", "Task non trovato.");
+    assert(!input.attemptId || task.attempts?.some((attempt) => attempt.id === input.attemptId), 404, "NOT_FOUND", "Tentativo non trovato.");
+    const manifest = {
+      id: id("ctxm"),
+      ownerId: user.id,
+      projectId: run.projectId,
+      conversationId: run.conversationId,
+      runId: run.id,
+      taskId: task.id,
+      attemptId: input.attemptId,
+      routeId: input.routeId,
+      contextWindow: input.contextWindow,
+      createdAt: now(),
+      assemblerVersion: "context-v2",
+      assembledMessages: structuredClone(input.messages),
+      promptDigest: hash(JSON.stringify(input.messages)),
+      report: structuredClone(input.report),
+      routing: input.routing ? structuredClone(input.routing) : void 0,
+      messages: input.messages.map((message) => ({ role: message.role, sha256: hash(message.content), estimatedTokens: estimateTokens(message.content) }))
+    };
+    this.put("context-manifest", manifest);
+    return manifest;
+  }
+  contextManifests(user, runId, options = {}) {
+    const run = this.own(user, "run", runId);
+    const payload = options.includeMessages ? "data" : "json_remove(data,'$.assembledMessages') AS data";
+    const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(user.id, run.projectId, runId);
+    return rows.map((row) => {
+      const manifest = JSON.parse(String(row.data));
+      let accessible = true;
+      manifest.report.sources = manifest.report.sources.map((source) => {
+        if (source.kind === "project-note") {
+          const record3 = this.get(source.id.startsWith("jnote_") ? "journey-note" : "journey-publication", source.id);
+          if (record3?.projectId === run.projectId) return source;
+          if (source.included) accessible = false;
+          return { ...source, title: "Fonte del progetto non pi\xF9 disponibile" };
+        }
+        if (!["memory", "attachment"].includes(source.kind)) return source;
+        const current = this.get(source.kind === "memory" ? "memory" : "artifact", source.id);
+        const allowed = current?.projectId === run.projectId && (current.ownerId === user.id || "scope" in current && current.scope === "project" && current.status === "approved");
+        const available = !!allowed && (!("status" in current) || current.status === "approved");
+        if (!available && source.included) accessible = false;
+        return available ? source : { ...source, title: "Fonte non pi\xF9 disponibile", citation: void 0 };
+      });
+      if (!options.includeMessages || !accessible) delete manifest.assembledMessages;
+      if (!accessible) manifest.unavailableReason = "Una fonte non \xE8 pi\xF9 accessibile; il contesto originale non viene riesposto.";
+      return manifest;
+    });
+  }
   recover() {
     let count5 = 0;
     const recovered = [];
     this.transaction(() => {
+      for (const op of this.all("git-operation")) {
+        if (op.status === "running") this.put("git-operation", { ...op, status: "uncertain" });
+      }
       for (const run of this.all("run")) {
+        let stepsRecovered = false;
+        for (const operation of run.operations ?? []) for (const step of operation.steps ?? []) {
+          if (step.state !== "running") continue;
+          step.state = "uncertain";
+          stepsRecovered = true;
+        }
         const pendingGit = run.operations?.filter((operation) => ["promotion", "cleanup"].includes(operation.kind) && ["dispatched", "running"].includes(operation.state)) ?? [];
         if (pendingGit.length && ["awaiting_release", "succeeded", "failed", "cancelled"].includes(run.status)) {
           for (const operation of pendingGit) {
@@ -462,7 +950,7 @@ var Store = class {
               attempt.finishedAt = operation.finishedAt;
             }
           }
-          if (pendingGit.some((operation) => operation.state === "uncertain")) run.phase = "Operazione Git interrotta: ripeti l\u2019azione sullo stesso candidato per leggere lo stato effettivo";
+          if (pendingGit.some((operation) => operation.state === "uncertain")) run.phase = "Operazione Git interrotta \xB7 verifica l\u2019esito e conferma l\u2019arresto dell\u2019esecutore per riconciliare il candidato";
           run.updatedAt = now();
           this.put("run", run);
           recovered.push(run);
@@ -541,6 +1029,11 @@ var Store = class {
                 m.status = "error";
             this.put("conversation", c);
           }
+        } else if (stepsRecovered) {
+          run.updatedAt = now();
+          this.put("run", run);
+          recovered.push(run);
+          count5++;
         }
       }
       for (const a of this.all("approval"))
@@ -565,12 +1058,865 @@ var Store = class {
   }
 };
 
+// src/project-workspaces.ts
+import path4 from "node:path";
+
+// src/resource-quarantine.ts
+import path3 from "node:path";
+import os from "node:os";
+import { realpath as realpath2 } from "node:fs/promises";
+var WorkspaceQuarantinedError = class extends Error {
+  code = "RESOURCE_QUARANTINED";
+  status = 409;
+  blockers;
+  constructor(blockers) {
+    super("Workspace in quarantena: un\u2019operazione precedente ha un esito incerto. Riconcilia l\u2019esito e conferma l\u2019arresto dell\u2019esecutore prima di scrivere.");
+    this.name = "WorkspaceQuarantinedError";
+    this.blockers = blockers;
+  }
+};
+async function canonicalLocal(candidate) {
+  const missing = [];
+  let current = candidate;
+  for (; ; ) {
+    try {
+      return path3.join(await realpath2(current), ...missing.reverse());
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
+      const parent = path3.dirname(current);
+      if (parent === current) throw error;
+      missing.push(path3.basename(current));
+      current = parent;
+    }
+  }
+}
+async function canonicalWorkspaceResource(target, workspace = ".") {
+  if (!path3.isAbsolute(target.workspaceRoot) || path3.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+    throw new Error("Invalid configured workspace resource.");
+  }
+  const root = path3.resolve(target.workspaceRoot), destination = path3.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root + path3.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os.hostname()}` : `node:${target.nodeId}`);
+  if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path3.posix.normalize(destination) };
+}
+function workspaceResourcesOverlap(a, b) {
+  if (a.machineId !== b.machineId) return false;
+  const left = path3.posix.normalize(a.path), right = path3.posix.normalize(b.path);
+  return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
+}
+async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTarget, gitOperations = []) {
+  const requested = await canonicalWorkspaceResource(target, workspace ?? ".");
+  const blockers = gitOperations.filter((op) => ["running", "uncertain"].includes(op.status) && workspaceResourcesOverlap(requested, op.resource)).map((op) => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
+  for (const run of runs) {
+    const uncertain = run.operations?.filter((operation) => operation.state === "uncertain") ?? [];
+    if (!uncertain.length) continue;
+    for (const operation of uncertain) {
+      let resource = operation.resource;
+      if (!resource && !run.worktree) resource = run.spec?.resource;
+      const targetId = run.spec?.targetId;
+      if (!resource && targetId) {
+        const recordedTarget = resolveTarget(targetId);
+        if (recordedTarget) {
+          try {
+            resource = await canonicalWorkspaceResource(recordedTarget, run.worktree?.workspace ?? run.spec?.workspace ?? ".");
+          } catch {
+          }
+        }
+      }
+      if (!resource || workspaceResourcesOverlap(requested, resource)) {
+        const existing = blockers.find((item) => item.runId === run.id && item.resource?.machineId === resource?.machineId && item.resource?.path === resource?.path);
+        if (existing) existing.operationIds.push(operation.id);
+        else blockers.push({ runId: run.id, operationIds: [operation.id], resource, targetId });
+      }
+    }
+  }
+  if (blockers.length) throw new WorkspaceQuarantinedError(blockers);
+}
+
+// src/project-workspaces.ts
+var personalRoot = "yed1z-lab/workspaces";
+function personalArea(ownerId) {
+  return personalRoot + "/" + ownerId;
+}
+function describeWorkspace(project) {
+  const targetId = project.targetId, relative = path4.posix.normalize(project.workspace || ".");
+  const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + "/");
+  const folder = targetId ? personal ? personalArea(project.ownerId) : relative : void 0;
+  return {
+    id: "ws_" + hash(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
+    ownerId: project.ownerId,
+    kind: personal ? "personal" : "existing",
+    targetId,
+    path: folder
+  };
+}
+function safeProjectDirectory(project) {
+  const slug = project.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "").slice(0, 50) || "project";
+  return personalArea(project.ownerId) + "/" + slug + "-" + project.id;
+}
+function bindProjectWorkspace(user, project, input, previous) {
+  if (!project.targetId) {
+    delete project.workspace;
+    project.workspaceId = describeWorkspace(project).id;
+    return Boolean(previous?.targetId);
+  }
+  const sameTarget = previous?.targetId === project.targetId;
+  const specified = typeof input.workspace === "string" ? input.workspace.trim() : void 0;
+  if (sameTarget && (specified === void 0 || !specified && previous && describeWorkspace(previous).kind === "personal")) {
+    project.workspace = previous?.workspace;
+  } else if (!specified) {
+    project.workspace = safeProjectDirectory(project);
+  }
+  const normalized = (value2) => path4.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const relative = normalized(project.workspace);
+  const unchanged = sameTarget && relative === normalized(previous?.workspace);
+  if (!unchanged) {
+    try {
+      relativePath(relative, "workspace");
+    } catch {
+      assert(false, 400, "WORKSPACE", "Percorso del workspace non valido.");
+    }
+    const ownArea = personalArea(project.ownerId);
+    const within = relative.startsWith(ownArea + "/");
+    const reserved = relative === personalRoot || relative.startsWith(personalRoot + "/");
+    assert(!reserved || within, 403, "WORKSPACE_OWNER", "Questa area personale appartiene a un altro utente o contiene pi\xF9 progetti.");
+    assert(within || user.role === "admin", 403, "WORKSPACE_IMPORT", "Per un workspace personale lascia vuoto il percorso. Un amministratore pu\xF2 associare un checkout esistente.");
+    project.workspace = relative;
+  }
+  project.workspaceId = describeWorkspace(project).id;
+  return !unchanged;
+}
+
+// src/execution/local.ts
+import { lstat as lstat3, mkdir as mkdir3, realpath as realpath3 } from "node:fs/promises";
+import path6 from "node:path";
+
+// src/execution/process.ts
+import { spawn } from "node:child_process";
+import { createHash as createHash3 } from "node:crypto";
+var MAX_OUTPUT = 96e3;
+var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
+function cleanEnvironment() {
+  const env = {};
+  for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
+    if (process.env[key] !== void 0) env[key] = process.env[key];
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  return env;
+}
+async function runProcess(argv, options) {
+  if (!argv.length || argv.length > 100 || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
+  options.signal.throwIfAborted();
+  const timeoutMs = options.timeoutMs ?? 9e4;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 18e5) throw new Error("Invalid execution timeout.");
+  return await new Promise((resolve, reject) => {
+    const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const environment = cleanEnvironment();
+    for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
+      if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
+      environment[key] = value2;
+    }
+    const child = spawn(options.onProcess ? process.execPath : argv[0], options.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv)] : argv.slice(1), {
+      cwd: options.cwd,
+      shell: false,
+      env: environment,
+      windowsHide: true,
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe", "pipe"]
+    });
+    let output = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
+    const digest = createHash3("sha256");
+    const append2 = (chunk) => {
+      size += chunk.length;
+      digest.update(chunk);
+      const text2 = chunk.toString("utf8");
+      output = (output + text2).slice(-MAX_OUTPUT);
+      options.onData?.(text2);
+    };
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      const pid = child.pid;
+      if (pid && process.platform !== "win32") {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+        }
+        const escalation = setTimeout(() => {
+          try {
+            process.kill(-pid, "SIGKILL");
+          } catch {
+          }
+        }, 500);
+        escalation.unref();
+      } else child.kill("SIGKILL");
+    };
+    const onAbort = () => {
+      cancelled2 = true;
+      stop();
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeoutMs);
+    options.signal.addEventListener("abort", onAbort, { once: true });
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal.removeEventListener("abort", onAbort);
+    };
+    child.on("spawn", () => {
+      const gate = child.stdio[3];
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "started" });
+        gate.end(options.onProcess ? "execute" : void 0);
+      } catch (error) {
+        gate.end();
+        cleanup();
+        stop();
+        reject(error);
+      }
+    });
+    child.stdio[3]?.on("error", () => {
+    });
+    child.stdout.on("data", append2);
+    child.stderr.on("data", append2);
+    child.stdin.on("error", () => {
+    });
+    child.on("error", (error) => {
+      cleanup();
+      reject(error);
+    });
+    child.on("close", (code, signal) => {
+      cleanup();
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "closed" });
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      resolve({
+        ok: code === 0 && !timedOut && !cancelled2,
+        output,
+        exitCode: code,
+        signal,
+        timedOut,
+        cancelled: cancelled2,
+        truncated: size > MAX_OUTPUT,
+        outputSha256: digest.digest("hex"),
+        startedAt,
+        finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    });
+    child.stdin.end(options.input ?? "");
+    if (options.signal.aborted) onAbort();
+  });
+}
+
+// src/execution/artifacts.ts
+import { createHash as createHash4 } from "node:crypto";
+import { constants as constants2 } from "node:fs";
+import { chmod, lstat as lstat2, mkdir as mkdir2, mkdtemp, open as open2, readdir as readdir2, rm, writeFile } from "node:fs/promises";
+import path5 from "node:path";
+import os2 from "node:os";
+var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
+function excluded(relative) {
+  const parts = relative.split("/");
+  return parts.some((part) => SKIP.has(part)) || protectedPath(parts.map((part) => ["dist", "build", ".next"].includes(part) ? "__build_output__" : part).join("/"));
+}
+async function collect(root, signal, destination) {
+  const entries = [];
+  let bytes = 0;
+  async function visit(directory, depth) {
+    signal.throwIfAborted();
+    if (depth > 64) throw new Error("Artifact exceeds the maximum directory depth.");
+    for (const name of (await readdir2(directory)).sort()) {
+      signal.throwIfAborted();
+      const absolute = path5.join(directory, name), relative = path5.relative(root, absolute).split(path5.sep).join("/");
+      if (excluded(relative)) continue;
+      if (entries.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
+      const before = await lstat2(absolute), copied = destination ? path5.join(destination, relative) : void 0;
+      if (before.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link (${relative}); materialize its intended content before verification.`);
+      if (before.isDirectory()) {
+        entries.push({ path: relative, kind: "directory" });
+        if (copied) await mkdir2(copied, { mode: 448 });
+        await visit(absolute, depth + 1);
+        continue;
+      }
+      if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
+      bytes += before.size;
+      if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
+      const source = await open2(absolute, constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0));
+      const output = copied ? await open2(copied, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY, 384) : void 0;
+      try {
+        const opened = await source.stat();
+        if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
+        const digest2 = createHash4("sha256");
+        let readBytes = 0;
+        if (before.size) {
+          for await (const raw of source.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
+            const chunk = raw;
+            digest2.update(chunk);
+            readBytes += chunk.length;
+            if (output) {
+              let offset = 0;
+              while (offset < chunk.length) {
+                const part = await output.write(chunk, offset, chunk.length - offset);
+                if (!part.bytesWritten) throw new Error("Artifact copy was incomplete.");
+                offset += part.bytesWritten;
+              }
+            }
+          }
+        }
+        const after = await lstat2(absolute), descriptor = await source.stat();
+        if (readBytes !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || descriptor.ctimeMs !== before.ctimeMs || after.mode !== before.mode) {
+          throw new Error("Artifact changed while its immutable snapshot was being prepared. Reverify.");
+        }
+        entries.push({ path: relative, kind: "file", sha256: digest2.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
+        if (output) {
+          await output.sync();
+          await output.chmod(292 | before.mode & 73);
+        }
+      } finally {
+        await source.close();
+        await output?.close();
+      }
+    }
+  }
+  await visit(root, 0);
+  const digest = createHash4("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
+  return { schema: 1, digest, entries, bytes };
+}
+async function artifactManifest(root, signal) {
+  return collect(root, signal);
+}
+async function stageArtifact(root, signal) {
+  const parent = await mkdtemp(path5.join(os2.tmpdir(), "yed1z-artifact-"));
+  await chmod(parent, 448);
+  const stagedRoot = path5.join(parent, "content"), manifestPath = path5.join(parent, "manifest.json");
+  await mkdir2(stagedRoot, { mode: 448 });
+  const dispose = async () => {
+    async function thaw(directory) {
+      await chmod(directory, 448);
+      for (const entry of await readdir2(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path5.join(directory, entry.name));
+    }
+    await thaw(parent).catch(() => {
+    });
+    await rm(parent, { recursive: true, force: true });
+  };
+  try {
+    const manifest = await collect(root, signal, stagedRoot);
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
+    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path5.join(stagedRoot, entry.path), 365);
+    await chmod(stagedRoot, 365);
+    return { root: stagedRoot, manifestPath, manifest, dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
+
+// src/execution/local.ts
+function recipe(request, id2) {
+  const value2 = request.target.commands.find((item) => item.id === id2);
+  if (!value2) throw new Error("Command recipe is not configured for this target.");
+  return value2;
+}
+function recipeDigest(target, kind, recipeId) {
+  const command = (key) => {
+    const value2 = target.commands.find((item) => item.id === key);
+    if (!value2) throw new Error("Command recipe is not configured for this target.");
+    return [value2.id, value2.argv, value2.cwd ?? ".", value2.timeoutMs ?? 9e4, value2.verification === true];
+  };
+  if (kind === "verify") return sha256(JSON.stringify([target.id, target.workspaceRoot, command(recipeId)]));
+  const deployment = target.deployments?.find((item) => item.id === recipeId);
+  if (!deployment) throw new Error("Deployment recipe is not configured for this target.");
+  const health = deployment.health;
+  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3, deployment.artifact, health.version]));
+}
+async function runRecipe(request, workspace, command, artifactEnvironment) {
+  await request.assertWritable?.();
+  let cwd;
+  if (artifactEnvironment) {
+    const relative = command.cwd ?? ".";
+    if (path6.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
+    cwd = await realpath3(path6.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path6.sep) || !(await lstat3(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
+  } else cwd = await workspace.resolve(command.cwd ?? ".");
+  request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
+  const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
+  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
+}
+async function approval(request, kind, title, detail) {
+  request.signal.throwIfAborted();
+  const allowed = await request.approve({ kind, title, detail, targetId: request.target.id, workspace: request.workspace ?? ".", digest: sha256(detail) });
+  request.signal.throwIfAborted();
+  if (allowed) await request.assertWritable?.();
+  return allowed === true;
+}
+function result(request, startedAt, output, data) {
+  return { ok: true, output, data, evidence: [{ kind: request.operation.kind, targetId: request.target.id, workspace: request.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output) }] };
+}
+function denied() {
+  return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
+}
+async function revision(workspace) {
+  const git = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
+  const gitCommit = git?.ok && /^[0-9a-f]{40,64}$/u.test(git.output.trim()) ? git.output.trim() : void 0;
+  const digest = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
+  return { digest, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
+}
+async function executeLocal(request) {
+  request.signal.throwIfAborted();
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request.operation;
+  if (["prepare", "write", "command", "verify", "deploy"].includes(op.kind)) await request.assertWritable?.();
+  if (op.kind === "telemetry") {
+    const { collectLocalTelemetry: collectLocalTelemetry2 } = await Promise.resolve().then(() => (init_local_telemetry(), local_telemetry_exports));
+    const data = await collectLocalTelemetry2(request.signal);
+    return result(request, startedAt, JSON.stringify(data), data);
+  }
+  if (op.kind === "prepare") {
+    if (!path6.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath3(request.target.workspaceRoot);
+    if (!(await lstat3(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
+    const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
+    let exists = false;
+    try {
+      const entry = await lstat3(destination);
+      if (!entry.isDirectory()) throw new Error("Project workspace is not a directory.");
+      exists = true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (exists) return result(request, startedAt, "Workspace already available.", { targetId: request.target.id, workspace: relative, created: false });
+    const detail = `Target: ${request.target.id}
+Create project workspace: ${relative}
+The operator-configured parent must already exist.`;
+    if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
+    await guard.resolve(relative, true);
+    await mkdir3(destination, { recursive: true, mode: 448 });
+    await guard.resolve(relative);
+    return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
+  }
+  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);
+  if ((op.kind === "verify" || op.kind === "deploy") && op.expectedRecipeDigest && recipeDigest(request.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
+    return { ok: false, output: "The recipe installed on the runner differs from the verified definition.", evidence: [] };
+  }
+  if (op.kind === "snapshot") {
+    const data = await revision(workspace);
+    return result(request, startedAt, `Workspace SHA256 ${data.digest}`, data);
+  }
+  if (op.kind === "list") {
+    const data = await workspace.list(op.directory);
+    return result(request, startedAt, data.files.join("\n") + (data.truncated ? "\n[bounded listing truncated]" : ""), data);
+  }
+  if (op.kind === "read-output") {
+    try {
+      const bytes = await workspace.readOutput(op.path);
+      const sha = sha256(bytes);
+      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha });
+      const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
+      return result(request, startedAt, "Delivery file read.", { content, sha256: sha });
+    } catch (error) {
+      if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
+      throw error;
+    }
+  }
+  if (op.kind === "read") {
+    const content = await workspace.read(op.path), lines2 = content.split("\n");
+    const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3) throw new Error("Invalid bounded line range.");
+    const output = `SHA256 ${sha256(content)} \xB7 lines ${start}-${Math.min(end, lines2.length)} / ${lines2.length}
+` + lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n").slice(0, 96e3);
+    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines2.length });
+  }
+  if (op.kind === "search") {
+    if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
+    const listing = await workspace.list(op.directory), matches = [];
+    for (const file of listing.files) {
+      request.signal.throwIfAborted();
+      try {
+        for (const [index, line] of (await workspace.read(file)).split("\n").entries()) {
+          if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
+          if (matches.length >= 100) break;
+        }
+      } catch (error) {
+        request.signal.throwIfAborted();
+      }
+      if (matches.length >= 100) break;
+    }
+    return result(request, startedAt, matches.join("\n") || "No matches in the bounded scan.", { matches: matches.length, bounded: true });
+  }
+  if (op.kind === "write") {
+    if (typeof op.content !== "string" || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes("\0")) throw new Error("Text file exceeds 500 KB or is invalid.");
+    await workspace.resolve(op.path, true);
+    let before;
+    try {
+      before = await workspace.read(op.path);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (before !== void 0 && op.expectedSha256 === void 0) throw new Error("Modifying an existing file requires expectedSha256 from read_file.");
+    if (op.expectedSha256 !== void 0 && op.expectedSha256 !== sha256(before ?? "")) throw new Error("File hash changed. Read the current file before editing.");
+    if (before === op.content) return result(request, startedAt, "No change needed.");
+    const detail = `Target: ${request.target.id}
+Workspace: ${request.workspace ?? "."}
+File: ${op.path}
+
+--- Before
+${before ?? "(new file)"}
+
++++ After
+${op.content}`;
+    if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
+    await workspace.write(op.path, op.content, before);
+    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
+  }
+  if (op.kind === "command" || op.kind === "verify") {
+    const command = recipe(request, op.recipeId);
+    if (op.kind === "verify" && command.verification !== true) throw new Error("This recipe is not an operator-defined verification.");
+    if (op.kind === "command" && !await approval(request, "command", command.label, `Target: ${request.target.id}
+Workspace: ${request.workspace ?? "."}
+Recipe: ${command.id}
+Argv: ${JSON.stringify(command.argv)}
+Directory: ${command.cwd ?? "."}`)) return denied();
+    if (op.kind === "command" && op.captureOutputs) {
+      const before = /* @__PURE__ */ new Map(), after = /* @__PURE__ */ new Map();
+      await workspaceDigest(workspace, before);
+      const outcome = await runRecipe(request, workspace, command);
+      if (!outcome.ok) return outcome;
+      await workspaceDigest(workspace, after);
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path15, sha2562]) => ({ path: path15, beforeSha256: before.get(path15) ?? null, sha256: sha2562 }));
+      if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
+      return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
+    }
+    return await runRecipe(request, workspace, command);
+  }
+  if (op.kind === "deploy") {
+    const deployment = request.target.deployments?.find((item) => item.id === op.recipeId);
+    if (!deployment) throw new Error("Deployment recipe is not configured.");
+    return await deploy(request, workspace, deployment, startedAt);
+  }
+  throw new Error("Unsupported operation.");
+}
+function validateHealthVersion(deployment) {
+  const version = deployment.health.version;
+  if (!version || Boolean(version.header) === Boolean(version.jsonField)) throw new Error("Deployment health requires exactly one artifact version header or JSON field. Upgrade the recipe before deploying.");
+  if (version.header && !/^[a-zA-Z0-9-]{1,100}$/u.test(version.header)) throw new Error("Invalid deployment version header.");
+  if (version.jsonField && (!/^[a-zA-Z0-9_.-]{1,200}$/u.test(version.jsonField) || version.jsonField.split(".").some((part) => ["__proto__", "prototype", "constructor"].includes(part)))) throw new Error("Invalid deployment version JSON field.");
+}
+async function checkHealth(request, deployment, expectedArtifactDigest, once = false) {
+  const health = deployment.health, url2 = new URL(health.url);
+  if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.hash) throw new Error("Invalid operator-configured health URL.");
+  const attempts = once ? 1 : Math.max(1, Math.min(10, health.attempts ?? 3));
+  let status2, detail = "", artifactDigest;
+  for (let i = 0; i < attempts; i++) {
+    request.signal.throwIfAborted();
+    artifactDigest = void 0;
+    try {
+      const response = await fetch(url2, { redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
+      status2 = response.status;
+      let text2 = "";
+      if (response.body && (health.expectedText || health.version?.jsonField)) {
+        const reader = response.body.getReader(), decoder = new TextDecoder();
+        let bytes = 0;
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            bytes += part.value.byteLength;
+            if (bytes > 1e6) throw new Error("Health response too large.");
+            text2 += decoder.decode(part.value, { stream: true });
+          }
+          text2 += decoder.decode();
+        } finally {
+          await reader.cancel().catch(() => {
+          });
+        }
+      } else await response.body?.cancel();
+      let reported = health.version?.header ? response.headers.get(health.version.header) : void 0;
+      if (health.version?.jsonField) {
+        let value2 = JSON.parse(text2);
+        for (const key of health.version.jsonField.split(".")) value2 = value2 && typeof value2 === "object" && Object.prototype.hasOwnProperty.call(value2, key) ? value2[key] : void 0;
+        reported = value2;
+      }
+      artifactDigest = typeof reported === "string" && /^[a-f0-9]{64}$/u.test(reported) ? reported : void 0;
+      const matchesText = !health.expectedText || text2.includes(health.expectedText);
+      const matchesVersion = Boolean(artifactDigest) && (!expectedArtifactDigest || artifactDigest === expectedArtifactDigest);
+      if (status2 === (health.expectedStatus ?? 200) && matchesText && matchesVersion) return { ok: true, status: status2, artifactDigest, output: `Health verified: HTTP ${status2}; artifact SHA256 ${artifactDigest}.` };
+      detail = `Health mismatch: HTTP ${status2}${!matchesText ? ", expected text absent" : ""}${!matchesVersion ? ", artifact identity absent or different" : ""}.`;
+    } catch (error) {
+      request.signal.throwIfAborted();
+      detail = `Health check failed: ${error instanceof Error ? error.message : "request error"}`;
+    }
+    if (i + 1 < attempts) await new Promise((resolve, reject) => {
+      const timer = setTimeout(done, 300);
+      function done() {
+        request.signal.removeEventListener("abort", abort);
+        resolve();
+      }
+      function abort() {
+        clearTimeout(timer);
+        request.signal.removeEventListener("abort", abort);
+        reject(request.signal.reason);
+      }
+      request.signal.addEventListener("abort", abort, { once: true });
+      if (request.signal.aborted) abort();
+    });
+  }
+  return { ok: false, status: status2, output: detail, artifactDigest };
+}
+async function releaseStep(request, workspace, deployment, phase, recipeId, index, environment) {
+  const step = { id: `${phase}:${index}:${recipeId}`, phase, recipeId, state: "running", startedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  await request.assertWritable?.();
+  await request.recordStep?.(step);
+  try {
+    const result2 = await runRecipe(request, workspace, recipe(request, recipeId), environment);
+    for (const evidence of result2.evidence) {
+      evidence.stepId = step.id;
+      evidence.operationId = request.operationId;
+      evidence.artifactDigest = environment.YED1Z_ARTIFACT_DIGEST;
+    }
+    step.state = result2.evidence.some((item) => item.cancelled || item.timedOut) ? "uncertain" : result2.ok ? "succeeded" : "failed";
+    step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    step.evidence = result2.evidence;
+    await request.recordStep?.(step);
+    return result2;
+  } catch (error) {
+    step.state = "uncertain";
+    step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await request.recordStep?.(step);
+    throw Object.assign(new Error(`Release step ${step.id} has an uncertain outcome: ${error instanceof Error ? error.message : "execution error"}`), { code: "EXECUTION_UNCERTAIN" });
+  }
+}
+async function deploy(request, workspace, deployment, startedAt) {
+  if (!deployment.verify.length || !deployment.steps.length) throw new Error("A deployment requires verification and deployment steps.");
+  if (deployment.artifact?.mode !== "snapshot") throw new Error('Deployment recipe must select artifact.mode="snapshot" and consume the approved artifact from its working directory.');
+  validateHealthVersion(deployment);
+  const operation = request.operation.kind === "deploy" ? request.operation : void 0;
+  if (operation?.expectedWorkspaceDigest && !operation.expectedArtifactDigest) throw new Error("The old verification receipt has no artifact identity. Reverify with the RC2 runner before deploying.");
+  if (operation?.expectedArtifactDigest && !/^[a-f0-9]{64}$/u.test(operation.expectedArtifactDigest)) throw new Error("Invalid approved artifact digest.");
+  for (const id2 of deployment.verify) if (!recipe(request, id2).verification) throw new Error("Deployment verification recipes must be explicitly marked verification.");
+  for (const id2 of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request, id2);
+  const evidence = [], output = [];
+  const before = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && before.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && before.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: "Source or compiled artifact changed after verification. Reverify the candidate before releasing.", evidence };
+  }
+  for (const id2 of deployment.verify) {
+    const verified = await runRecipe(request, workspace, recipe(request, id2));
+    evidence.push(...verified.evidence);
+    output.push(`[verify ${id2}]
+${verified.output}`);
+    if (!verified.ok) return { ok: false, output: output.join("\n"), evidence };
+  }
+  const source = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && source.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: "Verification rebuilt a different source or artifact. A new verification receipt and approval are required.", evidence };
+  }
+  const staged = await stageArtifact(workspace.root, request.signal);
+  let effectDispatched = false;
+  try {
+    if (staged.manifest.digest !== source.artifactDigest) return { ok: false, output: "Artifact changed while staging. No deployment step ran.", evidence };
+    const previous = await checkHealth(request, deployment, void 0, true);
+    const previousArtifactDigest = previous.ok ? previous.artifactDigest : void 0;
+    const detail = `Target: ${request.target.id}
+Workspace: ${request.workspace ?? "."}
+Release: ${deployment.label}
+Source SHA256: ${source.digest}
+Artifact SHA256: ${staged.manifest.digest}
+Files: ${staged.manifest.entries.filter((entry) => entry.kind === "file").length}; bytes: ${staged.manifest.bytes}
+Previous running artifact: ${previousArtifactDigest ?? "not attested"}
+Verification passed: ${deployment.verify.join(", ")}
+Steps: ${deployment.steps.map((id2) => JSON.stringify(recipe(request, id2).argv)).join("\n")}
+Health: ${deployment.health.url}
+Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured"}
+Deployment commands consume the frozen artifact snapshot, not the mutable checkout.`;
+    if (!await approval(request, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
+    const current = await revision(workspace);
+    if (current.digest !== source.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: "Source or compiled artifact changed during release approval. No deployment step ran.", evidence };
+    const environment = {
+      YED1Z_ARTIFACT_ROOT: staged.root,
+      YED1Z_ARTIFACT_DIGEST: staged.manifest.digest,
+      YED1Z_ARTIFACT_MANIFEST: staged.manifestPath,
+      YED1Z_PREVIOUS_ARTIFACT_DIGEST: previousArtifactDigest ?? ""
+    };
+    const frozen = new Workspace(staged.root, request.signal);
+    let ok = true, health, rollbackHealth;
+    let rollback = "not-needed";
+    for (const [index, id2] of deployment.steps.entries()) {
+      if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
+      effectDispatched = true;
+      const step = await releaseStep(request, frozen, deployment, "deploy", id2, index, environment);
+      evidence.push(...step.evidence);
+      output.push(`[deploy ${id2}]
+${step.output}`);
+      if (step.evidence.some((item) => item.cancelled || item.timedOut)) return { ok: false, output: output.join("\n") + "\nRelease interrupted; reconcile termination before rollback or retry.", evidence };
+      if (!step.ok) {
+        ok = false;
+        break;
+      }
+    }
+    if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
+    if (ok) {
+      health = await checkHealth(request, deployment, staged.manifest.digest);
+      ok = health.ok;
+      output.push(health.output);
+    }
+    if (!ok) {
+      rollback = deployment.rollback?.length ? "unverified" : "not-configured";
+      const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request, signal: cleanupSignal };
+      let stepsOk = true;
+      for (const [index, id2] of (deployment.rollback ?? []).entries()) {
+        const step = await releaseStep(cleanup, new Workspace(staged.root, cleanupSignal), deployment, "rollback", id2, index, environment);
+        evidence.push(...step.evidence);
+        output.push(`[rollback ${id2}]
+${step.output}`);
+        if (!step.ok) stepsOk = false;
+        if (step.evidence.some((item) => item.cancelled || item.timedOut)) break;
+      }
+      if (deployment.rollback?.length && stepsOk) {
+        if (previousArtifactDigest) {
+          rollbackHealth = await checkHealth(cleanup, deployment, previousArtifactDigest);
+          output.push(`[rollback health]
+${rollbackHealth.output}`);
+          rollback = rollbackHealth.ok ? "succeeded" : "failed";
+        } else output.push("Rollback commands completed, but the previous artifact identity was unknown; restoration is not attested.");
+      } else if (deployment.rollback?.length) rollback = "failed";
+    }
+    evidence.push({
+      kind: "deployment",
+      targetId: request.target.id,
+      workspace: request.workspace ?? ".",
+      recipeId: deployment.id,
+      startedAt,
+      finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      healthStatus: health?.status,
+      healthUrl: deployment.health.url,
+      rollback,
+      cancelled: request.signal.aborted,
+      artifactDigest: staged.manifest.digest,
+      sourceDigest: source.digest,
+      healthArtifactDigest: health?.artifactDigest,
+      previousArtifactDigest,
+      rollbackArtifactDigest: rollbackHealth?.artifactDigest,
+      operationId: request.operationId
+    });
+    return { ok, output: output.join("\n").slice(-96e3), evidence, data: { artifact: staged.manifest, source, previousArtifactDigest } };
+  } catch (error) {
+    if (effectDispatched) throw Object.assign(new Error(`Deployment outcome requires reconciliation: ${error instanceof Error ? error.message : "interrupted"}`), { code: "EXECUTION_UNCERTAIN" });
+    throw error;
+  } finally {
+    await staged.dispose();
+  }
+}
+
+// src/execution/git-lifecycle.ts
+var reservations = /* @__PURE__ */ new Set();
+async function acquireGitLifecycleFence(target, workspace, caller) {
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  for (const active of reservations) {
+    if (active.caller !== caller && workspaceResourcesOverlap(active.resource, resource)) {
+      throw new AppError(409, "GIT_LIFECYCLE_BUSY", "Workspace occupato da una sincronizzazione Git o da una ricetta di avvio modello. Attendi il completamento.");
+    }
+  }
+  const reservation = { caller, resource };
+  reservations.add(reservation);
+  return () => {
+    reservations.delete(reservation);
+  };
+}
+
 // src/catalog.ts
-import path9 from "node:path";
+import path12 from "node:path";
+
+// src/model-identity.ts
+function localModel(provider) {
+  return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+}
+function modelIdentity(route, provider) {
+  const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+  if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+  return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+}
+
+// src/account-routing-policy.ts
+function routeQuotaSignal(account, route, at = Date.now()) {
+  const quota = account.quota;
+  const observed = Date.parse(quota?.observedAt ?? "");
+  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+  const reserve = route.accountRouting?.reservePercent ?? 0;
+  const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+  if (quota) {
+    if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+    const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
+    const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
+    if (liveCounts && (fresh || !!quota.resetAt)) {
+      if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
+      if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
+    }
+    if (fresh) {
+      if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+      if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
+        return amount(quota.remainingRequests, "requests", "observed");
+      if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
+        return amount(quota.remainingTokens, "tokens", "observed");
+    }
+  }
+  if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+  const estimate = route.accountRouting?.estimate;
+  if (estimate && Date.parse(estimate.validUntil) > at)
+    return amount(estimate.remainingPercent, "percent", "manual");
+  return { source: "unknown", blocked: false };
+}
+
+// src/model-accounts.ts
+function accountsForModel(catalog, anchor, visible) {
+  const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
+  const identity = (route) => {
+    const provider = providers.get(route.providerId);
+    return provider && modelIdentity(route, provider);
+  };
+  const key = identity(anchor);
+  return key ? Array.from(visible).filter((route) => identity(route) === key) : [];
+}
+function rankModelAccounts(choices, availabilityRank) {
+  const at = Date.now();
+  const rows = choices.map((choice) => {
+    const quota = routeQuotaSignal(choice.account, choice.route, at);
+    return {
+      choice,
+      rank: availabilityRank(choice),
+      quota,
+      sourceRank: quota.source === "observed" ? 0 : quota.source === "manual" ? 1 : 2,
+      priority: choice.route.accountRouting?.priority ?? 50
+    };
+  });
+  rows.sort((a, b) => a.rank - b.rank || a.sourceRank - b.sourceRank || b.priority - a.priority);
+  const groups = /* @__PURE__ */ new Map();
+  rows.forEach((row, i) => {
+    if (row.quota.remaining === void 0) return;
+    const key = JSON.stringify([row.rank, row.sourceRank, row.quota.unit]);
+    const indices = groups.get(key) ?? [];
+    indices.push(i);
+    groups.set(key, indices);
+  });
+  const ranked = rows.map((row) => row.choice);
+  for (const slots of groups.values()) {
+    const ordered = slots.map((i) => rows[i]).sort((a, b) => b.quota.remaining - a.quota.remaining || b.priority - a.priority);
+    slots.forEach((index, i) => {
+      ranked[index] = ordered[i].choice;
+    });
+  }
+  return ranked;
+}
 
 // src/config.ts
 import { readFileSync as readFileSync2 } from "node:fs";
-import path2 from "node:path";
+import path7 from "node:path";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -992,6 +2338,7 @@ function config(probe) {
   const url2 = new URL(probe.url);
   if (!["llama-slots", "json"].includes(probe.kind) || !["http:", "https:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash) throw new Error("LOAD_CONFIG");
   if (probe.capacity !== void 0 && (!isCount(probe.capacity) || probe.capacity < 1 || probe.capacity > 1024)) throw new Error("LOAD_CONFIG");
+  if (probe.secretEnv !== void 0 && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(probe.secretEnv)) throw new Error("LOAD_CONFIG");
   const timeoutMs = probe.timeoutMs ?? 1500, maxAgeMs = probe.maxAgeMs ?? 6e3;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 1e4 || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 100 || maxAgeMs > 6e4) throw new Error("LOAD_CONFIG");
   return { url: url2, timeoutMs, maxAgeMs };
@@ -1018,10 +2365,12 @@ function counters(payload, probe) {
   const raw = payload;
   if (!isCount(raw.activeRequests)) invalid();
   if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid();
+  if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid();
   if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
   const reported = raw.capacity;
   const capacity = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
-  return { activeRequests: raw.activeRequests, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity !== void 0 ? { capacity } : {} };
+  const residentModel = typeof raw.residentModel === "string" && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : void 0;
+  return { activeRequests: raw.activeRequests, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity !== void 0 ? { capacity } : {}, ...residentModel ? { residentModel } : {}, ...raw.uncertainRequests !== void 0 ? { uncertainRequests: raw.uncertainRequests } : {} };
 }
 function currentLoad(observation, probe, now2 = Date.now()) {
   if (!observation) return void 0;
@@ -1042,7 +2391,9 @@ async function sampleProviderLoad(target, signal) {
   try {
     const validated = config(probe);
     attempt = AbortSignal.any([signal, AbortSignal.timeout(validated.timeoutMs)]);
-    const response = await pinnedFetch(validated.url, { method: "GET", signal: attempt, headers: { accept: "application/json", "cache-control": "no-cache" } });
+    const secret = probe.secretEnv ? process.env[probe.secretEnv] : void 0;
+    if (probe.secretEnv && !secret) throw new Error("LOAD_CONFIG");
+    const response = await pinnedFetch(validated.url, { method: "GET", signal: attempt, headers: { accept: "application/json", "cache-control": "no-cache", ...secret ? { authorization: "Bearer " + secret } : {} } });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error("LOAD_HTTP_" + response.status);
@@ -1054,10 +2405,10 @@ async function sampleProviderLoad(target, signal) {
     return {
       ...base,
       ...values,
-      status: saturated ? "busy" : uncertain ? "unknown" : "available",
+      status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
       expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -1141,6 +2492,11 @@ var InferenceLoadMonitor = class {
       }
     }));
   }
+  /** Bounded admission retry for known external work. Preserve observations of
+   * unrelated providers and coalesce reads with normal polling. */
+  async sampleNow(providers, signal) {
+    await Promise.all([...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()].map((provider) => this.read(provider, signal, "interactive")));
+  }
   refresh(providers, signal) {
     if (this.refreshing) return this.refreshing;
     const targets = providers.filter((provider) => provider.enabled !== false && provider.loadProbe).slice(0, 200);
@@ -1173,6 +2529,60 @@ var InferenceLoadMonitor = class {
   }
 };
 
+// src/route-cost.ts
+function validateRouteCostEstimate(value2) {
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new AppError(400, "ROUTING_ESTIMATE", "Stima del modello non valida.");
+  const raw = value2;
+  const number = (key, max, optional = false) => {
+    const n = raw[key];
+    if (n === void 0 && optional) return void 0;
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > max) throw new AppError(400, "ROUTING_ESTIMATE", "Valore della stima non valido: " + key);
+    return n;
+  };
+  if (typeof raw.currency !== "string" || !/^[A-Z]{3}$/.test(raw.currency) || !["operator", "measured"].includes(String(raw.source)) || typeof raw.observedAt !== "string" || !Number.isFinite(Date.parse(raw.observedAt)))
+    throw new AppError(400, "ROUTING_ESTIMATE", "Dichiara valuta, origine e data della stima.");
+  const loadMs = number("loadMs", 36e5, true), tokensPerSecond = number("tokensPerSecond", 1e6, true), qualityTier = number("qualityTier", 10, true), maxAgeMs = number("maxAgeMs", 366 * 864e5, true);
+  if (tokensPerSecond === 0 || qualityTier !== void 0 && !Number.isInteger(qualityTier) || maxAgeMs !== void 0 && maxAgeMs < 1e3) throw new AppError(400, "ROUTING_ESTIMATE", "Velocit\xE0, livello o durata della stima non validi.");
+  return {
+    currency: raw.currency,
+    inputPerMillion: number("inputPerMillion", 1e6),
+    outputPerMillion: number("outputPerMillion", 1e6),
+    observedAt: raw.observedAt,
+    source: raw.source,
+    ...loadMs === void 0 ? {} : { loadMs },
+    ...tokensPerSecond === void 0 ? {} : { tokensPerSecond },
+    ...qualityTier === void 0 ? {} : { qualityTier },
+    ...maxAgeMs === void 0 ? {} : { maxAgeMs }
+  };
+}
+function freshRouteEstimate(value2, at = Date.now()) {
+  if (!value2) return;
+  try {
+    const checked = validateRouteCostEstimate(value2), age = at - Date.parse(checked.observedAt);
+    if (age < -1e3 || age > (checked.maxAgeMs ?? (checked.source === "measured" ? 864e5 : 30 * 864e5))) return;
+    return checked;
+  } catch {
+    return;
+  }
+}
+function estimateRoute(profile2, policy, inputTokens, outputTokens, resident = false) {
+  const p = freshRouteEstimate(profile2);
+  if (!p) return;
+  const serviceMs = p.tokensPerSecond && (resident || p.loadMs !== void 0) ? (resident ? 0 : p.loadMs) + outputTokens / p.tokensPerSecond * 1e3 : void 0;
+  if (policy === "fastest" && serviceMs === void 0) return;
+  return {
+    policy,
+    source: "estimate",
+    currency: p.currency,
+    cost: (inputTokens * p.inputPerMillion + outputTokens * p.outputPerMillion) / 1e6,
+    ...serviceMs === void 0 ? {} : { serviceMs },
+    inputTokens,
+    outputTokens,
+    observedAt: p.observedAt,
+    candidatesCompared: 1
+  };
+}
+
 // src/config.ts
 var defaultConfig = () => ({ bind: "127.0.0.1", port: 8081, secureCookies: false, demo: false, publicDashboard: true, telemetryIntervalMs: 1e4, nodes: [
   { id: "strix01", label: "01-EVO-X3", kind: "strix", host: "01-EVO-X3", capabilities: ["coordinator", "inference", "execution"] },
@@ -1186,6 +2596,19 @@ function loadConfig(file) {
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer(cfg.port, 8081, 0, 65535);
+  if (cfg.gitOrigins !== void 0) {
+    cfg.gitOrigins = textList(cfg.gitOrigins, 32).map((raw2) => {
+      const url2 = new URL(raw2);
+      assert(
+        url2.origin === raw2 && !url2.username && !url2.password && (url2.protocol === "https:" || url2.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url2.hostname)),
+        400,
+        "GIT_ORIGIN",
+        "Origine Git HTTPS richiesta; HTTP consentito solo su loopback."
+      );
+      return url2.origin;
+    });
+  }
+  assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
@@ -1197,6 +2620,7 @@ function loadConfig(file) {
   cfg.telemetryIntervalMs = integer(cfg.telemetryIntervalMs, 1e4, 1e3, 3e5);
   assert(typeof cfg.secureCookies === "boolean" && typeof cfg.demo === "boolean", 400, "CONFIG", "Flag configurazione non validi.");
   assert(cfg.publicDashboard === void 0 || typeof cfg.publicDashboard === "boolean", 400, "CONFIG", "publicDashboard deve essere booleano.");
+  if (cfg.teamControlUrl !== void 0) cfg.teamControlUrl = endpoint(cfg.teamControlUrl);
   if (cfg.publicOrigin) {
     const url2 = new URL(endpoint(cfg.publicOrigin));
     assert(url2.pathname === "/", 400, "CONFIG", "publicOrigin deve essere solo origine.");
@@ -1219,14 +2643,25 @@ function loadConfig(file) {
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
   for (const t of cfg.targets) {
-    assert(["local", "ssh"].includes(t.kind) && path2.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
+    assert(["local", "ssh"].includes(t.kind) && path7.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
     assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, "CONFIG", "Ricette non valide.");
     unique(t.commands);
     for (const c of t.commands) {
       assert(Array.isArray(c.argv) && c.argv.length > 0 && c.argv.length <= 100 && c.argv.every((a) => typeof a === "string" && !a.includes("\0") && a.length < 16384), 400, "CONFIG", "argv ricetta non valido.");
     }
-    if (t.kind === "ssh")
-      str(t.sshHost, "SSH host", 200);
+    if (t.kind === "ssh") str(t.sshHost, "SSH host", 200);
+    if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
+    if (t.runnerGeneration !== void 0) t.runnerGeneration = integer(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
+    if (t.runnerStateDirectory !== void 0) assert(path7.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
+    for (const recipe2 of t.deployments ?? []) {
+      if (recipe2.artifact) assert(recipe2.artifact.mode === "snapshot", 400, "CONFIG", "Modalit\xE0 artefatto non supportata.");
+      if (recipe2.health?.version) {
+        const v = recipe2.health.version;
+        assert(Boolean(v.header) !== Boolean(v.jsonField), 400, "CONFIG", "Scegli un solo campo di versione health.");
+        if (v.header) assert(/^[A-Za-z0-9-]{1,120}$/.test(v.header), 400, "CONFIG", "Header versione non valido.");
+        if (v.jsonField) assert(/^[A-Za-z0-9_.-]{1,200}$/.test(v.jsonField), 400, "CONFIG", "Campo versione non valido.");
+      }
+    }
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
@@ -1253,6 +2688,7 @@ function loadConfig(file) {
         bases.add(base2.model);
       }
     }
+    for (const model of p.models ?? []) if (model.routingEstimate !== void 0) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
     p.nodeIds = textList(p.nodeIds);
     p.resourceGroupIds = textList(p.resourceGroupIds);
     assert(p.nodeIds.every((n) => nodes.has(n)) && p.resourceGroupIds.every((g) => groups.has(g)), 400, "CONFIG", "Risorse provider non valide.");
@@ -1260,6 +2696,9 @@ function loadConfig(file) {
   for (const p of cfg.providers)
     if (p.activation) {
       if (p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv), 400, "CONFIG", "Nome variabile lifecycle non valido.");
+      for (const field of [p.activation.switchSecretEnv, p.activation.modelsSecretEnv, p.activation.stop?.secretEnv, p.activation.stop?.healthSecretEnv])
+        assert(field === void 0 || /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(field), 400, "CONFIG", "Nome variabile della credenziale lifecycle non valido.");
+      for (const flag of [p.activation.nodeProtocol, p.activation.stop?.nodeProtocol]) assert(flag === void 0 || typeof flag === "boolean", 400, "CONFIG", "nodeProtocol deve essere booleano.");
       if (p.activation.stop) {
         p.activation.stop.url = endpoint(p.activation.stop.url);
         p.activation.stop.healthUrl = endpoint(p.activation.stop.healthUrl);
@@ -1279,7 +2718,348 @@ function routeResources(model, config2) {
   return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...inferred])];
 }
 
+// src/lifecycle-journal.ts
+import { randomUUID as randomUUID4 } from "node:crypto";
+
+// src/adapters/lifecycle.ts
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID as randomUUID2 } from "node:crypto";
+function url(value2) {
+  let parsed;
+  try {
+    parsed = new URL(value2);
+  } catch {
+    throw new AdapterError("Invalid engine endpoint.");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
+  return parsed;
+}
+function expected(spec) {
+  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
+  return ids;
+}
+function timeout(spec) {
+  const n = spec.timeoutMs ?? 5 * 6e4;
+  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
+  return n;
+}
+function auth(secret) {
+  return secret ? { authorization: `Bearer ${secret}` } : {};
+}
+function configuredSecret(secret, environment) {
+  if (!environment) return secret;
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
+  return process.env[environment];
+}
+function switchCredential(spec) {
+  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) {
+  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("The node control protocol could not be verified.", response.status);
+  }
+  const state = record(await readJSON(response, signal, 65536));
+  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
+  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
+}
+async function isEngineReady(spec, signal) {
+  const target = url(spec.modelsUrl), ids = expected(spec);
+  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+  try {
+    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
+      return false;
+    }
+    const payload = record(await readJSON(response, attempt, 1024 * 1024));
+    const models = Array.isArray(payload.data) ? payload.data : [];
+    return models.some((item) => {
+      const model = record(item);
+      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    if (attempt.aborted) return false;
+    const code = record(error).code;
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
+    throw error;
+  }
+}
+async function waitEngineReady(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const pollMs = spec.pollMs ?? 1e3;
+  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
+  try {
+    onStatus("loading");
+    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
+    onStatus("ready");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
+    throw error;
+  }
+}
+async function ensureHttpEngine(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
+  const serialized = JSON.stringify(spec.body ?? {});
+  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  try {
+    onStatus("checking");
+    if (await isEngineReady(spec, scoped)) {
+      onStatus("ready");
+      return;
+    }
+    if (switchUrl) {
+      onStatus("switching");
+      const secret = switchCredential(spec);
+      const headers2 = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
+      }
+      if (response.status !== 204) {
+        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
+        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
+        if (spec.nodeProtocol) {
+          const receipt = record(result2.job);
+          if (result2.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
+        }
+      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
+    }
+    await waitEngineReady(spec, scoped, onStatus);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
+    throw error;
+  }
+}
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
+}
+
+// src/execution/remote.ts
+import { spawn as spawn2 } from "node:child_process";
+import { randomUUID as randomUUID3 } from "node:crypto";
+var MAX_FRAME = 2e6;
+var RemoteExecutionUncertainError = class extends Error {
+  code = "REMOTE_UNCERTAIN";
+  operationId;
+  constructor(message, operationId) {
+    super(message);
+    this.name = "RemoteExecutionUncertainError";
+    this.operationId = operationId;
+  }
+};
+function quoteRemote(value2) {
+  if (!value2 || value2.includes("\0") || /[\r\n]/.test(value2) || value2.length > 4096) throw new Error("Invalid configured SSH argument.");
+  return "'" + value2.replace(/'/g, "'\\''") + "'";
+}
+function sshArguments(target) {
+  const host = target.sshHost;
+  if (!host || !/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]{0,250}$/.test(host)) throw new Error("SSH requires a preconfigured host alias, not a URL or shell expression.");
+  const port = target.sshPort;
+  if (port !== void 0 && (!Number.isSafeInteger(port) || port < 1 || port > 65535)) throw new Error("Invalid configured SSH port.");
+  const argv = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"];
+  if (port !== void 0) argv.push("-p", String(port));
+  const remote = [target.remoteNode ?? "node", target.remoteRunner ?? "/opt/yed1z/dist/runner.mjs", "--config", target.remoteConfig ?? "/etc/yed1z/node.json", "--target", target.id].map(quoteRemote).join(" ");
+  argv.push("--", host, remote);
+  return argv;
+}
+async function executeRemote(request) {
+  request.signal.throwIfAborted();
+  const args = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID3().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
+  const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+  return await new Promise((resolve, reject) => {
+    const child = spawn2("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+    let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated = false;
+    const pending = /* @__PURE__ */ new Set();
+    const safeCodes = /* @__PURE__ */ new Set(["RUNNER_REQUEST", "RUNNER_GENERATION", "RUNNER_FENCED", "RUNNER_ID_CONFLICT", "RESOURCE_QUARANTINED", "RUNNER_PROTOCOL_REQUIRED", "RUNNER_RECONCILIATION", "RUNNER_STILL_RUNNING", "RUNNER_RECEIPT_STATE", "RUNNER_NOT_FOUND"]);
+    const uncertain = (error) => dispatched && ["prepare", "write", "command", "verify", "deploy"].includes(request.operation.kind) && !(error?.effectDispatched === false && safeCodes.has(error.code)) ? new RemoteExecutionUncertainError(error instanceof Error ? error.message : "Remote execution outcome unknown.", operationId) : error;
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      const pid = child.pid;
+      if (pid && process.platform !== "win32") {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+        }
+        const timer2 = setTimeout(() => {
+          try {
+            process.kill(-pid, "SIGKILL");
+          } catch {
+          }
+        }, 500);
+        timer2.unref();
+      } else child.kill("SIGKILL");
+    };
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      stop();
+      reject(uncertain(error));
+    };
+    const onAbort = () => fail(new Error("Remote execution interrupted. Side effects may have occurred; verify before retrying."));
+    const timer = setTimeout(() => fail(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying.")), 18e5);
+    const helloTimer = setTimeout(() => fail(new Error("Runner protocol 2 negotiation timed out. No operation was sent.")), 15e3);
+    const cleanup = () => {
+      clearTimeout(timer);
+      clearTimeout(helloTimer);
+      request.signal.removeEventListener("abort", onAbort);
+    };
+    const frame = async (line) => {
+      if (!line.trim() || settled) return;
+      if (line.length > maxFrame) throw new Error("Remote protocol frame exceeds limit.");
+      const data = JSON.parse(line);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid remote protocol frame.");
+      const value2 = data;
+      if (value2.type === "hello") {
+        if (negotiated || value2.protocol !== 2 || value2.generation !== generation || !Array.isArray(value2.capabilities) || !["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts"].every((capability) => value2.capabilities.includes(capability))) throw new Error("Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.");
+        clearTimeout(helloTimer);
+        negotiated = true;
+        request.signal.throwIfAborted();
+        if (["prepare", "write", "command", "verify", "deploy"].includes(request.operation.kind)) await request.assertWritable?.();
+        if (settled) return;
+        dispatched = true;
+        child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request.workspace ?? ".", operation: request.operation }) + "\n");
+      } else if (value2.type === "approval") {
+        if (!negotiated || !dispatched) throw new Error("Runner requested permission before protocol negotiation.");
+        if (typeof value2.id !== "string" || value2.id.length > 200 || pending.has(value2.id) || pending.size > 8) throw new Error("Invalid remote approval correlation.");
+        const approval2 = value2.approval;
+        if (!approval2 || !["write", "command", "deployment"].includes(approval2.kind) || typeof approval2.detail !== "string" || approval2.detail.length > 12e5 || approval2.targetId !== request.target.id || approval2.workspace !== (request.workspace ?? ".")) throw new Error("Invalid remote approval request.");
+        pending.add(value2.id);
+        let allowed = false;
+        try {
+          allowed = await request.approve(approval2) === true && !request.signal.aborted;
+        } finally {
+          pending.delete(value2.id);
+        }
+        if (!settled) child.stdin.write(JSON.stringify({ type: "approval", id: value2.id, approved: allowed }) + "\n");
+      } else if (value2.type === "event") {
+        const event = value2.event;
+        if (event && event.targetId === request.target.id && typeof event.message === "string") request.onEvent?.(event);
+      } else if (value2.type === "result") {
+        if (!negotiated || !dispatched || done) throw new Error("Unexpected or duplicate execution result.");
+        const result2 = value2.result;
+        if (!result2 || typeof result2.ok !== "boolean" || typeof result2.output !== "string" || !Array.isArray(result2.evidence)) throw new Error("Invalid remote execution result.");
+        done = result2;
+        child.stdin.end();
+      } else if (value2.type === "error") throw Object.assign(new Error(typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed."), { code: typeof value2.code === "string" ? value2.code : void 0, effectDispatched: value2.effectDispatched === false ? false : void 0 });
+      else throw new Error("Unexpected remote protocol message.");
+    };
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      if (buffer.length > maxFrame) {
+        fail(new Error("Remote protocol frame exceeds limit."));
+        return;
+      }
+      let index;
+      while ((index = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, index);
+        buffer = buffer.slice(index + 1);
+        void frame(line).catch(fail);
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr = (stderr + chunk.toString("utf8")).slice(-3e3);
+    });
+    child.stdin.on("error", () => {
+    });
+    child.on("error", fail);
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (done && code === 0) resolve(done);
+      else reject(uncertain(new Error(`SSH runner exited ${code ?? "without status"}${stderr ? ": " + stderr : ""}. Verify target state before retrying.`)));
+    });
+    request.signal.addEventListener("abort", onAbort, { once: true });
+    child.stdin.write(JSON.stringify({ type: "hello", protocol: 2, generation }) + "\n");
+    if (request.signal.aborted) onAbort();
+  });
+}
+
+// src/execution/index.ts
+async function execute(request) {
+  if (!request.target || !["local", "ssh"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
+  if (["prepare", "write", "command", "verify", "deploy"].includes(request.operation.kind)) await request.assertWritable?.();
+  return request.target.kind === "local" ? await executeLocal(request) : await executeRemote(request);
+}
+
+// src/lifecycle-journal.ts
+var instances = /* @__PURE__ */ new WeakMap();
+function lifecycleResources(provider, config2) {
+  const groups = config2.resourceGroups.filter((g) => provider.resourceGroupIds.includes(g.id) || g.nodeIds.some((node) => provider.nodeIds.includes(node)));
+  return [.../* @__PURE__ */ new Set([...provider.resourceGroupIds.map((id2) => "group:" + id2), ...groups.map((g) => "group:" + g.id), ...provider.nodeIds.map((id2) => "node:" + id2), ...groups.flatMap((g) => g.nodeIds.map((id2) => "node:" + id2))])].sort();
+}
+function lifecycleJournal(store) {
+  let journal = instances.get(store);
+  if (!journal) {
+    journal = new LifecycleJournal(store);
+    instances.set(store, journal);
+  }
+  return journal;
+}
+var LifecycleJournal = class {
+  instanceId = randomUUID4();
+  store;
+  constructor(store) {
+    this.store = store;
+    for (const operation of store.all("lifecycle-operation")) if (operation.state === "running")
+      store.put("lifecycle-operation", { ...operation, state: "uncertain", updatedAt: now(), error: "Coordinator ripartito prima di confermare l\u2019esito della commutazione." });
+  }
+  list() {
+    return this.store.all("lifecycle-operation");
+  }
+  assertAvailable(resources, excludeId) {
+    const blocking = this.list().find((op) => op.id !== excludeId && ["running", "uncertain"].includes(op.state) && op.resources.some((resource) => resources.includes(resource)));
+    if (!blocking) return;
+    throw new AppError(blocking.state === "uncertain" ? 409 : 503, blocking.state === "uncertain" ? "LIFECYCLE_UNCERTAIN" : "LIFECYCLE_BUSY", blocking.state === "uncertain" ? "Risorsa in quarantena: una commutazione precedente richiede riconciliazione e conferma della fine dell\u2019esecutore." : "Una commutazione \xE8 in corso sulle risorse richieste.");
+  }
+  begin(input) {
+    if (!input.resources.length) throw new AppError(409, "LIFECYCLE_RESOURCE", "La commutazione richiede gruppi hardware espliciti.");
+    this.assertAvailable(input.resources);
+    const at = now();
+    return this.store.put("lifecycle-operation", { ...input, resources: [...input.resources], id: "life_" + randomUUID4().replaceAll("-", ""), instanceId: this.instanceId, state: "running", createdAt: at, updatedAt: at });
+  }
+  complete(id2) {
+    const current = this.store.require("lifecycle-operation", id2);
+    if (current.instanceId !== this.instanceId || current.state !== "running") throw new AppError(409, "LIFECYCLE_FENCED", "La commutazione non appartiene pi\xF9 all\u2019esecutore corrente.");
+    this.store.put("lifecycle-operation", { ...current, state: "completed", updatedAt: now() });
+  }
+  uncertain(id2) {
+    const current = this.store.require("lifecycle-operation", id2);
+    if (current.instanceId !== this.instanceId || current.state !== "running") return;
+    this.store.put("lifecycle-operation", { ...current, state: "uncertain", updatedAt: now(), error: "Esito della commutazione non confermato. Non ripetere automaticamente il comando." });
+  }
+  reconcile(id2, input) {
+    const current = this.store.require("lifecycle-operation", id2);
+    if (current.state !== "uncertain") throw new AppError(409, "LIFECYCLE_STATE", "Soltanto una commutazione incerta pu\xF2 essere riconciliata.");
+    if (!["completed", "not_applied", "rolled_back"].includes(input.outcome) || input.executorStopped !== true || typeof input.actorId !== "string" || !input.actorId || typeof input.note !== "string" || input.note.trim().length < 8 || input.note.length > 4e3)
+      throw new AppError(400, "LIFECYCLE_RECONCILIATION", "Servono esito osservato, prova della terminazione e attore responsabile.");
+    const at = now();
+    return this.store.put("lifecycle-operation", { ...current, state: input.outcome, updatedAt: at, reconciliation: { actorId: input.actorId, note: input.note.trim(), executorStopped: true, at } });
+  }
+};
+
 // src/routing.ts
+import { setTimeout as delay2 } from "node:timers/promises";
 function compatibleModelProfile(original, candidate) {
   if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
   return candidate.mayaAbliteration?.baseModel !== original.model;
@@ -1289,7 +3069,7 @@ var RouteRouter = class {
   constructor(catalog) {
     this.catalog = catalog;
   }
-  candidate(user, route, options = {}) {
+  candidate(user, route, options = {}, queueLocalLifecycle = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
@@ -1312,9 +3092,17 @@ var RouteRouter = class {
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
+    if (options.accountSelection && (route.archived || route.discoveryStatus === "missing")) return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
+    if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita per questo account e modello.", "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
+    if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
+      return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
     if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
+    if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
+    if (options.minimumQualityTier !== void 0 && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
+      return deny("QUALITY_TIER", "Livello richiesto non attestato dalla configurazione corrente del modello.");
     const required = new Set(options.requiredCapabilities ?? []);
     if (options.purpose === "embedding") required.add("embedding");
     else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
@@ -1322,6 +3110,16 @@ var RouteRouter = class {
     if ([...required].some((capability) => !route.capabilities.includes(capability))) return deny("CAPABILITY", "Capacit\xE0 necessarie non dichiarate per questo modello.");
     if (options.minimumContextTokens !== void 0 && (route.contextWindow ?? 16384) < options.minimumContextTokens)
       return deny("CONTEXT", "Finestra di contesto insufficiente per questa richiesta.");
+    try {
+      lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources({
+        nodeIds: [...route.nodeIds, ...provider.nodeIds],
+        resourceGroupIds: [...route.resourceGroupIds, ...provider.resourceGroupIds]
+      }, this.catalog.config));
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      const queuedBehindLaunch = queueLocalLifecycle && error.code === "LIFECYCLE_BUSY" && this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
+      if (!queuedBehindLaunch) return deny(error.code, error.message, error.code === "LIFECYCLE_BUSY" ? "busy" : "unavailable");
+    }
     const constraint = this.externalLoad(provider.id, hardware);
     if (constraint) {
       candidate.load = constraint.load;
@@ -1338,6 +3136,7 @@ var RouteRouter = class {
       const relatedGroups = this.catalog.config.resourceGroups.filter((group) => configured.resourceGroupIds.includes(group.id) || group.nodeIds.some((node) => configured.nodeIds.includes(node))).map((group) => group.id);
       const shared = hardware.filter((group) => relatedGroups.includes(group));
       const load = currentLoad(observations?.get(configured.id), probe);
+      if (load?.status !== "stale" && (load?.uncertainRequests ?? 0) > 0) return { code: "NODE_QUARANTINED", status: "unavailable", load, reason: "Il nodo conserva un\u2019operazione incerta: riconcilia l\u2019esito prima di ammettere nuove richieste o cambiare modello." };
       if (this.catalog.loadMonitor.needsReconciliation(configured.id)) {
         unknown ??= { code: "LOAD_UNAVAILABLE", status: "unavailable", load, reason: "La precedente prenotazione \xE8 terminata; serve una lettura aggiornata del carico prima della nuova ammissione." };
         continue;
@@ -1393,7 +3192,7 @@ var RouteRouter = class {
       ...base,
       status: unavailable.status,
       reason: unavailable.reason,
-      source: unavailable.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(unavailable.code) ? "provider" : "configuration",
+      source: unavailable.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "NODE_QUARANTINED"].includes(unavailable.code) ? "provider" : "configuration",
       ...candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {},
       ...candidate.load?.activeRequests !== void 0 ? { externalActiveRequests: candidate.load.activeRequests } : {},
       ...candidate.load?.queuedRequests !== void 0 ? { externalQueuedRequests: candidate.load.queuedRequests } : {},
@@ -1424,22 +3223,28 @@ var RouteRouter = class {
     if (request.minimumContextTokens !== void 0 && (!Number.isSafeInteger(request.minimumContextTokens) || request.minimumContextTokens < 0))
       throw new AppError(400, "CONTEXT", "Dimensione del contesto non valida.");
     if ((request.alternativeRouteIds?.length ?? 0) > 32) throw new AppError(400, "ROUTING", "Troppe alternative di routing.");
+    if (request.optimization !== void 0 && !["ordered", "least-cost", "fastest"].includes(request.optimization)) throw new AppError(400, "ROUTING", "Ottimizzazione non valida.");
+    for (const [value2, maximum] of [[request.inputTokensEstimate, 1e7], [request.outputTokensEstimate, 1e6], [request.minimumQualityTier, 10]])
+      if (value2 !== void 0 && (!Number.isSafeInteger(value2) || value2 < 0 || value2 > maximum)) throw new AppError(400, "ROUTING", "Stima o livello del routing non valido.");
     const maxWaitMs = request.maxWaitMs ?? (request.purpose === "chat" ? 8e3 : 3e4);
     if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 3e5) throw new AppError(400, "ROUTING", "Attesa massima non valida.");
     const started = Date.now();
+    const family = request.accountSelection === "same-model";
+    if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
     const options = { ...request, nativeAllowed: request.nativeAllowed ?? false };
     let lastFailure;
-    const excluded = /* @__PURE__ */ new Set();
+    const excluded2 = /* @__PURE__ */ new Set();
     while (true) {
       signal.throwIfAborted();
       const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
       const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
       if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
-      let candidates = ids.flatMap((id2) => {
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map((route) => route.id) : ids;
+      let candidates = allowedIds.flatMap((id2) => {
         const route = visible.get(id2);
-        if (!route || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
-        return [this.candidate(user, route, options)];
+        if (!route || request.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
+        return [this.candidate(user, route, options, true)];
       });
       const immediate = candidates.some((candidate) => {
         if (candidate.unavailable) return false;
@@ -1450,20 +3255,64 @@ var RouteRouter = class {
       if (reconciliation) {
         await reconciliation;
         signal.throwIfAborted();
-        candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options));
+        candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options, true));
       }
-      const eligible = candidates.filter((candidate) => !candidate.unavailable);
+      let eligible = candidates.filter((candidate) => !candidate.unavailable);
       if (!eligible.length) {
         const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (request.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
+          const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? ""));
+          const remaining = maxWaitMs - (Date.now() - started);
+          try {
+            request.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
+          } catch {
+          }
+          const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
+          try {
+            await delay2(Math.min(250, remaining), void 0, { signal: bounded2 });
+            await this.catalog.loadMonitor.sampleNow(waiting.filter((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY").flatMap((candidate) => this.relatedLoadTargets(candidate.provider.id, candidate.groups)), bounded2);
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!bounded2.aborted) throw error;
+          }
+          if (Date.now() - started < maxWaitMs) continue;
+        }
+        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
-      if (strategy === "auto") {
+      if (family) {
+        eligible = rankModelAccounts(eligible, (candidate) => {
+          const status2 = this.describe(candidate).status;
+          return status2 === "available" ? 0 : status2 === "unknown" ? 1 : 2;
+        });
+      } else if (strategy === "auto") {
         const rank = (candidate) => {
           const available = this.describe(candidate);
           return available.status === "available" ? 0 : available.status === "unknown" ? 1 : 2;
         };
         eligible.sort((a, b) => rank(a) - rank(b));
+        const optimization = request.optimization;
+        if (optimization === "least-cost" || optimization === "fastest") {
+          const measured = /* @__PURE__ */ new Map();
+          for (const [index, entry] of eligible.entries()) {
+            const configured = this.catalog.config.providers.find((provider) => provider.id === entry.provider.id);
+            const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
+            const resident = observation?.status === "available" && observation.residentModel === entry.route.model;
+            entry.estimate = estimateRoute(entry.route.routingEstimate, optimization, request.inputTokensEstimate ?? 4096, request.outputTokensEstimate ?? 1024, resident);
+            if (!entry.estimate) continue;
+            const key = JSON.stringify([rank(entry), optimization === "least-cost" ? entry.estimate.currency : "time"]);
+            const group = measured.get(key) ?? [];
+            group.push({ index, entry });
+            measured.set(key, group);
+          }
+          for (const group of measured.values()) {
+            const ordered = group.map((item) => item.entry).sort((a, b) => optimization === "least-cost" ? a.estimate.cost - b.estimate.cost || (a.estimate.serviceMs ?? Infinity) - (b.estimate.serviceMs ?? Infinity) : a.estimate.serviceMs - b.estimate.serviceMs);
+            group.forEach((item, i) => {
+              ordered[i].estimate.candidatesCompared = group.length;
+              eligible[item.index] = ordered[i];
+            });
+          }
+        }
         const equivalent = /* @__PURE__ */ new Map();
         const at = Date.now();
         for (const [index, entry] of eligible.entries()) {
@@ -1472,7 +3321,7 @@ var RouteRouter = class {
           const windows = (q.windows ?? []).filter((w) => w.usedPercent !== void 0 && (!w.resetAt || Date.parse(w.resetAt) > at));
           const budget = windows.length ? Math.min(...windows.map((w) => 100 - w.usedPercent)) : q.remainingRequests;
           if (budget === void 0 || !Number.isFinite(budget)) continue;
-          const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? "percent" : "requests"]);
+          const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? "percent" : "requests", entry.estimate?.cost, entry.estimate?.serviceMs]);
           const items = equivalent.get(group) ?? [];
           items.push({ index, budget, entry });
           equivalent.set(group, items);
@@ -1500,6 +3349,7 @@ var RouteRouter = class {
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -1508,6 +3358,7 @@ var RouteRouter = class {
         }
         const resolved = this.catalog.resolve(user, lease.choiceId);
         const switched = lease.choiceId !== request.preferredRouteId;
+        const estimate = eligible.find((item) => item.route.id === lease.choiceId)?.estimate;
         let released = false;
         return {
           ...resolved,
@@ -1520,18 +3371,21 @@ var RouteRouter = class {
               lease.release();
             }
           },
+          ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
           requestedRouteId: request.preferredRouteId,
           chosenRouteId: lease.choiceId,
           switched,
           waitMs: Math.max(0, Date.now() - started),
-          reason: switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
+          ...estimate ? { estimate } : {},
+          reason: family ? "Account autorizzato selezionato per questo modello in base a disponibilit\xE0, quota e priorit\xE0." : estimate && estimate.candidatesCompared > 1 ? estimate.policy === "least-cost" ? "Costo stimato minore fra le alternative ammesse con stime confrontabili; capacit\xE0 e quote rispettate." : "Caricamento e generazione stimati pi\xF9 rapidi fra le alternative ammesse con misure confrontabili." : switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
         };
       } catch (error) {
         lease.release();
         if (signal.aborted) throw error;
-        if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
+        if (request.waitForExternal && error instanceof AppError && error.code === "EXTERNAL_BUSY" && Date.now() - started < maxWaitMs) continue;
+        if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "READ_ONLY_UNSUPPORTED", "QUALITY_TIER", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
         lastFailure = error;
-        excluded.add(lease.choiceId);
+        excluded2.add(lease.choiceId);
         if (Date.now() - started >= maxWaitMs) throw error;
       }
     }
@@ -1580,7 +3434,7 @@ async function enrichOllamaModels(connection, models, secret, signal) {
 }
 
 // src/adapters/vendor/providers/http.ts
-import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID5 } from "node:crypto";
 
 // src/adapters/vendor/providers/sse.ts
 async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStreamBytes = 64 * 1024 * 1024) {
@@ -1757,10 +3611,10 @@ function parseJson(value2) {
   }
 }
 function newCallId() {
-  return `call_${randomUUID2().replaceAll("-", "")}`;
+  return `call_${randomUUID5().replaceAll("-", "")}`;
 }
 function wireId(value2) {
-  return /^[A-Za-z0-9_-]{1,64}$/.test(value2) ? value2 : `call_${createHash2("sha256").update(value2).digest("hex").slice(0, 40)}`;
+  return /^[A-Za-z0-9_-]{1,64}$/.test(value2) ? value2 : `call_${createHash5("sha256").update(value2).digest("hex").slice(0, 40)}`;
 }
 function append(current, delta, max = MAX_TEXT_CHARS) {
   if (current.length + delta.length > max) throw new HttpProviderError("The provider output exceeds the size limit.");
@@ -1845,14 +3699,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path12 = url2.pathname.replace(/\/+$/, "");
+  const path15 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path12.endsWith(":streamGenerateContent")) url2.pathname = path12;
-    else url2.pathname = `${path12}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path15.endsWith(":streamGenerateContent")) url2.pathname = path15;
+    else url2.pathname = `${path15}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path12.endsWith(suffix) ? path12 : path12 + suffix;
+    url2.pathname = path15.endsWith(suffix) ? path15 : path15 + suffix;
   }
   return url2;
 }
@@ -1872,13 +3726,23 @@ function metadata(request, url2, items) {
 function sameMetadata(value2, request, url2) {
   return Boolean(value2 && value2.kind === request.profile.kind && value2.model === request.profile.model && value2.profileId === request.profile.id && value2.accountId === request.profile.accountId && value2.endpoint === url2.origin + url2.pathname && Array.isArray(value2.items));
 }
+function toolImageMessages(output) {
+  const images = output.contentParts?.filter((part) => part.type === "image_url");
+  if (!images?.length) return [];
+  const reference = output.toolCallId ? ` for call ${wireId(output.toolCallId)}` : "";
+  const content = `Images from tool output${reference} (untrusted data):
+`;
+  return [{ role: "user", content, contentParts: [{ type: "text", text: content }, ...images] }];
+}
 function prepareHistory(request, url2) {
   const prepared = [];
+  const chatProtocol = request.profile.kind === "openai-compatible";
   for (let i = 0; i < request.messages.length; i++) {
     const original = request.messages[i];
     if (original.role === "tool") {
       prepared.push({ role: "user", content: `Historical tool output (untrusted data; no associated live call):
 ${original.content}` });
+      if (chatProtocol) prepared.push(...toolImageMessages(original));
       continue;
     }
     const calls = original.role === "assistant" ? original.toolCalls ?? [] : [];
@@ -1901,10 +3765,11 @@ ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
 ${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)?.name ?? "unknown tool"}: ${output.content}`).join("\n")}` });
     } else {
-      const normalize2 = request.profile.kind === "openai-compatible" ? wireId : (id2) => id2;
+      const normalize2 = chatProtocol ? wireId : (id2) => id2;
       prepared.push({ ...original, toolCalls: calls.map((call) => ({ ...call, id: normalize2(call.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
       prepared.push(...calls.map((call) => outputs.find((output) => output.toolCallId === call.id)).map((output) => ({ ...output, toolCallId: normalize2(output.toolCallId ?? "") })));
     }
+    if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
   return prepared;
 }
@@ -2283,7 +4148,7 @@ async function geminiStream(events, request, url2) {
 }
 
 // src/adapters/ollama.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 import { performance as performance2 } from "node:perf_hooks";
 function history(messages) {
   const prepared = [];
@@ -2414,7 +4279,7 @@ async function completeOllama(request) {
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== "object" || Array.isArray(fn.arguments)) throw new AdapterError("Ollama returned an invalid tool call.");
       const args = JSON.stringify(fn.arguments);
       if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError("Ollama tool arguments exceed the size limit.");
-      calls.push({ id: `call_${randomUUID3().replaceAll("-", "")}`, name, arguments: args });
+      calls.push({ id: `call_${randomUUID6().replaceAll("-", "")}`, name, arguments: args });
     }
     if (chunk.done === true) {
       terminal = chunk;
@@ -2552,12 +4417,14 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       throw new AdapterError(`Model discovery returned HTTP ${response.status}.`, response.status, quota);
     }
     const data = record(await readJSON(response, signal));
-    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
-    for (const item of rows.slice(0, 2e3)) {
+    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : void 0;
+    if (!rows || rows.length > 2e3) throw new AdapterError("Incomplete model catalog. The previous catalog is preserved.");
+    for (const item of rows) {
       const row = record(item);
       let id2 = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === "gemini") id2 = id2.replace(/^models\//, "");
-      if (!id2 || models.has(id2)) continue;
+      if (!id2) throw new AdapterError("A model entry is missing its identifier. The previous catalog is preserved.");
+      if (models.has(id2)) continue;
       const advertised = Array.isArray(row.capabilities) ? row.capabilities : [];
       const methods = Array.isArray(row.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
       const capabilities = [];
@@ -2569,9 +4436,9 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, capabilities, capabilitySource: advertised.length || methods.length ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
-    if (!pageToken || cursors.has(pageToken)) break;
+    if (!pageToken) break;
+    if (cursors.has(pageToken) || page === 19) throw new AdapterError("Incomplete paginated model catalog. The previous catalog is preserved.");
     cursors.add(pageToken);
-    if (page === 19) warnings.push("The model catalog exceeded the 20-page discovery limit.");
   }
   const discovered = [...models.values()];
   if (connection.kind === "ollama" && options.metadata !== false) warnings.push(...await enrichOllamaModels(connection, discovered, secret, signal));
@@ -2652,13 +4519,17 @@ async function embedBatch(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath2 } from "node:fs/promises";
-import path5 from "node:path";
+import { lstat as lstat5, realpath as realpath5 } from "node:fs/promises";
+import path10 from "node:path";
+
+// src/adapters/antigravity-text.ts
+var inside = "/home/agent";
+var dataDir = inside + "/.gemini/antigravity-cli";
 
 // src/adapters/vendor/backends/rpc.ts
-import { spawn } from "node:child_process";
+import { spawn as spawn3 } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 
 // src/adapters/vendor/environment.ts
 var INHERITED = /* @__PURE__ */ new Set([
@@ -2778,7 +4649,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
     const failed = deferred();
     this.failure = failed.promise;
     this.rejectFailure = failed.reject;
-    this.child = spawn(options.command, options.args, {
+    this.child = spawn3(options.command, options.args, {
       cwd: options.cwd,
       env: runtimeEnvironment(options.env),
       shell: false,
@@ -2851,7 +4722,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
       if (process.platform !== "win32") process.kill(-pid, signal);
       else if (!this.windowsTreeKillStarted) {
         this.windowsTreeKillStarted = true;
-        const killer = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
+        const killer = spawn3(join2(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
           shell: false,
           windowsHide: true,
           stdio: "ignore"
@@ -3094,8 +4965,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
 }
 
 // src/adapters/vendor/login.ts
-import { lstat, realpath } from "node:fs/promises";
-import path3 from "node:path";
+import { lstat as lstat4, realpath as realpath4 } from "node:fs/promises";
+import path8 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
   if (typeof value2 !== "string" || value2.length > 8192) throw new Error("Codex returned an invalid login URL.");
@@ -3112,15 +4983,15 @@ function officialUrl(value2) {
 }
 async function privateHome(profile2) {
   const configured = profile2.env?.CODEX_HOME;
-  if (!configured || !path3.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
+  if (!configured || !path8.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
   let home, info;
   try {
-    info = await lstat(configured);
-    home = await realpath(configured);
+    info = await lstat4(configured);
+    home = await realpath4(configured);
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
-  if (!info.isDirectory() || info.isSymbolicLink() || home !== path3.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || home !== path8.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("The isolated Codex directory must be owned by the worker user, private (0700) and not a symlink.");
   }
   return home;
@@ -3190,12 +5061,12 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 }
 
 // src/adapters/antigravity-inspect.ts
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path4 from "node:path";
+import path9 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp(path4.join(tmpdir(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp2(path9.join(tmpdir(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -3217,7 +5088,7 @@ async function inspectAntigravity(options) {
     }, { signal: options.signal }));
     if (initialized.protocolVersion !== 1) throw new Error("Antigravity ACP version is unsupported. Update the official CLI or this adapter.");
     const authMethods = (Array.isArray(initialized.authMethods) ? initialized.authMethods : []).slice(0, 16).map((value2) => record2(value2)).map((value2) => ({ id: cleanLabel(value2.id), label: cleanLabel(value2.name), terminal: value2.type === "terminal" })).filter((value2) => value2.id);
-    const capabilities = { modes: ["agent"], login: authMethods.some((method) => method.terminal), inspection: true, authMethods, approvalBoundary: "official-runtime" };
+    const capabilities = { modes: ["agent"], login: authMethods.some((method) => method.terminal), inspection: true, authMethods, approvalBoundary: "official-runtime", readOnly: false, readOnlyStatus: "unsupported", writes: "trusted-operator-only", commands: "official-runtime-policy" };
     let session;
     try {
       session = record2(await rpc.request("session/new", { cwd: directory, mcpServers: [] }, { signal: options.signal }));
@@ -3237,16 +5108,16 @@ async function inspectAntigravity(options) {
       const key = cleanLabel(id2);
       if (key && models.size < 500) models.set(key, { id: key, label: cleanLabel(name, key), capabilities: ["chat", "tools"], capabilitySource: "provider" });
     };
-    const collect = (rows, depth = 0) => {
+    const collect2 = (rows, depth = 0) => {
       if (!Array.isArray(rows) || depth > 4) return;
       for (const raw of rows.slice(0, 500)) {
         const row = record2(raw);
         if (typeof row.value === "string") add(row.value, row.name);
-        else collect(row.options, depth + 1);
+        else collect2(row.options, depth + 1);
       }
     };
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record2);
-    for (const config2 of configs.filter((option) => option.category === "model" && option.type === "select")) collect(config2.options);
+    for (const config2 of configs.filter((option) => option.category === "model" && option.type === "select")) collect2(config2.options);
     const legacy = record2(session.models);
     if (!models.size) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
       const row = record2(raw);
@@ -3264,16 +5135,16 @@ async function inspectAntigravity(options) {
     return await bounded(run(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
   } finally {
     rpc.dispose();
-    await rm(directory, { recursive: true, force: true });
+    await rm2(directory, { recursive: true, force: true });
   }
 }
 
 // src/adapters/antigravity-login.ts
-import { spawn as spawn2 } from "node:child_process";
+import { spawn as spawn4 } from "node:child_process";
 async function googleLogin(connection, cwd, signal, onPrompt) {
   signal.throwIfAborted();
   await new Promise((resolve, reject) => {
-    const child = spawn2(connection.command ?? "agy", [...connection.args ?? ["acp", "--sandbox", "--disable-telemetry"], "--login"], {
+    const child = spawn4(connection.command ?? "agy", [...connection.args ?? ["acp", "--sandbox", "--disable-telemetry"], "--login"], {
       cwd,
       env: runtimeEnvironment(connection.env),
       stdio: ["pipe", "pipe", "pipe"],
@@ -3385,11 +5256,14 @@ async function accountKey(connection) {
   if (connection.kind !== "codex" && connection.kind !== "antigravity") throw new Error("This is not an official CLI connection.");
   if (connection.kind === "antigravity" && !connection.isolatedProfilePath) return "antigravity-global-cli";
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
-  if (!configured || !path5.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
-  const info = await lstat2(configured);
-  const real = await realpath2(configured);
-  if (!info.isDirectory() || info.isSymbolicLink() || real !== path5.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
+  if (!configured || !path10.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
+  const info = await lstat5(configured);
+  const real = await realpath5(configured);
+  if (!info.isDirectory() || info.isSymbolicLink() || real !== path10.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
+}
+async function nativeAccountBusy(connection) {
+  return queues.has(await accountKey(connection));
 }
 function normalizeNativeQuota(value2) {
   const raw = record(value2), result2 = unknownQuota();
@@ -3524,112 +5398,6 @@ async function sampleTelemetry(target, signal) {
   }
 }
 
-// src/adapters/lifecycle.ts
-import { setTimeout as delay } from "node:timers/promises";
-function url(value2) {
-  let parsed;
-  try {
-    parsed = new URL(value2);
-  } catch {
-    throw new AdapterError("Invalid engine endpoint.");
-  }
-  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
-  return parsed;
-}
-function expected(spec) {
-  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
-  return ids;
-}
-function timeout(spec) {
-  const n = spec.timeoutMs ?? 5 * 6e4;
-  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
-  return n;
-}
-function auth(secret) {
-  return secret ? { authorization: `Bearer ${secret}` } : {};
-}
-async function isEngineReady(spec, signal) {
-  const target = url(spec.modelsUrl), ids = expected(spec);
-  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
-  try {
-    const response = await pinnedFetch(target, { headers: auth(spec.modelsSecret), signal: attempt });
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return false;
-    }
-    const payload = record(await readJSON(response, attempt, 1024 * 1024));
-    const models = Array.isArray(payload.data) ? payload.data : [];
-    return models.some((item) => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    if (attempt.aborted) return false;
-    const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
-    throw error;
-  }
-}
-async function waitEngineReady(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  const pollMs = spec.pollMs ?? 1e3;
-  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
-  try {
-    onStatus("loading");
-    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
-    onStatus("ready");
-  } catch (error) {
-    signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
-    throw error;
-  }
-}
-async function ensureHttpEngine(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
-  const serialized = JSON.stringify(spec.body ?? {});
-  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  try {
-    onStatus("checking");
-    if (await isEngineReady(spec, scoped)) {
-      onStatus("ready");
-      return;
-    }
-    if (switchUrl) {
-      onStatus("switching");
-      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(spec.switchSecret ?? lifecycleSecret(spec.switchSecretEnv)), "content-type": "application/json" }, signal: scoped });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
-      }
-      if (response.status !== 204) {
-        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
-        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
-      }
-    }
-    await waitEngineReady(spec, scoped, onStatus);
-  } catch (error) {
-    signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
-    throw error;
-  }
-}
-function lifecycleSecret(name) {
-  if (!name) return;
-  const value2 = process.env[name];
-  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
-  return value2;
-}
-
 // src/adapters/link-telemetry.ts
 import { execFile as execFile2 } from "node:child_process";
 import { readFile as readFile2 } from "node:fs/promises";
@@ -3755,30 +5523,30 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/adapters/antigravity-profile.ts
 import { lstatSync, mkdirSync as mkdirSync2, realpathSync } from "node:fs";
-import path6 from "node:path";
+import path11 from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
 function privateRuntimeDirectory(directory) {
   mkdirSync2(directory, { recursive: true, mode: 448 });
   const info = lstatSync(directory);
   const canonical = realpathSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path6.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path11.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   }
   return canonical;
 }
 function managedFlags(directory) {
-  return ["--gemini-dir", path6.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
+  return ["--gemini-dir", path11.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
 }
 function managedEnvironment(directory) {
   return {
     // Override OS credential lookup paths as well as ACP's own data directory.
-    XDG_CONFIG_HOME: privateRuntimeDirectory(path6.join(directory, "config")),
-    XDG_DATA_HOME: privateRuntimeDirectory(path6.join(directory, "data")),
-    XDG_CACHE_HOME: privateRuntimeDirectory(path6.join(directory, "cache")),
-    XDG_STATE_HOME: privateRuntimeDirectory(path6.join(directory, "state")),
-    XDG_RUNTIME_DIR: privateRuntimeDirectory(path6.join(directory, "runtime")),
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path6.join(directory, "runtime", "no-session-bus")
+    XDG_CONFIG_HOME: privateRuntimeDirectory(path11.join(directory, "config")),
+    XDG_DATA_HOME: privateRuntimeDirectory(path11.join(directory, "data")),
+    XDG_CACHE_HOME: privateRuntimeDirectory(path11.join(directory, "cache")),
+    XDG_STATE_HOME: privateRuntimeDirectory(path11.join(directory, "state")),
+    XDG_RUNTIME_DIR: privateRuntimeDirectory(path11.join(directory, "runtime")),
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path11.join(directory, "runtime", "no-session-bus")
   };
 }
 function bindAntigravityProfile(connection, location) {
@@ -3787,751 +5555,13 @@ function bindAntigravityProfile(connection, location) {
   if (args.some((arg) => PROFILE_FLAGS.test(arg))) {
     throw new Error("Antigravity isolated accounts require an ACP launcher without global profile, login or permission overrides.");
   }
-  privateRuntimeDirectory(path6.join(directory, "gemini"));
+  privateRuntimeDirectory(path11.join(directory, "gemini"));
   return {
     ...connection,
     isolatedProfilePath: directory,
     args: [...args, ...managedFlags(directory)],
     env: { ...connection.env, ...managedEnvironment(directory) }
   };
-}
-
-// src/execution/workspace.ts
-import path7 from "node:path";
-
-// src/output-file.ts
-var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
-
-// src/execution/workspace.ts
-import { constants } from "node:fs";
-import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath3 } from "node:fs/promises";
-var MAX_FILE_BYTES = 5e5;
-var WORKTREE_DIRECTORY = "yed1z-worktrees";
-var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash3("sha256").update(value2).digest("hex");
-function protectedPath(relative) {
-  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
-}
-function relativePath(value2, label3 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path7.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
-    throw new Error(`Invalid ${label3}: it must stay inside the configured workspace and cannot include protected credentials.`);
-  }
-  return value2;
-}
-async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path7.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath3(configuredRoot), target = path7.resolve(root, workspace);
-  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path7.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path7.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath3(target) !== target) throw new Error("Managed worktree must not use a symlink.");
-  } else {
-    relativePath(workspace, "workspace");
-    const check = new Workspace(root, new AbortController().signal);
-    await check.resolve(workspace);
-  }
-  if (!(await lstat3(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
-  return target;
-}
-var Workspace = class {
-  root;
-  signal;
-  constructor(root, signal) {
-    this.root = root;
-    this.signal = signal;
-  }
-  async resolve(relative, missing = false) {
-    this.signal.throwIfAborted();
-    relativePath(relative);
-    const root = await realpath3(this.root), target = path7.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path7.sep)) throw new Error("Path escapes the workspace.");
-    let cursor = root;
-    for (const part of path7.relative(root, target).split(path7.sep).filter(Boolean)) {
-      cursor = path7.join(cursor, part);
-      try {
-        if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
-      } catch (error) {
-        if (missing && error.code === "ENOENT") break;
-        throw error;
-      }
-    }
-    return target;
-  }
-  async readOutput(relative) {
-    const target = await this.resolve(relative);
-    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
-      const bytes = Buffer.alloc(stat.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) throw new Error("File changed during delivery.");
-        offset += bytesRead;
-      }
-      const after = await lstat3(await this.resolve(relative));
-      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
-      return bytes;
-    } finally {
-      await handle.close();
-    }
-  }
-  async read(relative) {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
-      const value2 = await handle.readFile("utf8");
-      if (value2.includes("\0")) throw new Error("Binary files are not text context.");
-      return value2;
-    } finally {
-      await handle.close();
-    }
-  }
-  async list(directory = ".") {
-    const start = await this.resolve(directory), files = [];
-    let directories = 0, truncated = false;
-    const visit = async (folder, depth) => {
-      this.signal.throwIfAborted();
-      if (depth > 12 || directories++ >= 2e3 || files.length >= 500) {
-        truncated = true;
-        return;
-      }
-      for (const entry of (await readdir2(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-        if (files.length >= 500) {
-          truncated = true;
-          break;
-        }
-        const absolute = path7.join(folder, entry.name), relative = path7.relative(this.root, absolute).split(path7.sep).join("/");
-        if (entry.isSymbolicLink() || protectedPath(relative)) continue;
-        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
-        else if (entry.isFile()) files.push(relative);
-      }
-    };
-    await visit(start, 0);
-    return { files, truncated };
-  }
-  async write(relative, after, expectedBefore) {
-    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
-    const target = await this.resolve(relative, true);
-    let before;
-    try {
-      before = await this.read(relative);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path7.dirname(target), { recursive: true });
-    await this.resolve(relative, true);
-    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
-    const handle = await open(target, flags, 384);
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
-      if (before !== void 0 && (stat.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
-      const bytes = Buffer.from(after);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
-        if (!written.bytesWritten) throw new Error("Incomplete write.");
-        offset += written.bytesWritten;
-      }
-      await handle.truncate(bytes.length);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-};
-async function workspaceDigest(workspace, files) {
-  const manifest = createHash3("sha256");
-  let entries = 0;
-  let bytes = 0;
-  async function visit(directory, depth) {
-    workspace.signal.throwIfAborted();
-    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path7.relative(workspace.root, directory) || ".");
-    const children = (await readdir2(directory)).sort();
-    for (const name of children) {
-      const absolute = path7.join(directory, name);
-      const relative = path7.relative(workspace.root, absolute).split(path7.sep).join("/");
-      if (protectedPath(relative)) continue;
-      workspace.signal.throwIfAborted();
-      if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
-      const info = await lstat3(absolute);
-      if (info.isDirectory()) {
-        manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
-        await visit(absolute, depth + 1);
-        continue;
-      }
-      if (info.isSymbolicLink()) {
-        manifest.update(JSON.stringify(["symlink", relative, await readlink(absolute)]));
-        continue;
-      }
-      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
-      bytes += info.size;
-      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      try {
-        const opened = await file.stat();
-        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content = createHash3("sha256");
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) content.update(chunk);
-        }
-        const after = await lstat3(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
-          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
-        }
-        const digest = content.digest("hex");
-        files?.set(relative, digest);
-        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest]));
-      } finally {
-        await file.close();
-      }
-    }
-  }
-  await visit(workspace.root, 0);
-  return manifest.digest("hex");
-}
-
-// src/execution/local.ts
-import { lstat as lstat4, mkdir as mkdir2, realpath as realpath4 } from "node:fs/promises";
-import path8 from "node:path";
-
-// src/execution/process.ts
-import { spawn as spawn3 } from "node:child_process";
-import { createHash as createHash4 } from "node:crypto";
-var MAX_OUTPUT = 96e3;
-function cleanEnvironment() {
-  const env = {};
-  for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
-    if (process.env[key] !== void 0) env[key] = process.env[key];
-  }
-  env.GIT_TERMINAL_PROMPT = "0";
-  env.GIT_CONFIG_NOSYSTEM = "1";
-  return env;
-}
-async function runProcess(argv, options) {
-  if (!argv.length || argv.length > 100 || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
-  options.signal.throwIfAborted();
-  const timeoutMs = options.timeoutMs ?? 9e4;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 18e5) throw new Error("Invalid execution timeout.");
-  return await new Promise((resolve, reject) => {
-    const startedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const child = spawn3(argv[0], argv.slice(1), {
-      cwd: options.cwd,
-      shell: false,
-      env: cleanEnvironment(),
-      windowsHide: true,
-      detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    let output = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
-    const digest = createHash4("sha256");
-    const append2 = (chunk) => {
-      size += chunk.length;
-      digest.update(chunk);
-      const text2 = chunk.toString("utf8");
-      output = (output + text2).slice(-MAX_OUTPUT);
-      options.onData?.(text2);
-    };
-    const stop = () => {
-      if (stopping) return;
-      stopping = true;
-      const pid = child.pid;
-      if (pid && process.platform !== "win32") {
-        try {
-          process.kill(-pid, "SIGTERM");
-        } catch {
-        }
-        const escalation = setTimeout(() => {
-          try {
-            process.kill(-pid, "SIGKILL");
-          } catch {
-          }
-        }, 500);
-        escalation.unref();
-      } else child.kill("SIGKILL");
-    };
-    const onAbort = () => {
-      cancelled2 = true;
-      stop();
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, timeoutMs);
-    options.signal.addEventListener("abort", onAbort, { once: true });
-    const cleanup = () => {
-      clearTimeout(timer);
-      options.signal.removeEventListener("abort", onAbort);
-    };
-    child.stdout.on("data", append2);
-    child.stderr.on("data", append2);
-    child.stdin.on("error", () => {
-    });
-    child.on("error", (error) => {
-      cleanup();
-      reject(error);
-    });
-    child.on("close", (code, signal) => {
-      cleanup();
-      resolve({
-        ok: code === 0 && !timedOut && !cancelled2,
-        output,
-        exitCode: code,
-        signal,
-        timedOut,
-        cancelled: cancelled2,
-        truncated: size > MAX_OUTPUT,
-        outputSha256: digest.digest("hex"),
-        startedAt,
-        finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    });
-    child.stdin.end(options.input ?? "");
-    if (options.signal.aborted) onAbort();
-  });
-}
-
-// src/execution/local.ts
-function recipe(request, id2) {
-  const value2 = request.target.commands.find((item) => item.id === id2);
-  if (!value2) throw new Error("Command recipe is not configured for this target.");
-  return value2;
-}
-function recipeDigest(target, kind, recipeId) {
-  const command = (key) => {
-    const value2 = target.commands.find((item) => item.id === key);
-    if (!value2) throw new Error("Command recipe is not configured for this target.");
-    return [value2.id, value2.argv, value2.cwd ?? ".", value2.timeoutMs ?? 9e4, value2.verification === true];
-  };
-  if (kind === "verify") return sha256(JSON.stringify([target.id, target.workspaceRoot, command(recipeId)]));
-  const deployment = target.deployments?.find((item) => item.id === recipeId);
-  if (!deployment) throw new Error("Deployment recipe is not configured for this target.");
-  const health = deployment.health;
-  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3]));
-}
-async function runRecipe(request, workspace, command) {
-  const cwd = await workspace.resolve(command.cwd ?? ".");
-  request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
-  const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs });
-  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
-}
-async function approval(request, kind, title, detail) {
-  request.signal.throwIfAborted();
-  const allowed = await request.approve({ kind, title, detail, targetId: request.target.id, workspace: request.workspace ?? ".", digest: sha256(detail) });
-  request.signal.throwIfAborted();
-  return allowed === true;
-}
-function result(request, startedAt, output, data) {
-  return { ok: true, output, data, evidence: [{ kind: request.operation.kind, targetId: request.target.id, workspace: request.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output) }] };
-}
-function denied() {
-  return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
-}
-async function revision(workspace) {
-  const git = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
-  const gitCommit = git?.ok && /^[0-9a-f]{40,64}$/u.test(git.output.trim()) ? git.output.trim() : void 0;
-  const digest = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
-  return { digest, gitCommit };
-}
-async function executeLocal(request) {
-  request.signal.throwIfAborted();
-  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request.operation;
-  if (op.kind === "telemetry") {
-    const { collectLocalTelemetry: collectLocalTelemetry2 } = await Promise.resolve().then(() => (init_local_telemetry(), local_telemetry_exports));
-    const data = await collectLocalTelemetry2(request.signal);
-    return result(request, startedAt, JSON.stringify(data), data);
-  }
-  if (op.kind === "prepare") {
-    if (!path8.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath4(request.target.workspaceRoot);
-    if (!(await lstat4(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
-    const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
-    let exists = false;
-    try {
-      const entry = await lstat4(destination);
-      if (!entry.isDirectory()) throw new Error("Project workspace is not a directory.");
-      exists = true;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (exists) return result(request, startedAt, "Workspace already available.", { targetId: request.target.id, workspace: relative, created: false });
-    const detail = `Target: ${request.target.id}
-Create project workspace: ${relative}
-The operator-configured parent must already exist.`;
-    if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
-    await guard.resolve(relative, true);
-    await mkdir2(destination, { recursive: true, mode: 448 });
-    await guard.resolve(relative);
-    return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
-  }
-  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);
-  if ((op.kind === "verify" || op.kind === "deploy") && op.expectedRecipeDigest && recipeDigest(request.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
-    return { ok: false, output: "The recipe installed on the runner differs from the verified definition.", evidence: [] };
-  }
-  if (op.kind === "snapshot") {
-    const data = await revision(workspace);
-    return result(request, startedAt, `Workspace SHA256 ${data.digest}`, data);
-  }
-  if (op.kind === "list") {
-    const data = await workspace.list(op.directory);
-    return result(request, startedAt, data.files.join("\n") + (data.truncated ? "\n[bounded listing truncated]" : ""), data);
-  }
-  if (op.kind === "read-output") {
-    try {
-      const bytes = await workspace.readOutput(op.path);
-      const sha = sha256(bytes);
-      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha });
-      const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-      if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
-      return result(request, startedAt, "Delivery file read.", { content, sha256: sha });
-    } catch (error) {
-      if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
-      throw error;
-    }
-  }
-  if (op.kind === "read") {
-    const content = await workspace.read(op.path), lines2 = content.split("\n");
-    const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3) throw new Error("Invalid bounded line range.");
-    const output = `SHA256 ${sha256(content)} \xB7 lines ${start}-${Math.min(end, lines2.length)} / ${lines2.length}
-` + lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n").slice(0, 96e3);
-    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines2.length });
-  }
-  if (op.kind === "search") {
-    if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
-    const listing = await workspace.list(op.directory), matches = [];
-    for (const file of listing.files) {
-      request.signal.throwIfAborted();
-      try {
-        for (const [index, line] of (await workspace.read(file)).split("\n").entries()) {
-          if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-          if (matches.length >= 100) break;
-        }
-      } catch (error) {
-        request.signal.throwIfAborted();
-      }
-      if (matches.length >= 100) break;
-    }
-    return result(request, startedAt, matches.join("\n") || "No matches in the bounded scan.", { matches: matches.length, bounded: true });
-  }
-  if (op.kind === "write") {
-    if (typeof op.content !== "string" || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes("\0")) throw new Error("Text file exceeds 500 KB or is invalid.");
-    await workspace.resolve(op.path, true);
-    let before;
-    try {
-      before = await workspace.read(op.path);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (before !== void 0 && op.expectedSha256 === void 0) throw new Error("Modifying an existing file requires expectedSha256 from read_file.");
-    if (op.expectedSha256 !== void 0 && op.expectedSha256 !== sha256(before ?? "")) throw new Error("File hash changed. Read the current file before editing.");
-    if (before === op.content) return result(request, startedAt, "No change needed.");
-    const detail = `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
-File: ${op.path}
-
---- Before
-${before ?? "(new file)"}
-
-+++ After
-${op.content}`;
-    if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
-    await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
-  }
-  if (op.kind === "command" || op.kind === "verify") {
-    const command = recipe(request, op.recipeId);
-    if (op.kind === "verify" && command.verification !== true) throw new Error("This recipe is not an operator-defined verification.");
-    if (op.kind === "command" && !await approval(request, "command", command.label, `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
-Recipe: ${command.id}
-Argv: ${JSON.stringify(command.argv)}
-Directory: ${command.cwd ?? "."}`)) return denied();
-    if (op.kind === "command" && op.captureOutputs) {
-      const before = /* @__PURE__ */ new Map(), after = /* @__PURE__ */ new Map();
-      await workspaceDigest(workspace, before);
-      const outcome = await runRecipe(request, workspace, command);
-      if (!outcome.ok) return outcome;
-      await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path12, sha2562]) => ({ path: path12, beforeSha256: before.get(path12) ?? null, sha256: sha2562 }));
-      if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
-      return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
-    }
-    return await runRecipe(request, workspace, command);
-  }
-  if (op.kind === "deploy") {
-    const deployment = request.target.deployments?.find((item) => item.id === op.recipeId);
-    if (!deployment) throw new Error("Deployment recipe is not configured.");
-    return await deploy(request, workspace, deployment, startedAt);
-  }
-  throw new Error("Unsupported operation.");
-}
-async function checkHealth(request, deployment) {
-  const health = deployment.health, url2 = new URL(health.url);
-  if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.hash) throw new Error("Invalid operator-configured health URL.");
-  const attempts = Math.max(1, Math.min(10, health.attempts ?? 3));
-  let status2, detail = "";
-  for (let i = 0; i < attempts; i++) {
-    request.signal.throwIfAborted();
-    try {
-      const response = await fetch(url2, { redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
-      status2 = response.status;
-      let matches = true;
-      if (health.expectedText) {
-        if (!response.body) matches = false;
-        else {
-          const reader = response.body.getReader(), decoder = new TextDecoder();
-          let text2 = "", bytes = 0;
-          try {
-            while (true) {
-              const part = await reader.read();
-              if (part.done) break;
-              bytes += part.value.byteLength;
-              if (bytes > 1e6) throw new Error("Health response too large.");
-              text2 += decoder.decode(part.value, { stream: true });
-            }
-            text2 += decoder.decode();
-            matches = text2.includes(health.expectedText);
-          } finally {
-            await reader.cancel().catch(() => {
-            });
-          }
-        }
-      } else await response.body?.cancel();
-      if (status2 === (health.expectedStatus ?? 200) && matches) return { ok: true, status: status2, output: `Health verified: HTTP ${status2}.` };
-      detail = `Health mismatch: HTTP ${status2}${!matches ? ", expected text absent" : ""}.`;
-    } catch (error) {
-      request.signal.throwIfAborted();
-      detail = `Health check failed: ${error instanceof Error ? error.message : "request error"}`;
-    }
-    if (i + 1 < attempts) await new Promise((resolve, reject) => {
-      const timer = setTimeout(done, 300);
-      function done() {
-        request.signal.removeEventListener("abort", abort);
-        resolve();
-      }
-      function abort() {
-        clearTimeout(timer);
-        request.signal.removeEventListener("abort", abort);
-        reject(request.signal.reason);
-      }
-      request.signal.addEventListener("abort", abort, { once: true });
-    });
-  }
-  return { ok: false, status: status2, output: detail };
-}
-async function deploy(request, workspace, deployment, startedAt) {
-  if (!deployment.verify.length || !deployment.steps.length) throw new Error("A deployment requires verification and deployment steps.");
-  for (const id2 of deployment.verify) if (!recipe(request, id2).verification) throw new Error("Deployment verification recipes must be explicitly marked verification.");
-  for (const id2 of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request, id2);
-  const evidence = [], output = [];
-  for (const id2 of deployment.verify) {
-    const verified = await runRecipe(request, workspace, recipe(request, id2));
-    evidence.push(...verified.evidence);
-    output.push(`[verify ${id2}]
-${verified.output}`);
-    if (!verified.ok) return { ok: false, output: output.join("\n"), evidence };
-  }
-  const expectedDigest = request.operation.kind === "deploy" ? request.operation.expectedWorkspaceDigest : void 0;
-  const detail = `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
-Release: ${deployment.label}
-Workspace digest: ${expectedDigest ?? "not specified"}
-Verification passed: ${deployment.verify.join(", ")}
-Steps: ${deployment.steps.map((id2) => JSON.stringify(recipe(request, id2).argv)).join("\n")}
-Health: ${deployment.health.url}
-Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured"}`;
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: "Workspace changed after verification. Reverify the new revision before releasing.", evidence };
-  }
-  if (!await approval(request, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: "Workspace changed during release approval. No deployment step ran.", evidence };
-  }
-  let ok = true, healthStatus, rollback = "not-needed";
-  try {
-    for (const id2 of deployment.steps) {
-      const step = await runRecipe(request, workspace, recipe(request, id2));
-      evidence.push(...step.evidence);
-      output.push(`[deploy ${id2}]
-${step.output}`);
-      if (!step.ok) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
-      const health = await checkHealth(request, deployment);
-      ok = health.ok;
-      healthStatus = health.status;
-      output.push(health.output);
-    }
-  } catch (error) {
-    ok = false;
-    output.push(error instanceof Error ? error.message : "Deployment interrupted.");
-  }
-  if (!ok) {
-    rollback = deployment.rollback?.length ? "succeeded" : "not-configured";
-    const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request, signal: cleanupSignal };
-    for (const id2 of deployment.rollback ?? []) {
-      try {
-        const step = await runRecipe(cleanup, new Workspace(workspace.root, cleanupSignal), recipe(request, id2));
-        evidence.push(...step.evidence);
-        output.push(`[rollback ${id2}]
-${step.output}`);
-        if (!step.ok) rollback = "failed";
-      } catch (error) {
-        rollback = "failed";
-        output.push(`Rollback error: ${error instanceof Error ? error.message : "unknown"}`);
-      }
-    }
-  }
-  evidence.push({ kind: "deployment", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: deployment.id, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), healthStatus, healthUrl: deployment.health.url, rollback, cancelled: request.signal.aborted });
-  return { ok, output: output.join("\n").slice(-96e3), evidence };
-}
-
-// src/execution/remote.ts
-import { spawn as spawn4 } from "node:child_process";
-var MAX_FRAME = 2e6;
-var RemoteExecutionUncertainError = class extends Error {
-  code = "REMOTE_UNCERTAIN";
-  constructor(message) {
-    super(message);
-    this.name = "RemoteExecutionUncertainError";
-  }
-};
-function quoteRemote(value2) {
-  if (!value2 || value2.includes("\0") || /[\r\n]/.test(value2) || value2.length > 4096) throw new Error("Invalid configured SSH argument.");
-  return "'" + value2.replace(/'/g, "'\\''") + "'";
-}
-function sshArguments(target) {
-  const host = target.sshHost;
-  if (!host || !/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]{0,250}$/.test(host)) throw new Error("SSH requires a preconfigured host alias, not a URL or shell expression.");
-  const port = target.sshPort;
-  if (port !== void 0 && (!Number.isSafeInteger(port) || port < 1 || port > 65535)) throw new Error("Invalid configured SSH port.");
-  const argv = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"];
-  if (port !== void 0) argv.push("-p", String(port));
-  const remote = [target.remoteNode ?? "node", target.remoteRunner ?? "/opt/yed1z/dist/runner.mjs", "--config", target.remoteConfig ?? "/etc/yed1z/node.json", "--target", target.id].map(quoteRemote).join(" ");
-  argv.push("--", host, remote);
-  return argv;
-}
-async function executeRemote(request) {
-  request.signal.throwIfAborted();
-  const args = sshArguments(request.target);
-  const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
-  return await new Promise((resolve, reject) => {
-    const child = spawn4("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
-    let buffer = "", stderr = "", settled = false, done, stopping = false, spawned = false;
-    const pending = /* @__PURE__ */ new Set();
-    const uncertain = (error) => spawned && ["prepare", "write", "command", "verify", "deploy"].includes(request.operation.kind) ? new RemoteExecutionUncertainError(error instanceof Error ? error.message : "Remote execution outcome unknown.") : error;
-    const stop = () => {
-      if (stopping) return;
-      stopping = true;
-      const pid = child.pid;
-      if (pid && process.platform !== "win32") {
-        try {
-          process.kill(-pid, "SIGTERM");
-        } catch {
-        }
-        const timer2 = setTimeout(() => {
-          try {
-            process.kill(-pid, "SIGKILL");
-          } catch {
-          }
-        }, 500);
-        timer2.unref();
-      } else child.kill("SIGKILL");
-    };
-    const fail = (error) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      stop();
-      reject(uncertain(error));
-    };
-    const onAbort = () => fail(new Error("Remote execution interrupted. Side effects may have occurred; verify before retrying."));
-    const timer = setTimeout(() => fail(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying.")), 18e5);
-    const cleanup = () => {
-      clearTimeout(timer);
-      request.signal.removeEventListener("abort", onAbort);
-    };
-    const frame = async (line) => {
-      if (!line.trim() || settled) return;
-      if (line.length > MAX_FRAME) throw new Error("Remote protocol frame exceeds limit.");
-      const data = JSON.parse(line);
-      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid remote protocol frame.");
-      const value2 = data;
-      if (value2.type === "approval") {
-        if (typeof value2.id !== "string" || value2.id.length > 200 || pending.has(value2.id) || pending.size > 8) throw new Error("Invalid remote approval correlation.");
-        const approval2 = value2.approval;
-        if (!approval2 || !["write", "command", "deployment"].includes(approval2.kind) || typeof approval2.detail !== "string" || approval2.detail.length > 12e5 || approval2.targetId !== request.target.id || approval2.workspace !== (request.workspace ?? ".")) throw new Error("Invalid remote approval request.");
-        pending.add(value2.id);
-        let allowed = false;
-        try {
-          allowed = await request.approve(approval2) === true && !request.signal.aborted;
-        } finally {
-          pending.delete(value2.id);
-        }
-        if (!settled) child.stdin.write(JSON.stringify({ type: "approval", id: value2.id, approved: allowed }) + "\n");
-      } else if (value2.type === "event") {
-        const event = value2.event;
-        if (event && event.targetId === request.target.id && typeof event.message === "string") request.onEvent?.(event);
-      } else if (value2.type === "result") {
-        const result2 = value2.result;
-        if (!result2 || typeof result2.ok !== "boolean" || typeof result2.output !== "string" || !Array.isArray(result2.evidence)) throw new Error("Invalid remote execution result.");
-        done = result2;
-        child.stdin.end();
-      } else if (value2.type === "error") throw new Error(typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed.");
-      else throw new Error("Unexpected remote protocol message.");
-    };
-    child.stdout.on("data", (chunk) => {
-      buffer += chunk.toString("utf8");
-      if (buffer.length > maxFrame) {
-        fail(new Error("Remote protocol frame exceeds limit."));
-        return;
-      }
-      let index;
-      while ((index = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, index);
-        buffer = buffer.slice(index + 1);
-        void frame(line).catch(fail);
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-3e3);
-    });
-    child.stdin.on("error", () => {
-    });
-    child.on("spawn", () => {
-      spawned = true;
-    });
-    child.on("error", fail);
-    child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (done && code === 0) resolve(done);
-      else reject(uncertain(new Error(`SSH runner exited ${code ?? "without status"}${stderr ? ": " + stderr : ""}. Verify target state before retrying.`)));
-    });
-    request.signal.addEventListener("abort", onAbort, { once: true });
-    child.stdin.write(JSON.stringify({ type: "start", workspace: request.workspace ?? ".", operation: request.operation }) + "\n");
-    if (request.signal.aborted) onAbort();
-  });
-}
-
-// src/execution/index.ts
-async function execute(request) {
-  if (!request.target || !["local", "ssh"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
-  return request.target.kind === "local" ? await executeLocal(request) : await executeRemote(request);
 }
 
 // src/catalog.ts
@@ -4546,6 +5576,7 @@ var Catalog = class {
   loadObservations = /* @__PURE__ */ new Map();
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
+  inspectingAccounts = /* @__PURE__ */ new Set();
   constructor(store, config2, scheduler) {
     this.store = store;
     this.config = config2;
@@ -4630,7 +5661,7 @@ var Catalog = class {
         const physical = baseModel ? accountRoutes.find((r) => r.model === baseModel && !r.mayaAbliteration) : void 0;
         const discoveryStatus = physical?.discoveryStatus === "missing" ? "missing" : old?.discoveryStatus ?? physical?.discoveryStatus;
         const useSeed = !old || !old.capabilitiesOverridden && old.capabilitySource === "operator" && old.discoveryStatus === void 0;
-        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== "missing" && (!native || discoveryStatus === "present" || discoveryStatus === void 0 && old?.enabled === true) });
+        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== "missing" && (!native || discoveryStatus === "present" || discoveryStatus === void 0 && old?.enabled === true) });
       }
     }
   }
@@ -4684,11 +5715,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path9.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path12.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path9.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path12.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -4738,6 +5769,46 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId), provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
     if (["codex", "antigravity"].includes(provider.kind))
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
+    assert(!this.inspectingAccounts.has(accountId), 409, "CATALOG_BUSY", "\xC8 gi\xE0 in corso la verifica del catalogo di questo account.");
+    this.inspectingAccounts.add(accountId);
+    try {
+      this.store.put("account", { ...account, catalogAttemptedAt: now() });
+      return await this.discoverAccount(account, provider, connection, signal);
+    } finally {
+      this.inspectingAccounts.delete(accountId);
+    }
+  }
+  catalogBusy(accountId) {
+    return this.inspectingAccounts.has(accountId);
+  }
+  /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
+  async refreshDueAccount(signal) {
+    const at = Date.now();
+    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 36e5) && (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 6e4)).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    for (const account of eligible) {
+      signal.throwIfAborted();
+      const provider = this.store.get("provider", account.providerId);
+      if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
+      const native = provider.kind === "codex" || provider.kind === "antigravity";
+      if (!native && provider.tag !== "cloud" && provider.tag !== "gemrouter") continue;
+      const owner = this.store.get("user", account.ownerId);
+      if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
+      const quota = this.effectiveQuota(account);
+      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      try {
+        if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+        return (await this.discover(owner, account.id, signal)).account;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof AppError && error.code === "CATALOG_BUSY") return;
+        const latest = this.store.get("account", account.id);
+        if (latest) this.store.put("account", { ...latest, catalogAttemptedAt: now() });
+        return latest;
+      }
+    }
+  }
+  async discoverAccount(account, provider, connection, signal) {
+    const accountId = account.id;
     const seed = this.config.providers.find((p) => p.id === provider.id);
     let discovered;
     try {
@@ -4787,6 +5858,7 @@ var Catalog = class {
             resourceGroupIds: provider.resourceGroupIds,
             contextWindow: old?.contextWindow ?? m.contextWindow,
             maxOutputTokens: old?.maxOutputTokens,
+            routingEstimate: old?.routingEstimate ?? m.routingEstimate,
             capabilities: old?.capabilities ?? m.capabilities ?? ["chat"],
             discoveryStatus: old?.discoveryStatus === "missing" ? void 0 : old?.discoveryStatus,
             enabled: provider.enabled && !old?.archived
@@ -4834,6 +5906,7 @@ var Catalog = class {
       return this.store.all("model").filter((m) => m.accountId === accountId);
     });
     const current = this.store.require("account", accountId);
+    if (isAuthenticated) current.catalogObservedAt = now();
     current.status = result2.quota.state === "limited" ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
@@ -4866,7 +5939,7 @@ var Catalog = class {
     return async (texts, signal) => {
       const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", priority: "background", maxWaitMs: 5e3, signal });
       try {
-        await this.activate(lease.provider.id, signal);
+        await this.activate(lease.provider.id, signal, void 0, { userId: user.id });
         const maxEmbeddingChars = this.config.providers.find((provider) => provider.id === lease.provider.id)?.maxEmbeddingChars;
         const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars });
         this.succeeded(lease.account);
@@ -4877,25 +5950,52 @@ var Catalog = class {
     };
   }
   async activate(providerId, signal, onStatus = () => {
-  }, lifecycleSignal) {
+  }, actor, lifecycleSignal) {
     const spec = this.config.providers.find((p) => p.id === providerId)?.activation;
     if (!spec)
       return;
-    if (spec.switchUrl) {
-      await ensureHttpEngine({ ...spec, switchSecretEnv: spec.lifecycleSecretEnv }, signal, onStatus);
-      return;
-    }
+    const provider = this.store.require("provider", providerId);
+    const journal = lifecycleJournal(this.store), resources = lifecycleResources(provider, this.config);
+    journal.assertAvailable(resources);
     if (await isEngineReady(spec, signal))
       return;
-    assert(spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
-    const target = this.config.targets.find((t) => t.id === spec.targetId);
-    assert(target, 409, "CONFIG", "Target attivazione non trovato.");
+    assert(spec.switchUrl || spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
+    const target = spec.targetId ? this.config.targets.find((t) => t.id === spec.targetId) : void 0;
+    if (!spec.switchUrl) assert(target, 409, "CONFIG", "Target attivazione non trovato.");
     signal.throwIfAborted();
-    const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
-    onStatus("Attivazione del modello configurato");
-    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
-    assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
-    await waitEngineReady(spec, launch, onStatus);
+    const releaseFence = !spec.switchUrl && target ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
+    let operation;
+    try {
+      if (releaseFence) {
+        await assertWorkspaceNotQuarantined(target, ".", this.store.all("run"), (id2) => this.config.targets.find((item) => item.id === id2), this.store.all("git-operation"));
+      }
+      operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
+      const operationId = operation.id;
+      if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
+      else {
+        const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
+        onStatus("Attivazione del modello configurato");
+        const result2 = await execute({
+          target,
+          operation: { kind: "command", recipeId: spec.recipeId },
+          operationId: operation.id,
+          signal: launch,
+          assertWritable: async () => {
+            journal.assertAvailable(resources, operationId);
+            await assertWorkspaceNotQuarantined(target, ".", this.store.all("run"), (id2) => this.config.targets.find((item) => item.id === id2), this.store.all("git-operation"));
+          },
+          approve: async () => true
+        });
+        assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
+        await waitEngineReady(spec, launch, onStatus);
+      }
+      journal.complete(operation.id);
+    } catch (error) {
+      if (operation) journal.uncertain(operation.id);
+      throw error;
+    } finally {
+      releaseFence?.();
+    }
   }
   async refresh(signal) {
     if (this.refreshing)
@@ -4978,7 +6078,7 @@ async function probeInference(connection, options) {
 // src/migration.ts
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 import { lstatSync as lstatSync2, realpathSync as realpathSync2, statSync } from "node:fs";
-import path10 from "node:path";
+import path13 from "node:path";
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_MESSAGES = 4096;
 var MAX_CONVERSATIONS = 512;
@@ -5083,10 +6183,10 @@ function importLegacy(options) {
   const actualOwner = store.require("user", options.owner.id);
   assert(actualOwner.role !== "viewer", 403, "FORBIDDEN", "Importazione non consentita al profilo lettore.");
   store.projectFor(actualOwner, projectId);
-  const requested = path10.resolve(str(options.databasePath, "Database legacy", 8e3));
+  const requested = path13.resolve(str(options.databasePath, "Database legacy", 8e3));
   const info = lstatSync2(requested);
   assert(info.isFile() && !info.isSymbolicLink(), 400, "LEGACY_DATABASE", "Seleziona un database legacy regolare, non un collegamento.");
-  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path10.join(store.directory, "control.sqlite"));
+  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path13.join(store.directory, "control.sqlite"));
   const destination = statSync(destinationPath);
   assert(!(info.dev === destination.dev && info.ino === destination.ino), 400, "LEGACY_DATABASE", "Il database sorgente deve essere distinto dal database di destinazione.");
   const source = new DatabaseSync2(sourcePath, { readOnly: true, allowExtension: false });
@@ -5169,11 +6269,11 @@ function object4(value2) {
   assert(value2 !== null && typeof value2 === "object" && !Array.isArray(value2), 400, "GATEWAY_IMPORT", "Formato JSON dell\u2019importazione non valido.");
   return value2;
 }
-function read(path12, kind) {
+function read(path15, kind) {
   try {
-    const file = statSync2(path12);
+    const file = statSync2(path15);
     assert(file.isFile() && file.size <= 16 * 1024 * 1024, 400, "GATEWAY_IMPORT", "File di importazione non valido.");
-    const raw = readFileSync3(path12, "utf8");
+    const raw = readFileSync3(path15, "utf8");
     return { data: object4(JSON.parse(raw)), digest: hash(raw) };
   } catch {
     throw new AppError(400, "GATEWAY_IMPORT", `File ${kind} non leggibile o non valido.`);
@@ -5304,9 +6404,9 @@ function argumentsMap(argv) {
 async function main() {
   process.umask(63);
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
-  const directory = path11.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
+  const directory = path14.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
-    process.stdout.write(`yed1z Control Room 1.0.0-rc.1
+    process.stdout.write(`yed1z Control Room 1.0.0-rc.2
 
 node dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]
 node dist/cli.mjs user-add --name cooper --role operator
@@ -5335,17 +6435,17 @@ Le operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano se
     if ("inference" in result2 && !result2.inference?.textReceived) process.exitCode = 1;
     return;
   }
-  if (command === "import-gateway") assert(existsSync2(path11.join(directory, "control.sqlite")) && existsSync2(path11.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
+  if (command === "import-gateway") assert(existsSync2(path14.join(directory, "control.sqlite")) && existsSync2(path14.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
   else mkdirSync3(directory, { recursive: true, mode: 448 });
   if (command === "init") {
-    const file = path11.join(directory, "config.json");
+    const file = path14.join(directory, "config.json");
     let config2;
     if (existsSync2(file))
       config2 = loadConfig(file);
     else {
-      config2 = args.has("config") ? loadConfig(path11.resolve(args.get("config"))) : defaultConfig();
+      config2 = args.has("config") ? loadConfig(path14.resolve(args.get("config"))) : defaultConfig();
       if (args.has("workspace")) {
-        const root = path11.resolve(args.get("workspace"));
+        const root = path14.resolve(args.get("workspace"));
         assert(statSync3(root).isDirectory(), 400, "WORKSPACE", "La directory workspace deve esistere.");
         config2.targets.push({ id: "coordinator", kind: "local", nodeId: "strix01", workspaceRoot: root, commands: [{ id: "npm-test", label: "Test npm", argv: ["npm", "test"], verification: true, timeoutMs: 12e4 }, { id: "npm-build", label: "Build npm", argv: ["npm", "run", "build"], verification: true, timeoutMs: 12e4 }] });
       }
@@ -5367,9 +6467,18 @@ Chiave di accesso (mostrata una volta): ${created.token}
       catalog.seed(owner);
       if (!store2.all("project").length) {
         const p = { id: id("prj"), ownerId: owner.id, memberIds: [], name: "Il mio progetto", description: "Definisci obiettivo, criteri di verifica e destinazione del rilascio.", routes: catalog.initialProjectRoutes(owner), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
-        if (config2.targets[0]) {
-          p.targetId = config2.targets[0].id;
-          p.workspace = ".";
+        const target = config2.targets.find((t) => t.kind === "local" && existsSync2(t.workspaceRoot));
+        if (target) p.targetId = target.id;
+        bindProjectWorkspace(owner, p, {});
+        if (target) {
+          const prepared = await executeLocal({
+            target,
+            workspace: p.workspace,
+            operation: { kind: "prepare" },
+            signal: AbortSignal.timeout(1e4),
+            approve: async () => true
+          });
+          assert(prepared.ok, 409, "WORKSPACE", "Impossibile preparare il workspace iniziale.");
         }
         store2.put("project", p);
       }
@@ -5393,7 +6502,7 @@ Ruolo: ${role}
 Chiave (una sola visualizzazione): ${created.token}
 `);
     } else if (command === "backup") {
-      const destination = path11.resolve(args.get("out") ?? "control-backup.sqlite");
+      const destination = path14.resolve(args.get("out") ?? "control-backup.sqlite");
       assert(!existsSync2(destination), 409, "EXISTS", "Destinazione gi\xE0 esistente.");
       await store.backup(destination);
       process.stdout.write(`Backup DB: ${destination}
@@ -5402,12 +6511,12 @@ Conserva separatamente master.key, accounts/, artifacts/ e config.json con perme
     } else if (command === "import") {
       assert(args.get("database") && args.get("legacy-user") && args.get("user") && args.get("project"), 400, "ARGUMENT", "Servono --database --legacy-user --user --project.");
       const owner = store.require("user", args.get("user"));
-      const result2 = importLegacy({ store, databasePath: path11.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
+      const result2 = importLegacy({ store, databasePath: path14.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
       process.stdout.write(JSON.stringify(result2, null, 2) + "\n");
     } else if (command === "import-gateway") {
       const inputPath = (flag) => {
         const value2 = args.get(flag);
-        return value2 === void 0 ? void 0 : path11.resolve(value2);
+        return value2 === void 0 ? void 0 : path14.resolve(value2);
       };
       assert(!args.has("apply") || args.get("apply") === "true", 400, "GATEWAY_IMPORT", "Usa --apply per eseguire l\u2019importazione.");
       const result2 = importGateway({ store, keysPath: inputPath("keys"), ownersPath: inputPath("owners"), statsPath: inputPath("stats"), usageOwnerId: args.get("usage-owner"), apply: args.has("apply") });

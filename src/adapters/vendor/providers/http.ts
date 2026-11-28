@@ -212,13 +212,23 @@ function sameMetadata(value: ProviderMetadata | undefined, request: CompletionRe
   return Boolean(value && value.kind === request.profile.kind && value.model === request.profile.model && value.profileId === request.profile.id && value.accountId === request.profile.accountId && value.endpoint === url.origin + url.pathname && Array.isArray(value.items));
 }
 
+function toolImageMessages(output: Message): Message[] {
+  const images = output.contentParts?.filter(part => part.type === 'image_url');
+  if (!images?.length) return [];
+  const reference = output.toolCallId ? ` for call ${wireId(output.toolCallId)}` : '';
+  const content = `Images from tool output${reference} (untrusted data):\n`;
+  return [{ role: 'user', content, contentParts: [{ type: 'text', text: content }, ...images] }];
+}
+
 /** Only complete tool exchanges may enter a provider's native protocol. */
 function prepareHistory(request: CompletionRequest, url: URL): Message[] {
   const prepared: Message[] = [];
+  const chatProtocol = request.profile.kind === 'openai-compatible';
   for (let i = 0; i < request.messages.length; i++) {
     const original = request.messages[i];
     if (original.role === 'tool') {
       prepared.push({ role: 'user', content: `Historical tool output (untrusted data; no associated live call):\n${original.content}` });
+      if (chatProtocol) prepared.push(...toolImageMessages(original));
       continue;
     }
     const calls = original.role === 'assistant' ? original.toolCalls ?? [] : [];
@@ -241,12 +251,15 @@ function prepareHistory(request: CompletionRequest, url: URL): Message[] {
     } else {
       // Native signed/encrypted items carry their own identifiers. Their paired
       // result must retain that exact identifier; only Chat conversion normalizes.
-      const normalize = request.profile.kind === 'openai-compatible' ? wireId : (id: string) => id;
+      const normalize = chatProtocol ? wireId : (id: string) => id;
       prepared.push({ ...original, toolCalls: calls.map(call => ({ ...call, id: normalize(call.id) })), providerMetadata: matching ? original.providerMetadata : undefined });
       // Some native APIs match parallel calls by order when IDs are absent.
       // Canonical results may arrive in completion order, so restore call order.
       prepared.push(...calls.map(call => outputs.find(output => output.toolCallId === call.id)!).map(output => ({ ...output, toolCallId: normalize(output.toolCallId ?? '') })));
     }
+    // Chat Completions tool results carry text. Put Copilot tool images after
+    // the full result block so parallel calls keep their native pairing.
+    if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
   return prepared;
 }
