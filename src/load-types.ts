@@ -5,6 +5,8 @@ export interface LoadProbe {
     capacity?: number;
     timeoutMs?: number;
     maxAgeMs?: number;
+    /** Environment variable resolved only on the coordinator. Never returned as a secret. */
+    secretEnv?: string;
 }
 /** Engine counters only: raw slot parameters/prompts and probe URLs are discarded. */
 export interface ProviderLoadObservation {
@@ -14,6 +16,8 @@ export interface ProviderLoadObservation {
     activeRequests?: number;
     queuedRequests?: number;
     capacity?: number;
+    residentModel?: string;
+    uncertainRequests?: number;
     observedAt?: string;
     lastAttemptAt: string;
     expiresAt?: string;

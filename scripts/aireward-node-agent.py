@@ -2,11 +2,12 @@
 """
 aireward-node-agent - Hardware Telemetry & Strata Engine Manager
 Target: aireward-llm (i5-13500 / 64GB DDR5 / RTX 3090 24GB / 2TB Samsung NVMe)
-Exposes a loopback HTTP API on port 8090 by default.
+Legacy compatibility only. Default loopback binding; control requires a private
+token and should be reached through the TypeScript node admission bridge.
 """
 
-import hmac
 import glob
+import hmac
 import http.client
 import json
 import os
@@ -19,7 +20,8 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PORT = int(os.environ.get("YED1Z_LIFECYCLE_PORT", "8090"))
+PORT = int(os.environ.get("AIREWARD_NODE_PORT") or os.environ.get("YED1Z_LIFECYCLE_PORT") or "8090")
+BIND = os.environ.get("AIREWARD_NODE_BIND") or os.environ.get("YED1Z_NODE_BIND") or "127.0.0.1"
 STRATA_PORT = 8080
 STRATA_REPO = Path("/home/funboy/strata-repo")
 STRATA_VENV = STRATA_REPO / ".venv" / "bin" / "python"
@@ -335,6 +337,10 @@ class NodeAgentHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
+        # The legacy server is synchronous. Do not let an idle keep-alive
+        # connection monopolize it, especially after rejecting an unread body.
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         self.wfile.write(body)
 
@@ -343,6 +349,8 @@ class NodeAgentHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
 
     def do_GET(self):
@@ -416,26 +424,40 @@ class NodeAgentHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path in ("/switch", "/api/switch", "/stop", "/api/stop"):
-            token = os.environ.get("YED1Z_LIFECYCLE_TOKEN", "")
-            if len(token) < 24:
-                self.close_connection = True
-                self.send_json(503, {"error": "Lifecycle non configurato"})
-                return
-            expected = ("Bearer " + token).encode()
-            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected):
-                self.close_connection = True
-                self.send_json(401, {"error": "Credenziale lifecycle richiesta"})
-                return
-        content_len = int(self.headers.get("Content-Length", 0))
+        if path not in ("/switch", "/api/switch", "/stop", "/api/stop"):
+            self.send_json(404, {"error": "Not Found"})
+            return
+        token = os.environ.get("AIREWARD_NODE_CONTROL_TOKEN") or os.environ.get("YED1Z_LIFECYCLE_TOKEN", "")
+        if len(token) < 24:
+            self.send_json(503, {"error": "Node control is disabled until a private control token is configured."})
+            return
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8"), ("Bearer " + token).encode("utf-8")):
+            self.send_json(401, {"error": "Node control authorization required."})
+            return
+        try:
+            content_len = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self.send_json(400, {"error": "Invalid content length."})
+            return
+        if content_len < 0 or content_len > 32768:
+            self.send_json(413, {"error": "Control request is too large."})
+            return
         raw_body = self.rfile.read(content_len).decode("utf-8", errors="ignore") if content_len > 0 else "{}"
         try:
             body = json.loads(raw_body)
         except Exception:
-            body = {}
+            self.send_json(400, {"error": "Invalid JSON."})
+            return
+        if not isinstance(body, dict):
+            self.send_json(400, {"error": "Expected an object."})
+            return
 
         if path in ("/switch", "/api/switch"):
-            target = body.get("model", "qwen").lower()
+            target = body.get("model", "qwen")
+            if not isinstance(target, str) or not target or len(target) > 100:
+                self.send_json(400, {"error": "Invalid registered model."})
+                return
+            target = target.lower()
             ok, msg = start_strata_engine(target)
             self.send_json(200 if ok else 500, {"ok": ok, "message": msg, "target": target})
             return
@@ -456,17 +478,16 @@ if __name__ == "__main__":
     is_probe = (len(sys.argv) > 1 and sys.argv[1] == "probe") or sys.argv[0].endswith("probe")
     if is_probe:
         data = get_hardware_telemetry()
-        running, active_mod, _ = is_strata_running()
+        status, active_mod, _, active_port = is_strata_running()
         data["engine"] = {
             "name": "strata",
-            "status": "running" if running else "idle",
-            "active_model": active_mod if running else None,
-            "port": STRATA_PORT
+            "status": status,
+            "active_model": active_mod if status != "idle" else None,
+            "port": active_port
         }
         print(json.dumps(data, indent=2))
         sys.exit(0)
 
-    bind = os.environ.get("YED1Z_NODE_BIND", "127.0.0.1")
-    server = HTTPServer((bind, PORT), NodeAgentHandler)
-    print(f"[AIREWARD-AGENT] In ascolto su {bind}:{server.server_port}...", flush=True)
+    server = HTTPServer((BIND, PORT), NodeAgentHandler)
+    print(f"[AIREWARD-AGENT] In ascolto su {BIND}:{server.server_port}...", flush=True)
     server.serve_forever()

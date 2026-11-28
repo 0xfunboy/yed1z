@@ -171,3 +171,25 @@ test('knowledge HTTP search, source read and bootstrap share publication ACLs an
     assert.equal((await req(member.token, anchor)).status, 404);
     assert.equal((await (await req(member.token, '/api/bootstrap')).json()).memories.length, 0);
 });
+
+test('explicit historical source reads preserve old approved bytes and recheck current publication', async t => {
+    const { knowledge: k, project, owner, member } = await fixture(t);
+    const note = k.addMemory(owner.user, project.id, { title: 'RC1 contract', content: 'Release the cobalt artifact.', kind: 'decision', scope: 'project' });
+    const approved = k.updateMemory(owner.user, note.id, { status: 'approved' });
+    const expected = { revision: approved.revision, sourceHash: hash(approved.content) };
+    k.updateMemory(owner.user, note.id, { title: 'RC2 title' });
+    assert.throws(() => k.source(member.user, project.id, note.id, expected), { code: 'SOURCE_CHANGED' });
+    const past = k.source(member.user, project.id, note.id, { ...expected, historical: true });
+    assert.equal(past.source.title, 'RC1 contract');
+    assert.equal(past.content, approved.content);
+    assert.equal(past.historical, true);
+    assert.equal(past.currentRevision, approved.revision + 1);
+    assert.throws(() => k.source(member.user, project.id, note.id, { ...expected, sourceHash: 'f'.repeat(64), historical: true }), { code: 'SOURCE_CHANGED' });
+    // A private candidate from before publication is never made public retroactively.
+    assert.throws(() => k.source(member.user, project.id, note.id, { revision: 1, historical: true }), { code: 'NOT_FOUND' });
+    k.updateMemory(owner.user, note.id, { status: 'retired' });
+    assert.throws(() => k.source(member.user, project.id, note.id, { ...expected, historical: true }), { code: 'NOT_FOUND' });
+    assert.throws(() => k.source(owner.user, project.id, note.id, { ...expected, historical: true }), { code: 'NOT_FOUND' });
+    k.forget(owner.user, note.id);
+    assert.throws(() => k.source(owner.user, project.id, note.id, { ...expected, historical: true }), { code: 'NOT_FOUND' });
+});

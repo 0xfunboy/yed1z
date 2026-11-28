@@ -29,6 +29,10 @@ export class AntigravityBackend implements ExternalBackend {
 
   async run(request: ExternalRequest): Promise<ExternalResult> {
     if (request.signal.aborted) throw cancelled();
+    // ACP permission callbacks are not a filesystem boundary: persistent
+    // allow rules can let the runtime write without requesting a permission.
+    // Refuse before constructing JsonRpcProcess (which starts the CLI).
+    if (request.readOnly) throw Object.assign(new Error('Antigravity read-only is unavailable: this adapter cannot enforce a verified filesystem boundary. Use an authorized writer task or another read-only capable runtime.'), { code: 'READ_ONLY_UNSUPPORTED' });
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal]);
     const scopedRequest = { ...request, signal };

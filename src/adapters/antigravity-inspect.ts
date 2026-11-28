@@ -25,7 +25,7 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     if (initialized.protocolVersion !== 1) throw new Error('Antigravity ACP version is unsupported. Update the official CLI or this adapter.');
     const authMethods = (Array.isArray(initialized.authMethods) ? initialized.authMethods : []).slice(0, 16)
       .map(value => record(value)).map(value => ({ id: cleanLabel(value.id), label: cleanLabel(value.name), terminal: value.type === 'terminal' })).filter(value => value.id);
-    const capabilities = { modes: ['agent'], login: authMethods.some(method => method.terminal), inspection: true, authMethods, approvalBoundary: 'official-runtime' };
+    const capabilities = { modes: ['agent'], login: authMethods.some(method => method.terminal), inspection: true, authMethods, approvalBoundary: 'official-runtime', readOnly: false, readOnlyStatus: 'unsupported', writes: 'trusted-operator-only', commands: 'official-runtime-policy' };
     let session: Record<string, unknown>;
     try {
       session = record(await rpc.request('session/new', { cwd: directory, mcpServers: [] }, { signal: options.signal }));

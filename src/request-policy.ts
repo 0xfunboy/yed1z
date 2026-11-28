@@ -14,5 +14,14 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   if (explicitAlternatives) assert(requestedAlternatives.every(routeId => visible.has(routeId)), 404, 'NOT_FOUND', 'Una delle alternative di routing non è disponibile per questo account.');
   const fallbackRouteIds = requestedAlternatives.filter(routeId => visible.has(routeId));
   const maxWaitMs = input.maxWaitMs === undefined ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8000, 0, 120000);
-  return { strategy, fallbackRouteIds, ...(maxWaitMs === undefined ? {} : { maxWaitMs }) };
+  const optimization = input.optimization ?? defaults?.optimization;
+  assert(optimization === undefined || ['ordered', 'least-cost', 'fastest'].includes(String(optimization)), 400, 'ROUTING', 'Ottimizzazione del routing non valida.');
+  const inputTokensEstimate = input.inputTokensEstimate === undefined ? defaults?.inputTokensEstimate : integer(input.inputTokensEstimate, 4096, 0, 10_000_000);
+  const outputTokensEstimate = input.outputTokensEstimate === undefined ? defaults?.outputTokensEstimate : integer(input.outputTokensEstimate, 1024, 0, 1_000_000);
+  const minimumQualityTier = input.minimumQualityTier === undefined ? defaults?.minimumQualityTier : integer(input.minimumQualityTier, 0, 0, 10);
+  return { strategy, fallbackRouteIds, ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
+    ...(optimization === undefined ? {} : { optimization: optimization as RoutingPreferences['optimization'] }),
+    ...(inputTokensEstimate === undefined ? {} : { inputTokensEstimate }),
+    ...(outputTokensEstimate === undefined ? {} : { outputTokensEstimate }),
+    ...(minimumQualityTier === undefined ? {} : { minimumQualityTier }) };
 }

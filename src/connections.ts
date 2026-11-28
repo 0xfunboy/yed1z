@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Account, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
 import type { ConnectionDetection, ConnectionInput, ConnectionOptions, ConnectionPreset, ConnectionPresetId, ConnectionResult, NativeLoginSnapshot, PublicConnectionProvider } from './connection-types.ts';
 import { Catalog } from './catalog.ts';
+import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
 import { nativeAccountBusy } from './adapters/native.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
@@ -164,7 +165,10 @@ export class Connections {
     assert(this.pending.size < 64, 429, 'BUSY', 'Sono già in corso molte verifiche di connessione. Riprova tra poco.');
     const promise = this.enroll(user, body, requestId, signal);
     this.pending.set(key, { signature, promise });
-    try { return await promise; } finally { this.pending.delete(key); }
+    try {
+      const result = await promise;
+      return { ...result, readiness: result.models.map(route => new ConnectionHealth(this.catalog).route(route)) };
+    } finally { this.pending.delete(key); }
   }
   private async enroll(user: User, body: Record<string, unknown>, requestId: string | undefined, signal: AbortSignal): Promise<ConnectionResult> {
     signal.throwIfAborted();

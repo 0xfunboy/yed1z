@@ -1,41 +1,104 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import path from 'node:path';
+import os from 'node:os';
 import { executeLocal } from './local.ts';
-import type { ExecutionTarget, Operation, ExecutionApproval } from './types.ts';
+import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
+import { RunnerJournal, validOperationId } from './runner-journal.ts';
+import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionResult } from './types.ts';
 
-/** Stateless node entry point. No listening socket, no provider credentials, no model calls. */
-export async function startRunner(argv=process.argv.slice(2)):Promise<void>{
-  const configIndex=argv.indexOf('--config'),targetIndex=argv.indexOf('--target');
-  if(configIndex<0||targetIndex<0||!argv[configIndex+1]||!argv[targetIndex+1])throw new Error('Runner requires --config and --target.');
-  const raw=await readFile(argv[configIndex+1],'utf8');if(Buffer.byteLength(raw)>1_000_000)throw new Error('Node configuration exceeds limit.');
-  const config=JSON.parse(raw) as {targets?:ExecutionTarget[]};
-  const configured=config.targets?.find(target=>target.id===argv[targetIndex+1]);
-  if(!configured)throw new Error('Execution target not present in the node configuration.');
-  const target:ExecutionTarget={...configured,kind:'local'};
-  const controller=new AbortController();let started=false,finished=false;
-  const pending=new Map<string,(allowed:boolean)=>void>();
-  const rl=createInterface({input:process.stdin,crlfDelay:Infinity});
-  const send=(frame:unknown)=>process.stdout.write(JSON.stringify(frame)+'\n');
-  const cancel=()=>{controller.abort(new Error('Control-plane connection closed.'));for(const resolve of pending.values())resolve(false);pending.clear();};
-  process.once('SIGTERM',cancel);process.once('SIGINT',cancel);
-  rl.on('close',()=>{if(!finished)cancel();});
-  await new Promise<void>((resolve,reject)=>{
-    rl.on('line',(line:string)=>{
-      if(finished)return;
-      if(Buffer.byteLength(line)>2_000_000){cancel();reject(new Error('Runner frame exceeds limit.'));return;}
-      let frame:Record<string,unknown>;try{const value:unknown=JSON.parse(line);if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid runner frame.');frame=value as Record<string,unknown>;}catch(error){cancel();reject(error);return;}
-      if(frame.type==='approval'&&typeof frame.id==='string'){pending.get(frame.id)?.(frame.approved===true);return;}
-      if(frame.type!=='start'||started){cancel();reject(new Error('Expected exactly one start frame.'));return;}
-      started=true;
-      if(typeof frame.workspace!=='string'||!frame.operation||typeof frame.operation!=='object'){cancel();reject(new Error('Invalid execution request.'));return;}
-      const approve=(approval:ExecutionApproval):Promise<boolean>=>new Promise(approvalResolve=>{
-        const id=randomUUID();const cleanup=(allowed:boolean)=>{clearTimeout(timer);pending.delete(id);controller.signal.removeEventListener('abort',abort);approvalResolve(allowed&&!controller.signal.aborted);};
-        const abort=()=>cleanup(false),timer=setTimeout(()=>cleanup(false),300_000);pending.set(id,cleanup);controller.signal.addEventListener('abort',abort,{once:true});send({type:'approval',id,approval});
+/** One-shot SSH entry point with protocol negotiation and durable node receipts.
+ * No listening socket, provider credentials or model calls. */
+export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
+  const configIndex = argv.indexOf('--config'), targetIndex = argv.indexOf('--target');
+  if (configIndex < 0 || targetIndex < 0 || !argv[configIndex + 1] || !argv[targetIndex + 1]) throw new Error('Runner requires --config and --target.');
+  const raw = await readFile(argv[configIndex + 1], 'utf8'); if (Buffer.byteLength(raw) > 1_000_000) throw new Error('Node configuration exceeds limit.');
+  const config = JSON.parse(raw) as { targets?: ExecutionTarget[]; stateDirectory?: string };
+  const configured = config.targets?.find(target => target.id === argv[targetIndex + 1]);
+  if (!configured) throw new Error('Execution target not present in the node configuration.');
+  const target: ExecutionTarget = { ...configured, kind: 'local' };
+  const generation = configured.runnerGeneration ?? 1;
+  if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('Invalid configured runner generation.');
+  const controller = new AbortController(); let started = false, finished = false, negotiated = false;
+  const pending = new Map<string, (allowed: boolean) => void>();
+  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const send = (frame: unknown) => process.stdout.write(JSON.stringify(frame) + '\n');
+  const cancel = () => { controller.abort(new Error('Control-plane connection closed.')); for (const resolve of pending.values()) resolve(false); pending.clear(); };
+  process.once('SIGTERM', cancel); process.once('SIGINT', cancel);
+  rl.on('close', () => { if (!finished) cancel(); });
+  let journal: RunnerJournal | undefined;
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).map(item => item.workspaceRoot));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const complete = (result: ExecutionResult) => { finished = true; send({ type: 'result', result }); rl.close(); process.stdin.pause(); resolve(); };
+      const fail = (cause: unknown) => { finished = true; cancel(); rl.close(); process.stdin.pause(); reject(cause); };
+      rl.on('line', (line: string) => {
+        if (finished) return;
+        if (Buffer.byteLength(line) > 2_000_000) { fail(new Error('Runner frame exceeds limit.')); return; }
+        let frame: Record<string, unknown>;
+        try { const value: unknown = JSON.parse(line); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid runner frame.'); frame = value as Record<string, unknown>; }
+        catch (error) { fail(error); return; }
+        if (frame.type === 'approval' && typeof frame.id === 'string') { pending.get(frame.id)?.(frame.approved === true); return; }
+        if (frame.type === 'hello' && !negotiated && !started) {
+          try {
+            if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error('Runner protocol or configured controller generation differs. Upgrade both ends before dispatch.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false });
+            getJournal().fence(generation); negotiated = true;
+            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts'] });
+          } catch (error) { fail(error); }
+          return;
+        }
+        if (frame.type !== 'start' || started) { fail(new Error('Expected exactly one start frame.')); return; }
+        started = true;
+        if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
+        const operation = frame.operation as Operation, mutating = ['prepare', 'write', 'command', 'verify', 'deploy'].includes(operation.kind);
+        if ((!negotiated && (mutating || ['receipt', 'reconcile_receipt'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+          fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
+        }
+        const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
+          const id = randomUUID();
+          const cleanup = (allowed: boolean) => { clearTimeout(timer); pending.delete(id); controller.signal.removeEventListener('abort', abort); approvalResolve(allowed && !controller.signal.aborted); };
+          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), 300_000); pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: 'approval', id, approval });
+          if (controller.signal.aborted) abort();
+        });
+        const workspace = frame.workspace;
+        void (async () => {
+          if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt') {
+            const receipt = operation.kind === 'receipt' ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
+            complete({ ok: Boolean(receipt), output: receipt ? `Operation ${receipt.operationId}: ${receipt.state}` : 'Operation receipt not found.', data: receipt ?? null, evidence: [] }); return;
+          }
+          let admitted = false;
+          const operationId = typeof frame.operationId === 'string' ? frame.operationId : undefined;
+          try {
+            if (mutating) {
+              if (!validOperationId(operationId)) throw Object.assign(new Error('Mutating operations require a durable operation ID.'), { code: 'RUNNER_REQUEST', effectDispatched: false });
+              const admission = getJournal().admit(operationId, target, workspace, operation, await canonicalWorkspaceResource(target, workspace), generation);
+              if (admission.replay) { complete({ ...admission.receipt.result!, data: { result: admission.receipt.result?.data, receipt: { operationId, state: admission.receipt.state, replayed: true } } }); return; }
+              admitted = true;
+            }
+            const result = await executeLocal({ target, workspace, operation, operationId, signal: controller.signal, approve,
+              assertWritable: negotiated ? async () => { getJournal().fence(generation); } : undefined,
+              recordStep: admitted ? async step => { getJournal().step(operationId!, step); } : undefined,
+              recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
+              onEvent: event => send({ type: 'event', event }),
+            });
+            if (admitted) {
+              const receipt = getJournal().finish(operationId!, result);
+              if (receipt.state === 'uncertain' && result.ok) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
+            }
+            complete(result);
+          } catch (error) {
+            if (admitted) {
+              if (getJournal().get(operationId!)?.state === 'running') getJournal().finish(operationId!, undefined, error);
+              throw Object.assign(new Error(error instanceof Error ? error.message : 'Runner operation interrupted.'), { code: 'REMOTE_UNCERTAIN', effectDispatched: true });
+            }
+            throw error;
+          }
+        })().catch(fail);
       });
-      void executeLocal({target,workspace:frame.workspace,operation:frame.operation as Operation,signal:controller.signal,approve,onEvent:event=>send({type:'event',event})}).then(result=>{
-        finished=true;send({type:'result',result});rl.close();process.stdin.pause();resolve();
-      }).catch(error=>{finished=true;rl.close();process.stdin.pause();reject(error);});
     });
-  });
+  } finally {
+    process.removeListener('SIGTERM', cancel); process.removeListener('SIGINT', cancel);
+    journal?.close();
+  }
 }

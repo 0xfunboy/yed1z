@@ -46,6 +46,7 @@ export interface ConnectionResult {
   message: string;
   warnings: string[];
   reused: { provider: boolean; account: boolean };
+  readiness?: RouteReadiness[];
   nextAction?: {
     kind: 'login' | 'retry' | 'configure-runtime';
     label: string;
@@ -53,6 +54,21 @@ export interface ConnectionResult {
     command?: string;
     docsUrl?: string;
   };
+}
+export type ReadinessCapability = 'reachability' | 'identity' | 'catalog' | 'chat' | 'tools' | 'cancellation' | 'metrics' | 'readOnly';
+export interface CapabilityCheck {
+  state: 'verified' | 'declared' | 'unknown' | 'unavailable' | 'failed';
+  detail: string;
+  observedAt?: string;
+  source?: 'discovery' | 'runtime' | 'generation' | 'configuration';
+}
+export interface RouteReadiness {
+  routeId: string;
+  accountId: string;
+  providerId: string;
+  checks: Record<ReadinessCapability, CapabilityCheck>;
+  stage: 'catalog' | 'chat' | 'tools' | 'unavailable' | 'unknown';
+  checkedAt?: string;
 }
 export interface ConnectionDetection {
   candidates: Array<{

@@ -6,6 +6,10 @@ import { AppError } from './util.ts';
 import type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 import { currentLoad } from './inference-load.ts';
 import type { LoadProbe, ProviderLoadObservation } from './load-types.ts';
+import { estimateRoute, freshRouteEstimate } from './route-cost.ts';
+import type { RoutingEstimate } from './routing-types.ts';
+import { lifecycleJournal, lifecycleResources } from './lifecycle-journal.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 
 export interface RouteRequirements {
@@ -14,6 +18,7 @@ export interface RouteRequirements {
     minimumContextTokens?: number;
     /** Granted only after the caller has checked trusted role and local target. */
     nativeAllowed?: boolean;
+    minimumQualityTier?: number;
 }
 export interface RoutingRequest extends RouteRequirements {
     user: User;
@@ -27,6 +32,10 @@ export interface RoutingRequest extends RouteRequirements {
     maxWaitMs?: number;
     signal: AbortSignal;
     onQueued?: (wait: QueueWait) => void;
+    optimization?: 'ordered' | 'least-cost' | 'fastest';
+    inputTokensEstimate?: number;
+    outputTokensEstimate?: number;
+    waitForExternal?: boolean;
 }
 export interface RouteReservation extends RouteDecision {
     route: ModelRoute;
@@ -42,6 +51,7 @@ interface Candidate {
     account: Account;
     groups: string[];
     load?: ProviderLoadObservation;
+    estimate?: RoutingEstimate;
     unavailable?: { code: string; reason: string; status: RouteAvailability['status'] };
 }
 
@@ -56,7 +66,7 @@ export class RouteRouter {
     readonly catalog: Catalog;
     constructor(catalog: Catalog) { this.catalog = catalog; }
 
-    private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}): Candidate {
+    private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalLifecycle = false): Candidate {
         const provider = this.catalog.store.require<Provider>('provider', route.providerId);
         const stored = this.catalog.store.require<Account>('account', route.accountId);
         const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
@@ -81,6 +91,9 @@ export class RouteRouter {
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (native && options.nativeAllowed === false) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+        if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder') return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');
+        if (options.minimumQualityTier !== undefined && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
+            return deny('QUALITY_TIER', 'Livello richiesto non attestato dalla configurazione corrente del modello.');
         const required = new Set(options.requiredCapabilities ?? []);
         if (options.purpose === 'embedding') required.add('embedding');
         else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
@@ -88,6 +101,18 @@ export class RouteRouter {
         if ([...required].some(capability => !route.capabilities.includes(capability))) return deny('CAPABILITY', 'Capacità necessarie non dichiarate per questo modello.');
         if (options.minimumContextTokens !== undefined && (route.contextWindow ?? 16384) < options.minimumContextTokens)
             return deny('CONTEXT', 'Finestra di contesto insufficiente per questa richiesta.');
+        try {
+            lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources({
+                nodeIds: [...route.nodeIds, ...provider.nodeIds], resourceGroupIds: [...route.resourceGroupIds, ...provider.resourceGroupIds]
+            }, this.catalog.config));
+        } catch (error) {
+            if (!(error instanceof AppError)) throw error;
+            // Join the coordinator queue behind its active cold launch. After the
+            // grant, verify the journal again before returning this reservation.
+            const queuedBehindLaunch = queueLocalLifecycle && error.code === 'LIFECYCLE_BUSY' &&
+                this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
+            if (!queuedBehindLaunch) return deny(error.code, error.message, error.code === 'LIFECYCLE_BUSY' ? 'busy' : 'unavailable');
+        }
         const constraint = this.externalLoad(provider.id, hardware);
         if (constraint) { candidate.load = constraint.load; return deny(constraint.code, constraint.reason, constraint.status); }
         return candidate;
@@ -102,6 +127,7 @@ export class RouteRouter {
             const relatedGroups = this.catalog.config.resourceGroups.filter(group => configured.resourceGroupIds.includes(group.id) || group.nodeIds.some(node => configured.nodeIds.includes(node))).map(group => group.id);
             const shared = hardware.filter(group => relatedGroups.includes(group));
             const load = currentLoad(observations?.get(configured.id), probe);
+            if (load?.status !== 'stale' && (load?.uncertainRequests ?? 0) > 0) return { code: 'NODE_QUARANTINED', status: 'unavailable', load, reason: 'Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.' };
             if (this.catalog.loadMonitor.needsReconciliation(configured.id)) {
                 unknown ??= { code: 'LOAD_UNAVAILABLE', status: 'unavailable', load, reason: 'La precedente prenotazione è terminata; serve una lettura aggiornata del carico prima della nuova ammissione.' };
                 continue;
@@ -159,7 +185,7 @@ export class RouteRouter {
         };
         if (unavailable) return {
             ...base, status: unavailable.status, reason: unavailable.reason,
-            source: unavailable.status === 'cooldown' || ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(unavailable.code) ? 'provider' : 'configuration',
+            source: unavailable.status === 'cooldown' || ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'NODE_QUARANTINED'].includes(unavailable.code) ? 'provider' : 'configuration',
             ...(candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {}),
             ...(candidate.load?.activeRequests !== undefined ? { externalActiveRequests: candidate.load.activeRequests } : {}),
             ...(candidate.load?.queuedRequests !== undefined ? { externalQueuedRequests: candidate.load.queuedRequests } : {}),
@@ -190,6 +216,9 @@ export class RouteRouter {
         if (request.minimumContextTokens !== undefined && (!Number.isSafeInteger(request.minimumContextTokens) || request.minimumContextTokens < 0))
             throw new AppError(400, 'CONTEXT', 'Dimensione del contesto non valida.');
         if ((request.alternativeRouteIds?.length ?? 0) > 32) throw new AppError(400, 'ROUTING', 'Troppe alternative di routing.');
+        if (request.optimization !== undefined && !['ordered', 'least-cost', 'fastest'].includes(request.optimization)) throw new AppError(400, 'ROUTING', 'Ottimizzazione non valida.');
+        for (const [value, maximum] of [[request.inputTokensEstimate, 10_000_000], [request.outputTokensEstimate, 1_000_000], [request.minimumQualityTier, 10]] as const)
+            if (value !== undefined && (!Number.isSafeInteger(value) || value < 0 || value > maximum)) throw new AppError(400, 'ROUTING', 'Stima o livello del routing non valido.');
         const maxWaitMs = request.maxWaitMs ?? (request.purpose === 'chat' ? 8000 : 30000);
         if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 300000) throw new AppError(400, 'ROUTING', 'Attesa massima non valida.');
         const started = Date.now();
@@ -207,7 +236,7 @@ export class RouteRouter {
             let candidates = ids.flatMap(id => {
                 const route = visible.get(id);
                 if (!route || excluded.has(id) || !compatibleModelProfile(original, route)) return [];
-                return [this.candidate(user, route, options)];
+                return [this.candidate(user, route, options, true)];
             });
             // An already admissible approved alternative should not wait for a
             // different engine's reconciliation. Pinned work has no such escape.
@@ -220,12 +249,23 @@ export class RouteRouter {
             if (reconciliation) {
                 await reconciliation;
                 signal.throwIfAborted();
-                candidates = candidates.map(candidate => this.candidate(user, this.catalog.store.require<ModelRoute>('model', candidate.route.id), options));
+                candidates = candidates.map(candidate => this.candidate(user, this.catalog.store.require<ModelRoute>('model', candidate.route.id), options, true));
             }
             const eligible = candidates.filter(candidate => !candidate.unavailable);
             if (!eligible.length) {
                 const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+                if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
+                    const waiting = candidates.filter(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY'].includes(candidate.unavailable?.code ?? ''));
+                    const remaining = maxWaitMs - (Date.now() - started);
+                    try { request.onQueued?.({queuedAt:new Date(started).toISOString(),waitedMs:Date.now()-started,position:0,positionKnown:false,source:waiting.some(candidate=>candidate.unavailable?.code==='EXTERNAL_BUSY')?'engine':'coordinator',candidateIds:waiting.map(candidate=>candidate.route.id),busyResourceIds:[...new Set(waiting.flatMap(candidate=>candidate.groups.filter(id=>!id.startsWith('account:'))))]}); } catch {}
+                    const bounded = AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,remaining))]);
+                    try {
+                        await delay(Math.min(250,remaining),undefined,{signal:bounded});
+                        await this.catalog.loadMonitor.sampleNow(waiting.filter(candidate=>candidate.unavailable?.code==='EXTERNAL_BUSY').flatMap(candidate=>this.relatedLoadTargets(candidate.provider.id,candidate.groups)),bounded);
+                    } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
+                    if (Date.now()-started < maxWaitMs) continue;
+                }
+                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
             if (strategy === 'auto') {
@@ -234,6 +274,28 @@ export class RouteRouter {
                     return available.status === 'available' ? 0 : available.status === 'unknown' ? 1 : 2;
                 };
                 eligible.sort((a, b) => rank(a) - rank(b));
+                const optimization = request.optimization;
+                if (optimization === 'least-cost' || optimization === 'fastest') {
+                    // Unknown prices are never treated as zero. Compare only known,
+                    // fresh, compatible estimates within equal availability ranks.
+                    // Other routes keep their approved relative slots.
+                    const measured = new Map<string, Array<{ index: number; entry: Candidate }>>();
+                    for (const [index, entry] of eligible.entries()) {
+                        const configured = this.catalog.config.providers.find(provider => provider.id === entry.provider.id);
+                        const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : undefined;
+                        const resident = observation?.status === 'available' && observation.residentModel === entry.route.model;
+                        entry.estimate = estimateRoute(entry.route.routingEstimate, optimization, request.inputTokensEstimate ?? 4096, request.outputTokensEstimate ?? 1024, resident);
+                        if (!entry.estimate) continue;
+                        const key = JSON.stringify([rank(entry), optimization === 'least-cost' ? entry.estimate.currency : 'time']);
+                        const group = measured.get(key) ?? []; group.push({ index, entry }); measured.set(key, group);
+                    }
+                    for (const group of measured.values()) {
+                        const ordered = group.map(item => item.entry).sort((a, b) => optimization === 'least-cost'
+                            ? a.estimate!.cost - b.estimate!.cost || (a.estimate!.serviceMs ?? Infinity) - (b.estimate!.serviceMs ?? Infinity)
+                            : a.estimate!.serviceMs! - b.estimate!.serviceMs!);
+                        group.forEach((item, i) => { ordered[i].estimate!.candidatesCompared = group.length; eligible[item.index] = ordered[i]; });
+                    }
+                }
                 // Compare measurements only inside equivalent provider/model slots. Routes to
                 // different engines retain their project order and unknown quotas remain in place.
                 const equivalent = new Map<string, Array<{ index: number; budget: number; entry: Candidate }>>();
@@ -244,7 +306,7 @@ export class RouteRouter {
                     const windows = (q.windows ?? []).filter(w => w.usedPercent !== undefined && (!w.resetAt || Date.parse(w.resetAt) > at));
                     const budget = windows.length ? Math.min(...windows.map(w => 100 - w.usedPercent!)) : q.remainingRequests;
                     if (budget === undefined || !Number.isFinite(budget)) continue;
-                    const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? 'percent' : 'requests']);
+                    const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? 'percent' : 'requests', entry.estimate?.cost, entry.estimate?.serviceMs]);
                     const items = equivalent.get(group) ?? [];
                     items.push({ index, budget, entry }); equivalent.set(group, items);
                 }
@@ -279,6 +341,7 @@ export class RouteRouter {
                 }
                 const resolved = this.catalog.resolve(user, lease.choiceId);
                 const switched = lease.choiceId !== request.preferredRouteId;
+                const estimate = eligible.find(item => item.route.id === lease.choiceId)?.estimate;
                 let released = false;
                 return {
                     ...resolved, release: () => {
@@ -291,12 +354,14 @@ export class RouteRouter {
                     },
                     requestedRouteId: request.preferredRouteId, chosenRouteId: lease.choiceId, switched,
                     waitMs: Math.max(0, Date.now() - started),
-                    reason: switched ? 'Scelta un’alternativa autorizzata compatibile con le risorse e le quote disponibili.' : lease.waitMs > 0 ? 'Modello selezionato prenotato dopo l’attesa delle risorse.' : 'Modello selezionato prenotato.'
+                    ...(estimate ? { estimate } : {}),
+                    reason: estimate && estimate.candidatesCompared > 1 ? (estimate.policy === 'least-cost' ? 'Costo stimato minore fra le alternative ammesse con stime confrontabili; capacità e quote rispettate.' : 'Caricamento e generazione stimati più rapidi fra le alternative ammesse con misure confrontabili.') : switched ? 'Scelta un’alternativa autorizzata compatibile con le risorse e le quote disponibili.' : lease.waitMs > 0 ? 'Modello selezionato prenotato dopo l’attesa delle risorse.' : 'Modello selezionato prenotato.'
                 };
             } catch (error) {
                 lease.release();
                 if (signal.aborted) throw error;
-                if (strategy !== 'auto' || !(error instanceof AppError) || !['QUOTA', 'DISABLED', 'CONNECTION', 'CAPABILITY', 'CONTEXT', 'NOT_FOUND', 'NATIVE_TARGET', 'TRUSTED_EXECUTION', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(error.code)) throw error;
+                if (request.waitForExternal && error instanceof AppError && error.code === 'EXTERNAL_BUSY' && Date.now()-started < maxWaitMs) continue;
+                if (strategy !== 'auto' || !(error instanceof AppError) || !['QUOTA', 'DISABLED', 'CONNECTION', 'CAPABILITY', 'CONTEXT', 'NOT_FOUND', 'NATIVE_TARGET', 'TRUSTED_EXECUTION', 'READ_ONLY_UNSUPPORTED', 'QUALITY_TIER', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(error.code)) throw error;
                 lastFailure = error;
                 excluded.add(lease.choiceId);
                 if (Date.now() - started >= maxWaitMs) throw error;

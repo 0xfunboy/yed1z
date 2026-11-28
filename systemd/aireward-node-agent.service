@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/home/funboy
+EnvironmentFile=-/home/funboy/.config/yed1z-node/legacy.env
 ExecStart=/usr/bin/python3 /home/funboy/.local/bin/aireward-node-agent.py
 Restart=always
 RestartSec=3

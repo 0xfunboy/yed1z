@@ -16,7 +16,12 @@ export interface DeploymentRecipe {
   /** Verification recipes run before the approval boundary. */
   verify: string[];
   steps: string[];
-  health: { url: string; expectedStatus?: number; expectedText?: string; timeoutMs?: number; attempts?: number };
+  /** Deployment commands run from a frozen copy of the approved artifact, not
+   * the editable checkout. Existing recipes must explicitly opt into this cwd. */
+  artifact?: { mode: 'snapshot' };
+  health: { url: string; expectedStatus?: number; expectedText?: string; timeoutMs?: number; attempts?: number;
+    /** The running application reports the deployed SHA-256, via exactly one selector. */
+    version?: { header?: string; jsonField?: string } };
   rollback?: string[];
 }
 export interface ExecutionTarget {
@@ -30,12 +35,19 @@ export interface ExecutionTarget {
   remoteNode?: string;
   remoteRunner?: string;
   remoteConfig?: string;
+  /** Equal for target/SSH aliases which address the same physical execution host. */
+  resourceMachineId?: string;
+  /** Node-owned durable receipts, outside all editable project workspaces. */
+  runnerStateDirectory?: string;
+  /** Bump on an operator-controlled coordinator cutover; stale runners are refused. */
+  runnerGeneration?: number;
   commands: CommandRecipe[];
   deployments?: DeploymentRecipe[];
 }
 export interface WorkspaceRevision {
   digest: string;
   gitCommit?: string;
+  artifactDigest?: string;
 }
 export type Operation =
   | { kind: 'prepare' }
@@ -47,7 +59,9 @@ export type Operation =
   | { kind: 'write'; path: string; content: string; expectedSha256?: string }
   | { kind: 'command'; recipeId: string; captureOutputs?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
-  | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string }
+  | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
+  | { kind: 'receipt'; operationId: string }
+  | { kind: 'reconcile_receipt'; operationId: string; outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: boolean; actorId: string }
   | { kind: 'telemetry' };
 export interface ExecutionApproval {
   kind: 'write' | 'command' | 'deployment';
@@ -73,7 +87,23 @@ export interface ExecutionEvidence {
   healthStatus?: number;
   /** Health is observed from the execution machine, not globally. */
   healthUrl?: string;
-  rollback?: 'not-configured' | 'not-needed' | 'succeeded' | 'failed';
+  rollback?: 'not-configured' | 'not-needed' | 'succeeded' | 'failed' | 'unverified';
+  artifactDigest?: string;
+  sourceDigest?: string;
+  healthArtifactDigest?: string;
+  previousArtifactDigest?: string;
+  rollbackArtifactDigest?: string;
+  operationId?: string;
+  stepId?: string;
+}
+export interface ExecutionStepReceipt {
+  id: string;
+  phase: 'deploy' | 'rollback';
+  recipeId: string;
+  state: 'running' | 'succeeded' | 'failed' | 'uncertain';
+  startedAt: string;
+  finishedAt?: string;
+  evidence?: ExecutionEvidence[];
 }
 export interface ExecutionResult {
   ok: boolean;
@@ -92,6 +122,14 @@ export interface ExecutionRequest {
   operation: Operation;
   signal: AbortSignal;
   approve: (request: ExecutionApproval) => Promise<boolean>;
+  /** Durable coordinator journal ID; stable across receipt queries, never replayed blindly. */
+  operationId?: string;
+  /** Recheck the journal-backed resource quarantine at every write boundary. */
+  assertWritable?: () => Promise<void>;
+  /** Persisted before each release step is dispatched, and again after completion. */
+  recordStep?: (step: ExecutionStepReceipt) => Promise<void>;
+  /** Node journal writes synchronously before the gated child can execute. */
+  recordProcess?: (process: { pid: number; state: 'started' | 'closed' }) => void;
   onEvent?: (event: { type: 'execution'; targetId: string; kind: string; message: string }) => void;
 }
 export interface ToolCall { name: string; arguments: string | Record<string, unknown>; }

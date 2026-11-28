@@ -6,8 +6,20 @@
       "nodeId": "strix02",
       "workspaceRoot": "/home/funboy/yed1z-workspaces",
       "commands": [
-        {"id":"npm-test","label":"Test progetto","argv":["npm","test"],"verification":true,"timeoutMs":180000}
-      ]
+        {
+          "id": "npm-test",
+          "label": "Test progetto",
+          "argv": [
+            "npm",
+            "test"
+          ],
+          "verification": true,
+          "timeoutMs": 180000
+        }
+      ],
+      "resourceMachineId": "node:strix02",
+      "runnerGeneration": 1
     }
-  ]
+  ],
+  "stateDirectory": "/home/funboy/.local/share/yed1z-runner"
 }

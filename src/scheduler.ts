@@ -8,6 +8,9 @@ export interface QueueWait {
     waitedMs: number;
     /** Position among requests sharing at least one candidate resource. */
     position: number;
+    /** External engine occupancy has no observable position in our local queue. */
+    positionKnown?: boolean;
+    source?: 'coordinator' | 'engine';
     candidateIds: string[];
     busyResourceIds: string[];
 }

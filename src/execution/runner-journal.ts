@@ -1,0 +1,139 @@
+import { DatabaseSync } from 'node:sqlite';
+import { chmodSync, mkdirSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { sha256 } from './workspace.ts';
+import { workspaceResourcesOverlap, type WorkspaceResource } from '../resource-quarantine.ts';
+import type { ExecutionResult, ExecutionStepReceipt, ExecutionTarget, Operation } from './types.ts';
+import { processIdentity, processStillRunning, processGroupStillRunning } from './process-identity.ts';
+
+export interface RunnerReceipt {
+  protocol: 2;
+  operationId: string;
+  requestDigest: string;
+  resource: WorkspaceResource;
+  generation: number;
+  state: 'running' | 'succeeded' | 'failed' | 'denied' | 'uncertain' | 'reconciled';
+  runnerPid: number;
+  processIdentity?: string;
+  startedAt: string;
+  updatedAt: string;
+  finishedAt?: string;
+  steps: ExecutionStepReceipt[];
+  processes: { pid: number; identity?: string; startedAt: string; closedAt?: string }[];
+  result?: ExecutionResult;
+  error?: string;
+  reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: true; actorId: string; decidedAt: string };
+}
+export function validOperationId(value: unknown): value is string { return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/u.test(value); }
+function error(code: string, message: string): Error { return Object.assign(new Error(message), { code, effectDispatched: false }); }
+
+/** One journal is shared by all one-shot runners on a node. BEGIN IMMEDIATE
+ * makes admission atomic across processes; a dead connection never expires a
+ * receipt or frees its workspace. Operators must reconcile it explicitly. */
+export class RunnerJournal {
+  readonly db: DatabaseSync;
+  constructor(directory: string, workspaceRoots: string[]) {
+    if (!path.isAbsolute(directory)) throw new Error('Runner state directory must be absolute.');
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const canonical = realpathSync(directory);
+    for (const configured of workspaceRoots) {
+      const root = realpathSync(configured);
+      if (canonical === root || canonical.startsWith(root + path.sep)) throw new Error('Runner state must be outside every editable workspace root.');
+    }
+    chmodSync(canonical, 0o700);
+    const filename = path.join(canonical, 'receipts.sqlite');
+    this.db = new DatabaseSync(filename);
+    chmodSync(filename, 0o600);
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);');
+  }
+  close(): void { this.db.close(); }
+  private transaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try { const result = fn(); this.db.exec('COMMIT'); return result; }
+    catch (cause) { this.db.exec('ROLLBACK'); throw cause; }
+  }
+  get(operationId: string): RunnerReceipt | undefined {
+    if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Invalid durable operation ID.');
+    const row = this.db.prepare('SELECT body FROM receipts WHERE operation_id=?').get(operationId) as { body: string } | undefined;
+    return row ? JSON.parse(row.body) as RunnerReceipt : undefined;
+  }
+  private put(receipt: RunnerReceipt): void { this.db.prepare('INSERT INTO receipts(operation_id,state,machine_id,workspace_path,body) VALUES(?,?,?,?,?) ON CONFLICT(operation_id) DO UPDATE SET state=excluded.state,machine_id=excluded.machine_id,workspace_path=excluded.workspace_path,body=excluded.body').run(receipt.operationId, receipt.state, receipt.resource.machineId, receipt.resource.path, JSON.stringify(receipt)); }
+  fence(generation: number): void {
+    if (!Number.isSafeInteger(generation) || generation < 1) throw error('RUNNER_GENERATION', 'Invalid controller generation.');
+    this.db.prepare('INSERT INTO controller(id,generation) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation WHERE controller.generation<=excluded.generation').run(generation);
+    const current = (this.db.prepare('SELECT generation FROM controller WHERE id=1').get() as { generation: number }).generation;
+    if (generation < current) throw error('RUNNER_FENCED', 'This coordinator generation has been superseded.');
+  }
+  admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
+    if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
+    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, operation, generation]));
+    return this.transaction(() => {
+      this.fence(generation);
+      const existing = this.get(operationId);
+      if (existing) {
+        if (existing.requestDigest !== requestDigest) throw error('RUNNER_ID_CONFLICT', 'Operation ID already names a different request or recipe.');
+        if (['succeeded', 'failed', 'denied'].includes(existing.state) && existing.result) return { receipt: existing, replay: true };
+        throw error('REMOTE_UNCERTAIN', 'This operation has already been dispatched. Inspect its durable receipt; it will not be executed again.');
+      }
+      for (const row of this.db.prepare("SELECT operation_id,machine_id,workspace_path FROM receipts WHERE machine_id=? AND state IN ('running','uncertain')").all(resource.machineId) as { operation_id: string; machine_id: string; workspace_path: string }[]) {
+        if (workspaceResourcesOverlap(resource, { machineId: row.machine_id, path: row.workspace_path })) {
+          throw error('RESOURCE_QUARANTINED', `Execution resource is reserved or uncertain (${row.operation_id}). Inspect and reconcile its receipt.`);
+        }
+      }
+      const time = new Date().toISOString();
+      const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      this.put(receipt); return { receipt, replay: false };
+    });
+  }
+  process(operationId: string, event: {pid:number;state:'started'|'closed'}): void {
+    this.transaction(() => {
+      const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation for this process.');
+      if (event.state === 'started') this.fence(receipt.generation);
+      const entry = (receipt.processes ??= []).find(item => item.pid === event.pid);
+      if (event.state === 'started') {
+        if (entry) throw error('RUNNER_PROCESS_REPLAY', 'A process ID cannot be registered twice within one operation.');
+        receipt.processes.push({ pid: event.pid, identity: processIdentity(event.pid), startedAt: new Date().toISOString() });
+      } else if (entry) entry.closedAt = new Date().toISOString();
+      receipt.updatedAt = new Date().toISOString(); this.put(receipt);
+    });
+  }
+  step(operationId: string, step: ExecutionStepReceipt): void {
+    this.transaction(() => {
+      const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation for this release step.');
+      this.fence(receipt.generation);
+      const index = receipt.steps.findIndex(item => item.id === step.id);
+      if (index >= 0) {
+        if (receipt.steps[index].state !== 'running') throw error('RUNNER_STEP_REPLAY', 'A completed release step cannot be replayed.');
+        receipt.steps[index] = step;
+      } else { if (step.state !== 'running') throw error('RUNNER_STEP_STATE', 'Persist the release step intent before its result.'); receipt.steps.push(step); }
+      receipt.updatedAt = new Date().toISOString(); this.put(receipt);
+    });
+  }
+  finish(operationId: string, result?: ExecutionResult, failure?: unknown): RunnerReceipt {
+    return this.transaction(() => {
+      const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation to finish.');
+      receipt.state = failure || result?.evidence.some(item => item.cancelled || item.timedOut) || receipt.steps.some(step => step.state === 'uncertain') || receipt.processes?.some(item => processGroupStillRunning(item.pid)) ? 'uncertain' : result?.denied ? 'denied' : result?.ok ? 'succeeded' : 'failed';
+      receipt.result = result;
+      receipt.error = failure instanceof Error ? failure.message.slice(0,2000) : failure ? String(failure).slice(0,2000) : undefined;
+      receipt.finishedAt = receipt.updatedAt = new Date().toISOString();
+      for (const step of receipt.steps) if (step.state === 'running') step.state = 'uncertain';
+      this.put(receipt); return receipt;
+    });
+  }
+  reconcile(operation: Extract<Operation, { kind: 'reconcile_receipt' }>): RunnerReceipt {
+    if (operation.executorStopped !== true || !['applied', 'not_applied', 'rolled_back'].includes(operation.outcome) || !operation.actorId || typeof operation.note !== 'string' || operation.note.trim().length < 8 || operation.note.length > 12000) throw error('RUNNER_RECONCILIATION', 'Explicit executor stop confirmation, actor and observed evidence are required.');
+    return this.transaction(() => {
+      const receipt = this.get(operation.operationId); if (!receipt) throw error('RUNNER_NOT_FOUND', 'No receipt exists for that operation.');
+      if (receipt.state === 'reconciled') {
+        if (receipt.reconciliation?.outcome === operation.outcome) return receipt;
+        throw error('RUNNER_RECEIPT_STATE', 'This operation has already been reconciled with a different observed outcome.');
+      }
+      if (receipt.state === 'succeeded' && operation.outcome !== 'applied' || receipt.state === 'denied' && operation.outcome !== 'not_applied') throw error('RUNNER_RECEIPT_STATE', 'Observed outcome conflicts with the durable completed receipt.');
+      if (processStillRunning(receipt.runnerPid, receipt.processIdentity) || receipt.processes?.some(item => processGroupStillRunning(item.pid))) throw error('RUNNER_STILL_RUNNING', 'The original runner or a recorded child process group is still alive. Stop or fence every executor before reconciliation.');
+      if (['running', 'uncertain'].includes(receipt.state)) receipt.state = 'reconciled';
+      receipt.updatedAt = new Date().toISOString();
+      receipt.reconciliation = { outcome: operation.outcome, note: operation.note.trim(), actorId: operation.actorId, executorStopped: true, decidedAt: receipt.updatedAt };
+      this.put(receipt); return receipt;
+    });
+  }
+}

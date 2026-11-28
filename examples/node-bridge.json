@@ -1,0 +1,43 @@
+{
+  "upstream": "http://127.0.0.1:8080/v1",
+  "kind": "openai",
+  "admission": {
+    "statePath": "/home/funboy/.local/share/yed1z-node/admission.sqlite",
+    "resources": [{ "id": "cuda3090-memory", "capacity": 1 }],
+    "requireGeneration": false
+  },
+  "modelUpstreams": {
+    "qwen3.8-flash-next-iq3_s": { "upstream": "http://127.0.0.1:8080/v1" },
+    "deepseek-v4.1-flash": { "upstream": "http://127.0.0.1:8085/v1" }
+  },
+  "lifecycleActions": {
+    "qwen": {
+      "kind": "switch",
+      "spec": {
+        "switchUrl": "http://127.0.0.1:8090/switch",
+        "switchSecretEnv": "AIREWARD_NODE_CONTROL_TOKEN",
+        "body": { "model": "qwen" },
+        "modelsUrl": "http://127.0.0.1:8080/v1/models",
+        "expectedModel": "qwen3.8-flash-next-iq3_s"
+      }
+    },
+    "deepseek": {
+      "kind": "switch",
+      "spec": {
+        "switchUrl": "http://127.0.0.1:8090/switch",
+        "switchSecretEnv": "AIREWARD_NODE_CONTROL_TOKEN",
+        "body": { "model": "deepseek" },
+        "modelsUrl": "http://127.0.0.1:8085/v1/models",
+        "expectedModel": "deepseek-v4.1-flash"
+      }
+    },
+    "stop": {
+      "kind": "stop",
+      "spec": {
+        "url": "http://127.0.0.1:8090/stop",
+        "secretEnv": "AIREWARD_NODE_CONTROL_TOKEN",
+        "healthUrl": "http://127.0.0.1:8090/health"
+      }
+    }
+  }
+}

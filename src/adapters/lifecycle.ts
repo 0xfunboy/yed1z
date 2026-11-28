@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 import { AdapterError, pinnedFetch, readJSON, record } from './http-utils.ts';
 
 export interface EngineReadiness {
@@ -6,6 +7,7 @@ export interface EngineReadiness {
   modelsUrl: string;
   expectedModel: string | string[];
   modelsSecret?: string;
+  modelsSecretEnv?: string;
   timeoutMs?: number;
   pollMs?: number;
 }
@@ -15,7 +17,13 @@ export interface HttpEngineSpec extends EngineReadiness {
   body?: Record<string, unknown>;
   switchSecret?: string;
   switchSecretEnv?: string;
+  lifecycleSecretEnv?: string;
+  /** Negotiate the durable node protocol and attach fencing/idempotency headers. */
+  nodeProtocol?: boolean;
+  /** Stable ID from the coordinator journal, not a fresh retry ID. */
+  operationId?: string;
 }
+export interface StopEngineSpec { url: string; healthUrl: string; secret?: string; secretEnv?: string; healthSecret?: string; healthSecretEnv?: string; nodeProtocol?: boolean; operationId?: string; }
 function url(value: string): URL {
   let parsed: URL; try { parsed = new URL(value); } catch { throw new AdapterError('Invalid engine endpoint.'); }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError('Engine endpoint must be HTTP(S) without embedded credentials or query parameters.');
@@ -31,13 +39,47 @@ function timeout(spec: EngineReadiness): number {
   if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 60_000) throw new AdapterError('Invalid engine readiness timeout.'); return n;
 }
 function auth(secret?: string): Record<string, string> { return secret ? { authorization: `Bearer ${secret}` } : {}; }
+function configuredSecret(secret?: string, environment?: string): string | undefined {
+  if (!environment) return secret;
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError('Configured lifecycle credential is unavailable.');
+  return process.env[environment];
+}
+function switchCredential(spec: HttpEngineSpec): string | undefined {
+  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+async function nodeHeaders(target: URL, secret: string | undefined, signal: AbortSignal, operationId: string = randomUUID()): Promise<Record<string, string>> {
+  const response = await pinnedFetch(new URL('/health', target), { headers: auth(secret), signal });
+  if (!response.ok) { await response.body?.cancel(); throw new AdapterError('The node control protocol could not be verified.', response.status); }
+  const state = record(await readJSON(response, signal, 65536));
+  if (state.protocol !== 'yed1z-node/1' || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError('The configured node does not confirm durable admission and fencing.');
+  return { 'x-yed1z-node-generation': String(state.generation), 'x-yed1z-job-id': operationId };
+}
+/** Reconcile the matching node receipt first. The coordinator must retain its
+ * quarantine when the node is unavailable, fenced, or still running. */
+export async function reconcileNodeLifecycle(spec: HttpEngineSpec, operationId: string, input: { outcome: 'completed' | 'not_applied' | 'rolled_back'; actorId: string; note: string; executorStopped: boolean }, signal: AbortSignal): Promise<void> {
+  if (!spec.switchUrl || !spec.nodeProtocol || !/^[A-Za-z0-9_-]{1,120}$/.test(operationId)) throw new AdapterError('A durable node control endpoint and operation ID are required.');
+  const target=url(spec.switchUrl), secret=switchCredential(spec), headers=await nodeHeaders(target,secret,signal,operationId);
+  const receiptUrl=new URL('/node/v1/jobs/'+operationId,target);
+  const observed=await pinnedFetch(receiptUrl,{headers:auth(secret),signal});
+  if(!observed.ok){await observed.body?.cancel();throw new AdapterError('The node operation receipt is not available; keep the resource quarantined.',observed.status);}
+  let receipt=record(record(await readJSON(observed,signal,65536)).job);
+  if(receipt.id!==operationId)throw new AdapterError('The node returned a different operation receipt.');
+  if(receipt.status==='running')throw new AdapterError('The original node operation is still active. Stop its executor before reconciliation.');
+  if(receipt.status==='uncertain'){
+    if(input.executorStopped!==true)throw new AdapterError('Explicit confirmation that the old executor stopped is required.');
+    const response=await pinnedFetch(new URL(receiptUrl.pathname+'/reconcile',target),{method:'POST',headers:{...auth(secret),...headers,'content-type':'application/json'},body:JSON.stringify({outcome:input.outcome==='completed'?'completed':'cancelled',actor:input.actorId,evidence:input.note,executorStopped:true}),signal});
+    if(!response.ok){await response.body?.cancel();throw new AdapterError('The node did not confirm reconciliation; keep the resource quarantined.',response.status);}
+    receipt=record(record(await readJSON(response,signal,65536)).job);
+  }
+  if(receipt.id!==operationId || !['completed','failed','cancelled'].includes(String(receipt.status)))throw new AdapterError('The node has not confirmed a terminal receipt.');
+}
 
 /** An advertised catalog is not enough: point this at the actual inference engine. */
 export async function isEngineReady(spec: EngineReadiness, signal: AbortSignal): Promise<boolean> {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   try {
-    const response = await pinnedFetch(target, { headers: auth(spec.modelsSecret), signal: attempt });
+    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
@@ -80,12 +122,18 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
     onStatus('checking'); if (await isEngineReady(spec, scoped)) { onStatus('ready'); return; }
     if (switchUrl) {
       onStatus('switching');
-      const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(spec.switchSecret ?? lifecycleSecret(spec.switchSecretEnv)), 'content-type': 'application/json' }, signal: scoped });
+      const secret = switchCredential(spec);
+      const headers = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(secret), ...headers, 'content-type': 'application/json' }, signal: scoped });
       if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status); }
       if (response.status !== 204) {
         const result = record(await readJSON(response, scoped, 1024 * 1024));
         if (result.ok === false || result.error) throw new AdapterError('The node agent rejected engine activation.');
-      }
+        if (spec.nodeProtocol) {
+          const receipt=record(result.job);
+          if(result.terminationConfirmed!==true || receipt.status!=='completed' || receipt.id!==headers['x-yed1z-job-id'])throw new AdapterError('The node did not confirm the expected activation receipt.');
+        }
+      } else if (spec.nodeProtocol) throw new AdapterError('The node returned no durable activation receipt.');
     }
     await waitEngineReady(spec, scoped, onStatus);
   } catch (error) { signal.throwIfAborted(); if (scoped.aborted) throw new AdapterError('Engine activation exceeded its deadline.'); throw error; }
@@ -97,14 +145,22 @@ export function lifecycleSecret(name?:string): string|undefined {
   const value=process.env[name]; if(!value || value.length<24) throw new AdapterError('Credenziale lifecycle configurata assente o troppo corta.');
   return value;
 }
-export async function stopStrataEngine(spec: { url:string; healthUrl:string },signal:AbortSignal,secret?:string):Promise<void> {
+export async function stopStrataEngine(spec: StopEngineSpec,signal:AbortSignal,legacySecret?:string):Promise<void> {
   const stop=url(spec.url), health=url(spec.healthUrl);
   const scope=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
-  const response=await pinnedFetch(stop,{method:'POST',headers:{...auth(secret),'content-type':'application/json'},body:'{}',signal:scope});
+  const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
+  const headers = spec.nodeProtocol ? await nodeHeaders(stop, secret, scope, spec.operationId) : {};
+  const response=await pinnedFetch(stop,{method:'POST',headers:{'content-type':'application/json',...auth(secret),...headers},body:'{}',signal:scope});
   if(!response.ok){await response.body?.cancel();throw new AdapterError('Il nodo non ha accettato l’arresto del motore.',response.status);}
-  if(record(await readJSON(response,scope,65536)).ok!==true) throw new AdapterError('Arresto non confermato.');
+  const acknowledged = record(await readJSON(response,scope,65536));
+  if(acknowledged.ok!==true) throw new AdapterError('Arresto non confermato.');
+  if(spec.nodeProtocol){
+    const receipt=record(acknowledged.job);
+    if(acknowledged.terminationConfirmed!==true || receipt.status!=='completed' || receipt.id!==headers['x-yed1z-job-id'])throw new AdapterError('Il nodo non ha confermato la ricevuta di arresto prevista.');
+    return;
+  }
   while(true) {
-    const checked=await pinnedFetch(health,{signal:scope});
+    const checked=await pinnedFetch(health,{signal:scope,headers:auth(healthSecret)});
     if(checked.ok) {
       const data=record(await readJSON(checked,scope,65536));
       if(data.strata_state==='idle' && (data.active_model===null || data.active_model==='none')) return;

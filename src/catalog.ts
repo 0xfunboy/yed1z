@@ -12,8 +12,9 @@ import { observedSubnet, sampleLink, type LinkMeasurement } from './adapters/lin
 import { combineObservation } from './hardware-observations.ts';
 import type { AdapterConnection, InferenceResult, QuotaObservation } from './adapters/types.ts';
 import { bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
-import { execute } from './execution/index.ts';
+import { execute, assertWorkspaceNotQuarantined } from './execution/index.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
+import { lifecycleJournal, lifecycleResources } from './lifecycle-journal.ts';
 import { AppError, assert, hash, id, now, safeError } from './util.ts';
 export class Catalog {
     store: Store;
@@ -106,7 +107,7 @@ export class Catalog {
                 const discoveryStatus = physical?.discoveryStatus === 'missing' ? 'missing' : old?.discoveryStatus ?? physical?.discoveryStatus;
                 // A seed can evolve until discovery or an operator takes ownership of the capabilities.
                 const useSeed = !old || (!old.capabilitiesOverridden && old.capabilitySource === 'operator' && old.discoveryStatus === undefined);
-                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
+                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
             }
         }
     }
@@ -277,7 +278,7 @@ export class Catalog {
                         nodeIds: provider.nodeIds,
                         resourceGroupIds: provider.resourceGroupIds,
                         contextWindow: old?.contextWindow ?? m.contextWindow,
-                        maxOutputTokens: old?.maxOutputTokens,
+                        maxOutputTokens: old?.maxOutputTokens, routingEstimate: old?.routingEstimate ?? m.routingEstimate,
                         capabilities: old?.capabilities ?? m.capabilities ?? ['chat'],
                         discoveryStatus: old?.discoveryStatus === 'missing' ? undefined : old?.discoveryStatus,
                         enabled: provider.enabled && !old?.archived
@@ -357,7 +358,7 @@ export class Catalog {
         return async (texts, signal) => {
             const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', strategy: 'pinned', priority: 'background', maxWaitMs: 5000, signal });
             try {
-                await this.activate(lease.provider.id, signal);
+                await this.activate(lease.provider.id, signal, undefined, { userId: user.id });
                 const maxEmbeddingChars = this.config.providers.find(provider => provider.id === lease.provider.id)?.maxEmbeddingChars;
                 const result = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars });
                 this.succeeded(lease.account);
@@ -365,27 +366,33 @@ export class Catalog {
             } finally { lease.release(); }
         };
     }
-    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }, lifecycleSignal?: AbortSignal): Promise<void> {
+    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }, actor?: { userId: string; runId?: string; taskId?: string }, lifecycleSignal?: AbortSignal): Promise<void> {
         const spec = this.config.providers.find(p => p.id === providerId)?.activation;
         if (!spec)
             return;
-        if (spec.switchUrl) {
-            await ensureHttpEngine({ ...spec, switchSecretEnv: spec.lifecycleSecretEnv }, signal, onStatus);
-            return;
-        }
+        const provider = this.store.require<Provider>('provider', providerId);
+        const journal = lifecycleJournal(this.store), resources = lifecycleResources(provider, this.config);
+        journal.assertAvailable(resources);
         if (await isEngineReady(spec, signal))
             return;
-        assert(spec.targetId && spec.recipeId, 409, 'ENGINE', 'Motore non pronto e attivazione non configurata.');
-        const target = this.config.targets.find(t => t.id === spec.targetId);
-        assert(target, 409, 'CONFIG', 'Target attivazione non trovato.');
+        assert(spec.switchUrl || spec.targetId && spec.recipeId, 409, 'ENGINE', 'Motore non pronto e attivazione non configurata.');
+        const target = spec.targetId ? this.config.targets.find(t => t.id === spec.targetId) : undefined;
+        if (!spec.switchUrl) assert(target, 409, 'CONFIG', 'Target attivazione non trovato.');
         signal.throwIfAborted();
-        // A launch recipe can have started the remote rank. Keep its lease through readiness
-        // even when the API client disconnects; the caller checks cancellation before inference.
-        const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
-        onStatus('Attivazione del modello configurato');
-        const result = await execute({ target, operation: { kind: 'command', recipeId: spec.recipeId }, signal: launch, approve: async () => true });
-        assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
-        await waitEngineReady(spec, launch, onStatus);
+        const operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
+        try {
+            if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
+            else {
+                // The controller owns the cold launch until readiness, even after the HTTP client disconnects.
+                const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
+                onStatus('Attivazione del modello configurato');
+                const result = await execute({ target: target!, operation: { kind: 'command', recipeId: spec.recipeId! }, operationId: operation.id, signal: launch,
+                    assertWritable: async () => { journal.assertAvailable(resources, operation.id); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id)); }, approve: async () => true });
+                assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
+                await waitEngineReady(spec, launch, onStatus);
+            }
+            journal.complete(operation.id);
+        } catch (error) { journal.uncertain(operation.id); throw error; }
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {
         if (this.refreshing)

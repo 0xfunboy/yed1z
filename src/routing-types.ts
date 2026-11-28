@@ -1,11 +1,35 @@
 /** Public routing data. No account owners, credentials or other users' task text. */
 export type RoutePurpose = 'chat' | 'primary' | 'researcher' | 'coder' | 'reviewer' | 'embedding';
+/** Explicit operator estimates or measured samples, never inferred from a model name. */
+export interface RouteCostEstimate {
+    currency: string;
+    inputPerMillion: number;
+    outputPerMillion: number;
+    loadMs?: number;
+    tokensPerSecond?: number;
+    qualityTier?: number;
+    observedAt: string;
+    source: 'operator' | 'measured';
+    maxAgeMs?: number;
+}
+export interface RoutingEstimate {
+    policy: 'least-cost' | 'fastest';
+    source: 'estimate';
+    currency: string;
+    cost: number;
+    serviceMs?: number;
+    inputTokens: number;
+    outputTokens: number;
+    observedAt: string;
+    candidatesCompared: number;
+}
 export interface RouteDecision {
     requestedRouteId: string;
     chosenRouteId: string;
     switched: boolean;
     waitMs: number;
     reason: string;
+    estimate?: RoutingEstimate;
 }
 export interface RouteAvailability {
     routeId: string;

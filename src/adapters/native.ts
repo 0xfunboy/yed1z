@@ -61,6 +61,8 @@ export function normalizeNativeQuota(value: unknown): QuotaObservation {
   return result;
 }
 export async function runNativeAgent(request: NativeRequest): Promise<NativeResult> {
+  if (request.connection.kind === 'antigravity' && request.readOnly)
+    throw Object.assign(new Error('Antigravity read-only is unavailable: the runtime filesystem boundary is not verified.'), { code: 'READ_ONLY_UNSUPPORTED' });
   const key = await accountKey(request.connection);
   return exclusive(key, request.signal, async () => {
     const instance = request.connection.kind === 'codex' ? new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs }) : new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });

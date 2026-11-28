@@ -9,6 +9,7 @@ function config(probe: LoadProbe): { url: URL; timeoutMs: number; maxAgeMs: numb
     const url = new URL(probe.url);
     if (!['llama-slots', 'json'].includes(probe.kind) || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('LOAD_CONFIG');
     if (probe.capacity !== undefined && (!isCount(probe.capacity) || probe.capacity < 1 || probe.capacity > 1024)) throw new Error('LOAD_CONFIG');
+    if (probe.secretEnv !== undefined && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(probe.secretEnv)) throw new Error('LOAD_CONFIG');
     const timeoutMs = probe.timeoutMs ?? 1500, maxAgeMs = probe.maxAgeMs ?? 6000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 10000 || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 100 || maxAgeMs > 60000) throw new Error('LOAD_CONFIG');
     return { url, timeoutMs, maxAgeMs };
@@ -17,7 +18,7 @@ function config(probe: LoadProbe): { url: URL; timeoutMs: number; maxAgeMs: numb
 /** Public validation for config loading. Does not make a network request. */
 export function validateLoadProbe(probe: LoadProbe): void { config(probe); }
 
-function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservation, 'activeRequests' | 'queuedRequests' | 'capacity'> {
+function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservation, 'activeRequests' | 'queuedRequests' | 'capacity' | 'residentModel' | 'uncertainRequests'> {
     if (probe.kind === 'llama-slots') {
         if (!Array.isArray(payload) || payload.length > 1024) invalid();
         let activeRequests = 0;
@@ -37,10 +38,12 @@ function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservat
     const raw = payload as Record<string, unknown>;
     if (!isCount(raw.activeRequests)) invalid();
     if (raw.queuedRequests !== undefined && !isCount(raw.queuedRequests)) invalid();
+    if (raw.uncertainRequests !== undefined && !isCount(raw.uncertainRequests)) invalid();
     if (raw.capacity !== undefined && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
     const reported = raw.capacity as number | undefined;
     const capacity = probe.capacity === undefined ? reported : reported === undefined ? probe.capacity : Math.min(probe.capacity, reported);
-    return { activeRequests: raw.activeRequests, ...(raw.queuedRequests !== undefined ? { queuedRequests: raw.queuedRequests as number } : {}), ...(capacity !== undefined ? { capacity } : {}) };
+    const residentModel = typeof raw.residentModel === 'string' && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : undefined;
+    return { activeRequests: raw.activeRequests, ...(raw.queuedRequests !== undefined ? { queuedRequests: raw.queuedRequests as number } : {}), ...(capacity !== undefined ? { capacity } : {}), ...(residentModel ? { residentModel } : {}), ...(raw.uncertainRequests !== undefined ? { uncertainRequests: raw.uncertainRequests as number } : {}) };
 }
 
 /** Freshness must be evaluated when routing, not only when the polling timer runs. */
@@ -65,16 +68,18 @@ export async function sampleProviderLoad(target: LoadProbeTarget, signal: AbortS
     try {
         const validated = config(probe);
         attempt = AbortSignal.any([signal, AbortSignal.timeout(validated.timeoutMs)]);
-        const response = await pinnedFetch(validated.url, { method: 'GET', signal: attempt, headers: { accept: 'application/json', 'cache-control': 'no-cache' } });
+        const secret = probe.secretEnv ? process.env[probe.secretEnv] : undefined;
+        if (probe.secretEnv && !secret) throw new Error('LOAD_CONFIG');
+        const response = await pinnedFetch(validated.url, { method: 'GET', signal: attempt, headers: { accept: 'application/json', 'cache-control': 'no-cache', ...(secret ? { authorization: 'Bearer ' + secret } : {}) } });
         if (!response.ok) { await response.body?.cancel(); throw new Error('LOAD_HTTP_' + response.status); }
         const values = counters(await readJSON(response, attempt, 512 * 1024), probe);
         const observedAt = new Date().toISOString();
         const saturated = (values.queuedRequests ?? 0) > 0 || (values.capacity !== undefined && values.activeRequests! >= values.capacity);
         const uncertain = values.capacity === undefined && values.activeRequests! > 0 && !saturated;
         return {
-            ...base, ...values, status: saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
+            ...base, ...values, status: values.uncertainRequests ? 'unknown' : saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
             expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-            reason: saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
+            reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
         };
     } catch (error) {
         signal.throwIfAborted();
@@ -151,6 +156,13 @@ export class InferenceLoadMonitor {
                 await this.read(target, signal, 'interactive');
             }
         }));
+    }
+
+    /** Bounded admission retry for known external work. Preserve observations of
+     * unrelated providers and coalesce reads with normal polling. */
+    async sampleNow(providers: LoadProbeTarget[], signal: AbortSignal): Promise<void> {
+        await Promise.all([...new Map(providers.filter(provider => provider.enabled !== false && provider.loadProbe).map(provider => [provider.id,provider])).values()]
+            .map(provider => this.read(provider,signal,'interactive')));
     }
 
     refresh(providers: LoadProbeTarget[], signal: AbortSignal): Promise<ProviderLoadObservation[]> {

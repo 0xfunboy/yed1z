@@ -228,3 +228,44 @@ test('auto prefers a fresher larger budget among equivalent authorized accounts 
         assert.equal(lease.chosenRouteId,expected); lease.release();
     }
 });
+
+test('least-cost compares fresh declared prices without bypassing occupied resources or pinned selection', async t => {
+    const f=await fixture(t);
+    const estimate=(inputPerMillion:number,outputPerMillion:number)=>({currency:'EUR',inputPerMillion,outputPerMillion,observedAt:now(),source:'operator' as const});
+    f.store.put('model',{...f.routes.dual,routingEstimate:estimate(10,20)});
+    f.store.put('model',{...f.routes.cuda,routingEstimate:estimate(0,0)});
+    f.store.put('model',{...f.routes.cloud,routingEstimate:estimate(1,2)});
+    const request={user:f.owner,preferredRouteId:f.routes.dual.id,alternativeRouteIds:[f.routes.cuda.id,f.routes.cloud.id],strategy:'auto' as const,optimization:'least-cost' as const,inputTokensEstimate:1000,outputTokensEstimate:500,purpose:'chat' as const,signal:signal(),maxWaitMs:0};
+    const cheap=await f.router.reserve(request);assert.equal(cheap.route.id,f.routes.cuda.id);assert.equal(cheap.estimate?.cost,0);assert.equal(cheap.estimate?.source,'estimate');cheap.release();
+    const held=await f.scheduler.acquire(['c'],signal());
+    const free=await f.router.reserve(request);assert.equal(free.route.id,f.routes.cloud.id);assert.equal(free.estimate?.cost,0.002);free.release();held();
+    const pinned=await f.router.reserve({...request,strategy:'pinned'});assert.equal(pinned.route.id,f.routes.dual.id);assert.equal(pinned.estimate,undefined);pinned.release();
+});
+
+test('unknown, stale and differently denominated prices are never silently treated as free or converted', async t=>{
+    const f=await fixture(t);
+    f.store.put('model',{...f.routes.dual,routingEstimate:{currency:'EUR',inputPerMillion:10,outputPerMillion:20,observedAt:now(),source:'operator'}});
+    f.store.put('model',{...f.routes.cuda,routingEstimate:{currency:'USD',inputPerMillion:0,outputPerMillion:0,observedAt:now(),source:'operator'}});
+    f.store.put('model',{...f.routes.cloud,routingEstimate:{currency:'EUR',inputPerMillion:0,outputPerMillion:0,observedAt:'2020-01-01T00:00:00Z',source:'operator'}});
+    const lease=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.dual.id,alternativeRouteIds:[f.routes.cuda.id,f.routes.cloud.id],strategy:'auto',optimization:'least-cost',purpose:'chat',signal:signal()});
+    assert.equal(lease.route.id,f.routes.dual.id);assert.equal(lease.estimate?.candidatesCompared,1);lease.release();
+});
+
+test('fastest policy includes declared cold-load cost and minimum quality preserves explicit task requirements', async t=>{
+    const f=await fixture(t);
+    const base={currency:'EUR',inputPerMillion:0,outputPerMillion:0,observedAt:now(),source:'operator'};
+    f.store.put('model',{...f.routes.dual,routingEstimate:{...base,tokensPerSecond:150,loadMs:30000,qualityTier:3}});
+    f.store.put('model',{...f.routes.cuda,routingEstimate:{...base,tokensPerSecond:50,loadMs:0,qualityTier:2}});
+    const request={user:f.owner,preferredRouteId:f.routes.dual.id,alternativeRouteIds:[f.routes.cuda.id],strategy:'auto' as const,optimization:'fastest' as const,outputTokensEstimate:300,purpose:'chat' as const,signal:signal()};
+    const fast=await f.router.reserve(request);assert.equal(fast.route.id,f.routes.cuda.id);assert.equal(fast.estimate?.serviceMs,6000);fast.release();
+    const capable=await f.router.reserve({...request,minimumQualityTier:3});assert.equal(capable.route.id,f.routes.dual.id);capable.release();
+    await assert.rejects(f.router.reserve({...request,minimumQualityTier:4}),{code:'QUALITY_TIER'});
+});
+
+test('Antigravity readonly roles are unavailable before any account reservation while writer capacity remains explicit',async t=>{
+    const f=await fixture(t);
+    const provider=f.store.require<Provider>('provider',f.routes.native.providerId);f.store.put('provider',{...provider,kind:'antigravity'});
+    f.store.put('model',{...f.routes.native,enabled:true,discoveryStatus:'present'});
+    await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'reviewer',signal:signal()}),{code:'READ_ONLY_UNSUPPORTED'});
+    const coder=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'coder',signal:signal()});assert.equal(coder.provider.kind,'antigravity');coder.release();
+});

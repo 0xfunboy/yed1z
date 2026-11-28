@@ -3,8 +3,9 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rm
 import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { Approval, Conversation, Evidence, Project, Run, RunEvent, User } from './contracts.ts';
-import { AppError, hash, id, now } from './util.ts';
+import type { Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
+import { checkpointDraft, estimateTokens, type ContextMessage } from './context.ts';
+import { AppError, assert, hash, id, now, str } from './util.ts';
 type Entity = {
     id: string;
     ownerId?: string;
@@ -54,6 +55,9 @@ export class Store {
         this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY,kind TEXT NOT NULL,owner TEXT,project TEXT,data TEXT NOT NULL,updated TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
+      CREATE INDEX IF NOT EXISTS entities_history ON entities(kind,owner,project,json_extract(data,'$.createdAt'),id);
+      CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
+      CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,project TEXT,run TEXT,data TEXT NOT NULL,created TEXT NOT NULL);
@@ -105,11 +109,183 @@ export class Store {
     own<T extends Entity>(user: User, kind: string, key: string): T { const x = this.require<T>(kind, key); if (x.ownerId !== user.id)
         throw new AppError(404, 'NOT_FOUND', 'Elemento non trovato.'); if (x.projectId)
         this.projectFor(user, x.projectId); return x; }
+    /** Keyset pages use immutable creation time + ID, not mutable updated time. ACL is rechecked on every page. */
+    listRuns(user: User, options: { projectId?: string; conversationId?: string; cursor?: string; limit?: number } = {}): HistoryPage<Run> {
+        if (options.conversationId) {
+            const conversation = this.own<Conversation>(user, 'conversation', options.conversationId);
+            assert(!options.projectId || conversation.projectId === options.projectId, 404, 'NOT_FOUND', 'Conversazione non trovata.');
+        }
+        return this.historyPage<Run>(user, 'run', options);
+    }
+    listEvidence(user: User, options: { projectId?: string; runId?: string; cursor?: string; limit?: number } = {}): HistoryPage<Evidence> {
+        if (options.runId) {
+            const run = this.own<Run>(user, 'run', options.runId);
+            assert(!options.projectId || run.projectId === options.projectId, 404, 'NOT_FOUND', 'Missione non trovata.');
+        }
+        return this.historyPage<Evidence>(user, 'evidence', options);
+    }
+    private historyPage<T>(user: User, kind: 'run' | 'evidence', options: { projectId?: string; conversationId?: string; runId?: string; cursor?: string; limit?: number }): HistoryPage<T> {
+        if (options.projectId) this.projectFor(user, options.projectId);
+        const limit = options.limit ?? (kind === 'run' ? 50 : 100);
+        assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= (kind === 'run' ? 200 : 1000), 400, 'LIMIT', 'Dimensione pagina non valida.');
+        const filters = ["e.kind=?", "e.owner=?", "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+        const values: Array<string | number> = [kind, user.id, user.id, user.role, user.id];
+        if (options.projectId) { filters.push('e.project=?'); values.push(options.projectId); }
+        if (options.conversationId) { filters.push("json_extract(e.data,'$.conversationId')=?"); values.push(options.conversationId); }
+        if (options.runId) { filters.push("json_extract(e.data,'$.runId')=?"); values.push(options.runId); }
+        const total = Number(this.db.prepare('SELECT count(*) AS n FROM entities e WHERE ' + filters.join(' AND ')).get(...values)!.n);
+        const scope = [1, kind, user.id, options.projectId ?? '', options.conversationId ?? '', options.runId ?? ''];
+        const created = "COALESCE(json_extract(e.data,'$.createdAt'),e.updated)";
+        if (options.cursor) {
+            let cursor: unknown;
+            try { assert(options.cursor.length <= 4096 && /^[A-Za-z0-9_-]+$/.test(options.cursor), 400, 'CURSOR', 'Cursore non valido.'); cursor = JSON.parse(Buffer.from(options.cursor, 'base64url').toString()); }
+            catch { throw new AppError(400, 'CURSOR', 'Cursore non valido.'); }
+            assert(Array.isArray(cursor) && cursor.length === 8 && JSON.stringify(cursor.slice(0, 6)) === JSON.stringify(scope) && typeof cursor[6] === 'string' && typeof cursor[7] === 'string', 400, 'CURSOR', 'Cursore non valido per questa ricerca.');
+            filters.push(`(${created} < ? OR (${created} = ? AND e.id < ?))`);
+            values.push(cursor[6], cursor[6], cursor[7]);
+        }
+        const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(' AND ')} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
+        const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
+        const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null;
+        return { items: visible.map(row => JSON.parse(String(row.data)) as T), nextCursor, total, hasMore };
+    }
+    private latestCheckpoint(conversationId: string): ContextCheckpoint | undefined {
+        const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);
+        return row ? JSON.parse(String(row.data)) as ContextCheckpoint : undefined;
+    }
+    /** No LLM call. Persist the exact user-intent ledger when the complete history changes. */
+    refreshConversationCheckpoint(user: User, conversationId: string, options: { excludeRunId?: string } = {}): ContextCheckpoint | undefined {
+        const conversation = this.own<Conversation>(user, 'conversation', conversationId);
+        const history = conversation.messages.filter(message => message.runId !== options.excludeRunId || !options.excludeRunId);
+        if (!history.some(message => message.status !== 'streaming')) return undefined;
+        const draft = checkpointDraft(history), previous = this.latestCheckpoint(conversationId);
+        if (previous && !previous.invalidatedAt) {
+            try {
+                this.validateCheckpoint(user, conversation, previous);
+                if (previous.method === 'explicit' || previous.historyDigest === draft.historyDigest) return previous;
+            } catch { /* A changed/removed source is never copied into a replacement checkpoint. */ }
+        }
+        const checkpoint: ContextCheckpoint = { ...draft, id: id('ctx'), conversationId, projectId: conversation.projectId, ownerId: user.id,
+            revision: (previous?.revision ?? 0) + 1, createdAt: now() };
+        this.put('context-checkpoint', checkpoint);
+        return checkpoint;
+    }
+    saveConversationCheckpoint(user: User, conversationId: string, input: {
+        objective: string; constraints?: string[]; decisions?: string[]; superseded?: string[]; openWork?: string[];
+        messageIds?: string[]; sourceRefs?: KnowledgeCitation[]; expectedRevision?: number;
+    }): ContextCheckpoint {
+        const conversation = this.own<Conversation>(user, 'conversation', conversationId), previous = this.latestCheckpoint(conversationId);
+        assert(input.expectedRevision === undefined || input.expectedRevision === (previous?.revision ?? 0), 409, 'CHECKPOINT_CONFLICT', 'Il checkpoint è cambiato: rileggi prima di aggiornarlo.');
+        const list = (value: string[] | undefined): string[] => {
+            assert(value === undefined || (Array.isArray(value) && value.length <= 100), 400, 'CHECKPOINT', 'Elenco checkpoint non valido.');
+            return (value ?? []).map(value => str(value, 'Voce checkpoint', 4000));
+        };
+        assert(input.messageIds === undefined || (Array.isArray(input.messageIds) && input.messageIds.every(value => typeof value === 'string')), 400, 'CHECKPOINT', 'Riferimenti messaggi non validi.');
+        const selected = new Set(input.messageIds ?? conversation.messages.filter(message => message.status !== 'streaming').map(message => message.id));
+        const messages = conversation.messages.filter(message => selected.has(message.id) && message.status !== 'streaming');
+        assert(messages.length === selected.size, 400, 'CHECKPOINT', 'Il checkpoint cita messaggi assenti o incompleti.');
+        const draft = checkpointDraft(messages);
+        const checkpoint: ContextCheckpoint = { ...draft, id: id('ctx'), conversationId, projectId: conversation.projectId, ownerId: user.id,
+            revision: (previous?.revision ?? 0) + 1, createdAt: now(), method: 'explicit', semanticCoverage: 'operator-specified',
+            objective: str(input.objective, 'Obiettivo', 12000, true), constraints: list(input.constraints), decisions: list(input.decisions),
+            superseded: list(input.superseded), openWork: list(input.openWork), sourceRefs: input.sourceRefs ?? [] };
+        assert(JSON.stringify(checkpoint).length <= 256000, 413, 'CHECKPOINT', 'Checkpoint oltre il limite.');
+        assert(Array.isArray(checkpoint.sourceRefs) && checkpoint.sourceRefs.length <= 128, 400, 'CHECKPOINT', 'Fonti checkpoint non valide.');
+        this.validateCheckpoint(user, conversation, checkpoint);
+        this.put('context-checkpoint', checkpoint);
+        this.emit({ ownerId: user.id, projectId: conversation.projectId, type: 'context.checkpoint.saved', data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
+        return checkpoint;
+    }
+    conversationCheckpoint(user: User, conversationId: string, revision?: number): ContextCheckpoint | undefined {
+        const conversation = this.own<Conversation>(user, 'conversation', conversationId);
+        let checkpoint = this.latestCheckpoint(conversationId);
+        if (revision !== undefined) {
+            assert(Number.isSafeInteger(revision) && revision >= 1, 400, 'REVISION', 'Revisione non valida.');
+            const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? AND json_extract(data,'$.revision')=?").get(conversationId, revision);
+            checkpoint = row ? JSON.parse(String(row.data)) as ContextCheckpoint : undefined;
+        }
+        if (checkpoint) this.validateCheckpoint(user, conversation, checkpoint);
+        return checkpoint;
+    }
+    private validateCheckpoint(user: User, conversation: Conversation, checkpoint: ContextCheckpoint): void {
+        assert(!checkpoint.invalidatedAt, 410, 'CHECKPOINT_WITHDRAWN', 'Checkpoint non più disponibile: una fonte è stata modificata o ritirata.');
+        assert(checkpoint.ownerId === user.id && checkpoint.conversationId === conversation.id && checkpoint.projectId === conversation.projectId, 404, 'NOT_FOUND', 'Checkpoint non disponibile.');
+        const messages = new Map(conversation.messages.map(message => [message.id, message]));
+        for (const ref of checkpoint.messageRefs) {
+            const message = messages.get(ref.id);
+            assert(message && message.status !== 'streaming' && message.role === ref.role && hash(message.text) === ref.sha256, 409, 'CHECKPOINT_CHANGED', 'I messaggi rappresentati dal checkpoint sono cambiati.');
+        }
+        for (const ref of checkpoint.sourceRefs) {
+            assert(ref && typeof ref.sourceId === 'string' && ref.sourceId.length <= 200 && typeof ref.sourceHash === 'string' && /^[a-f0-9]{64}$/.test(ref.sourceHash)
+                && typeof ref.passageId === 'string' && ref.passageId.length <= 300 && typeof ref.excerptHash === 'string' && /^[a-f0-9]{64}$/.test(ref.excerptHash)
+                && Number.isSafeInteger(ref.start) && Number.isSafeInteger(ref.end) && ref.start >= 0 && ref.end >= ref.start
+                && (ref.scope === 'private' || ref.scope === 'project'), 400, 'CHECKPOINT', 'Citazione checkpoint non valida.');
+            const memory = this.get<Memory>('memory', ref.sourceId), artifact = this.get<Artifact>('artifact', ref.sourceId);
+            if (memory) {
+                assert(memory.projectId === conversation.projectId && memory.status === 'approved' && (memory.ownerId === user.id || memory.scope === 'project') && memory.revision === ref.revision && hash(memory.content) === ref.sourceHash, 409, 'CHECKPOINT_SOURCE_CHANGED', 'Fonte checkpoint non più accessibile alla revisione richiesta.');
+                assert(ref.end <= memory.content.length && hash(memory.content.slice(ref.start, ref.end)) === ref.excerptHash, 409, 'CHECKPOINT_SOURCE_CHANGED', 'Estratto checkpoint non corrispondente alla fonte.');
+            } else assert(artifact && artifact.projectId === conversation.projectId && artifact.ownerId === user.id && artifact.sha256 === ref.sourceHash && ref.revision === undefined, 409, 'CHECKPOINT_SOURCE_CHANGED', 'Fonte checkpoint non più accessibile.');
+        }
+    }
+    /** Remove derived text immediately on withdrawal, scope change, edit or forget. Originals keep their own retention policy. */
+    invalidateSourceCheckpoints(sourceId: string): void {
+        const rows = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND EXISTS(SELECT 1 FROM json_each(entities.data,'$.sourceRefs') ref WHERE json_extract(ref.value,'$.sourceId')=?)").all(sourceId);
+        for (const row of rows) {
+            const checkpoint = JSON.parse(String(row.data)) as ContextCheckpoint;
+            this.put('context-checkpoint', { ...checkpoint, objective: '', constraints: [], decisions: [], superseded: [], openWork: [], invalidatedAt: now(), invalidationReason: 'Source changed or withdrawn' });
+        }
+        const manifests = this.db.prepare("SELECT data FROM entities WHERE kind='context-manifest' AND EXISTS(SELECT 1 FROM json_each(entities.data,'$.report.sources') source WHERE json_extract(source.value,'$.id')=?)").all(sourceId);
+        for (const row of manifests) {
+            const manifest = JSON.parse(String(row.data)) as ContextManifest;
+            delete manifest.assembledMessages;
+            manifest.unavailableReason = 'Una fonte è stata modificata o ritirata; conservati soltanto digest e provenienza.';
+            this.put('context-manifest', manifest);
+        }
+    }
+    recordContextManifest(user: User, input: { runId: string; taskId: string; attemptId?: string; routeId: string; contextWindow?: number; report: ContextReport; messages: ContextMessage[]; routing?: ContextManifest['routing'] }): ContextManifest {
+        const run = this.own<Run>(user, 'run', input.runId), task = run.tasks.find(task => task.id === input.taskId);
+        assert(task, 404, 'NOT_FOUND', 'Task non trovato.');
+        assert(!input.attemptId || task.attempts?.some(attempt => attempt.id === input.attemptId), 404, 'NOT_FOUND', 'Tentativo non trovato.');
+        const manifest: ContextManifest = { id: id('ctxm'), ownerId: user.id, projectId: run.projectId, conversationId: run.conversationId,
+            runId: run.id, taskId: task.id, attemptId: input.attemptId, routeId: input.routeId, contextWindow: input.contextWindow,
+            createdAt: now(), assemblerVersion: 'context-v2', assembledMessages: structuredClone(input.messages), promptDigest: hash(JSON.stringify(input.messages)), report: structuredClone(input.report), routing: input.routing ? structuredClone(input.routing) : undefined,
+            messages: input.messages.map(message => ({ role: message.role, sha256: hash(message.content), estimatedTokens: estimateTokens(message.content) })) };
+        this.put('context-manifest', manifest);
+        return manifest;
+    }
+    contextManifests(user: User, runId: string, options: { includeMessages?: boolean } = {}): ContextManifest[] {
+        const run = this.own<Run>(user, 'run', runId);
+        const payload = options.includeMessages ? 'data' : "json_remove(data,'$.assembledMessages') AS data";
+        const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(user.id, run.projectId, runId);
+        return rows.map(row => {
+            const manifest = JSON.parse(String(row.data)) as ContextManifest;
+            let accessible = true;
+            manifest.report.sources = manifest.report.sources.map(source => {
+                if (!['memory', 'attachment'].includes(source.kind)) return source;
+                const current = this.get<Memory | Artifact>(source.kind === 'memory' ? 'memory' : 'artifact', source.id);
+                const allowed = current?.projectId === run.projectId && (current.ownerId === user.id || ('scope' in current && current.scope === 'project' && current.status === 'approved'));
+                const available = !!allowed && (!('status' in current!) || (current as Memory).status === 'approved');
+                if (!available && source.included) accessible = false;
+                return available ? source : { ...source, title: 'Fonte non più disponibile', citation: undefined };
+            });
+            if (!options.includeMessages || !accessible) delete manifest.assembledMessages;
+            if (!accessible) manifest.unavailableReason = 'Una fonte non è più accessibile; il contesto originale non viene riesposto.';
+            return manifest;
+        });
+    }
     recover(): number {
         let count = 0;
         const recovered: Run[] = [];
         this.transaction(() => {
             for (const run of this.all<Run>('run')) {
+                let stepsRecovered = false;
+                for (const operation of run.operations ?? []) for (const step of operation.steps ?? []) {
+                    if (step.state !== 'running') continue;
+                    // A process may outlive the coordinator. Preserve the start
+                    // receipt without inventing a completion time or replaying it.
+                    step.state = 'uncertain';
+                    stepsRecovered = true;
+                }
                 const pendingGit = run.operations?.filter(operation => ['promotion', 'cleanup'].includes(operation.kind) && ['dispatched', 'running'].includes(operation.state)) ?? [];
                 if (pendingGit.length && ['awaiting_release', 'succeeded', 'failed', 'cancelled'].includes(run.status)) {
                     for (const operation of pendingGit) {
@@ -125,7 +301,7 @@ export class Store {
                             attempt.finishedAt = operation.finishedAt;
                         }
                     }
-                    if (pendingGit.some(operation => operation.state === 'uncertain')) run.phase = 'Operazione Git interrotta: ripeti l’azione sullo stesso candidato per leggere lo stato effettivo';
+                    if (pendingGit.some(operation => operation.state === 'uncertain')) run.phase = 'Operazione Git interrotta · verifica l’esito e conferma l’arresto dell’esecutore per riconciliare il candidato';
                     run.updatedAt = now();
                     this.put('run', run);
                     recovered.push(run);
@@ -200,6 +376,13 @@ export class Store {
                                 m.status = 'error';
                         this.put('conversation', c);
                     }
+                } else if (stepsRecovered) {
+                    // Also repair a previously interrupted operation: its outer
+                    // journal may already be uncertain before this restart.
+                    run.updatedAt = now();
+                    this.put('run', run);
+                    recovered.push(run);
+                    count++;
                 }
             }
             for (const a of this.all<Approval>('approval'))

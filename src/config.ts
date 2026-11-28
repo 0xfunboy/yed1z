@@ -4,13 +4,17 @@ import type { ModelRoute, NetworkLink, NodeConfig, Provider, ResourceGroup } fro
 import type { ExecutionTarget } from './execution/types.ts';
 import type { LoadProbe } from './load-types.ts';
 import { validateLoadProbe } from './inference-load.ts';
+import { validateRouteCostEstimate } from './route-cost.ts';
 import { assert, endpoint, integer, object, str, textList } from './util.ts';
 export interface Activation {
     targetId?: string;
     recipeId?: string;
     switchUrl?: string;
     lifecycleSecretEnv?: string;
-    stop?: { url: string; healthUrl: string };
+    switchSecretEnv?: string;
+    modelsSecretEnv?: string;
+    nodeProtocol?: boolean;
+    stop?: { url: string; healthUrl: string; secretEnv?: string; healthSecretEnv?: string; nodeProtocol?: boolean };
     body?: Record<string, unknown>;
     modelsUrl: string;
     expectedModel: string;
@@ -24,6 +28,7 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
         aliases?: string[];
         contextWindow?: number;
         capabilities?: string[];
+        routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
     }>;
     secretEnv?: string;
     sharedAccount?: boolean;
@@ -98,8 +103,19 @@ export function loadConfig(file: string): Config {
         for (const c of t.commands) {
             assert(Array.isArray(c.argv) && c.argv.length > 0 && c.argv.length <= 100 && c.argv.every(a => typeof a === 'string' && !a.includes('\0') && a.length < 16384), 400, 'CONFIG', 'argv ricetta non valido.');
         }
-        if (t.kind === 'ssh')
-            str(t.sshHost, 'SSH host', 200);
+        if (t.kind === 'ssh') str(t.sshHost, 'SSH host', 200);
+        if (t.resourceMachineId !== undefined) str(t.resourceMachineId, 'Identità macchina risorsa', 300);
+        if (t.runnerGeneration !== undefined) t.runnerGeneration = integer(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
+        if (t.runnerStateDirectory !== undefined) assert(path.isAbsolute(t.runnerStateDirectory), 400, 'CONFIG', 'La directory delle ricevute runner deve essere assoluta.');
+        for (const recipe of t.deployments ?? []) {
+            if (recipe.artifact) assert(recipe.artifact.mode === 'snapshot', 400, 'CONFIG', 'Modalità artefatto non supportata.');
+            if (recipe.health?.version) {
+                const v = recipe.health.version;
+                assert(Boolean(v.header) !== Boolean(v.jsonField), 400, 'CONFIG', 'Scegli un solo campo di versione health.');
+                if (v.header) assert(/^[A-Za-z0-9-]{1,120}$/.test(v.header), 400, 'CONFIG', 'Header versione non valido.');
+                if (v.jsonField) assert(/^[A-Za-z0-9_.-]{1,200}$/.test(v.jsonField), 400, 'CONFIG', 'Campo versione non valido.');
+            }
+        }
     }
     for (const p of cfg.providers) {
         if (p.loadProbe) validateLoadProbe(p.loadProbe);
@@ -126,6 +142,7 @@ export function loadConfig(file: string): Config {
                 bases.add(base.model);
             }
         }
+        for (const model of p.models ?? []) if (model.routingEstimate !== undefined) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
         p.nodeIds = textList(p.nodeIds);
         p.resourceGroupIds = textList(p.resourceGroupIds);
         assert(p.nodeIds.every(n => nodes.has(n)) && p.resourceGroupIds.every(g => groups.has(g)), 400, 'CONFIG', 'Risorse provider non valide.');
@@ -133,6 +150,9 @@ export function loadConfig(file: string): Config {
     for (const p of cfg.providers)
         if (p.activation) {
             if(p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv),400,'CONFIG','Nome variabile lifecycle non valido.');
+            for (const field of [p.activation.switchSecretEnv, p.activation.modelsSecretEnv, p.activation.stop?.secretEnv, p.activation.stop?.healthSecretEnv])
+                assert(field === undefined || /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(field), 400, 'CONFIG', 'Nome variabile della credenziale lifecycle non valido.');
+            for (const flag of [p.activation.nodeProtocol, p.activation.stop?.nodeProtocol]) assert(flag === undefined || typeof flag === 'boolean', 400, 'CONFIG', 'nodeProtocol deve essere booleano.');
             if (p.activation.stop) {
                 p.activation.stop.url=endpoint(p.activation.stop.url);
                 p.activation.stop.healthUrl=endpoint(p.activation.stop.healthUrl);

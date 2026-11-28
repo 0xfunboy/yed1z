@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { checkpointDraft, compileContext } from '../src/context.ts';
+import type { ChatMessage, ContextCheckpoint, Conversation, Evidence, Project, Run } from '../src/contracts.ts';
+import { Knowledge } from '../src/knowledge.ts';
+import { Store } from '../src/store.ts';
+import { hash, now } from '../src/util.ts';
+
+const project: Project = { id: 'project', name: 'Eliza AIR3 Polar', description: 'Parallel RCs with a shared module.', ownerId: 'owner', memberIds: [], routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
+function turns(count = 60): ChatMessage[] {
+    return Array.from({ length: count }, (_, i): ChatMessage[] => [
+        { id: `user-${i}`, role: 'user', runId: `run-${i}`, text: i === 0 ? 'The deployment city must be Milano.' : i === 59 ? 'Correction: Torino replaces Milano for this RC. Keep the other RC unchanged.' : `Work on module ${i}; preserve the selected RC.`, status: 'complete', createdAt: now() },
+        { id: `assistant-${i}`, role: 'assistant', runId: `run-${i}`, text: `Report ${i}: ` + 'Observed implementation details. '.repeat(45), status: 'complete', createdAt: now() },
+    ]).flat();
+}
+const compile = (history: ChatMessage[], overrides: object = {}) => compileContext({ project, goal: 'Continue the selected RC.', instructions: 'Controller-owned permissions only.', history, memories: [], retrieved: [], contextWindow: 65536, maxOutputTokens: 1000, ...overrides });
+
+test('all 60 turns are considered with free budget, including the first constraint and its later correction', () => {
+    const history = turns(), result = compile(history);
+    assert.equal(result.report.coverage?.totalMessages, 120);
+    assert.equal(result.report.coverage?.includedMessages, 120);
+    assert.equal(result.report.coverage?.omittedMessages, 0);
+    assert.equal(result.report.truncated, false);
+    assert.equal(result.report.sources.filter(source => source.kind === 'history').length, history.length);
+    assert(result.messages.some(message => message.content === history[0].text));
+    assert(result.messages.some(message => message.content === history[118].text));
+    assert.deepEqual(result.messages.filter(message => message.role === 'system').map(message => message.content), ['Controller-owned permissions only.']);
+});
+
+test('model-window change compacts exact user intents and explicitly reports assistant coverage gaps', () => {
+    const history = turns();
+    const checkpoint: ContextCheckpoint = { ...checkpointDraft(history), id: 'checkpoint', ownerId: 'owner', projectId: project.id, conversationId: 'conversation', revision: 1, createdAt: now() };
+    const result = compile(history, { checkpoint, contextWindow: 8192, maxOutputTokens: 1000 });
+    assert.equal(result.report.sources.filter(source => source.kind === 'history').length, 120);
+    assert(result.report.coverage!.checkpointMessages > 0);
+    assert.equal(result.report.coverage!.includedMessages + result.report.coverage!.checkpointMessages + result.report.coverage!.omittedMessages, 120);
+    assert(result.messages.some(message => message.content.includes('Torino replaces Milano')));
+    const early = result.report.sources.find(source => source.id === history[0].id)!;
+    assert(early.included || result.report.coverage!.omittedMessageIds.includes(early.id));
+    assert(result.report.estimatedTokens <= result.report.budgetTokens);
+    assert.equal(result.report.truncated, true);
+    for (const source of result.report.sources.filter(source => source.representation === 'omitted')) assert(source.reason.length > 10);
+    assert.equal(result.report.checkpoint?.valid, true);
+});
+
+test('orphan and streaming messages are reported; an oversized complete turn is never split', () => {
+    const history: ChatMessage[] = [
+        { id: 'orphan', role: 'assistant', text: 'Cannot be kept alone.', createdAt: now(), runId: 'missing' },
+        { id: 'large-user', role: 'user', text: 'Prior request', createdAt: now(), runId: 'large' },
+        { id: 'large-answer', role: 'assistant', text: 'x'.repeat(20000), createdAt: now(), runId: 'large' },
+        { id: 'new-user', role: 'user', text: 'Latest complete request', createdAt: now(), runId: 'new' },
+        { id: 'new-answer', role: 'assistant', text: 'Complete reply', createdAt: now(), runId: 'new' },
+        { id: 'pending', role: 'assistant', text: 'unfinished', createdAt: now(), status: 'streaming', runId: 'new' },
+    ];
+    const result = compile(history, { contextWindow: 2048, maxOutputTokens: 128 });
+    assert.equal(result.report.sources.filter(source => source.kind === 'history').length, 6);
+    for (const key of ['orphan', 'large-user', 'large-answer', 'pending']) assert.equal(result.report.sources.find(source => source.id === key)?.included, false);
+    for (const key of ['new-user', 'new-answer']) assert.equal(result.report.sources.find(source => source.id === key)?.included, true);
+    assert.equal(result.report.coverage?.omittedMessages, 4);
+});
+
+test('checkpoint for edited or truncated branch is refused and the missing provenance is visible', () => {
+    const history = turns();
+    const checkpoint: ContextCheckpoint = { ...checkpointDraft(history), id: 'checkpoint', ownerId: 'owner', projectId: project.id, conversationId: 'conversation', revision: 1, createdAt: now() };
+    const edited = structuredClone(history); edited[0].text = 'Changed original.';
+    const result = compile(edited, { checkpoint, contextWindow: 8192 });
+    assert.equal(result.report.checkpoint?.valid, false);
+    assert.equal(result.report.coverage?.checkpointMessages, 0);
+    assert(result.report.checkpoint?.reason?.includes('cambiati'));
+});
+
+async function fixture(t: test.TestContext) {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-continuity-'));
+    let store = new Store(directory);
+    t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+    const owner = store.createUser('Funboy', 'operator').user, colleague = store.createUser('Cooper', 'operator').user;
+    const p = store.put<Project>('project', { ...project, ownerId: owner.id, memberIds: [colleague.id] });
+    const conversation = store.put<Conversation>('conversation', { id: 'conversation', ownerId: owner.id, projectId: p.id, title: 'RC2', messages: turns(), createdAt: now(), updatedAt: now() });
+    return { get store() { return store; }, owner, colleague, project: p, conversation, reopen() { store.close(); store = new Store(directory); return store; } };
+}
+
+test('versioned checkpoints survive restart, preserve explicit corrections, and reject foreign owners and stale updates', async t => {
+    const f = await fixture(t);
+    const first = f.store.refreshConversationCheckpoint(f.owner, f.conversation.id)!;
+    assert.equal(first.revision, 1);
+    assert.equal(first.messageRefs.length, 120);
+    assert.equal(f.store.refreshConversationCheckpoint(f.owner, f.conversation.id)!.id, first.id);
+    assert.equal(f.reopen().conversationCheckpoint(f.owner, f.conversation.id)!.id, first.id);
+    const second = f.store.saveConversationCheckpoint(f.owner, f.conversation.id, { objective: 'Release the selected RC in Torino.', constraints: ['Keep the other RC unchanged.'], superseded: ['Milano was superseded by user-59.'], openWork: ['Verify the shared module on both RCs.'], expectedRevision: 1 });
+    assert.equal(second.revision, 2);
+    assert.equal(f.store.conversationCheckpoint(f.owner, f.conversation.id, 1)!.id, first.id);
+    assert.throws(() => f.store.saveConversationCheckpoint(f.owner, f.conversation.id, { objective: 'stale', expectedRevision: 1 }), { code: 'CHECKPOINT_CONFLICT' });
+    assert.throws(() => f.store.conversationCheckpoint(f.colleague, f.conversation.id), { code: 'NOT_FOUND' });
+    assert.equal(f.store.refreshConversationCheckpoint(f.owner, f.conversation.id)!.id, second.id);
+    const compiled = compile(f.conversation.messages, { checkpoint: second, contextWindow: 4096 });
+    assert(compiled.messages.some(message => message.content.includes('Release the selected RC in Torino.')));
+    assert.equal(compiled.messages.filter(message => message.role === 'system').length, 1);
+});
+
+function run(ownerId: string, projectId: string, number: number): Run {
+    const stamp = new Date(Date.UTC(2026, 0, 1, 0, 0, number)).toISOString();
+    return { id: 'r-' + String(number).padStart(5, '0'), ownerId, projectId, conversationId: 'conversation', goal: 'RC fixture', mode: 'mission', routeId: 'route', status: 'succeeded', phase: 'verified', tasks: [], iteration: 0, maxIterations: 2, maxParallel: 2, budget: { maxModelCalls: 20, maxOutputTokens: 1000, callsUsed: 1, outputTokensUsed: 10 }, permissions: { write: true, commands: true, deploy: false }, createdAt: stamp, updatedAt: stamp };
+}
+
+test('keyset history reaches 1000 runs and 5000 evidences, respects ownership and survives updates between pages', async t => {
+    const f = await fixture(t);
+    f.store.transaction(() => {
+        for (let i = 0; i < 1000; i++) {
+            const r = run(f.owner.id, f.project.id, i); f.store.put('run', r);
+            for (let j = 0; j < 5; j++) f.store.put<Evidence & { ownerId: string }>('evidence', { id: `e-${i}-${j}`, ownerId: f.owner.id, projectId: f.project.id, runId: r.id, kind: 'test', title: 'Check', ok: true, output: 'ok', createdAt: r.createdAt });
+        }
+        f.store.put('run', { ...run(f.colleague.id, f.project.id, 1001), id: 'colleague-run' });
+    });
+    const first = f.store.listRuns(f.owner, { projectId: f.project.id, limit: 113 });
+    assert.equal(first.total, 1000); assert.equal(first.items[0].id, 'r-00999');
+    f.store.put('run', { ...f.store.require<Run>('run', 'r-00000'), phase: 'new metadata', updatedAt: now() });
+    const allRuns = [...first.items]; let cursor = first.nextCursor;
+    while (cursor) { const page = f.store.listRuns(f.owner, { projectId: f.project.id, limit: 113, cursor }); allRuns.push(...page.items); cursor = page.nextCursor; }
+    assert.equal(allRuns.length, 1000); assert.equal(new Set(allRuns.map(item => item.id)).size, 1000); assert.equal(allRuns.at(-1)!.id, 'r-00000');
+    const allEvidence: Evidence[] = []; cursor = null;
+    do { const page = f.store.listEvidence(f.owner, { projectId: f.project.id, limit: 333, cursor: cursor ?? undefined }); assert.equal(page.total, 5000); allEvidence.push(...page.items); cursor = page.nextCursor; } while (cursor);
+    assert.equal(allEvidence.length, 5000); assert.equal(new Set(allEvidence.map(item => item.id)).size, 5000);
+    assert.deepEqual(f.store.listRuns(f.colleague, { projectId: f.project.id }).items.map(item => item.id), ['colleague-run']);
+    assert.equal(f.store.listEvidence(f.colleague, { projectId: f.project.id }).total, 0);
+    assert.throws(() => f.store.listRuns(f.colleague, { projectId: f.project.id, cursor: first.nextCursor! }), { code: 'CURSOR' });
+    assert.throws(() => f.store.listEvidence(f.colleague, { runId: 'r-00000' }), { code: 'NOT_FOUND' });
+    assert.equal(f.store.listEvidence(f.owner, { runId: 'r-00000' }).total, 5);
+    f.store.put('project', { ...f.project, ownerId: f.colleague.id, memberIds: [] });
+    assert.throws(() => f.store.listRuns(f.owner, { projectId: f.project.id, cursor: first.nextCursor! }), { code: 'NOT_FOUND' });
+    assert.equal(f.store.listRuns(f.owner).total, 0);
+});
+
+test('source withdrawal removes derived checkpoint text and exact prompt copies but retains digest receipts', async t => {
+    const f = await fixture(t), k = new Knowledge(f.store);
+    const note = k.addMemory(f.owner, f.project.id, { title: 'Constraint', content: 'SENSITIVE_SHARED_CONSTRAINT', kind: 'decision', scope: 'project' });
+    const approved = k.updateMemory(f.owner, note.id, { status: 'approved' });
+    const citation = (await k.search(f.owner, f.project.id, 'SENSITIVE_SHARED_CONSTRAINT')).results[0].citation;
+    const checkpoint = f.store.saveConversationCheckpoint(f.owner, f.conversation.id, { objective: approved.content, constraints: [approved.content], sourceRefs: [citation] });
+    const r = run(f.owner.id, f.project.id, 2000);
+    r.tasks.push({ id: 'task', runId: r.id, label: 'Review', role: 'reviewer', instruction: '', dependencies: [], routeId: 'route', status: 'running', attempt: 1, attempts: [{ id: 'attempt', number: 1, status: 'running', requestedRouteId: 'route', startedAt: now() }], evidenceIds: [] });
+    f.store.put('run', r);
+    const compiled = compile(f.conversation.messages, { checkpoint });
+    assert(compiled.report.sources.some(source => source.id === approved.id && source.included && source.representation === 'checkpoint'));
+    const manifest = f.store.recordContextManifest(f.owner, { runId: r.id, taskId: 'task', attemptId: 'attempt', routeId: 'route', report: compiled.report, messages: compiled.messages });
+    assert.equal(manifest.promptDigest, hash(JSON.stringify(compiled.messages)));
+    assert.equal(f.store.contextManifests(f.owner, r.id)[0].assembledMessages, undefined);
+    assert(f.store.contextManifests(f.owner, r.id, { includeMessages: true })[0].assembledMessages!.some(message => message.content.includes(approved.content)));
+    k.forget(f.owner, note.id);
+    assert.throws(() => f.store.conversationCheckpoint(f.owner, f.conversation.id), { code: 'CHECKPOINT_WITHDRAWN' });
+    assert(!JSON.stringify(f.store.get('context-checkpoint', checkpoint.id)).includes(approved.content));
+    const redacted = f.store.contextManifests(f.owner, r.id, { includeMessages: true })[0];
+    assert.equal(redacted.assembledMessages, undefined);
+    assert.equal(redacted.promptDigest, manifest.promptDigest);
+    assert(redacted.unavailableReason);
+    assert.throws(() => f.store.contextManifests(f.colleague, r.id, { includeMessages: true }), { code: 'NOT_FOUND' });
+});

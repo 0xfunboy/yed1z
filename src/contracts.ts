@@ -7,6 +7,10 @@ export interface RoutingPreferences {
     strategy: 'auto' | 'pinned';
     fallbackRouteIds: string[];
     maxWaitMs?: number;
+    optimization?: 'ordered' | 'least-cost' | 'fastest';
+    inputTokensEstimate?: number;
+    outputTokensEstimate?: number;
+    minimumQualityTier?: number;
 }
 export type Role = 'admin' | 'operator' | 'member' | 'viewer';
 export interface Appearance {
@@ -141,6 +145,7 @@ export interface Account {
 export interface ModelRoute {
     /** Persisted identity of an operator-configured Project Maya request profile. */
     mayaAbliteration?: { baseModel: string };
+    routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
     capabilitiesOverridden?: boolean;
     archived?: boolean;
     id: string;
@@ -244,6 +249,7 @@ export interface TaskAttempt {
     finishedAt?: string;
     error?: string;
     evidenceIds?: string[];
+    contextManifestIds?: string[];
 }
 export interface RunOperation {
     id: string;
@@ -258,10 +264,14 @@ export interface RunOperation {
     finishedAt?: string;
     approvalIds?: string[];
     evidenceId?: string;
-    reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string };
+    resource?: { machineId: string; path: string };
+    remoteOperationId?: string;
+    steps?: import('./execution/types.ts').ExecutionStepReceipt[];
+    reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
     capturedAt: string;
+    resource?: { machineId: string; path: string };
     targetId?: string;
     workspace?: string;
     workspaceIsolation?: Project['workspaceIsolation'];
@@ -272,6 +282,7 @@ export interface RunSpec {
 }
 export interface VerificationReceipt {
     digest: string;
+    artifactDigest?: string;
     workspaceDigest: string;
     definitionDigest: string;
     gitCommit?: string;
@@ -289,6 +300,7 @@ export interface RunCheckpoint {
     reviewTaskId?: string;
     verifyTaskId?: string;
     verificationWorkspaceDigest?: string;
+    verificationArtifactDigest?: string;
 }
 export interface RunWorktree {
     workspace: string;
@@ -481,7 +493,7 @@ export interface KnowledgeSearchResult {
 }
 export interface ContextSource {
     id: string;
-    kind: 'instruction' | 'history' | 'memory' | 'attachment' | 'task';
+    kind: 'instruction' | 'history' | 'memory' | 'attachment' | 'task' | 'checkpoint';
     title: string;
     estimatedTokens: number;
     included: boolean;
@@ -489,6 +501,7 @@ export interface ContextSource {
     revision?: number;
     sha256?: string;
     citation?: KnowledgeCitation;
+    representation?: 'full' | 'checkpoint' | 'omitted';
 }
 export interface ContextReport {
     budgetTokens: number;
@@ -497,7 +510,57 @@ export interface ContextReport {
     estimator: string;
     sources: ContextSource[];
     truncated: boolean;
+    coverage?: { totalMessages: number; includedMessages: number; checkpointMessages: number; omittedMessages: number; omittedMessageIds: string[]; };
+    checkpoint?: { id: string; revision: number; method: ContextCheckpoint['method']; valid: boolean; reason?: string; };
 }
+
+/** Private, versioned continuity. A checkpoint is context, never a grant of permissions. */
+export interface ContextCheckpoint {
+    id: string;
+    conversationId: string;
+    projectId: string;
+    ownerId: string;
+    revision: number;
+    createdAt: string;
+    method: 'extractive' | 'explicit';
+    historyDigest: string;
+    objective: string;
+    constraints: string[];
+    decisions: string[];
+    superseded: string[];
+    openWork: string[];
+    /** Exact references to original messages; automatic checkpoints do not copy source text. */
+    messageRefs: Array<{ id: string; sha256: string; role: ChatMessage['role'] }>;
+    intentMessageIds: string[];
+    sourceRefs: KnowledgeCitation[];
+    coversThroughMessageId?: string;
+    semanticCoverage: 'user-intents-only' | 'operator-specified';
+    invalidatedAt?: string;
+    invalidationReason?: string;
+}
+export interface ContextManifest {
+    id: string;
+    ownerId: string;
+    projectId: string;
+    conversationId: string;
+    runId: string;
+    taskId: string;
+    attemptId?: string;
+    routeId: string;
+    createdAt: string;
+    promptDigest: string;
+    report: ContextReport;
+    routing?: AgentTask['routing'];
+    contextWindow?: number;
+    assemblerVersion: 'context-v2';
+    /** Private exact prompt snapshot; removed when a referenced source is withdrawn/changed. */
+    assembledMessages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    unavailableReason?: string;
+    /** Always retained hashes verify a snapshot without re-exposing unavailable source text. */
+    messages: Array<{ role: string; sha256: string; estimatedTokens: number }>;
+}
+export interface HistoryPage<T> { items: T[]; nextCursor: string | null; total: number; hasMore: boolean; }
+
 export interface Evidence {
     id: string;
     projectId: string;
@@ -541,9 +604,11 @@ export interface Bootstrap {
     memories: Memory[];
     artifacts: Artifact[];
     evidence: Evidence[];
+    history?: { runs: { total: number; nextCursor: string | null; hasMore: boolean }; evidence: { total: number; nextCursor: string | null; hasMore: boolean } };
     targets: TargetSummary[];
     resourceUsage: Record<string, number>;
     routeAvailability?: import('./routing-types.ts').RouteAvailability[];
+    connectionHealth?: import('./connection-types.ts').RouteReadiness[];
     providerLoads?: import('./load-types.ts').ProviderLoadObservation[];
     demo: boolean;
 }

@@ -10,11 +10,11 @@ import { sha256 } from '../src/execution/workspace.ts';
 import type { ExecutionTarget, Operation, ExecutionApproval } from '../src/execution/types.ts';
 
 async function fixture(t:test.TestContext){
-  const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-exec-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const target:ExecutionTarget={id:'test-target',nodeId:'node01',kind:'local',workspaceRoot:root,commands:[{id:'test',label:'Run fixture test',argv:[process.execPath,'-e','console.log("verified")'],verification:true},{id:'fail',label:'Failed check',argv:[process.execPath,'-e','console.error("bad");process.exit(2)'],verification:true},{id:'marker',label:'Deploy fixture',argv:[process.execPath,'-e','require("fs").writeFileSync("deployed.txt","yes")']},{id:'rollback',label:'Rollback fixture',argv:[process.execPath,'-e','require("fs").writeFileSync("rollback.txt","yes")']}]};
+  const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-exec-'));const releaseRoot=root+'.release',runnerState=root+'.runner';await mkdir(releaseRoot);t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(releaseRoot,{recursive:true,force:true});await rm(runnerState,{recursive:true,force:true});});
+  const target:ExecutionTarget={id:'test-target',nodeId:'node01',kind:'local',workspaceRoot:root,runnerStateDirectory:runnerState,commands:[{id:'test',label:'Run fixture test',argv:[process.execPath,'-e','console.log("verified")'],verification:true},{id:'fail',label:'Failed check',argv:[process.execPath,'-e','console.error("bad");process.exit(2)'],verification:true},{id:'marker',label:'Deploy fixture',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.writeFileSync(p.join(d,"deployed.txt"),"yes");f.writeFileSync(p.join(d,"identity"),process.env.YED1Z_ARTIFACT_DIGEST)',releaseRoot]},{id:'rollback',label:'Rollback fixture',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.writeFileSync(p.join(d,"rollback.txt"),"yes");f.writeFileSync(p.join(d,"identity"),process.env.YED1Z_PREVIOUS_ARTIFACT_DIGEST)',releaseRoot]}]};
   const approvals:ExecutionApproval[]=[];
   const run=(operation:Operation,approve?:(a:ExecutionApproval)=>Promise<boolean>)=>execute({target,operation,signal:new AbortController().signal,approve:approve??(async request=>{approvals.push(request);return true;})});
-  return {root,target,run,approvals};
+  return {root,releaseRoot,runnerState,target,run,approvals};
 }
 test('read, bounded search and listing use configured project workspace',async t=>{
   const f=await fixture(t);await writeFile(path.join(f.root,'README.md'),'Hello\nmethod: verify first\n');await mkdir(path.join(f.root,'node_modules'));await writeFile(path.join(f.root,'node_modules','hidden.txt'),'method: excluded');
@@ -101,32 +101,54 @@ test('SSH is strict noninteractive, fixed runner argv is shell-quoted and bad al
   assert.equal(quoteRemote('$(touch /tmp/pwned)'),"'$(touch /tmp/pwned)'");assert.throws(()=>sshArguments({...target,sshHost:'-o ProxyCommand=evil'}));assert.throws(()=>sshArguments({...target,sshHost:'host;evil'}));
 });
 test('lost SSH runner result marks mutating operations uncertain instead of retryable failure',async t=>{
-  const f=await fixture(t),fake=path.join(f.root,'ssh');await writeFile(fake,`#!${process.execPath}\nprocess.stdin.once('data',()=>process.exit(1));\n`);await chmod(fake,0o700);
+  const f=await fixture(t),fake=path.join(f.root,'ssh');await writeFile(fake,`#!${process.execPath}\nrequire('readline').createInterface({input:process.stdin}).on('line',line=>{const f=JSON.parse(line);if(f.type==='hello')process.stdout.write(JSON.stringify({type:'hello',protocol:2,generation:1,capabilities:['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts']})+'\\n');else process.exit(1);});\n`);await chmod(fake,0o700);
   const previous=process.env.PATH;process.env.PATH=f.root+path.delimiter+(previous??'');t.after(()=>{process.env.PATH=previous;});
   const target={...f.target,kind:'ssh' as const,sshHost:'fixture-host'},base={target,signal:new AbortController().signal,approve:async()=>true};
   await assert.rejects(execute({...base,operation:{kind:'write',path:'file.md',content:'new'}}),(error:unknown)=>(error as {code?:string}).code==='REMOTE_UNCERTAIN');
   await assert.rejects(execute({...base,operation:{kind:'read',path:'file.md'}}),(error:unknown)=>(error as {code?:string}).code!=='REMOTE_UNCERTAIN');
 });
+test('protocol 2 transports a verified binary delivery larger than the default SSH frame', async t => {
+  const f = await fixture(t);
+  const config = path.join(f.root, 'node.json');
+  await writeFile(config, JSON.stringify({ targets: [f.target] }));
+  const runner = path.resolve(import.meta.dirname, '../src/execution/runner-entry.ts');
+  const shim = path.join(f.root, 'ssh');
+  await writeFile(shim, '#!/bin/sh\nexec ' + [process.execPath, runner, '--config', config, '--target', f.target.id].map(quoteRemote).join(' ') + '\n', { mode: 0o700 });
+  const previous = process.env.PATH;
+  process.env.PATH = f.root + path.delimiter + (previous ?? '');
+  t.after(() => { process.env.PATH = previous; });
+  const bytes = Buffer.alloc(2 * 1024 * 1024, 0xa5);
+  await writeFile(path.join(f.root, 'candidate.bin'), bytes);
+  const result = await execute({
+    target: { ...f.target, kind: 'ssh', sshHost: 'fixture-host' },
+    operation: { kind: 'read-output', path: 'candidate.bin', raw: true },
+    signal: AbortSignal.timeout(10_000), approve: async () => false,
+  });
+  assert.equal(result.ok, true);
+  const data = result.data as { content: string, sha256: string };
+  assert.equal(data.sha256, sha256(bytes));
+  assert.deepEqual(Buffer.from(data.content, 'base64'), bytes);
+});
 test('deployment has fresh verification, a concrete approval and observed HTTP health',async t=>{
-  const f=await fixture(t),server=createServer((_request,response)=>response.end('healthy'));
+  const f=await fixture(t),server=createServer(async(_request,response)=>{response.setHeader('X-Yed1z-Artifact',await readFile(path.join(f.releaseRoot,'identity'),'utf8').catch(()=>'0'.repeat(64)));response.end('healthy');});
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
   const address=server.address();assert.ok(address&&typeof address!=='string');
-  f.target.deployments=[{id:'prod',label:'Fixture production',verify:['test'],steps:['marker'],health:{url:`http://127.0.0.1:${address.port}/health`,expectedText:'healthy',attempts:1},rollback:['rollback']}];
-  const result=await f.run({kind:'deploy',recipeId:'prod'});assert.equal(result.ok,true);assert.equal(f.approvals[0].kind,'deployment');assert.equal(result.evidence.at(-1)?.healthStatus,200);assert.equal(result.evidence.at(-1)?.rollback,'not-needed');assert.equal(await readFile(path.join(f.root,'deployed.txt'),'utf8'),'yes');
+  f.target.deployments=[{id:'prod',label:'Fixture production',verify:['test'],steps:['marker'],artifact:{mode:'snapshot'},health:{url:`http://127.0.0.1:${address.port}/health`,expectedText:'healthy',attempts:1,version:{header:'X-Yed1z-Artifact'}},rollback:['rollback']}];
+  const result=await f.run({kind:'deploy',recipeId:'prod'});assert.equal(result.ok,true);assert.equal(f.approvals[0].kind,'deployment');assert.equal(result.evidence.at(-1)?.healthStatus,200);assert.equal(result.evidence.at(-1)?.rollback,'not-needed');assert.equal(await readFile(path.join(f.releaseRoot,'deployed.txt'),'utf8'),'yes');
 });
 test('failed health runs the approved rollback and never marks production successful',async t=>{
-  const f=await fixture(t),server=createServer((_request,response)=>{response.statusCode=503;response.end('down');});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
-  const address=server.address();assert.ok(address&&typeof address!=='string');f.target.deployments=[{id:'prod',label:'Fixture',verify:['test'],steps:['marker'],health:{url:`http://127.0.0.1:${address.port}/health`,attempts:1},rollback:['rollback']}];
-  const result=await f.run({kind:'deploy',recipeId:'prod'});assert.equal(result.ok,false);assert.equal(result.evidence.at(-1)?.rollback,'succeeded');assert.equal(await readFile(path.join(f.root,'rollback.txt'),'utf8'),'yes');
+  const f=await fixture(t),server=createServer(async(_request,response)=>{const digest=await readFile(path.join(f.releaseRoot,'identity'),'utf8').catch(()=>'0'.repeat(64));response.setHeader('X-Yed1z-Artifact',digest);response.statusCode=digest==='0'.repeat(64)?200:503;response.end('down');});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
+  const address=server.address();assert.ok(address&&typeof address!=='string');f.target.deployments=[{id:'prod',label:'Fixture',verify:['test'],steps:['marker'],artifact:{mode:'snapshot'},health:{url:`http://127.0.0.1:${address.port}/health`,attempts:1,version:{header:'X-Yed1z-Artifact'}},rollback:['rollback']}];
+  const result=await f.run({kind:'deploy',recipeId:'prod'});assert.equal(result.ok,false);assert.equal(result.evidence.at(-1)?.rollback,'succeeded');assert.equal(await readFile(path.join(f.releaseRoot,'rollback.txt'),'utf8'),'yes');
 });
 test('failed release verification prevents deployment and approval',async t=>{
-  const f=await fixture(t);f.target.deployments=[{id:'prod',label:'Fixture',verify:['fail'],steps:['marker'],health:{url:'http://127.0.0.1:1/'}}];
+  const f=await fixture(t);f.target.deployments=[{id:'prod',label:'Fixture',verify:['fail'],steps:['marker'],artifact:{mode:'snapshot'},health:{url:'http://127.0.0.1:1/',version:{header:'X-Yed1z-Artifact'}}}];
   const result=await f.run({kind:'deploy',recipeId:'prod'});assert.equal(result.ok,false);assert.equal(f.approvals.length,0);await assert.rejects(readFile(path.join(f.root,'deployed.txt')));
 });
 test('one-shot node runner uses node-owned target config and correlated write approval',async t=>{
   const f=await fixture(t),config=path.join(f.root,'node.json');await writeFile(config,JSON.stringify({targets:[f.target]}));
   const child=spawn(process.execPath,['src/execution/runner-entry.ts','--config',config,'--target',f.target.id],{cwd:path.resolve(import.meta.dirname,'..'),stdio:['pipe','pipe','pipe']});
   let buffer='',sawApproval=false,done:unknown;
-  const exit=new Promise<void>((resolve,reject)=>{let stderr='';child.stderr.on('data',data=>{stderr+=data;});child.on('error',reject);child.stdout.on('data',chunk=>{buffer+=chunk.toString();let index:number;while((index=buffer.indexOf('\n'))>=0){const frame=JSON.parse(buffer.slice(0,index));buffer=buffer.slice(index+1);if(frame.type==='approval'){sawApproval=true;child.stdin.write(JSON.stringify({type:'approval',id:frame.id,approved:true})+'\n');}else if(frame.type==='result'){done=frame.result;child.stdin.end();}else if(frame.type==='error')reject(new Error(frame.error));}});child.on('close',code=>code===0?resolve():reject(new Error(`Runner exit ${code}: ${stderr}`)));});
-  child.stdin.write(JSON.stringify({type:'start',workspace:'.',operation:{kind:'write',path:'new.md',content:'approved'}})+'\n');await exit;assert.equal(sawApproval,true);assert.equal((done as {ok:boolean}).ok,true);assert.equal(await readFile(path.join(f.root,'new.md'),'utf8'),'approved');
+  const exit=new Promise<void>((resolve,reject)=>{let stderr='';child.stderr.on('data',data=>{stderr+=data;});child.on('error',reject);child.stdout.on('data',chunk=>{buffer+=chunk.toString();let index:number;while((index=buffer.indexOf('\n'))>=0){const frame=JSON.parse(buffer.slice(0,index));buffer=buffer.slice(index+1);if(frame.type==='hello'){child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId:'runner-write',workspace:'.',operation:{kind:'write',path:'new.md',content:'approved'}})+'\n');}else if(frame.type==='approval'){sawApproval=true;child.stdin.write(JSON.stringify({type:'approval',id:frame.id,approved:true})+'\n');}else if(frame.type==='result'){done=frame.result;child.stdin.end();}else if(frame.type==='error')reject(new Error(frame.error));}});child.on('close',code=>code===0?resolve():reject(new Error(`Runner exit ${code}: ${stderr}`)));});
+  child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation:1})+'\n');await exit;assert.equal(sawApproval,true);assert.equal((done as {ok:boolean}).ok,true);assert.equal(await readFile(path.join(f.root,'new.md'),'utf8'),'approved');
 });

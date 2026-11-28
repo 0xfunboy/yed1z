@@ -126,7 +126,7 @@ export class Knowledge {
         if (!artifact.encoding) this.index(artifact.id, bytes.toString('utf8'));
         return artifact;
     }
-    removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))
+    removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); this.store.invalidateSourceCheckpoints(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))
         rmSync(path.join(this.blobDir, a.sha256), { force: true }); }
     addMemory(user: User, projectId: string, input: Pick<Memory, 'title' | 'content' | 'kind'> & Partial<Pick<Memory, 'scope' | 'sourceIds'>>): Memory {
         this.store.projectFor(user, projectId);
@@ -174,13 +174,14 @@ export class Knowledge {
         if (m.status !== 'approved' || previousContent !== m.content) m.indexed = false;
         this.store.transaction(() => {
             this.store.put('memory', m);
+            this.store.invalidateSourceCheckpoints(m.id);
             this.store.db.prepare('INSERT INTO memory_versions VALUES (?,?,?)').run(m.id, m.revision, JSON.stringify(m));
             if (m.status === 'approved') this.index(m.id, m.content);
             else this.unindex(m.id);
         });
         return m;
     }
-    forget(user: User, key: string): void { this.ownSource<Memory>(user, 'memory', key); this.store.transaction(() => { this.store.remove('memory', key); this.store.db.prepare('DELETE FROM memory_versions WHERE id=?').run(key); this.unindex(key); }); }
+    forget(user: User, key: string): void { this.ownSource<Memory>(user, 'memory', key); this.store.transaction(() => { this.store.remove('memory', key); this.store.db.prepare('DELETE FROM memory_versions WHERE id=?').run(key); this.unindex(key); this.store.invalidateSourceCheckpoints(key); }); }
     index(document: string, text: string): void {
         const previous = new Map(this.store.db.prepare('SELECT id,content FROM chunks WHERE document=?').all(document).map(row => [String(row.id), String(row.content)]));
         const erase = (id: string) => {
@@ -213,10 +214,21 @@ export class Knowledge {
         });
         return documents;
     }
-    source(user: User, projectId: string, id: string, expected: { revision?: number; sourceHash?: string } = {}): { source: KnowledgeSource; content: string } {
+    source(user: User, projectId: string, id: string, expected: { revision?: number; sourceHash?: string; historical?: boolean } = {}): { source: KnowledgeSource; content: string; historical?: boolean; currentRevision?: number } {
+        // Current ACL/publication is always the gate, even when old bytes are requested.
         const document = this.documents(user, projectId).get(id);
-        assert(document, 404, 'NOT_FOUND', 'Fonte non disponibile nel progetto.');
-        assert(expected.revision === undefined || expected.revision === document.revision, 409, 'SOURCE_CHANGED', 'La fonte è stata aggiornata dopo la ricerca.');
+        assert(document, 404, 'NOT_FOUND', 'Fonte non più disponibile nel progetto: ritirata, cancellata o non accessibile.');
+        if (expected.revision !== undefined) assert(Number.isSafeInteger(expected.revision) && expected.revision >= 1, 400, 'REVISION', 'Revisione non valida.');
+        if (expected.historical && document.kind === 'memory' && expected.revision !== undefined && expected.revision !== document.revision) {
+            const row = this.store.db.prepare('SELECT data FROM memory_versions WHERE id=? AND revision=?').get(id, expected.revision);
+            assert(row, 404, 'NOT_FOUND', 'Revisione della fonte non più disponibile.');
+            const memory = JSON.parse(String(row.data)) as Memory;
+            assert(memory.projectId === projectId && memory.ownerId === document.ownerId && memory.status === 'approved' && (memory.ownerId === user.id || memory.scope === 'project'), 404, 'NOT_FOUND', 'Revisione non pubblicata o non accessibile.');
+            const sourceHash = hash(memory.content);
+            assert(!expected.sourceHash || expected.sourceHash === sourceHash, 409, 'SOURCE_CHANGED', 'Il digest non corrisponde alla revisione richiesta.');
+            return { source: { id, title: memory.title, kind: 'memory', scope: memory.scope, revision: memory.revision, sourceHash }, content: memory.content, historical: true, currentRevision: document.revision };
+        }
+        assert(expected.revision === undefined || expected.revision === document.revision, 409, 'SOURCE_CHANGED', 'La fonte è stata aggiornata dopo la ricerca. Apri esplicitamente la revisione storica.');
         assert(!expected.sourceHash || expected.sourceHash === document.sourceHash, 409, 'SOURCE_CHANGED', 'La fonte è stata aggiornata dopo la ricerca.');
         const { ownerId, relatedSources, ...source } = document;
         const content = document.kind === 'memory' ? this.store.require<Memory>('memory', id).content : this.artifact(user, id).content;

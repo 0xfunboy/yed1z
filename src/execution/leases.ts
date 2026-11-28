@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { realpath } from 'node:fs/promises';
+import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import type { ExecutionTarget } from './types.ts';
 interface Lease { machine:string; workspace:string; }
 interface Waiter extends Lease { resolve:(release:()=>void)=>void; reject:(reason:unknown)=>void; signal:AbortSignal; onAbort:()=>void; }
@@ -15,7 +15,8 @@ function pump():void{
 export async function acquireWorkspace(target:ExecutionTarget,workspace='.',signal:AbortSignal):Promise<()=>void>{
   signal.throwIfAborted();const root=path.resolve(target.workspaceRoot),resolved=path.resolve(root,workspace);
   if(resolved!==root&&!resolved.startsWith(root+path.sep))throw new Error('Workspace is outside the configured execution root.');
-  const lease:Lease={machine:target.kind==='local'?'local':`ssh:${target.nodeId}`,workspace:target.kind==='local'?await realpath(resolved):resolved};signal.throwIfAborted();
+  const resource=await canonicalWorkspaceResource(target,workspace);
+  const lease:Lease={machine:resource.machineId,workspace:resource.path};signal.throwIfAborted();
   if(available(lease)){active.add(lease);return releaseFor(lease);}
   return await new Promise((resolve,reject)=>{const waiter:Waiter={...lease,resolve,reject,signal,onAbort:()=>{const index=waiters.indexOf(waiter);if(index>=0)waiters.splice(index,1);reject(signal.reason??new Error('Workspace lease cancelled.'));}};waiters.push(waiter);signal.addEventListener('abort',waiter.onAbort,{once:true});if(signal.aborted)waiter.onAbort();});
 }

@@ -24,3 +24,28 @@ test('SSE cancellation releases the reader',async()=>{
   let cancelled=false;const controller=new AbortController(),response=new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{'Content-Type':'text/event-stream'}});
   const consuming=consumeEvents(response,()=>{},controller.signal);controller.abort();await assert.rejects(consuming);assert.equal(cancelled,true);
 });
+
+test('native transport preserves scoped history and historical source queries', () => {
+  const source = '/api/projects/p1/knowledge/sources/m1?hash=' + 'a'.repeat(64);
+  for (const path of [source + '&historical=true&revision=2', '/api/runs?limit=200&cursor=dGVzdA', '/api/evidence?runId=r1&limit=100']) assert.equal(apiPath(path), path);
+  for (const path of [source + '&historical=false', '/api/runs?limit=200&limit=201', '/api/evidence?conversationId=c1', '/api/runs?token=x']) assert.throws(() => apiPath(path));
+});
+
+test('native draft and message transfers round-trip legal escaped large-context text', async t => {
+  const server = createServer(async (req, res) => {
+    const buffers: Buffer[] = [];
+    for await (const chunk of req) buffers.push(chunk);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(Buffer.concat(buffers));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const client = new GatewayClient('http://127.0.0.1:' + address.port, 'fixture');
+  const text = '\u0001'.repeat(999_998) + '漢è';
+  for (const [method, path] of [['PUT', '/api/projects/p1/drafts/new'], ['POST', '/api/conversations/c1/messages']] as const) {
+    const response = await client.request(method, path, { text }, AbortSignal.timeout(10_000));
+    assert.deepEqual(await boundedJson(response), { text });
+  }
+  await assert.rejects(client.request('PATCH', '/api/me/appearance', { text }, AbortSignal.timeout(10_000)), /troppo grande/);
+});

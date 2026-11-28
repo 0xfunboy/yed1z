@@ -100,11 +100,36 @@ export async function createCandidate(target: ExecutionTarget, info: RunWorktree
     return { commit, ref, files, diff: diff.output, truncated: diff.truncated };
 }
 
+function candidateBranch(runId: string, commit: string): string {
+    return `refs/heads/yed1z/${runId}-${commit.slice(0, 12)}`;
+}
+
+/** Observe a previously authorized Git effect without creating refs or touching the checkout. */
+export async function inspectWorktreeEffect(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, kind: 'promotion' | 'cleanup', signal: AbortSignal) {
+    assert(target.kind === 'local' && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, 'WORKTREE', 'Candidato Git non valido.');
+    const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+    assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di origine è cambiato.');
+    const branch = candidateBranch(runId, info.candidateCommit);
+    const ref = await git(source, ['rev-parse', '--verify', '--quiet', branch], signal);
+    signal.throwIfAborted();
+    const absent = ref.exitCode === 1 && !ref.output.trim() && !ref.timedOut && !ref.cancelled;
+    const matches = ref.ok && ref.output.trim() === info.candidateCommit;
+    assert(matches || (kind === 'promotion' && absent), 409, 'WORKTREE_CONFLICT', 'Il riferimento di consegna non permette di confermare l’esito.');
+    if (kind === 'promotion') return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
+    const checkout = path.join(await realpath(target.workspaceRoot), info.workspace);
+    const listing = await gitOutput(source, ['worktree', 'list', '--porcelain', '-z'], signal);
+    const registered = listing.split('\0').includes('worktree ' + checkout);
+    const present = await hasPath(checkout);
+    assert(registered === present, 409, 'WORKTREE_CONFLICT', 'Il registro Git e il filesystem riportano stati diversi per il worktree.');
+    if (present) assert(await realpath(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il worktree di lavoro è cambiato.');
+    return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? 'presente e registrato' : 'assente dal filesystem e dal registro Git'}; ${branch} = ${info.candidateCommit}` };
+}
+
 export async function promoteCandidate(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, signal: AbortSignal): Promise<string> {
     assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, 'WORKTREE', 'Nessun commit candidato per questa missione.');
     const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
     assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di origine è cambiato.');
-    const branch = `refs/heads/yed1z/${runId}-${info.candidateCommit.slice(0, 12)}`;
+    const branch = candidateBranch(runId, info.candidateCommit);
     const prior = await git(source, ['rev-parse', '--verify', '--quiet', branch], signal);
     if (prior.ok) {
         assert(prior.output.trim() === info.candidateCommit, 409, 'WORKTREE_CONFLICT', 'Il branch di consegna esiste già con un commit diverso.');

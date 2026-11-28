@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { Store } from '../src/store.ts';
+import { Catalog } from '../src/catalog.ts';
+import { Scheduler } from '../src/scheduler.ts';
+import { defaultConfig, type Config } from '../src/config.ts';
+import { RouteRouter } from '../src/routing.ts';
+import { LifecycleJournal, lifecycleJournal, lifecycleResources } from '../src/lifecycle-journal.ts';
+
+async function listen(t:test.TestContext,server:Server){await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise<void>(r=>{server.closeAllConnections();server.close(()=>r());}));const a=server.address();assert.ok(a&&typeof a!=='string');return 'http://127.0.0.1:'+a.port;}
+
+test('lifecycle uncertainty blocks another model on the same node, survives restart, and does not block disjoint hardware',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-lifecycle-'));let store=new Store(directory);t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  const owner=store.createUser('owner','admin').user;
+  const config={...defaultConfig(),nodes:[{id:'gpu',label:'gpu',kind:'cuda',capabilities:['inference']},{id:'other',label:'other',kind:'strix',capabilities:['inference']}],resourceGroups:[{id:'gpu',label:'gpu',nodeIds:['gpu'],capacity:1},{id:'other',label:'other',nodeIds:['other'],capacity:1}],providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:'http://127.0.0.1:1/v1',nodeIds:['gpu'],resourceGroupIds:['gpu'],enabled:true,models:[{model:'qwen',label:'qwen',capabilities:['chat']}]},{id:'alias',label:'alias',kind:'openai-compatible',baseUrl:'http://127.0.0.1:2/v1',nodeIds:['gpu'],resourceGroupIds:['gpu'],enabled:true,models:[{model:'deepseek',label:'deepseek',capabilities:['chat']}]},{id:'independent',label:'independent',kind:'openai-compatible',baseUrl:'http://127.0.0.1:3/v1',nodeIds:['other'],resourceGroupIds:['other'],enabled:true,models:[{model:'flash',label:'flash',capabilities:['chat']}]}]} as Config;
+  let catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
+  const journal=lifecycleJournal(store),op=journal.begin({ownerId:owner.id,providerId:'engine',resources:lifecycleResources(config.providers[0],config)});
+  journal.uncertain(op.id);
+  const alias=catalog.models(owner).find(r=>r.providerId==='alias')!;
+  await assert.rejects(new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)}),{code:'LIFECYCLE_UNCERTAIN'});
+  const other=catalog.models(owner).find(r=>r.providerId==='independent')!;
+  const lease=await new RouteRouter(catalog).reserve({user:owner,preferredRouteId:other.id,purpose:'chat',signal:AbortSignal.timeout(1000)});lease.release();
+  store.close();store=new Store(directory);catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));
+  await assert.rejects(new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)}),{code:'LIFECYCLE_UNCERTAIN'});
+  assert.throws(()=>lifecycleJournal(store).reconcile(op.id,{outcome:'not_applied',actorId:owner.id,note:'engine checked idle',executorStopped:false}),{code:'LIFECYCLE_RECONCILIATION'});
+  lifecycleJournal(store).reconcile(op.id,{outcome:'not_applied',actorId:owner.id,note:'engine process stopped and verified idle',executorStopped:true});
+  const recovered=await new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)});recovered.release();
+});
+
+test('interrupted HTTP activation is persisted and cannot be blindly dispatched again',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-lifecycle-http-')),store=new Store(directory);t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  let switches=0;
+  const url=await listen(t,createServer((req,res)=>{res.setHeader('content-type','application/json');if(req.url==='/switch'){switches++;res.end('{"ok":true}');}else res.end('{"data":[]}');}));
+  const owner=store.createUser('owner','admin').user;
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:url+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:url+'/switch',body:{model:'qwen'},modelsUrl:url+'/v1/models',expectedModel:'qwen',timeoutMs:100},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
+  await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000)));
+  assert.equal(switches,1);assert.equal(lifecycleJournal(store).list()[0].state,'uncertain');
+  await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000)),{code:'LIFECYCLE_UNCERTAIN'});assert.equal(switches,1);
+});
+
+test('a coordinator restart marks previously running lifecycle records uncertain before any new dispatch',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-lifecycle-running-')),store=new Store(directory);t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  const journal=new LifecycleJournal(store);const op=journal.begin({ownerId:'owner',providerId:'engine',resources:['group:gpu']});
+  const replacement=new LifecycleJournal(store);assert.equal(replacement.list()[0].state,'uncertain');
+  assert.throws(()=>journal.complete(op.id),{code:'LIFECYCLE_FENCED'});
+  assert.throws(()=>replacement.begin({ownerId:'other',providerId:'alias',resources:['group:gpu']}),{code:'LIFECYCLE_UNCERTAIN'});
+});
+
+test('one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator',async t=>{
+  const {createNodeBridge}=await import('../src/node-bridge.ts');
+  const {reconcileLifecycleOperation}=await import('../src/lifecycle-journal.ts');
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-lifecycle-combined-')),store=new Store(path.join(directory,'coordinator'));t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  const owner=store.createUser('owner','admin').user,token='node-client-credential-1234567890',admin='node-admin-credential-123456789012';
+  let switches=0;
+  const upstream=await listen(t,createServer((req,res)=>{res.setHeader('content-type','application/json');if(req.url==='/switch'){switches++;res.end('{"ok":true}');}else res.end('{"data":[]}');}));
+  const node=createNodeBridge({upstream,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(directory,'node','admission.sqlite')},lifecycleActions:{qwen:{kind:'switch',spec:{switchUrl:upstream+'/switch',modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:100}}}});
+  const bridge=await listen(t,node);
+  const env='YED1Z_TEST_NODE_CONTROL';process.env[env]=admin;t.after(()=>{delete process.env[env];});
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:bridge+'/node/v1/lifecycle/qwen',body:{},modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:1000,nodeProtocol:true,switchSecretEnv:env},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
+  await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000),undefined,{userId:owner.id}));
+  const operation=lifecycleJournal(store).list()[0];assert.equal(operation.state,'uncertain');assert.equal(node.admission.get(operation.id)?.status,'uncertain');assert.equal(switches,1);
+  const input={outcome:'not_applied' as const,actorId:owner.id,note:'engine process stopped and independently inspected idle',executorStopped:true};
+  const wrong=config.providers[0].activation!.switchUrl;config.providers[0].activation!.switchUrl=bridge+'/node/v1/lifecycle/wrong';
+  await assert.rejects(reconcileLifecycleOperation(catalog,operation.id,input,AbortSignal.timeout(2000)),{code:'LIFECYCLE_SOURCE_CHANGED'});
+  assert.equal(lifecycleJournal(store).list()[0].state,'uncertain');config.providers[0].activation!.switchUrl=wrong;
+  const result=await reconcileLifecycleOperation(catalog,operation.id,input,AbortSignal.timeout(2000));assert.equal(result.state,'not_applied');assert.equal(node.admission.get(operation.id)?.status,'cancelled');assert.equal(switches,1);
+});
+
+test('stop uses the same durable ID on the node and records a completed central receipt only after idle is confirmed',async t=>{
+  const {createNodeBridge}=await import('../src/node-bridge.ts');const {stopLifecycleOperation}=await import('../src/lifecycle-journal.ts');
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-stop-combined-')),store=new Store(path.join(directory,'coordinator'));t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  const owner=store.createUser('owner','admin').user,token='node-client-stop-test-1234567890',admin='node-admin-stop-test-123456789012';let stopped=false;
+  const upstream=await listen(t,createServer((req,res)=>{res.setHeader('content-type','application/json');if(req.url==='/stop'){stopped=true;res.end('{"ok":true}');}else res.end(JSON.stringify({strata_state:stopped?'idle':'running',active_model:stopped?null:'qwen'}));}));
+  const node=createNodeBridge({upstream,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(directory,'node','admission.sqlite')},lifecycleActions:{stop:{kind:'stop',spec:{url:upstream+'/stop',healthUrl:upstream+'/health'}}}});const bridge=await listen(t,node);
+  const env='YED1Z_TEST_STOP_CONTROL';process.env[env]=admin;t.after(()=>{delete process.env[env];});
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{modelsUrl:upstream+'/v1/models',expectedModel:'qwen',stop:{url:bridge+'/node/v1/lifecycle/stop',healthUrl:upstream+'/health',secretEnv:env,nodeProtocol:true}},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
+  await stopLifecycleOperation(catalog,'engine',AbortSignal.timeout(2000),{userId:owner.id});
+  const operation=lifecycleJournal(store).list()[0];assert.equal(operation.action,'stop');assert.equal(operation.state,'completed');assert.equal(node.admission.get(operation.id)?.status,'completed');assert.equal(stopped,true);
+});
+
+test('active CUDA config keeps its lifecycle credential private during journaled switch and stop', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-legacy-control-'));
+  const store = new Store(directory);
+  t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+  const binding = 'YED1Z_TEST_LEGACY_CUDA_LIFECYCLE';
+  const token = 'configured-test-lifecycle-credential';
+  process.env[binding] = token;
+  t.after(() => { delete process.env[binding]; });
+  const actions: string[] = [];
+  let running = false;
+  const upstream = await listen(t, createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'POST') {
+      if (req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401).end('{}'); return; }
+      actions.push(req.url!);
+      running = req.url === '/switch';
+      res.end('{"ok":true}');
+    } else {
+      assert.equal(req.headers.authorization, undefined);
+      res.end(JSON.stringify(req.url === '/health'
+        ? { strata_state: running ? 'running' : 'idle', active_model: running ? 'glm' : 'none' }
+        : { data: running ? [{ id: 'glm-5.3-flash' }] : [] }));
+    }
+  }));
+  const provider = { id: 'cuda-glm', label: 'GLM', kind: 'openai-compatible' as const, enabled: true,
+    baseUrl: upstream + '/v1', nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    activation: { switchUrl: upstream + '/switch', modelsUrl: upstream + '/v1/models',
+      expectedModel: 'glm-5.3-flash', lifecycleSecretEnv: binding,
+      stop: { url: upstream + '/stop', healthUrl: upstream + '/health' } } };
+  const config = { ...defaultConfig(), providers: [provider] };
+  const owner = store.createUser('owner', 'admin').user;
+  const catalog = new Catalog(store, config, new Scheduler(config.resourceGroups));
+  catalog.seed(owner);
+  const { stopLifecycleOperation } = await import('../src/lifecycle-journal.ts');
+  await catalog.activate(provider.id, AbortSignal.timeout(2000), undefined, { userId: owner.id });
+  await stopLifecycleOperation(catalog, provider.id, AbortSignal.timeout(2000), { userId: owner.id });
+  assert.deepEqual(actions, ['/switch', '/stop']);
+  const journal = lifecycleJournal(store).list();
+  assert.equal(journal.length, 2);
+  assert(journal.every(entry => entry.state === 'completed' && entry.ownerId === owner.id));
+});

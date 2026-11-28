@@ -2,7 +2,8 @@ import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } fro
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { runProcess } from './process.ts';
-import type { CommandRecipe, DeploymentRecipe, ExecutionEvidence, ExecutionRequest, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './types.ts';
+import { artifactManifest, stageArtifact } from './artifacts.ts';
+import type { CommandRecipe, DeploymentRecipe, ExecutionEvidence, ExecutionRequest, ExecutionResult, ExecutionTarget, WorkspaceRevision, ExecutionStepReceipt } from './types.ts';
 
 function recipe(request: ExecutionRequest, id: string): CommandRecipe {
   const value = request.target.commands.find(item => item.id === id);
@@ -19,18 +20,25 @@ export function recipeDigest(target: ExecutionTarget, kind: 'verify' | 'deploy',
   const deployment = target.deployments?.find(item => item.id === recipeId);
   if (!deployment) throw new Error('Deployment recipe is not configured for this target.');
   const health = deployment.health;
-  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5000, health.attempts ?? 3]));
+  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5000, health.attempts ?? 3, deployment.artifact, health.version]));
 }
-async function runRecipe(request: ExecutionRequest, workspace: Workspace, command: CommandRecipe): Promise<ExecutionResult> {
-  const cwd = await workspace.resolve(command.cwd ?? '.');
+async function runRecipe(request: ExecutionRequest, workspace: Workspace, command: CommandRecipe, artifactEnvironment?: Record<string, string>): Promise<ExecutionResult> {
+  await request.assertWritable?.();
+  let cwd: string;
+  if (artifactEnvironment) {
+    const relative = command.cwd ?? '.';
+    if (path.isAbsolute(relative) || relative.includes('\\') || relative.includes('\0') || relative.split('/').includes('..')) throw new Error('Deployment cwd must stay inside the artifact snapshot.');
+    cwd = await realpath(path.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path.sep) || !(await lstat(cwd)).isDirectory()) throw new Error('Deployment cwd is outside the artifact snapshot.');
+  } else cwd = await workspace.resolve(command.cwd ?? '.');
   request.onEvent?.({ type: 'execution', targetId: request.target.id, kind: command.verification ? 'verify' : 'command', message: command.label });
-  const result = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs });
+  const result = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
   return { ok: result.ok, output: result.output, exitCode: result.exitCode, evidence: [{ ...result, output: undefined, kind: command.verification ? 'verification' : 'command', targetId: request.target.id, workspace: request.workspace ?? '.', recipeId: command.id } as ExecutionEvidence] };
 }
 async function approval(request: ExecutionRequest, kind: 'write' | 'command' | 'deployment', title: string, detail: string): Promise<boolean> {
   request.signal.throwIfAborted();
   const allowed = await request.approve({ kind, title, detail, targetId: request.target.id, workspace: request.workspace ?? '.', digest: sha256(detail) });
-  request.signal.throwIfAborted(); return allowed === true;
+  request.signal.throwIfAborted(); if (allowed) await request.assertWritable?.(); return allowed === true;
 }
 function result(request: ExecutionRequest, startedAt: string, output: string, data?: unknown): ExecutionResult {
   return { ok: true, output, data, evidence: [{ kind: request.operation.kind, targetId: request.target.id, workspace: request.workspace ?? '.', startedAt, finishedAt: new Date().toISOString(), outputSha256: sha256(output) }] };
@@ -41,10 +49,11 @@ async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
     .catch(() => undefined);
   const gitCommit = git?.ok && /^[0-9a-f]{40,64}$/u.test(git.output.trim()) ? git.output.trim() : undefined;
   const digest = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
-  return { digest, gitCommit };
+  return { digest, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
 export async function executeLocal(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
+  if (['prepare', 'write', 'command', 'verify', 'deploy'].includes(op.kind)) await request.assertWritable?.();
   if (op.kind === 'telemetry') {
     const { collectLocalTelemetry } = await import('../adapters/local-telemetry.ts');
     const data = await collectLocalTelemetry(request.signal); return result(request, startedAt, JSON.stringify(data), data);
@@ -141,60 +150,143 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
   }
   throw new Error('Unsupported operation.');
 }
-async function checkHealth(request: ExecutionRequest, deployment: DeploymentRecipe): Promise<{ ok: boolean; status?: number; output: string }> {
+interface HealthResult { ok: boolean; status?: number; output: string; artifactDigest?: string; }
+function validateHealthVersion(deployment: DeploymentRecipe): void {
+  const version = deployment.health.version;
+  if (!version || Boolean(version.header) === Boolean(version.jsonField)) throw new Error('Deployment health requires exactly one artifact version header or JSON field. Upgrade the recipe before deploying.');
+  if (version.header && !/^[a-zA-Z0-9-]{1,100}$/u.test(version.header)) throw new Error('Invalid deployment version header.');
+  if (version.jsonField && (!/^[a-zA-Z0-9_.-]{1,200}$/u.test(version.jsonField) || version.jsonField.split('.').some(part => ['__proto__', 'prototype', 'constructor'].includes(part)))) throw new Error('Invalid deployment version JSON field.');
+}
+async function checkHealth(request: ExecutionRequest, deployment: DeploymentRecipe, expectedArtifactDigest?: string, once = false): Promise<HealthResult> {
   const health = deployment.health, url = new URL(health.url);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw new Error('Invalid operator-configured health URL.');
-  const attempts = Math.max(1, Math.min(10, health.attempts ?? 3)); let status: number | undefined, detail = '';
-  for (let i=0; i<attempts; i++) {
+  const attempts = once ? 1 : Math.max(1, Math.min(10, health.attempts ?? 3)); let status: number | undefined, detail = '', artifactDigest: string | undefined;
+  for (let i = 0; i < attempts; i++) {
     request.signal.throwIfAborted();
+    artifactDigest = undefined;
     try {
-      const response = await fetch(url, { redirect:'error', signal: AbortSignal.any([request.signal,AbortSignal.timeout(Math.max(100,Math.min(30_000, health.timeoutMs ?? 5000)))]) });
-      status = response.status;
-      let matches = true;
-      if (health.expectedText) {
-        if (!response.body) matches = false;
-        else {
-          const reader = response.body.getReader(), decoder = new TextDecoder(); let text = '', bytes = 0;
-          try { while (true) { const part = await reader.read(); if (part.done) break; bytes += part.value.byteLength; if (bytes > 1_000_000) throw new Error('Health response too large.'); text += decoder.decode(part.value,{stream:true}); } text += decoder.decode(); matches = text.includes(health.expectedText); }
-          finally { await reader.cancel().catch(()=>{}); }
-        }
+      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(30_000, health.timeoutMs ?? 5000)))]) });
+      status = response.status; let text = '';
+      if (response.body && (health.expectedText || health.version?.jsonField)) {
+        const reader = response.body.getReader(), decoder = new TextDecoder(); let bytes = 0;
+        try { while (true) { const part = await reader.read(); if (part.done) break; bytes += part.value.byteLength; if (bytes > 1_000_000) throw new Error('Health response too large.'); text += decoder.decode(part.value, { stream: true }); } text += decoder.decode(); }
+        finally { await reader.cancel().catch(() => {}); }
       } else await response.body?.cancel();
-      if (status === (health.expectedStatus ?? 200) && matches) return { ok:true,status,output:`Health verified: HTTP ${status}.` };
-      detail = `Health mismatch: HTTP ${status}${!matches ? ', expected text absent' : ''}.`;
+      let reported: unknown = health.version?.header ? response.headers.get(health.version.header) : undefined;
+      if (health.version?.jsonField) {
+        let value: unknown = JSON.parse(text);
+        for (const key of health.version.jsonField.split('.')) value = value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+        reported = value;
+      }
+      artifactDigest = typeof reported === 'string' && /^[a-f0-9]{64}$/u.test(reported) ? reported : undefined;
+      const matchesText = !health.expectedText || text.includes(health.expectedText);
+      const matchesVersion = Boolean(artifactDigest) && (!expectedArtifactDigest || artifactDigest === expectedArtifactDigest);
+      if (status === (health.expectedStatus ?? 200) && matchesText && matchesVersion) return { ok: true, status, artifactDigest, output: `Health verified: HTTP ${status}; artifact SHA256 ${artifactDigest}.` };
+      detail = `Health mismatch: HTTP ${status}${!matchesText ? ', expected text absent' : ''}${!matchesVersion ? ', artifact identity absent or different' : ''}.`;
     } catch (error) { request.signal.throwIfAborted(); detail = `Health check failed: ${error instanceof Error ? error.message : 'request error'}`; }
-    if (i+1 < attempts) await new Promise<void>((resolve,reject) => { const timer=setTimeout(done,300); function done(){request.signal.removeEventListener('abort',abort);resolve();} function abort(){clearTimeout(timer);request.signal.removeEventListener('abort',abort);reject(request.signal.reason);} request.signal.addEventListener('abort',abort,{once:true}); });
+    if (i + 1 < attempts) await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(done, 300);
+      function done() { request.signal.removeEventListener('abort', abort); resolve(); }
+      function abort() { clearTimeout(timer); request.signal.removeEventListener('abort', abort); reject(request.signal.reason); }
+      request.signal.addEventListener('abort', abort, { once: true }); if (request.signal.aborted) abort();
+    });
   }
-  return {ok:false,status,output:detail};
+  return { ok: false, status, output: detail, artifactDigest };
 }
+
+async function releaseStep(request: ExecutionRequest, workspace: Workspace, deployment: DeploymentRecipe, phase: 'deploy' | 'rollback', recipeId: string, index: number, environment: Record<string, string>): Promise<ExecutionResult> {
+  const step: ExecutionStepReceipt = { id: `${phase}:${index}:${recipeId}`, phase, recipeId, state: 'running', startedAt: new Date().toISOString() };
+  await request.assertWritable?.();
+  await request.recordStep?.(step); // Durable intent must precede any external side effect.
+  try {
+    const result = await runRecipe(request, workspace, recipe(request, recipeId), environment);
+    for (const evidence of result.evidence) { evidence.stepId = step.id; evidence.operationId = request.operationId; evidence.artifactDigest = environment.YED1Z_ARTIFACT_DIGEST; }
+    step.state = result.evidence.some(item => item.cancelled || item.timedOut) ? 'uncertain' : result.ok ? 'succeeded' : 'failed';
+    step.finishedAt = new Date().toISOString(); step.evidence = result.evidence;
+    await request.recordStep?.(step);
+    return result;
+  } catch (error) {
+    step.state = 'uncertain'; step.finishedAt = new Date().toISOString();
+    await request.recordStep?.(step);
+    throw Object.assign(new Error(`Release step ${step.id} has an uncertain outcome: ${error instanceof Error ? error.message : 'execution error'}`), { code: 'EXECUTION_UNCERTAIN' });
+  }
+}
+
 async function deploy(request: ExecutionRequest, workspace: Workspace, deployment: DeploymentRecipe, startedAt: string): Promise<ExecutionResult> {
   if (!deployment.verify.length || !deployment.steps.length) throw new Error('A deployment requires verification and deployment steps.');
-  for (const id of deployment.verify) if (!recipe(request,id).verification) throw new Error('Deployment verification recipes must be explicitly marked verification.');
-  for (const id of [...deployment.steps,...deployment.rollback ?? []]) recipe(request,id);
+  if (deployment.artifact?.mode !== 'snapshot') throw new Error('Deployment recipe must select artifact.mode="snapshot" and consume the approved artifact from its working directory.');
+  validateHealthVersion(deployment);
+  const operation = request.operation.kind === 'deploy' ? request.operation : undefined;
+  if (operation?.expectedWorkspaceDigest && !operation.expectedArtifactDigest) throw new Error('The old verification receipt has no artifact identity. Reverify with the RC2 runner before deploying.');
+  if (operation?.expectedArtifactDigest && !/^[a-f0-9]{64}$/u.test(operation.expectedArtifactDigest)) throw new Error('Invalid approved artifact digest.');
+  for (const id of deployment.verify) if (!recipe(request, id).verification) throw new Error('Deployment verification recipes must be explicitly marked verification.');
+  for (const id of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request, id);
   const evidence: ExecutionEvidence[] = [], output: string[] = [];
+  // Refuse drift before a build could overwrite evidence of that drift.
+  const before = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && before.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && before.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: 'Source or compiled artifact changed after verification. Reverify the candidate before releasing.', evidence };
+  }
   for (const id of deployment.verify) {
-    const verified = await runRecipe(request,workspace,recipe(request,id)); evidence.push(...verified.evidence); output.push(`[verify ${id}]\n${verified.output}`);
-    if (!verified.ok) return {ok:false,output:output.join('\n'),evidence};
+    const verified = await runRecipe(request, workspace, recipe(request, id)); evidence.push(...verified.evidence); output.push(`[verify ${id}]\n${verified.output}`);
+    if (!verified.ok) return { ok: false, output: output.join('\n'), evidence };
   }
-  const expectedDigest = request.operation.kind === 'deploy' ? request.operation.expectedWorkspaceDigest : undefined;
-  const detail = `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nRelease: ${deployment.label}\nWorkspace digest: ${expectedDigest ?? 'not specified'}\nVerification passed: ${deployment.verify.join(', ')}\nSteps: ${deployment.steps.map(id=>JSON.stringify(recipe(request,id).argv)).join('\n')}\nHealth: ${deployment.health.url}\nRollback on failure: ${(deployment.rollback ?? []).join(', ') || 'not configured'}`;
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: 'Workspace changed after verification. Reverify the new revision before releasing.', evidence };
+  const source = await revision(workspace);
+  if (operation?.expectedWorkspaceDigest && source.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source.artifactDigest !== operation.expectedArtifactDigest) {
+    return { ok: false, output: 'Verification rebuilt a different source or artifact. A new verification receipt and approval are required.', evidence };
   }
-  if (!await approval(request,'deployment',`Deploy ${deployment.label}`,detail)) return {...denied(),evidence};
-  if (expectedDigest && (await revision(workspace)).digest !== expectedDigest) {
-    return { ok: false, output: 'Workspace changed during release approval. No deployment step ran.', evidence };
-  }
-  let ok = true, healthStatus: number | undefined, rollback: ExecutionEvidence['rollback']='not-needed';
+  const staged = await stageArtifact(workspace.root, request.signal);
+  let effectDispatched = false;
   try {
-    for (const id of deployment.steps) { const step=await runRecipe(request,workspace,recipe(request,id));evidence.push(...step.evidence);output.push(`[deploy ${id}]\n${step.output}`);if(!step.ok){ok=false;break;} }
-    if(ok){ const health=await checkHealth(request,deployment);ok=health.ok;healthStatus=health.status;output.push(health.output); }
-  } catch(error) {ok=false;output.push(error instanceof Error?error.message:'Deployment interrupted.');}
-  if(!ok){
-    rollback=deployment.rollback?.length?'succeeded':'not-configured';
-    // Rollback was disclosed in the release grant; use a bounded cleanup signal even if the main task was cancelled.
-    const cleanupSignal=AbortSignal.timeout(90_000), cleanup={...request,signal:cleanupSignal};
-    for(const id of deployment.rollback ?? []){try{const step=await runRecipe(cleanup,new Workspace(workspace.root,cleanupSignal),recipe(request,id));evidence.push(...step.evidence);output.push(`[rollback ${id}]\n${step.output}`);if(!step.ok)rollback='failed';}catch(error){rollback='failed';output.push(`Rollback error: ${error instanceof Error?error.message:'unknown'}`);}}
-  }
-  evidence.push({kind:'deployment',targetId:request.target.id,workspace:request.workspace ?? '.',recipeId:deployment.id,startedAt,finishedAt:new Date().toISOString(),healthStatus,healthUrl:deployment.health.url,rollback,cancelled:request.signal.aborted});
-  return {ok,output:output.join('\n').slice(-96_000),evidence};
+    if (staged.manifest.digest !== source.artifactDigest) return { ok: false, output: 'Artifact changed while staging. No deployment step ran.', evidence };
+    const previous = await checkHealth(request, deployment, undefined, true);
+    const previousArtifactDigest = previous.ok ? previous.artifactDigest : undefined;
+    const detail = `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nRelease: ${deployment.label}\nSource SHA256: ${source.digest}\nArtifact SHA256: ${staged.manifest.digest}\nFiles: ${staged.manifest.entries.filter(entry => entry.kind === 'file').length}; bytes: ${staged.manifest.bytes}\nPrevious running artifact: ${previousArtifactDigest ?? 'not attested'}\nVerification passed: ${deployment.verify.join(', ')}\nSteps: ${deployment.steps.map(id => JSON.stringify(recipe(request, id).argv)).join('\n')}\nHealth: ${deployment.health.url}\nRollback on failure: ${(deployment.rollback ?? []).join(', ') || 'not configured'}\nDeployment commands consume the frozen artifact snapshot, not the mutable checkout.`;
+    if (!await approval(request, 'deployment', `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
+    const current = await revision(workspace);
+    if (current.digest !== source.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: 'Source or compiled artifact changed during release approval. No deployment step ran.', evidence };
+    const environment = {
+      YED1Z_ARTIFACT_ROOT: staged.root, YED1Z_ARTIFACT_DIGEST: staged.manifest.digest,
+      YED1Z_ARTIFACT_MANIFEST: staged.manifestPath, YED1Z_PREVIOUS_ARTIFACT_DIGEST: previousArtifactDigest ?? '',
+    };
+    const frozen = new Workspace(staged.root, request.signal);
+    let ok = true, health: HealthResult | undefined, rollbackHealth: HealthResult | undefined;
+    let rollback: ExecutionEvidence['rollback'] = 'not-needed';
+    for (const [index, id] of deployment.steps.entries()) {
+      // Detect a misbehaving trusted recipe before admitting another step. The
+      // frozen cwd isolates this input from all normal workspace writers.
+      if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error('A deployment recipe modified its immutable artifact input.'), { code: 'EXECUTION_UNCERTAIN' });
+      effectDispatched = true;
+      const step = await releaseStep(request, frozen, deployment, 'deploy', id, index, environment);
+      evidence.push(...step.evidence); output.push(`[deploy ${id}]\n${step.output}`);
+      if (step.evidence.some(item => item.cancelled || item.timedOut)) return { ok: false, output: output.join('\n') + '\nRelease interrupted; reconcile termination before rollback or retry.', evidence };
+      if (!step.ok) { ok = false; break; }
+    }
+    if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error('A deployment recipe modified its immutable artifact input.'), { code: 'EXECUTION_UNCERTAIN' });
+    if (ok) { health = await checkHealth(request, deployment, staged.manifest.digest); ok = health.ok; output.push(health.output); }
+    if (!ok) {
+      rollback = deployment.rollback?.length ? 'unverified' : 'not-configured';
+      const cleanupSignal = AbortSignal.timeout(90_000), cleanup = { ...request, signal: cleanupSignal };
+      let stepsOk = true;
+      for (const [index, id] of (deployment.rollback ?? []).entries()) {
+        const step = await releaseStep(cleanup, new Workspace(staged.root, cleanupSignal), deployment, 'rollback', id, index, environment);
+        evidence.push(...step.evidence); output.push(`[rollback ${id}]\n${step.output}`);
+        if (!step.ok) stepsOk = false;
+        if (step.evidence.some(item => item.cancelled || item.timedOut)) break;
+      }
+      if (deployment.rollback?.length && stepsOk) {
+        if (previousArtifactDigest) {
+          rollbackHealth = await checkHealth(cleanup, deployment, previousArtifactDigest);
+          output.push(`[rollback health]\n${rollbackHealth.output}`);
+          rollback = rollbackHealth.ok ? 'succeeded' : 'failed';
+        } else output.push('Rollback commands completed, but the previous artifact identity was unknown; restoration is not attested.');
+      } else if (deployment.rollback?.length) rollback = 'failed';
+    }
+    evidence.push({ kind: 'deployment', targetId: request.target.id, workspace: request.workspace ?? '.', recipeId: deployment.id, startedAt, finishedAt: new Date().toISOString(), healthStatus: health?.status, healthUrl: deployment.health.url, rollback, cancelled: request.signal.aborted,
+      artifactDigest: staged.manifest.digest, sourceDigest: source.digest, healthArtifactDigest: health?.artifactDigest, previousArtifactDigest, rollbackArtifactDigest: rollbackHealth?.artifactDigest, operationId: request.operationId });
+    return { ok, output: output.join('\n').slice(-96_000), evidence, data: { artifact: staged.manifest, source, previousArtifactDigest } };
+  } catch (error) {
+    if (effectDispatched) throw Object.assign(new Error(`Deployment outcome requires reconciliation: ${error instanceof Error ? error.message : 'interrupted'}`), { code: 'EXECUTION_UNCERTAIN' });
+    throw error;
+  } finally { await staged.dispose(); }
 }

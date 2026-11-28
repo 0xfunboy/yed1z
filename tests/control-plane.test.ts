@@ -28,8 +28,8 @@ const errorCode=(code:string)=>(error:unknown)=>(error as {code?:string}).code==
 async function eventually(predicate:()=>boolean,timeout=3000):Promise<void>{const end=Date.now()+timeout;while(!predicate()){if(Date.now()>end)throw new Error('Condition did not become true.');await new Promise(resolve=>setTimeout(resolve,5));}}
 async function httpFixture(t:test.TestContext,handler:RequestListener):Promise<string>{const server=createServer(handler);await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));const address=server.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;}
 async function fixture(t:test.TestContext,options:{completion?:Completion;modelUrl?:string;healthUrl?:string}={}){
-  const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-core-')),workspace=path.join(root,'workspace'),directory=path.join(root,'state'),staticDir=path.join(root,'web');await mkdir(workspace);await mkdir(staticDir);await writeFile(path.join(staticDir,'index.html'),'<!doctype html><html><body>Fixture Control Room</body></html>');
-  const config:Config={...defaultConfig(),port:0,telemetryIntervalMs:300_000,providers:[{id:'fixture-provider',label:'Fixture inference',kind:'openai-compatible',baseUrl:options.modelUrl??'http://127.0.0.1:1/v1',tag:'cluster',nodeIds:['strix01','strix02'],resourceGroupIds:[],enabled:true,models:[{model:'planner',label:'Planner',contextWindow:32768,capabilities:['chat','tools']},{model:'coder',label:'Coder',contextWindow:32768,capabilities:['chat','tools']},{model:'reviewer',label:'Reviewer',contextWindow:32768,capabilities:['chat','tools']},{model:'embedding',label:'Embedding',contextWindow:8192,capabilities:['embedding']}]}],targets:[{id:'fixture-target',nodeId:'strix01',kind:'local',workspaceRoot:workspace,commands:[{id:'verify',label:'Verify real generated file',verification:true,argv:[process.execPath,'-e','const f=require("fs");if(f.readFileSync("product.ts","utf8")!=="export const answer = 42;\\n")process.exit(3);console.log("product verified")']},{id:'publish',label:'Publish fixture artifact',argv:[process.execPath,'-e','require("fs").writeFileSync("release.txt","published")']},{id:'rollback',label:'Rollback fixture release',argv:[process.execPath,'-e','const f=require("fs");f.rmSync("release.txt",{force:true});f.writeFileSync("rollback.txt","restored")']}],deployments:options.healthUrl?[{id:'production-fixture',label:'Fixture deployment',verify:['verify'],steps:['publish'],rollback:['rollback'],health:{url:options.healthUrl,expectedStatus:200,expectedText:'healthy',attempts:1}}]:[]}]};
+  const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-core-')),workspace=path.join(root,'workspace'),directory=path.join(root,'state'),staticDir=path.join(root,'web'),deploymentDirectory=path.join(root,'production');await mkdir(workspace);await mkdir(staticDir);await mkdir(deploymentDirectory);await writeFile(path.join(staticDir,'index.html'),'<!doctype html><html><body>Fixture Control Room</body></html>');
+  const config:Config={...defaultConfig(),port:0,telemetryIntervalMs:300_000,providers:[{id:'fixture-provider',label:'Fixture inference',kind:'openai-compatible',baseUrl:options.modelUrl??'http://127.0.0.1:1/v1',tag:'cluster',nodeIds:['strix01','strix02'],resourceGroupIds:[],enabled:true,models:[{model:'planner',label:'Planner',contextWindow:32768,capabilities:['chat','tools']},{model:'coder',label:'Coder',contextWindow:32768,capabilities:['chat','tools']},{model:'reviewer',label:'Reviewer',contextWindow:32768,capabilities:['chat','tools']},{model:'embedding',label:'Embedding',contextWindow:8192,capabilities:['embedding']}]}],targets:[{id:'fixture-target',nodeId:'strix01',kind:'local',workspaceRoot:workspace,commands:[{id:'verify',label:'Verify real generated file',verification:true,argv:[process.execPath,'-e','const f=require("fs");if(f.readFileSync("product.ts","utf8")!=="export const answer = 42;\\n")process.exit(3);console.log("product verified")']},{id:'publish',label:'Publish fixture artifact',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.copyFileSync("product.ts",p.join(d,"product.ts"));f.writeFileSync(p.join(d,"release.txt"),"published");f.writeFileSync(p.join(d,"identity.json"),JSON.stringify({artifactDigest:process.env.YED1Z_ARTIFACT_DIGEST}))',deploymentDirectory]},{id:'rollback',label:'Rollback fixture release',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.rmSync(p.join(d,"release.txt"),{force:true});f.writeFileSync(p.join(d,"rollback.txt"),"restored");f.writeFileSync(p.join(d,"identity.json"),JSON.stringify({artifactDigest:process.env.YED1Z_PREVIOUS_ARTIFACT_DIGEST}))',deploymentDirectory]}],deployments:options.healthUrl?[{id:'production-fixture',label:'Fixture deployment',verify:['verify'],steps:['publish'],rollback:['rollback'],artifact:{mode:'snapshot'},health:{url:options.healthUrl,expectedStatus:200,expectedText:'healthy',attempts:1,version:{header:'X-Yed1z-Artifact'}}}]:[]}]};
   const completion=options.completion??(options.modelUrl?undefined:async(request:InferenceRequest)=>{request.onText('Fixture response');return result('Fixture response');});
   const app=new Application({directory,config,staticDir,complete:completion});let closed=false;
   const close=async()=>{if(!closed){closed=true;await app.close();}};
@@ -44,7 +44,7 @@ async function fixture(t:test.TestContext,options:{completion?:Completion;modelU
     const response=await fetch(url+endpoint,{method:options.method??(options.body===undefined?'GET':'POST'),headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},...(options.body===undefined?{}:{body:JSON.stringify(options.body)})});
     const data=await response.json();return{response,status:response.status,data};
   };
-  return{root,workspace,directory,config,app,alice,bob,carol,viewer,routes,project,conversation,url,api,close};
+  return{root,workspace,directory,deploymentDirectory,config,app,alice,bob,carol,viewer,routes,project,conversation,url,api,close};
 }
 function persistedRun(project:Project,conversation:Conversation,routeId:string):Run{return{id:id('run'),projectId:project.id,conversationId:conversation.id,ownerId:conversation.ownerId,goal:'Resume safely',mode:'mission',status:'executing',phase:'Working',routeId,tasks:[],iteration:0,maxIterations:2,maxParallel:2,budget:{maxModelCalls:20,maxOutputTokens:1000,callsUsed:1,outputTokensUsed:10},permissions:{write:true,commands:true,deploy:false},createdAt:now(),updatedAt:now()};}
 
@@ -150,8 +150,9 @@ test('restart marks work interrupted, expires approvals and never replays a side
     assert.equal(restarted.store.require<Conversation>('conversation', conversation.id).messages[0].status, 'error');
     assert.equal(restarted.store.authenticate(f.alice.token)?.id, f.alice.user.id);
     assert.throws(() => restarted.orchestrator.control(f.alice.user, run.id, 'resume'), errorCode('RECONCILIATION_REQUIRED'));
-    assert.throws(() => restarted.orchestrator.reconcile(f.bob.user, run.id, 'operation', 'applied', 'Read file on target'), errorCode('TRUSTED_EXECUTION'));
-    const reconciled = restarted.orchestrator.reconcile(f.alice.user, run.id, 'operation', 'applied', 'Read existing.txt in the workspace');
+    await assert.rejects(restarted.orchestrator.reconcile(f.bob.user, run.id, 'operation', 'applied', 'Read file on target', true), errorCode('TRUSTED_EXECUTION'));
+    await assert.rejects(restarted.orchestrator.reconcile(f.alice.user, run.id, 'operation', 'applied', 'Read existing.txt in the workspace'), errorCode('EXECUTOR_STOP_REQUIRED'));
+    const reconciled = await restarted.orchestrator.reconcile(f.alice.user, run.id, 'operation', 'applied', 'Read existing.txt in the workspace; executor process has exited', true);
     assert.equal(reconciled.operations?.[0].state, 'reconciled');
     assert.equal(reconciled.operations?.[0].reconciliation?.actorId, f.alice.user.id);
     assert.equal((await readFile(path.join(f.workspace, 'existing.txt'), 'utf8')), 'once');
@@ -217,9 +218,9 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
 });
 
 async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean}={}){
-  const calls:Array<{model:string;role:string}>=[];
+  const calls:Array<{model:string;role:string}>=[];let deploymentDirectory='';
   const endpoint=await httpFixture(t,(req,res)=>{
-    if(req.url==='/health'){res.statusCode=options.healthStatus??200;res.end(res.statusCode===200?'healthy':'down');return;}
+    if(req.url==='/health'){void(async()=>{const identity=await readFile(path.join(deploymentDirectory,'identity.json'),'utf8').then(text=>JSON.parse(text)).catch(()=>({artifactDigest:'0'.repeat(64)}));res.statusCode=identity.artifactDigest==='0'.repeat(64)?200:options.healthStatus??200;res.setHeader('X-Yed1z-Artifact',identity.artifactDigest);res.end(res.statusCode===200?'healthy':'down');})();return;}
     let raw='';req.on('data',chunk=>{raw+=chunk;});req.on('end',()=>{
       const request=JSON.parse(raw),messages=request.messages as Array<{role:string;content:string}>;const system=messages.find(m=>m.role==='system')?.content??'';const role=system.match(/Your role: ([a-z]+)/)?.[1]??'unknown';calls.push({model:request.model,role});
       let content='',toolCalls:unknown[]|undefined;
@@ -230,7 +231,7 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
       res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:'fixture',object:'chat.completion',model:request.model,choices:[{index:0,message:{role:'assistant',content,...(toolCalls?{tool_calls:toolCalls}:{})},finish_reason:toolCalls?'tool_calls':'stop'}],usage:{prompt_tokens:100,completion_tokens:20,total_tokens:120}}));
     });
   });
-  const f=await fixture(t,{modelUrl:endpoint+'/v1',healthUrl:endpoint+'/health'}),conversation=f.conversation();
+  const f=await fixture(t,{modelUrl:endpoint+'/v1',healthUrl:endpoint+'/health'}),conversation=f.conversation();deploymentDirectory=f.deploymentDirectory;
   if (options.claimOnly) await writeFile(path.join(f.workspace,'product.ts'), 'export const answer = 42;\n');
   if (options.worktree) {
     await gitFixture(f.workspace, 'init', '-q');
@@ -243,7 +244,7 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
   return{...f,runId:response.data.id as string,calls};
 }
 test('real HTTP mission plans, changes files, reviews, verifies and waits for release before deployment',async t=>{
-  const f=await missionFixture(t),run=f.app.store.require<Run>('run',f.runId);assert.equal(run.status,'awaiting_release');assert.equal(run.verificationPassed,true);assert.equal(await readFile(path.join(f.workspace,'product.ts'),'utf8'),'export const answer = 42;\n');await assert.rejects(readFile(path.join(f.workspace,'release.txt')));
+  const f=await missionFixture(t),run=f.app.store.require<Run>('run',f.runId);assert.equal(run.status,'awaiting_release');assert.equal(run.verificationPassed,true);assert.equal(await readFile(path.join(f.workspace,'product.ts'),'utf8'),'export const answer = 42;\n');await assert.rejects(readFile(path.join(f.deploymentDirectory,'release.txt')));
   assert.deepEqual(f.calls.map(c=>c.model),['planner','coder','coder','reviewer']);assert.ok(f.app.store.all<Memory>('memory').some(m=>m.status==='candidate'&&m.kind==='method'));
   assert.equal((await f.api(`/api/projects/${f.project.id}`,{method:'PATCH',body:{workspace:'elsewhere'}})).status,409);
   const usage = (await f.api('/api/usage')).data.missionCalls as Array<{ route:string; account:string; requests:number; inputTokens:number|null }>;
@@ -251,7 +252,8 @@ test('real HTTP mission plans, changes files, reviews, verifies and waits for re
   assert.equal(usage.find(row => row.route === f.routes.coder.id)?.requests, 2);
   assert.ok(usage.every(row => row.account === f.routes.coder.accountId));
   assert.deepEqual((await f.api('/api/usage',{token:f.bob.token})).data.missionCalls,[]);
-  const released=await f.api(`/api/runs/${f.runId}/release`,{body:{}});assert.equal(released.status,202);await f.app.orchestrator.idle(f.runId);const done=f.app.store.require<Run>('run',f.runId);assert.equal(done.status,'succeeded');assert.ok(done.releasedAt);assert.equal(await readFile(path.join(f.workspace,'release.txt'),'utf8'),'published');
+  assert.equal((await f.api(`/api/runs/${f.runId}/release`,{body:{}})).status,409);
+  const released=await f.api(`/api/runs/${f.runId}/release`,{body:{verificationDigest:run.verification!.digest}});assert.equal(released.status,202);await f.app.orchestrator.idle(f.runId);const done=f.app.store.require<Run>('run',f.runId);assert.equal(done.status,'succeeded');assert.ok(done.releasedAt);assert.equal(await readFile(path.join(f.deploymentDirectory,'release.txt'),'utf8'),'published');
   const evidence=f.app.store.all<Evidence>('evidence').find(e=>e.kind==='deployment')!;assert.equal(evidence.ok,true);assert.match(evidence.output,/Health verified: HTTP 200/);assert.equal(f.app.scheduler.snapshot()['strix01-memory'],0);
 });
 test('release authorization is tied to the verified revision, and drift resumes from the same plan', async t => {
@@ -270,7 +272,7 @@ test('release authorization is tied to the verified revision, and drift resumes 
   const invalidated = f.app.store.require<Run>('run', f.runId);
   assert.equal(invalidated.status, 'interrupted');
   assert.equal(invalidated.verificationPassed, false);
-  await assert.rejects(readFile(path.join(f.workspace, 'release.txt')));
+  await assert.rejects(readFile(path.join(f.deploymentDirectory, 'release.txt')));
 
   assert.equal((await f.api(`${pathToRun}/resume`, { body: {} })).status, 200);
   await f.app.orchestrator.idle(f.runId);
@@ -292,7 +294,7 @@ test('release authorization is tied to the verified revision, and drift resumes 
   assert.equal(approval.decidedBy, f.alice.user.id);
 });
 test('failed post-deployment health produces failed mission and observed rollback evidence',async t=>{
-  const f=await missionFixture(t,{healthStatus:503});assert.equal(f.app.store.require<Run>('run',f.runId).status,'awaiting_release');await f.api(`/api/runs/${f.runId}/release`,{body:{}});await f.app.orchestrator.idle(f.runId);const done=f.app.store.require<Run>('run',f.runId);assert.equal(done.status,'failed');assert.equal(done.releasedAt,undefined);assert.equal(await readFile(path.join(f.workspace,'rollback.txt'),'utf8'),'restored');await assert.rejects(readFile(path.join(f.workspace,'release.txt')));
+  const f=await missionFixture(t,{healthStatus:503});assert.equal(f.app.store.require<Run>('run',f.runId).status,'awaiting_release');await f.api(`/api/runs/${f.runId}/release`,{body:{verificationDigest:f.app.store.require<Run>('run',f.runId).verification!.digest}});await f.app.orchestrator.idle(f.runId);const done=f.app.store.require<Run>('run',f.runId);assert.equal(done.status,'failed');assert.equal(done.releasedAt,undefined);assert.equal(await readFile(path.join(f.deploymentDirectory,'rollback.txt'),'utf8'),'restored');await assert.rejects(readFile(path.join(f.deploymentDirectory,'release.txt')));
   const evidence=f.app.store.all<Evidence>('evidence').find(e=>e.kind==='deployment')!;assert.equal(evidence.ok,false);const execution=evidence.details?.execution as Array<{rollback?:string}>;assert.equal(execution.at(-1)?.rollback,'succeeded');
 });
 
@@ -324,8 +326,9 @@ test('isolated Git run verifies a reviewable candidate, promotes a separate bran
   assert.equal((await f.api(`${pathToRun}/release`, { body: { verificationDigest: run.verification.digest } })).status, 202);
   await f.app.orchestrator.idle(f.runId);
   assert.equal(f.app.store.require<Run>('run', f.runId).status, 'succeeded');
-  const releaseMarker = path.join(f.workspace, run.worktree.workspace, 'release.txt');
-  assert.equal(await readFile(releaseMarker, 'utf8'), 'published');
+  assert.equal(await readFile(path.join(f.deploymentDirectory, 'release.txt'), 'utf8'), 'published');
+  const releaseMarker = path.join(f.workspace, run.worktree.workspace, 'unreviewed-change.txt');
+  await writeFile(releaseMarker, 'make cleanup refuse a dirty worktree');
   const dirty = await f.api(`${pathToRun}/cleanup`, { body: {} });
   assert.equal(dirty.status, 409);
   assert.equal(dirty.data.code, 'WORKTREE_DIRTY');
@@ -335,6 +338,56 @@ test('isolated Git run verifies a reviewable candidate, promotes a separate bran
   assert.equal(cleaned.data.worktree.state, 'removed');
   assert.equal(await gitFixture(f.workspace, 'rev-parse', promoted.data.worktree.promotedRef), run.worktree.candidateCommit);
   assert.equal(await gitFixture(f.workspace, 'status', '--short'), '');
+});
+
+test('an uncertain Git promotion or cleanup requires stop confirmation and matching read-only observation before another mutation', async t => {
+  const f = await missionFixture(t, { worktree: true });
+  const endpoint = `/api/runs/${f.runId}`;
+  const run = f.app.store.require<Run>('run', f.runId);
+  assert.ok(run.verification && run.worktree?.candidateCommit);
+  const commit = run.worktree.candidateCommit, digest = run.verification.digest;
+  const branch = `refs/heads/yed1z/${run.id}-${commit.slice(0, 12)}`;
+  const checkout = path.join(f.workspace, run.worktree.workspace);
+  function interrupt(kind: 'promotion' | 'cleanup') {
+    const current = f.app.store.require<Run>('run', f.runId);
+    const operationId = id('op');
+    (current.operations ??= []).push({ id: operationId, taskId: id('task'), kind, label: kind,
+      state: 'uncertain', digest, startedAt: now() });
+    if (kind === 'cleanup') current.status = 'succeeded';
+    f.app.store.put('run', current);
+    return operationId;
+  }
+  const reconcile = (operationId: string, outcome: string, executorStopped: boolean) => f.api(endpoint + '/reconcile', {
+    body: { operationId, outcome, executorStopped, note: 'Executor stopped and Git repository inspected.' }
+  });
+
+  const first = interrupt('promotion');
+  assert.equal((await f.api(endpoint + '/promote', { body: { verificationDigest: digest } })).data.code, 'RESOURCE_QUARANTINED');
+  assert.equal((await reconcile(first, 'not_applied', false)).data.code, 'EXECUTOR_STOP_REQUIRED');
+  assert.equal((await reconcile(first, 'applied', true)).data.code, 'WORKTREE_OUTCOME');
+  assert.equal((await reconcile(first, 'not_applied', true)).status, 200);
+  await assert.rejects(gitFixture(f.workspace, 'rev-parse', '--verify', branch));
+
+  const lostReply = interrupt('promotion');
+  await gitFixture(f.workspace, 'update-ref', branch, commit);
+  const recovered = await reconcile(lostReply, 'applied', true);
+  assert.equal(recovered.status, 200, recovered.data.error);
+  assert.equal(recovered.data.worktree.state, 'promoted');
+  assert.equal(recovered.data.worktree.promotedRef, branch);
+  assert.equal(recovered.data.status, 'awaiting_release');
+  assert.equal(recovered.data.operations.at(-1).reconciliation.executorStopped, true);
+  assert.match(recovered.data.operations.at(-1).reconciliation.evidence, new RegExp(commit));
+
+  const lostCleanup = interrupt('cleanup');
+  assert.equal((await f.api(endpoint + '/cleanup', { body: {} })).data.code, 'RESOURCE_QUARANTINED');
+  assert.equal((await reconcile(lostCleanup, 'applied', true)).data.code, 'WORKTREE_OUTCOME');
+  assert.ok((await stat(checkout)).isDirectory());
+  await gitFixture(f.workspace, 'worktree', 'remove', '--', checkout);
+  const removed = await reconcile(lostCleanup, 'applied', true);
+  assert.equal(removed.status, 200, removed.data.error);
+  assert.equal(removed.data.worktree.state, 'removed');
+  assert.equal(removed.data.status, 'succeeded');
+  assert.equal(await gitFixture(f.workspace, 'rev-parse', branch), commit);
 });
 
 test('worktree promotion rejects a conflicting delivery ref and source drift without writing the operator branch', async t => {
@@ -364,7 +417,7 @@ test('worktree promotion rejects a conflicting delivery ref and source drift wit
   assert.equal(await gitFixture(f.workspace, 'status', '--short'), '');
 });
 test('a model’s positive review cannot override failing executable verification',async t=>{
-  const f=await missionFixture(t,{badProduct:true}),run=f.app.store.require<Run>('run',f.runId);assert.equal(run.status,'failed');assert.equal(run.verificationPassed,false);assert.equal(run.releasedAt,undefined);assert.ok(f.app.store.all<Evidence>('evidence').some(e=>e.kind==='review'&&e.ok));assert.ok(f.app.store.all<Evidence>('evidence').some(e=>e.kind==='test'&&!e.ok));assert.equal((await f.api(`/api/runs/${f.runId}/release`,{body:{}})).status,409);await assert.rejects(readFile(path.join(f.workspace,'release.txt')));
+  const f=await missionFixture(t,{badProduct:true}),run=f.app.store.require<Run>('run',f.runId);assert.equal(run.status,'failed');assert.equal(run.verificationPassed,false);assert.equal(run.releasedAt,undefined);assert.ok(f.app.store.all<Evidence>('evidence').some(e=>e.kind==='review'&&e.ok));assert.ok(f.app.store.all<Evidence>('evidence').some(e=>e.kind==='test'&&!e.ok));assert.equal((await f.api(`/api/runs/${f.runId}/release`,{body:{}})).status,409);await assert.rejects(readFile(path.join(f.deploymentDirectory,'release.txt')));
 });
 
 
@@ -546,4 +599,55 @@ test('thread delivery ZIP contains every output revision with original bytes, sk
   f.app.knowledge.removeArtifact(f.alice.user,later.id);
   assert.equal((await f.api(download)).status,409);
   const revised=(await f.api(url)).data;assert.equal(revised.unavailableCount,1);assert.equal(revised.files.length,3);
+});
+
+test('an uncertain workspace blocks a new mission and overlapping aliases after restart while a disjoint RC continues', async t => {
+  const completion: Completion = async request => {
+    const system = request.messages.find(message => message.role === 'system')?.content ?? '';
+    const role = system.match(/Your role: ([a-z]+)/u)?.[1];
+    if (role === 'primary') return result(JSON.stringify({ tasks: [{ id: 'implementation', title: 'Create product', role: 'coder', instruction: 'Write product.ts', dependsOn: [] }] }));
+    if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) return { ...result(''), finishReason: 'tool_calls', toolCalls: [{ id: 'write-product', name: 'write_file', arguments: JSON.stringify({ path: 'product.ts', content: 'export const answer = 42;\n' }) }] };
+    if (role === 'reviewer') return result(JSON.stringify({ approved: true, issues: [], summary: 'Verified RC fixture' }));
+    return result('Implementation finished.');
+  };
+  const f = await fixture(t, { completion });
+  await mkdir(path.join(f.workspace, 'rc-a')); await mkdir(path.join(f.workspace, 'rc-b'));
+  f.project.workspace = 'rc-a'; f.app.store.put('project', f.project);
+  const a = persistedRun(f.project, f.conversation(), f.routes.planner.id);
+  a.spec = f.app.orchestrator.runSpec(f.project); a.status = 'interrupted';
+  a.operations = [{ id: 'lost-effect', taskId: 'old-task', kind: 'command', label: 'Lost command reply', digest: 'a'.repeat(64), state: 'uncertain', startedAt: now() }];
+  f.app.store.put('run', a); await f.close();
+  const app = new Application({ directory: f.directory, config: f.config, complete: completion });
+  try {
+    const conversation = (project: Project) => app.store.put<Conversation>('conversation', { id: id('conv'), ownerId: f.alice.user.id, projectId: project.id, title: 'New RC mission', createdAt: now(), updatedAt: now(), messages: [] });
+    const start = async (project: Project) => {
+      const run = app.orchestrator.start(f.alice.user, conversation(project).id, { text: 'Implement product.ts and verify it', routeId: f.routes.planner.id, mode: 'mission', permissions: { write: true, commands: true }, maxIterations: 1 });
+      await app.orchestrator.idle(run.id); return app.store.require<Run>('run', run.id);
+    };
+    const blocked = await start(f.project);
+    assert.notEqual(blocked.status, 'succeeded'); assert.match(blocked.error ?? '', /quarantena/u); assert.equal(blocked.budget.callsUsed, 0);
+    await assert.rejects(readFile(path.join(f.workspace, 'rc-a/product.ts')));
+    const nested = { ...f.project, id: id('prj'), name: 'Shared module RC A', workspace: 'rc-a/module' }; app.store.put('project', nested);
+    await assert.rejects(app.orchestrator.assertWorkspaceWritable(nested), errorCode('RESOURCE_QUARANTINED'));
+    const other = { ...f.project, id: id('prj'), name: 'Independent RC B', workspace: 'rc-b' }; app.store.put('project', other);
+    const completed = await start(other);
+    assert.equal(completed.status, 'succeeded', completed.error); assert.equal(await readFile(path.join(f.workspace, 'rc-b/product.ts'), 'utf8'), 'export const answer = 42;\n');
+    assert.equal(app.store.require<Run>('run', a.id).operations![0].state, 'uncertain');
+    await assert.rejects(app.orchestrator.reconcile(f.alice.user, a.id, 'lost-effect', 'not_applied', 'Inspected RC A without proof of termination'), errorCode('EXECUTOR_STOP_REQUIRED'));
+    await app.orchestrator.reconcile(f.alice.user, a.id, 'lost-effect', 'not_applied', 'Inspected RC A and confirmed the old executor process group has stopped', true);
+    assert.equal((await start(f.project)).status, 'succeeded');
+  } finally { await app.close(); }
+});
+
+test('release rejects a changed compiled bundle even when source files and Git commit are unchanged', async t => {
+  const f = await missionFixture(t);
+  const run = f.app.store.require<Run>('run', f.runId);
+  assert.ok(run.verification?.artifactDigest);
+  await mkdir(path.join(f.workspace, 'dist')); await writeFile(path.join(f.workspace, 'dist/app.js'), 'unreviewed compiled output');
+  const request = await f.api(`/api/runs/${f.runId}/release`, { body: { verificationDigest: run.verification.digest } });
+  assert.equal(request.status, 202);
+  await f.app.orchestrator.idle(f.runId);
+  const changed = f.app.store.require<Run>('run', f.runId);
+  assert.equal(changed.status, 'interrupted'); assert.equal(changed.verificationPassed, false);
+  await assert.rejects(readFile(path.join(f.deploymentDirectory, 'release.txt')));
 });

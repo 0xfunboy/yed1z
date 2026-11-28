@@ -18,3 +18,11 @@ test('explicit inaccessible routing alternatives remain an error and an empty po
   assert.throws(() => routingPreferences(member, catalog, { fallbackRouteIds: ['private-owner-route'] }), { status: 404, code: 'NOT_FOUND' });
   assert.deepEqual(routingPreferences(member, catalog, { fallbackRouteIds: [] }, { strategy: 'auto', fallbackRouteIds: ['visible-route'] }), { strategy: 'auto', fallbackRouteIds: [] });
 });
+
+test('routing optimization preserves explicit estimates and rejects malformed quality or token budgets',()=>{
+  const preferences={strategy:'auto',fallbackRouteIds:[],optimization:'least-cost',inputTokensEstimate:1000,outputTokensEstimate:500,minimumQualityTier:3};
+  assert.deepEqual(routingPreferences(member,catalog,preferences),preferences);
+  assert.throws(()=>routingPreferences(member,catalog,{optimization:'cheapest-whatever'}),{code:'ROUTING'});
+  assert.throws(()=>routingPreferences(member,catalog,{minimumQualityTier:11}));
+  assert.throws(()=>routingPreferences(member,catalog,{inputTokensEstimate:-1}));
+});

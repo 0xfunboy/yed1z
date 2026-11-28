@@ -33,5 +33,13 @@ export function accountUsage(store:Store,user:User) {
         GROUP BY account, route
         ORDER BY requests DESC, route
     `).all(user.id);
-    return { gateway:rows, conversationTurns:[...turns.values()], missionCalls, legacy };
+    const connectionChecks = store.db.prepare(`
+        SELECT json_extract(data, '$.data.accountId') AS account, json_extract(data, '$.data.routeId') AS route,
+               count(*) AS requests, count(json_extract(data, '$.data.inputTokens')) AS measuredRequests,
+               sum(json_extract(data, '$.data.inputTokens')) AS inputTokens,
+               sum(json_extract(data, '$.data.outputTokens')) AS outputTokens
+        FROM events WHERE owner=? AND json_extract(data, '$.type')='connection.verified'
+        GROUP BY account, route ORDER BY requests DESC, route
+    `).all(user.id);
+    return { gateway:rows, conversationTurns:[...turns.values()], missionCalls, connectionChecks, legacy };
 }

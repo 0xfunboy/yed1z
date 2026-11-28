@@ -11,6 +11,8 @@ import { Scheduler } from './scheduler.ts';
 import { Catalog } from './catalog.ts';
 import { Knowledge } from './knowledge.ts';
 import { Connections } from './connections.ts';
+import { SessionState } from './session-state.ts';
+import { ConnectionHealth } from './connection-health.ts';
 import type { ConnectionInput } from './connection-types.ts';
 import { routingPreferences } from './request-policy.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
@@ -21,16 +23,17 @@ import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
 import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
+import { validateRouteCostEstimate } from './route-cost.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
-import { lifecycleSecret, stopStrataEngine } from './adapters/lifecycle.ts';
+import { lifecycleJournal, reconcileLifecycleOperation, stopLifecycleOperation } from './lifecycle-journal.ts';
 import { isEngineReady } from './adapters/index.ts';
 import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
 
-const VERSION = '1.0.0-rc.1';
+const VERSION = '1.0.0-rc.2';
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
@@ -175,6 +178,7 @@ export class Application {
         this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
         this.scheduler = new Scheduler(this.config.resourceGroups);
         this.catalog = new Catalog(this.store, this.config, this.scheduler);
+        lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);
         this.connections = new Connections(this.catalog);
         this.orchestrator = new Orchestrator({
@@ -249,6 +253,7 @@ export class Application {
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
         const providers = this.store.all<Provider>('provider').filter(p => p.ownerId === user.id || providerIds.has(p.id)).map(p => { const { env, command, args, ...publicProvider } = p; return publicProvider; });
         const models = this.catalog.models(user);
+        const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
         return {
             version: VERSION,
             user,
@@ -257,15 +262,17 @@ export class Application {
             providers,
             accounts,
             models,
+            connectionHealth: new ConnectionHealth(this.catalog).list(user),
             nodes: this.config.nodes.map(n => { const { telemetry, ...visible } = n; return visible; }),
             links: this.catalog.measuredLinks(),
             resourceGroups: this.config.resourceGroups,
             telemetry: [...this.catalog.telemetry.values()],
-            runs: this.store.all<Run>('run').filter(r => r.ownerId === user.id && ids.has(r.projectId)).slice(0, 200),
+            runs: runPage.items,
+            history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
             approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => a.ownerId === user.id),
             memories: this.knowledge.visibleMemories(user, ids),
             artifacts: this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id && ids.has(a.projectId)),
-            evidence: this.store.all<Evidence & { ownerId: string }>('evidence').filter(e => e.ownerId === user.id && ids.has(e.projectId)).slice(0, 1000),
+            evidence: evidencePage.items,
             targets: this.config.targets.map(t => ({
                 id: t.id,
                 label: t.id,
@@ -468,12 +475,42 @@ export class Application {
             json(res, 200, current.appearance);
             return;
         }
+        if (pathname === '/api/me/position' && (method === 'GET' || method === 'PATCH')) {
+            const state = new SessionState(this.store);
+            json(res, 200, method === 'GET' ? state.position(user) ?? null : state.savePosition(user, await body(req)));
+            return;
+        }
         const segments = pathname.split('/').filter(Boolean), key = segments[2];
         const knowledgeSearch = method === 'POST' && segments[1] === 'projects' && segments.length === 5 && segments[3] === 'knowledge' && segments[4] === 'search';
         assert(method === 'GET' || knowledgeSearch || user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può modificare dati.');
 
+        if (segments[1] === 'projects' && segments.length === 5 && segments[3] === 'drafts' && (method === 'GET' || method === 'PUT')) {
+            const state = new SessionState(this.store);
+            json(res, 200, method === 'GET' ? state.draft(user, key, segments[4]) : state.saveDraft(user, key, segments[4], await body(req)));
+            return;
+        }
+
         if (pathname === '/api/usage' && method === 'GET') {
             json(res,200,accountUsage(this.store,user)); return;
+        }
+
+        if (pathname === '/api/lifecycle' && method === 'GET') {
+            operator(user);
+            json(res, 200, lifecycleJournal(this.store).list());
+            return;
+        }
+        if (segments[1] === 'lifecycle' && segments.length === 4 && segments[3] === 'reconcile' && method === 'POST') {
+            operator(user);
+            const input = await body(req);
+            assert(Object.keys(input).every(k => ['outcome', 'note', 'executorStopped'].includes(k)), 400, 'INVALID', 'Riconciliazione non valida.');
+            assert(['completed', 'not_applied', 'rolled_back'].includes(String(input.outcome)), 400, 'INVALID', 'Esito osservato richiesto.');
+            const result = await reconcileLifecycleOperation(this.catalog, key, {
+                outcome: input.outcome as 'completed' | 'not_applied' | 'rolled_back', actorId: user.id,
+                note: str(input.note, 'Evidenza osservata', 4000), executorStopped: input.executorStopped === true
+            }, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(30000)]));
+            this.changed(user);
+            json(res, 200, result);
+            return;
         }
 
         if (pathname === '/api/switch' && method === 'POST') {
@@ -491,9 +528,9 @@ export class Application {
             const controller = new AbortController();
             res.once('close', () => controller.abort());
             const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(600000)]);
-            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs: 10000 });
+            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs: 10000, waitForExternal: true });
             try {
-                if (stopping && stop) await stopStrataEngine(stop,signal,lifecycleSecret(activation?.lifecycleSecretEnv)); else await this.catalog.activate(route.providerId,signal);
+                if (stopping && stop) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id }); else await this.catalog.activate(route.providerId, signal, undefined, { userId: user.id });
                 await this.refreshEngines();
             }
             finally { lease.release(); }
@@ -549,7 +586,7 @@ export class Application {
             const sourceHash = url.searchParams.get('hash') ?? undefined;
             assert(revision === null || /^\d{1,12}$/.test(revision), 400, 'SOURCE', 'Revisione non valida.');
             assert(sourceHash === undefined || /^[a-f0-9]{64}$/.test(sourceHash), 400, 'SOURCE', 'Hash sorgente non valido.');
-            const result = this.knowledge.source(user, key, segments[5], { revision: revision === null ? undefined : Number(revision), sourceHash });
+            const result = this.knowledge.source(user, key, segments[5], { revision: revision === null ? undefined : Number(revision), sourceHash, historical: ['1', 'true'].includes(url.searchParams.get('historical') ?? '') });
             res.setHeader('Cache-Control', 'no-store');
             json(res, 200, result);
             return;
@@ -597,6 +634,39 @@ export class Application {
             return;
         }
 
+        if ((pathname === '/api/runs' || pathname === '/api/evidence') && method === 'GET') {
+            const common = { projectId: url.searchParams.get('projectId') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
+                limit: integer(url.searchParams.get('limit') === null ? undefined : Number(url.searchParams.get('limit')), pathname === '/api/runs' ? 50 : 100, 1, pathname === '/api/runs' ? 200 : 1000) };
+            json(res, 200, pathname === '/api/runs' ? this.store.listRuns(user, { ...common, conversationId: url.searchParams.get('conversationId') ?? undefined }) : this.store.listEvidence(user, { ...common, runId: url.searchParams.get('runId') ?? undefined }));
+            return;
+        }
+        if (segments[1] === 'evidence' && segments.length === 3 && method === 'GET') {
+            json(res, 200, this.store.own<Evidence & { ownerId: string }>(user, 'evidence', key)); return;
+        }
+        if (segments[1] === 'runs' && segments.length === 3 && method === 'GET') {
+            json(res, 200, this.store.own<Run>(user, 'run', key)); return;
+        }
+        if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'context' && method === 'GET') {
+            json(res, 200, this.store.contextManifests(user, key, { includeMessages: url.searchParams.get('includeMessages') === 'true' })); return;
+        }
+        if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'dossier' && method === 'GET') {
+            const run = this.store.own<Run>(user, 'run', key);
+            json(res, 200, { run, contextManifests: this.store.contextManifests(user, key), evidence: this.store.listEvidence(user, { runId: key, limit: 100 }),
+                artifacts: this.store.all<Artifact>('artifact').filter(artifact => artifact.ownerId === user.id && artifact.projectId === run.projectId && artifact.runId === key),
+                verification: run.verification ?? null, sourceMessageId: run.sourceMessageId, parentRunId: run.parentRunId }); return;
+        }
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'checkpoint') {
+            if (method === 'GET') {
+                const revision = url.searchParams.get('revision');
+                json(res, 200, this.store.conversationCheckpoint(user, key, revision === null ? undefined : Number(revision)) ?? null); return;
+            }
+            if (method === 'PUT') {
+                const b = await body(req);
+                assert(Object.keys(b).every(k => ['objective', 'constraints', 'decisions', 'superseded', 'openWork', 'messageIds', 'sourceRefs', 'expectedRevision'].includes(k)), 400, 'CHECKPOINT', 'Campo checkpoint non valido.');
+                assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, 'CHECKPOINT_REVISION', 'Indica la revisione letta prima di salvare.');
+                json(res, 200, this.store.saveConversationCheckpoint(user, key, b as unknown as Parameters<Store['saveConversationCheckpoint']>[2])); return;
+            }
+        }
         if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'events' && method === 'GET') {
             const run = this.store.own<Run>(user, 'run', key);
             this.store.projectFor(user, run.projectId);
@@ -718,7 +788,7 @@ export class Application {
                 const b = await body(req);
                 const outcome = b.outcome;
                 assert(outcome === 'applied' || outcome === 'not_applied' || outcome === 'rolled_back', 400, 'INVALID', 'Esito di riconciliazione non valido.');
-                json(res, 200, this.orchestrator.reconcile(user, key, str(b.operationId, 'Operazione', 120), outcome, str(b.note, 'Evidenza osservata', 12000)));
+                json(res, 200, await this.orchestrator.reconcile(user, key, str(b.operationId, 'Operazione', 120), outcome, str(b.note, 'Evidenza osservata', 12000), b.executorStopped === true));
                 return;
             }
             if (action === 'promote') {
@@ -756,6 +826,44 @@ export class Application {
 
         if (pathname === '/api/connections/options' && method === 'GET') {
             json(res, 200, this.connections.options(user));
+            return;
+        }
+
+        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'POST') {
+            const input = await body(req);
+            assert(Object.keys(input).every(k => k === 'tools'), 400, 'INVALID', 'Opzione di verifica non valida.');
+            assert(input.tools === undefined || typeof input.tools === 'boolean', 400, 'INVALID', 'Verifica strumenti non valida.');
+            const route = this.catalog.resolve(user, key);
+            assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
+            const scope = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(60000)]);
+            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
+            const health = new ConnectionHealth(this.catalog);
+            try {
+                await this.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
+                const result = await this.orchestrator.completion({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
+                    messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
+                    tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
+                    signal: scope, timeoutMs: 45000, onText: () => {} });
+                this.catalog.succeeded(lease.account, result.quota);
+                const validCall = result.toolCalls.some(call => {
+                    try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready'; } catch { return false; }
+                });
+                const usable = Boolean(result.text.trim() || validCall);
+                health.record(lease.route, {
+                    reachability: { state: 'verified', detail: 'Risposta ricevuta dal servizio', source: 'generation' },
+                    identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' },
+                    chat: { state: usable ? 'verified' : 'failed', detail: usable ? 'Generazione verificata' : 'Risposta vuota', source: 'generation' },
+                    ...(input.tools ? { tools: { state: validCall ? 'verified' as const : 'failed' as const, detail: validCall ? 'Tool call con nome e argomenti verificati; nessun effetto eseguito' : 'La richiesta non ha prodotto il tool call richiesto', source: 'generation' as const } } : {}),
+                    metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Il provider non ha riportato token', source: 'generation' }
+                }, user.id);
+                this.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
+                json(res, 200, health.route(lease.route));
+            } catch (error) {
+                const detail = error as { quota?: import('./adapters/types.ts').QuotaObservation };
+                if (detail.quota) this.catalog.quota(lease.account, detail.quota);
+                health.record(lease.route, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' } }, user.id);
+                throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
+            } finally { lease.release(); }
             return;
         }
 
@@ -892,6 +1000,7 @@ export class Application {
                 m.enabled = b.enabled;
                 m.archived = !b.enabled;
             }
+            if (b.routingEstimate !== undefined) { if (b.routingEstimate === null) delete m.routingEstimate; else m.routingEstimate = validateRouteCostEstimate(b.routingEstimate); }
             if (b.contextWindow !== undefined)
                 m.contextWindow = integer(b.contextWindow, 16384, 4096, 2000000);
             if (b.capabilities !== undefined) {
@@ -1069,7 +1178,7 @@ export class Application {
         if (!project.targetId) return;
         const target = this.config.targets.find(t => t.id === project.targetId);
         assert(target, 400, 'TARGET', 'Target sconosciuto.');
-        const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, signal: AbortSignal.timeout(30000), approve: async () => true });
+        const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal: AbortSignal.timeout(30000), approve: async () => true });
         assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
     }
 
@@ -1223,7 +1332,8 @@ export class Application {
         const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
         const created = Math.floor(Date.now() / 1000);
         while (remaining.length) {
-            const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy,
+            const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
+                optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
                 alternativeRouteIds: remaining.slice(1), purpose: 'chat', requiredCapabilities,
                 minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
@@ -1286,7 +1396,7 @@ export class Application {
                         loadingTimer.unref();
                         signal.addEventListener('abort', stopLoadingTimer, { once: true });
                     }
-                }, this.shutdown.signal);
+                }, { userId: user.id }, this.shutdown.signal);
                 stopLoadingTimer();
                 if (repliedLoading) return;
                 signal.throwIfAborted();

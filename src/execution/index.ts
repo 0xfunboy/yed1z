@@ -6,9 +6,12 @@ export { recipeDigest } from './local.ts';
 export { acquireWorkspace } from './leases.ts';
 export { sshArguments, quoteRemote, RemoteExecutionUncertainError } from './remote.ts';
 export { runProcess } from './process.ts';
+export { artifactManifest, stageArtifact } from './artifacts.ts';
+export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceNotQuarantined, WorkspaceQuarantinedError } from '../resource-quarantine.ts';
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
   if(!request.target||!['local','ssh'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
+  if(['prepare','write','command','verify','deploy'].includes(request.operation.kind))await request.assertWritable?.();
   return request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
 }
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});

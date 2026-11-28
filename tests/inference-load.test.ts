@@ -314,3 +314,37 @@ test('a free approved alternative and routes without configured probes perform n
     }
     assert.equal(probes, 1, 'Ordinary inference without configured probes does not make load requests.');
 });
+
+test('opt-in external queue waits for the observed engine without reserving half a route, then admits when free',async t=>{
+  let active=1,reads=0;
+  const url=await http(t,(_req,res)=>{reads++;res.setHeader('content-type','application/json');res.end(JSON.stringify({activeRequests:active,capacity:1}));});
+  const f=await routingFixture(t,url);await f.monitor.refresh(f.config.providers,signal());
+  let queued!:()=>void;const wait=new Promise<void>(r=>queued=r);const notices:any[]=[];
+  const pending=f.router.reserve({user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat',signal:signal(),maxWaitMs:1000,waitForExternal:true,onQueued:event=>{notices.push(event);queued();}});
+  await wait;assert.equal(f.scheduler.snapshot().gpu??0,0);assert.equal(notices[0].positionKnown,false);assert.equal(notices[0].source,'engine');
+  active=0;const lease=await pending;assert.equal(lease.route.id,f.routes.local.id);assert.ok(reads>=2);lease.release();
+});
+
+test('node quarantine and authenticated probes remain distinct from an ordinary external queue',async t=>{
+  const variable='YED1Z_PROBE_TEST_SECRET';process.env[variable]='private-node-probe-token';t.after(()=>{delete process.env[variable];});
+  const url=await http(t,(req,res)=>{assert.equal(req.headers.authorization,'Bearer private-node-probe-token');res.end('{"activeRequests":0,"uncertainRequests":1,"capacity":0}');});
+  const observation=await sampleProviderLoad(target(url,{secretEnv:variable}),signal());
+  assert.equal(observation.uncertainRequests,1);assert.equal(observation.status,'unknown');assert.ok(!JSON.stringify(observation).includes('private-node-probe-token'));
+});
+
+test('external queue honors cancellation and deadline without holding hardware reservations',async t=>{
+  const url=await http(t,(_req,res)=>res.end('{"activeRequests":1,"capacity":1}'));
+  const f=await routingFixture(t,url);await f.monitor.refresh(f.config.providers,signal());
+  const controller=new AbortController();let observed!:()=>void;const queued=new Promise<void>(r=>observed=r);
+  const waiting=f.router.reserve({user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat',signal:controller.signal,maxWaitMs:1000,waitForExternal:true,onQueued:()=>observed()});
+  await queued;controller.abort();await assert.rejects(waiting,{name:'AbortError'});assert.equal(f.scheduler.snapshot().gpu??0,0);
+  await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat',signal:signal(),maxWaitMs:30,waitForExternal:true}),{code:'EXTERNAL_BUSY'});assert.equal(f.scheduler.snapshot().gpu??0,0);assert.equal(f.scheduler.queue.length,0);
+});
+
+test('node uncertainty never enters automatic external retry or silently releases quarantine',async t=>{
+  let requests=0;
+  const url=await http(t,(_req,res)=>{requests++;res.end('{"activeRequests":0,"uncertainRequests":1,"capacity":0}');});
+  const f=await routingFixture(t,url);await f.monitor.refresh(f.config.providers,signal());const before=requests;
+  await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat',signal:signal(),maxWaitMs:1000,waitForExternal:true,onQueued:()=>assert.fail('Uncertainty is not an ordinary queue.')}),{code:'NODE_QUARANTINED'});
+  assert.equal(requests,before);assert.equal(f.scheduler.snapshot().gpu??0,0);
+});

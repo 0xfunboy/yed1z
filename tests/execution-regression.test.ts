@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { execute, artifactManifest, stageArtifact } from '../src/execution/index.ts';
+import { canonicalWorkspaceResource, assertWorkspaceNotQuarantined } from '../src/resource-quarantine.ts';
+import { RunnerJournal } from '../src/execution/runner-journal.ts';
+import type { ExecutionTarget, Operation, ExecutionResult, WorkspaceRevision } from '../src/execution/types.ts';
+import type { Run } from '../src/contracts.ts';
+
+async function fixture(t: test.TestContext) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-execution-rc2-')), workspace = path.join(root, 'workspace'), production = path.join(root, 'production'), state = path.join(root, 'node-state');
+  await mkdir(workspace); await mkdir(production);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const target: ExecutionTarget = { id: 'target', nodeId: 'physical-node', kind: 'local', workspaceRoot: workspace, runnerStateDirectory: state, commands: [
+    { id: 'verify', label: 'Fixture check', verification: true, argv: [process.execPath, '-e', 'console.log("verified")'] },
+    { id: 'publish', label: 'Publish copied artifact', controllerOnly: true, argv: [process.execPath, '-e', 'const f=require("fs"),p=require("path"),d=process.argv[1]; f.copyFileSync("dist/app.js",p.join(d,"app.js")); f.writeFileSync(p.join(d,"identity"),process.env.YED1Z_ARTIFACT_DIGEST)', production] },
+    { id: 'rollback', label: 'Restore previous identity', controllerOnly: true, argv: [process.execPath, '-e', 'require("fs").writeFileSync(require("path").join(process.argv[1],"identity"),process.env.YED1Z_PREVIOUS_ARTIFACT_DIGEST)', production] },
+    { id: 'append', label: 'Non-idempotent append', argv: [process.execPath, '-e', 'require("fs").appendFileSync("effects.txt","effect\\n")'] },
+  ] };
+  const config = path.join(root, 'node.json');
+  const save = async () => writeFile(config, JSON.stringify({ targets: [target] })); await save();
+  const run = (operation: Operation, approve = async () => true) => execute({ target, operation, signal: new AbortController().signal, approve });
+  return { root, workspace, production, state, target, config, save, run };
+}
+async function healthy(t: test.TestContext, f: Awaited<ReturnType<typeof fixture>>, wrongVersion = false) {
+  const server = createServer(async (_req, res) => {
+    const digest = await readFile(path.join(f.production, 'identity'), 'utf8').catch(() => '0'.repeat(64));
+    res.setHeader('X-Yed1z-Artifact', wrongVersion && digest !== '0'.repeat(64) ? 'f'.repeat(64) : digest); res.end('healthy');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  f.target.deployments = [{ id: 'production', label: 'Fixture production', verify: ['verify'], steps: ['publish'], rollback: ['rollback'], artifact: { mode: 'snapshot' }, health: { url: `http://127.0.0.1:${address.port}`, attempts: 1, version: { header: 'X-Yed1z-Artifact' } } }];
+  await mkdir(path.join(f.workspace, 'dist')); await writeFile(path.join(f.workspace, 'dist/app.js'), 'approved-v1');
+}
+
+function runner(f: Awaited<ReturnType<typeof fixture>>, operation: Operation, operationId: string, options: { legacy?: boolean; generation?: number; approve?: boolean } = {}) {
+  const child = spawn(process.execPath, ['src/execution/runner-entry.ts', '--config', f.config, '--target', f.target.id], { cwd: path.resolve(import.meta.dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'] });
+  let buffer = '', stderr = '', result: ExecutionResult | undefined, error: { code?: string; error: string } | undefined; const frames: Record<string, unknown>[] = [];
+  const start = () => child.stdin.write(JSON.stringify({ type: 'start', ...(options.legacy ? {} : { protocol: 2, operationId }), workspace: '.', operation }) + '\n');
+  const completed = new Promise<{ result?: ExecutionResult; error?: { code?: string; error: string }; code: number | null; frames: Record<string, unknown>[] }>((resolve, reject) => {
+    child.on('error', reject); child.stderr.on('data', data => { stderr += data; });
+    child.stdout.on('data', data => {
+      buffer += data.toString(); let newline: number;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const frame = JSON.parse(buffer.slice(0, newline)); buffer = buffer.slice(newline + 1); frames.push(frame);
+        if (frame.type === 'hello') start();
+        else if (frame.type === 'approval') child.stdin.write(JSON.stringify({ type: 'approval', id: frame.id, approved: options.approve !== false }) + '\n');
+        else if (frame.type === 'result') { result = frame.result; child.stdin.end(); }
+        else if (frame.type === 'error') { error = frame; child.stdin.end(); }
+      }
+    });
+    child.on('close', code => { if (code && !error && code !== null) error = { error: stderr }; resolve({ result, error, code, frames }); });
+  });
+  if (options.legacy) start(); else child.stdin.write(JSON.stringify({ type: 'hello', protocol: 2, generation: options.generation ?? 1 }) + '\n');
+  return { child, completed };
+}
+
+test('artifact identity covers dist, build and .next while the source identity stays distinct', async t => {
+  const f = await fixture(t); await writeFile(path.join(f.workspace, 'source.ts'), 'source');
+  for (const folder of ['dist', 'build', '.next']) { await mkdir(path.join(f.workspace, folder)); await writeFile(path.join(f.workspace, folder, 'compiled.js'), 'version-one'); }
+  const before = (await f.run({ kind: 'snapshot' })).data as WorkspaceRevision;
+  for (const folder of ['dist', 'build', '.next']) {
+    await writeFile(path.join(f.workspace, folder, 'compiled.js'), 'tampered');
+    const after = (await f.run({ kind: 'snapshot' })).data as WorkspaceRevision;
+    assert.equal(after.digest, before.digest); assert.notEqual(after.artifactDigest, before.artifactDigest);
+    await writeFile(path.join(f.workspace, folder, 'compiled.js'), 'version-one');
+  }
+});
+
+test('artifact staging excludes credentials, includes generated output and is isolated from later edits', async t => {
+  const f = await fixture(t); await mkdir(path.join(f.workspace, '.next')); await writeFile(path.join(f.workspace, '.next/server.js'), 'bundle'); await writeFile(path.join(f.workspace, '.env'), 'secret');
+  const artifact = await stageArtifact(f.workspace, new AbortController().signal);
+  try {
+    assert.ok(artifact.manifest.entries.some(entry => entry.path === '.next/server.js')); assert.ok(!artifact.manifest.entries.some(entry => entry.path === '.env'));
+    await writeFile(path.join(f.workspace, '.next/server.js'), 'later-edit');
+    assert.equal(await readFile(path.join(artifact.root, '.next/server.js'), 'utf8'), 'bundle');
+    assert.equal((await artifactManifest(artifact.root, new AbortController().signal)).digest, artifact.manifest.digest);
+  } finally { await artifact.dispose(); }
+});
+
+test('a compiled bundle changed before release or during approval cannot be published', async t => {
+  const f = await fixture(t); await healthy(t, f);
+  const revision = (await f.run({ kind: 'snapshot' })).data as WorkspaceRevision;
+  await writeFile(path.join(f.workspace, 'dist/app.js'), 'tampered');
+  const request: Operation = { kind: 'deploy', recipeId: 'production', expectedWorkspaceDigest: revision.digest, expectedArtifactDigest: revision.artifactDigest };
+  let approvals = 0;
+  assert.equal((await f.run(request, async () => { approvals++; return true; })).ok, false); assert.equal(approvals, 0);
+  await writeFile(path.join(f.workspace, 'dist/app.js'), 'approved-v1');
+  assert.equal((await f.run(request, async () => { approvals++; await writeFile(path.join(f.workspace, 'dist/app.js'), 'changed-during-approval'); return true; })).ok, false);
+  assert.equal(approvals, 1); await assert.rejects(readFile(path.join(f.production, 'app.js')));
+});
+
+test('deployment consumes the staged approved bytes even if the original checkout changes during publication', async t => {
+  const f = await fixture(t); await healthy(t, f);
+  f.target.commands.find(item => item.id === 'publish')!.cwd = 'dist';
+  f.target.commands.find(item => item.id === 'publish')!.argv = [process.execPath, '-e', 'const f=require("fs"),p=require("path");f.writeFileSync(process.argv[2],"concurrent-original-edit");f.copyFileSync("app.js",p.join(process.argv[1],"app.js"));f.writeFileSync(p.join(process.argv[1],"identity"),process.env.YED1Z_ARTIFACT_DIGEST)', f.production, path.join(f.workspace, 'dist/app.js')];
+  const revision = (await f.run({ kind: 'snapshot' })).data as WorkspaceRevision;
+  const released = await f.run({ kind: 'deploy', recipeId: 'production', expectedWorkspaceDigest: revision.digest, expectedArtifactDigest: revision.artifactDigest });
+  assert.equal(released.ok, true, released.output);
+  assert.equal(await readFile(path.join(f.production, 'app.js'), 'utf8'), 'approved-v1');
+  assert.equal(await readFile(path.join(f.workspace, 'dist/app.js'), 'utf8'), 'concurrent-original-edit');
+  assert.equal(released.evidence.at(-1)?.healthArtifactDigest, revision.artifactDigest);
+});
+
+test('HTTP 200 reporting a different artifact fails and rollback attests the previous identity', async t => {
+  const f = await fixture(t); await healthy(t, f, true);
+  const released = await f.run({ kind: 'deploy', recipeId: 'production' });
+  assert.equal(released.ok, false); assert.match(released.output, /artifact identity absent or different/);
+  assert.equal(released.evidence.at(-1)?.rollback, 'succeeded'); assert.equal(released.evidence.at(-1)?.rollbackArtifactDigest, '0'.repeat(64));
+});
+
+test('legacy status-only deployment and source-only approval fail before publication', async t => {
+  const f = await fixture(t); await healthy(t, f);
+  delete f.target.deployments![0].health.version;
+  await assert.rejects(f.run({ kind: 'deploy', recipeId: 'production' }), /version/);
+  f.target.deployments![0].health.version = { header: 'X-Yed1z-Artifact' };
+  await assert.rejects(f.run({ kind: 'deploy', recipeId: 'production', expectedWorkspaceDigest: 'a'.repeat(64) }), /no artifact identity/);
+  await assert.rejects(readFile(path.join(f.production, 'app.js')));
+});
+
+test('journal-derived quarantine covers aliases, parent/child and removed directories, keeping other workspaces usable', async t => {
+  const f = await fixture(t); await mkdir(path.join(f.workspace, 'a')); await mkdir(path.join(f.workspace, 'b'));
+  const resource = await canonicalWorkspaceResource(f.target, 'a');
+  const run = { id: 'run-a', spec: { targetId: f.target.id, workspace: 'a', resource }, operations: [{ id: 'op-a', state: 'uncertain', resource }] } as Run;
+  const aliasRoot = path.join(f.root, 'alias'); await symlink(f.workspace, aliasRoot);
+  const alias = { ...f.target, id: 'target-alias', workspaceRoot: aliasRoot };
+  const check = (target: ExecutionTarget, workspace: string) => assertWorkspaceNotQuarantined(target, workspace, [run], id => id === f.target.id ? f.target : undefined);
+  for (const [target, workspace] of [[f.target, '.'], [f.target, 'a'], [alias, 'a/subdirectory']] as const) await assert.rejects(check(target, workspace), { code: 'RESOURCE_QUARANTINED' });
+  await check(f.target, 'b'); await rm(path.join(f.workspace, 'a'), { recursive: true }); await assert.rejects(check(alias, 'a/new'), { code: 'RESOURCE_QUARANTINED' });
+  run.operations![0].state = 'reconciled'; await check(alias, 'a/new');
+});
+
+test('a quarantine appearing during approval is checked again before the write', async t => {
+  const f = await fixture(t); let blocked = false;
+  await assert.rejects(execute({ target: f.target, operation: { kind: 'write', path: 'new.txt', content: 'must-not-appear' }, signal: new AbortController().signal,
+    assertWritable: async () => { if (blocked) throw Object.assign(new Error('quarantine'), { code: 'RESOURCE_QUARANTINED' }); },
+    approve: async () => { blocked = true; return true; },
+  }), { code: 'RESOURCE_QUARANTINED' });
+  await assert.rejects(readFile(path.join(f.workspace, 'new.txt')));
+});
+
+test('node runner refuses legacy mutation before effect and returns a durable completed receipt without re-execution', async t => {
+  const f = await fixture(t);
+  const legacy = await runner(f, { kind: 'command', recipeId: 'append' }, 'legacy', { legacy: true }).completed;
+  assert.equal(legacy.error?.code, 'RUNNER_PROTOCOL_REQUIRED'); await assert.rejects(readFile(path.join(f.workspace, 'effects.txt')));
+  const first = await runner(f, { kind: 'command', recipeId: 'append' }, 'append-once').completed;
+  assert.equal(first.result?.ok, true, first.error?.error);
+  const repeated = await runner(f, { kind: 'command', recipeId: 'append' }, 'append-once').completed;
+  assert.equal(repeated.result?.ok, true); assert.equal(repeated.frames.some(frame => frame.type === 'approval'), false);
+  assert.equal(await readFile(path.join(f.workspace, 'effects.txt'), 'utf8'), 'effect\n');
+  const query = await runner(f, { kind: 'receipt', operationId: 'append-once' }, 'query').completed;
+  assert.equal((query.result?.data as { state: string }).state, 'succeeded');
+  const attested = await runner(f, { kind: 'reconcile_receipt', operationId: 'append-once', outcome: 'applied', executorStopped: true, actorId: 'operator', note: 'Recovered completed receipt after the coordinator lost its reply' }, 'attest-completion').completed;
+  assert.equal(attested.result?.ok, true, attested.error?.error);
+  assert.equal((attested.result?.data as { state: string }).state, 'succeeded');
+  const conflict = await runner(f, { kind: 'write', path: 'different.txt', content: 'no' }, 'append-once').completed;
+  assert.equal(conflict.error?.code, 'RUNNER_ID_CONFLICT'); await assert.rejects(readFile(path.join(f.workspace, 'different.txt')));
+});
+
+test('lost runner result preserves resource admission across processes until termination is reconciled', async t => {
+  const f = await fixture(t);
+  f.target.commands.push({ id: 'slow', label: 'Write then wait', argv: [process.execPath, '-e', 'require("fs").appendFileSync("effects.txt","once\\n");setInterval(()=>{},1000)'] }); await f.save();
+  const active = runner(f, { kind: 'command', recipeId: 'slow' }, 'interrupted');
+  const deadline = Date.now() + 5000;
+  while (!await readFile(path.join(f.workspace, 'effects.txt'), 'utf8').then(() => true).catch(() => false)) { if (Date.now() > deadline) throw new Error('Runner did not enter the fixture.'); await new Promise(resolve => setTimeout(resolve, 10)); }
+  const blocked = await runner(f, { kind: 'command', recipeId: 'append' }, 'other-run').completed;
+  assert.equal(blocked.error?.code, 'RESOURCE_QUARANTINED');
+  const stillLive = await runner(f, { kind: 'reconcile_receipt', operationId: 'interrupted', outcome: 'applied', note: 'I inspected the local fixture', executorStopped: true, actorId: 'operator' }, 'reconcile-live').completed;
+  assert.equal(stillLive.error?.code, 'RUNNER_STILL_RUNNING');
+  active.child.kill('SIGTERM'); await active.completed;
+  const query = await runner(f, { kind: 'receipt', operationId: 'interrupted' }, 'inspect').completed;
+  assert.equal((query.result?.data as { state: string }).state, 'uncertain');
+  const afterRestart = await runner(f, { kind: 'command', recipeId: 'append' }, 'after-restart').completed;
+  assert.equal(afterRestart.error?.code, 'RESOURCE_QUARANTINED');
+  const reconciled = await runner(f, { kind: 'reconcile_receipt', operationId: 'interrupted', outcome: 'applied', note: 'Inspected effects.txt and confirmed runner and child process group stopped', executorStopped: true, actorId: 'operator' }, 'reconcile-stopped').completed;
+  assert.equal(reconciled.result?.ok, true, reconciled.error?.error);
+  assert.equal((await runner(f, { kind: 'command', recipeId: 'append' }, 'new-authorized-operation').completed).result?.ok, true);
+  assert.equal(await readFile(path.join(f.workspace, 'effects.txt'), 'utf8'), 'once\neffect\n');
+});
+
+test('node fencing prevents an old controller generation from dispatching another operation', async t => {
+  const f = await fixture(t), journal = new RunnerJournal(f.state, [f.workspace]);
+  try {
+    const resource = await canonicalWorkspaceResource(f.target, '.');
+    journal.fence(2);
+    assert.throws(() => journal.admit('old-controller', f.target, '.', { kind: 'command', recipeId: 'append' }, resource, 1), { code: 'RUNNER_FENCED' });
+    assert.equal(journal.get('old-controller'), undefined);
+  } finally { journal.close(); }
+});
+
+test('runner SIGKILL cannot release a recorded child process group through a false stop confirmation', async t => {
+  const f = await fixture(t);
+  f.target.commands.push({ id: 'survivor', label: 'Child survives transport process', argv: [process.execPath, '-e', 'require("fs").writeFileSync("started.txt","yes");setInterval(()=>{},1000)'] }); await f.save();
+  const active = runner(f, { kind: 'command', recipeId: 'survivor' }, 'killed-runner'); let group: number | undefined;
+  t.after(() => { active.child.kill('SIGKILL'); if (group) try { process.kill(-group, 'SIGKILL'); } catch {} });
+  const deadline = Date.now() + 5000;
+  while (!await readFile(path.join(f.workspace, 'started.txt'), 'utf8').then(() => true).catch(() => false)) { if (Date.now() > deadline) throw new Error('Fixture did not start.'); await new Promise(resolve => setTimeout(resolve, 10)); }
+  const queried = await runner(f, { kind: 'receipt', operationId: 'killed-runner' }, 'inspect-before-kill').completed;
+  group = (queried.result?.data as { processes: { pid: number }[] }).processes[0].pid;
+  assert.ok(group); active.child.kill('SIGKILL'); await active.completed;
+  const rejected = await runner(f, { kind: 'reconcile_receipt', operationId: 'killed-runner', outcome: 'applied', executorStopped: true, actorId: 'operator', note: 'Runner alone has exited; child still alive' }, 'false-termination').completed;
+  assert.equal(rejected.error?.code, 'RUNNER_STILL_RUNNING');
+  process.kill(-group, 'SIGKILL');
+  const reconciled = await runner(f, { kind: 'reconcile_receipt', operationId: 'killed-runner', outcome: 'applied', executorStopped: true, actorId: 'operator', note: 'Runner and recorded child process group both stopped; file inspected' }, 'true-termination').completed;
+  assert.equal(reconciled.result?.ok, true, reconciled.error?.error);
+});
+
+test('node release persists each step intent/result and the artifact identity before returning', async t => {
+  const f = await fixture(t); await healthy(t, f); await f.save();
+  const deployed = await runner(f, { kind: 'deploy', recipeId: 'production' }, 'journalled-release').completed;
+  assert.equal(deployed.result?.ok, true, deployed.error?.error);
+  const query = await runner(f, { kind: 'receipt', operationId: 'journalled-release' }, 'inspect-release').completed;
+  const receipt = query.result?.data as { state: string; steps: { id: string; state: string; startedAt: string; finishedAt: string }[]; result: ExecutionResult; processes: { pid: number; closedAt?: string }[] };
+  assert.equal(receipt.state, 'succeeded'); assert.equal(receipt.steps.length, 1); assert.equal(receipt.steps[0].id, 'deploy:0:publish'); assert.equal(receipt.steps[0].state, 'succeeded');
+  assert.ok(receipt.steps[0].startedAt <= receipt.steps[0].finishedAt);
+  assert.ok(receipt.processes.length >= 2); assert.ok(receipt.processes.every(item => item.closedAt));
+  assert.equal(receipt.result.evidence.at(-1)?.artifactDigest, receipt.result.evidence.at(-1)?.healthArtifactDigest);
+});
