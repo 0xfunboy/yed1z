@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   // <define:__YED1Z_MANUAL_API__>
-  var define_YED1Z_MANUAL_API_default = { "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Corpo con token. Accetta anche key o l\u2019alias storico admin_key. Restituisce {ok,user} e cookie di sessione per 12 ore. Le chiavi errate ripetute attivano la limitazione per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare memberIds, targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "messageId ed eventuale title. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true } };
+  var define_YED1Z_MANUAL_API_default = { "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Corpo con token. Accetta anche key o l\u2019alias storico admin_key. Restituisce {ok,user} e cookie di sessione per 12 ore. Le chiavi errate ripetute attivano la limitazione per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare memberIds, targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "messageId ed eventuale title. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true } };
 
   // web/en.json
   var en_default = {
@@ -1066,7 +1066,12 @@
     "Modello selezionato \xB7 Account {0}": "Selected model \xB7 Account {0}",
     "Il modello selezionato non \xE8 disponibile in questa conversazione.": "The selected model is unavailable in this conversation.",
     "1 modello": "1 model",
-    "1 account abilitato": "1 eligible account"
+    "1 account abilitato": "1 eligible account",
+    "Modelli per task": "Task models",
+    "Assegnato dal planner": "Assigned by planner",
+    "Modelli per task \xB7 {0}": "Task models \xB7 {0}",
+    "La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo.": "This mission requires a reviewer that can read the workspace. Antigravity is configured for chat or development.",
+    "Imposta il revisore in Agenti": "Set the reviewer in Agents"
   };
 
   // web/language.ts
@@ -2221,6 +2226,23 @@
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
     },
     {
+      id: "task-models",
+      group: "mission",
+      image: "task-models",
+      title: c("Scegliere i modelli per task", "Choose models for each task"),
+      destination: "agents",
+      action: c("Apri Agenti", "Open Agents"),
+      keywords: "pool planner autorizzati sviluppatore ricercatore modelli per task",
+      summary: c("Il progetto definisce quali modelli il planner pu\xF2 assegnare agli incarichi di sviluppo e ricerca.", "The project controls which models its planner may assign to development and research tasks."),
+      steps: [
+        c("In Agenti apri Modelli per task. Spunta i modelli consentiti per ogni ruolo e salva il progetto.", "Open Task models in Agents. Select the models allowed for each role and save the project."),
+        c("Allega il piano alla missione. Se due incarichi richiedono modelli diversi, descrivi nel piano i requisiti di ciascuno.", "Attach the plan to the mission. If two tasks call for different models, describe their requirements in the plan."),
+        c("Apri il dettaglio del task per vedere il modello assegnato e il tentativo eseguito. Le scritture sullo stesso workspace avvengono in sequenza.", "Open a task to see its assigned model and actual attempt. Writes to the same workspace run in sequence.")
+      ],
+      caption: c("Le scelte valgono per questo progetto. Ogni ruolo conserva il suo modello predefinito.", "These choices apply to this project. Each role keeps its default model."),
+      check: c("L\u2019assegnazione rimane consultabile nel piano della missione. Il coordinator verifica accesso, target e capacit\xE0 prima dell\u2019esecuzione.", "The mission plan retains the assignment. The coordinator checks access, target and capabilities before execution.")
+    },
+    {
       id: "agents",
       group: "mission",
       title: c("Assegnare e seguire gli agenti", "Assign and follow agents"),
@@ -2231,6 +2253,7 @@
       summary: c("I ruoli stabiliscono chi pianifica, scrive e revisiona. Ogni task conserva la rotta effettivamente usata e i propri eventi.", "Roles determine who plans, writes and reviews. Each task records the route actually used and its own events."),
       steps: [
         c("Nelle impostazioni del progetto assegna orchestratore, coder e reviewer compatibili. In Agenti controlla la configurazione del progetto e scegli la missione che vuoi seguire.", "Assign compatible orchestrator, coder and reviewer routes in project settings. In Agents review the project team and select the mission to follow."),
+        c("In Agenti \u2192 Modelli per task autorizza i modelli di Sviluppatore e Ricercatore. Per esempio, abilita Qwen per scrivere il codice e Flash per analizzare la documentazione se entrambi sono disponibili nei rispettivi ruoli. Salva il progetto. Il planner sceglie per ogni task oppure usa il modello predefinito del ruolo.", "In Agents \u2192 Task models, authorize models for Developer and Researcher. For example, allow Qwen to write code and Flash to analyze documentation if available for those roles. Save the project. The planner chooses per task or uses the role default."),
         c("Apri un task per leggere obiettivo, dipendenze, modello, account e stato. Le deleghe rispecchiano il piano deciso per la missione. Una chat semplice pu\xF2 terminare con una sola risposta diretta.", "Open a task to see its objective, dependencies, model, account and state. Delegation follows the mission plan. A simple chat may complete with one direct answer."),
         c("Usa i controlli disponibili sul task per inviare istruzioni, sospendere o scegliere una rotta compatibile; usa i controlli di missione per guidare l\u2019intera squadra. Controlla il nuovo stato nel registro.", "Use the task controls to send instructions, pause or choose a compatible route. Use mission controls to steer the whole team. Check the new state in the journal.")
       ],
@@ -2375,6 +2398,7 @@
 
   // web/manual.ts
   var callouts = {
+    "task-models": [[10, 44, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [9, 80, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [81, 93, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
     picker: [[86, 25, ["Cerca il modello o uno dei tag.", "Search for a model or tag."]], [48, 43, ["Controlla quanti account hanno quota verificata, stimata o ignota.", "Check how many accounts have observed, estimated or unknown quota."]], [6, 96, ["Salva il modello anche per le prossime conversazioni del progetto.", "Save the model for future conversations in this project."]]],
     quota: [[25, 24, ["Scegli il modello da configurare.", "Choose the model to configure."]], [70, 33, ["Controlla unit\xE0 e orario della misura del provider.", "Check the units and time of the provider reading."]], [78, 59, ["Configura priorit\xE0, riserva e scadenza della stima.", "Set priority, reserve and estimate expiry."]]],
     models: [[24, 24, ["Cerca per nome, ID, account o capacit\xE0.", "Search by name, ID, account or capability."]], [84, 43, ["Aggiorna il catalogo del singolo account.", "Refresh this specific account\u2019s catalog."]], [84, 85, ["Scegli l\u2019azione supportata dalla rotta.", "Choose the action supported by this route."]]],
@@ -3447,6 +3471,83 @@
     }).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
   }
 
+  // web/task-model-pool.ts
+  function taskModelPoolEditor(doc, initial, english, choicesFor) {
+    const say = (it, en) => english ? en : it;
+    const root = doc.createElement("details");
+    root.className = "advanced task-model-pool";
+    const summary = doc.createElement("summary");
+    summary.textContent = say("Modelli per task", "Task models");
+    const help = doc.createElement("p");
+    help.className = "fine-print";
+    help.textContent = say(
+      "Per ogni task il planner pu\xF2 scegliere uno dei modelli autorizzati per quel ruolo. Se omette la scelta, viene usato il modello predefinito del ruolo.",
+      "For each task the planner can choose one of the models authorized for that role. If it omits the choice, the role default is used."
+    );
+    const groups2 = doc.createElement("div");
+    groups2.className = "task-model-pool-groups";
+    root.append(summary, help, groups2);
+    const selected = { coder: new Set(initial?.coder), researcher: new Set(initial?.researcher) };
+    const dirty = /* @__PURE__ */ new Set();
+    function refresh() {
+      groups2.replaceChildren();
+      for (const role of ["coder", "researcher"]) {
+        const field = doc.createElement("fieldset");
+        field.dataset.taskPoolRole = role;
+        const legend = doc.createElement("legend");
+        legend.textContent = role === "coder" ? say("Sviluppatore", "Developer") : say("Ricercatore", "Researcher");
+        const count = doc.createElement("output");
+        count.setAttribute("aria-live", "polite");
+        const list = doc.createElement("div");
+        list.className = "task-model-pool-list";
+        field.append(legend, count, list);
+        const ids = selected[role], represented = /* @__PURE__ */ new Set();
+        const choices = choicesFor(role);
+        const sync = () => {
+          count.textContent = ids.size + " / 16";
+          for (const input of list.querySelectorAll("input")) input.disabled = !input.checked && (ids.size >= 16 || input.dataset.withdrawn === "true");
+        };
+        const add = (title, id, aliases, withdrawn = false) => {
+          const input = doc.createElement("input");
+          input.type = "checkbox";
+          input.value = id;
+          input.checked = aliases.some((alias) => ids.has(alias));
+          if (withdrawn) input.dataset.withdrawn = "true";
+          const label = doc.createElement("label");
+          label.append(input, doc.createTextNode(title));
+          list.append(label);
+          input.addEventListener("change", () => {
+            dirty.add(role);
+            for (const alias of aliases) ids.delete(alias);
+            if (input.checked) ids.add(id);
+            sync();
+          });
+        };
+        for (const choice of choices) {
+          for (const id of choice.ids) represented.add(id);
+          add(choice.label, choice.model.id, choice.ids);
+        }
+        for (const saved of ids) {
+          if (!represented.has(saved)) add(say("Modello precedentemente autorizzato, ora non disponibile", "Previously authorized model, now unavailable"), saved, [saved], true);
+        }
+        if (!list.childElementCount) list.textContent = say("Nessun modello compatibile con il target selezionato.", "No compatible model for the selected target.");
+        groups2.append(field);
+        sync();
+      }
+    }
+    refresh();
+    return {
+      root,
+      refresh,
+      changes() {
+        if (!dirty.size) return;
+        const patch = {};
+        for (const role of dirty) patch[role] = Array.from(selected[role]);
+        return patch;
+      }
+    };
+  }
+
   // web/catalog-source.ts
   function catalogSource(provider, nodes) {
     if (!provider) return "";
@@ -4186,7 +4287,7 @@
           for (const c2 of removed) this.forgetConversation(c2);
           const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
           this.data = data;
-          if (previousRuns) this.updateDeliveryNotices(previousRuns, data.runs);
+          if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
           if (wasGuest && data.user.id !== "guest") {
             this.view = "control";
@@ -5051,6 +5152,22 @@
       const selected = this.q("#mode-select").value;
       return classifyRequest(this.q("#message-input").value, { mode: selected === "steer" ? "auto" : selected, attachmentCount: this.selectedAttachments.length });
     }
+    needsControlledReviewer(primary) {
+      if (!this.data?.workbenchFeatures?.isolatedAntigravityText) return false;
+      const reviewer = this.route(this.project?.routes.reviewer || primary.id);
+      const source = this.provider(reviewer?.providerId);
+      if (!reviewer || source?.kind !== "antigravity") return false;
+      const policy = this.routing;
+      if (policy.strategy === "pinned") return true;
+      return !this.data.models.some((route) => {
+        const provider = this.provider(route.providerId);
+        const account = this.account(route.accountId);
+        if (!provider?.enabled || !account || account.providerId !== provider.id || account.status === "error") return false;
+        if (!this.usableRoute(route, false, false) || !this.routeCompatible(route)) return false;
+        if (route.capabilities.length && !route.capabilities.includes("chat")) return false;
+        return policy.accountSelection === "same-model" ? modelIdentity(route, provider) === modelIdentity(reviewer, source) : policy.fallbackRouteIds.includes(route.id);
+      });
+    }
     composerBlocker(intent, guide) {
       if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
@@ -5069,6 +5186,12 @@
       if (!route || !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
       if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
       if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
+      if (intent.mode === "mission" && this.needsControlledReviewer(route)) {
+        return { text: this.t("La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo."), label: this.t("Imposta il revisore in Agenti"), action: () => {
+          this.setView("agents");
+          this.root.querySelector("#agent-pick-reviewer")?.focus();
+        } };
+      }
       if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
       const currentProvider = this.provider(route.providerId);
       const familyIsCompatible = this.routing.accountSelection === "same-model" && currentProvider && this.data?.models.some((other) => {
@@ -5176,6 +5299,7 @@
       const targetConfig = this.data?.targets.find((item) => item.id === (run.spec?.targetId ?? this.project?.targetId));
       const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
       for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
+      if (task.plannerModel) meta.append(this.el("dt", "", this.t("Assegnato dal planner")), this.el("dd", "", task.plannerModel.label));
       target.append(meta);
       if (task.routing) {
         const decision = task.routing;
@@ -6262,6 +6386,45 @@
         page.append(section);
       }
     }
+    taskPoolChoices(role, targetId) {
+      if (!this.data) return [];
+      const local = this.data.targets.some((target) => target.id === targetId && target.kind === "local");
+      const routes = this.data.models.filter((route) => {
+        if (!this.usableRoute(route, role === "coder", false) || this.account(route.accountId)?.status === "error") return false;
+        const kind = this.provider(route.providerId)?.kind;
+        const native = kind === "codex" || kind === "antigravity";
+        if (native) return local && !["", "current", "default"].includes(route.model.toLowerCase());
+        return route.capabilities.includes("chat") || role === "researcher" && !route.capabilities.length;
+      });
+      return modelChoices(this.data, routes, () => true);
+    }
+    editTaskModelPool(project) {
+      if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
+      const { dialog, body } = this.modal(this.t("Modelli per task"), project.name);
+      const pool = taskModelPoolEditor(this.document, project.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId));
+      pool.root.open = true;
+      pool.root.querySelector("summary").hidden = true;
+      const form = this.el("form");
+      const save = this.el("button", "button primary full", this.t("Salva progetto"));
+      save.type = "submit";
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      error.setAttribute("role", "alert");
+      form.append(pool.root, error, save);
+      body.append(form);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.formAction(save, error, async () => {
+          const taskModelPool = pool.changes();
+          if (taskModelPool) {
+            await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}`, { taskModelPool });
+            await this.refresh();
+          }
+          dialog.close();
+        });
+      });
+      (pool.root.querySelector("input:enabled") ?? save).focus();
+    }
     renderAgents(page) {
       const project = this.project;
       if (!project) {
@@ -6274,6 +6437,9 @@
         project.name,
         this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book" })
       ));
+      if (this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool) {
+        page.append(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { className: "button small subtle", icon: "settings" }));
+      }
       const grid = this.el("div", "agent-roster");
       for (const [role, icon, description] of [
         ["primary", "layers", "Pianifica il lavoro e coordina la squadra."],
@@ -6289,6 +6455,11 @@
         const model = this.route(project.routes[role]);
         if (model) card.append(this.el("strong", "agent-model", model.label));
         else card.append(this.el("span", "agent-unassigned", this.t("Nessun modello assegnato")));
+        if (role === "coder" || role === "researcher") {
+          const authorized = new Set(project.taskModelPool?.[role]);
+          const listed = this.taskPoolChoices(role, project.targetId).filter((choice) => choice.ids.some((id) => authorized.has(id))).map((choice) => choice.label);
+          if (listed.length) card.append(this.el("p", "fine-print", this.t`Modelli per task · ${listed.join(", ")}`));
+        }
         if (this.canConfigureTeam()) {
           const choices = this.data.models.filter((m) => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
           const editKey = project.id + ":" + role;
@@ -6880,6 +7051,11 @@
       }
       const members = this.input("text", project?.memberIds.join(", ") ?? "", this.t("ID utenti separati da virgola"));
       if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) advanced.append(this.field(this.t("Membri del progetto"), members, this.t("I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.")));
+      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, project?.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value)) : void 0;
+      if (pool) {
+        form.append(pool.root);
+        target.addEventListener("change", pool.refresh);
+      }
       form.append(advanced);
       const submit = this.el("button", "button primary full", project ? this.t("Salva progetto") : this.t("Crea progetto"));
       submit.type = "submit";
@@ -6893,6 +7069,8 @@
           const routes = { primary: primary.value };
           for (const [role, input] of Object.entries(roleInputs)) routes[role] = input.value;
           const value = { name: name.value.trim(), description: description.value.trim(), routes, routing };
+          const poolChange = pool?.changes();
+          if (poolChange) value.taskModelPool = poolChange;
           if (this.operator) {
             value.targetId = target.value;
             value.workspace = workspace.value.trim();
@@ -7724,28 +7902,42 @@
     updateDeliveryNotices(previous, current) {
       const verified = (run) => run.mode === "mission" && run.verificationPassed === true && (run.status === "succeeded" || run.status === "awaiting_release") && !!run.verification?.outputFiles?.length;
       const notices = this.q("#toasts");
-      for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
-        if (!current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run))) notice.remove();
-      }
       const before = new Map(previous.map((run) => [run.id, run]));
-      for (const run of current) {
-        if (!verified(run)) continue;
+      const durable = this.data?.pendingDeliveries;
+      const rows = durable ?? current.filter((run) => {
+        if (!verified(run)) return false;
         const last = before.get(run.id);
-        if (last ? verified(last) : !this.events.some((event) => event.runId === run.id && event.type === "verification.recorded")) continue;
-        if (Array.from(notices.children).some((notice2) => notice2.dataset.deliveryNotice === run.id)) continue;
+        return last ? !verified(last) : this.events.some((event) => event.runId === run.id && event.type === "verification.recorded");
+      }).map((run) => ({ runId: run.id, projectId: run.projectId, goal: run.goal, digest: run.verification.digest }));
+      for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
+        const keep = durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run));
+        if (!keep) notice.remove();
+      }
+      const epoch = this.identityEpoch;
+      for (const row of rows) {
+        if (Array.from(notices.children).some((el) => el.dataset.deliveryNotice === row.runId)) continue;
         const notice = this.el("div", "toast delivery-notice");
-        notice.dataset.deliveryNotice = run.id;
-        const project = this.data?.projects.find((project2) => project2.id === run.projectId);
-        notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, run.goal].filter(Boolean).join(" \xB7 ")));
-        const actions = this.el("div", "row");
-        actions.append(
-          this.button(this.t("Apri consegna"), () => {
-            notice.remove();
+        notice.dataset.deliveryNotice = row.runId;
+        notice.dataset.digest = row.digest;
+        const project = this.data?.projects.find((project2) => project2.id === row.projectId);
+        notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, row.goal].filter(Boolean).join(" \xB7 ")));
+        const finish = async (open) => {
+          const run = open && (this.data?.runs.find((run2) => run2.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)));
+          if (epoch !== this.identityEpoch || this.disposed) return;
+          if (durable) await this.api.request("POST", "/api/me/deliveries/" + encodeURIComponent(row.runId) + "/read", { digest: row.digest });
+          if (epoch !== this.identityEpoch || this.disposed) return;
+          notice.remove();
+          if (run) {
             this.openRun(run, "control");
             this.setTeamDrawer(false);
             this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
-          }, { className: "button small" }),
-          this.button(this.t("Chiudi"), () => notice.remove(), { className: "text-button small" })
+          }
+          if (durable) this.scheduleRefresh();
+        };
+        const actions = this.el("div", "row");
+        actions.append(
+          this.button(this.t("Apri consegna"), () => finish(true), { className: "button small" }),
+          this.button(this.t("Chiudi"), () => finish(false), { className: "text-button small" })
         );
         notice.append(actions);
         notices.append(notice);

@@ -1518,6 +1518,8 @@ var RouteRouter = class {
     if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita per questo account e modello.", "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
+    if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
+      return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
     if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
     if (this.catalog.config.isolatedAntigravityText && provider.kind === "antigravity" && options.purpose && !["chat", "primary", "coder"].includes(options.purpose))
       return deny("READ_ONLY_UNSUPPORTED", "Il revisore e il ricercatore richiedono una rotta con accesso controllato al workspace.");
