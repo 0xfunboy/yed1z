@@ -128,6 +128,12 @@ TypeScript MIT di HaloForge / yed1z Unified 0.2.0. La licenza e la provenienza s
 incluse in quella directory. Non è stato incorporato codice di OpenCode, Pi,
 Goose o DeepSeek Harness.
 
+### Antigravity come orchestratore testuale su Linux
+
+Il flag opzionale `isolatedAntigravityText` abilita la chat e la pianificazione testuale per operatori con un target locale. Il coordinator passa il prompt e gli allegati selezionati a una sessione ACP nuova. La CLI usa la credenziale ufficiale del profilo scelto. Un namespace Bubblewrap le assegna un workspace vuoto montato in sola lettura, una home temporanea e una rete privata. Un proxy collega esclusivamente le destinazioni TLS dei servizi ufficiali configurate nell’adapter. Il coordinator rifiuta le richieste di strumenti in questa sessione. Una configurazione o una credenziale incompatibile causa un errore esplicito.
+
+Il coder Antigravity conserva il percorso di scrittura autorizzato nel worktree. Per revisione e lettura diretta dei sorgenti assegna un modello con gli strumenti workspace appropriati. La prova ripetibile del confine è in `tests/antigravity-text.test.ts`.
+
 ## Telemetria multi-macchina
 
 `collectLocalTelemetry()` è una sonda TypeScript una tantum, eseguibile dal runner

@@ -1,3 +1,4 @@
+import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
@@ -37,6 +38,7 @@ interface Active {
     promise: Promise<void>;
 }
 interface TaskControl {
+    initialAdmission?: AbortController;
     controller: AbortController;
     requested?: 'pause' | 'cancel';
 }
@@ -78,9 +80,14 @@ export class Orchestrator {
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
-        const project = this.store.projectFor(user, conversation.projectId);
-        const routeId = input.routeId || conversation.routeId || project.routes.primary || '';
-        const route = routeId ? this.catalog.models(user).find(model => model.id === routeId) : undefined;
+        const storedProject = this.store.projectFor(user, conversation.projectId);
+        const models = this.catalog.models(user);
+        const project = personalProjectModels(this.catalog, user, storedProject, models, input.routing ?? storedProject.routing);
+        const familyRequested = input.routing ? input.routing.accountSelection === 'same-model' :
+            (conversation.accountSelection ?? storedProject.routing?.accountSelection) === 'same-model';
+        const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
+        const routeId = input.routeId || savedRouteId || project.routes.primary || '';
+        const route = models.find(model => model.id === routeId);
         const text = str(input.text, 'Messaggio', conversationMessageChars(route?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
@@ -89,13 +96,19 @@ export class Orchestrator {
             const artifact = this.store.own<{ id: string; ownerId: string; projectId: string }>(user, 'artifact', key);
             assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
         }
-        const routing = intent.service ? undefined : routingPreferences(user, this.catalog, input.routing, project.routing);
+        let defaultRouting = project.routing;
+        if (conversation.accountSelection && (!input.routeId || input.routeId === savedRouteId)) {
+            defaultRouting = conversation.accountSelection === 'pinned'
+                ? {strategy:'pinned', fallbackRouteIds:[]}
+                : {...project.routing, strategy:'auto', accountSelection:'same-model', fallbackRouteIds:[]};
+        }
+        const routing = intent.service ? undefined : routingPreferences(user, this.catalog, input.routing, defaultRouting);
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
             assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
             assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
             assert(route, 404, 'NOT_FOUND', 'Modello non disponibile.');
-            if (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length) this.catalog.resolve(user, routeId);
+            if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
         }
         if (intent.mode === 'mission') {
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
@@ -113,11 +126,14 @@ export class Orchestrator {
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: input.maxParallel ?? 3,
-            budget: { maxModelCalls: intent.mode === 'chat' ? 1 + (routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS, routing.fallbackRouteIds.length) : 0) : 48, maxOutputTokens: intent.mode === 'chat' ? 4096 : 64000, callsUsed: 0, outputTokensUsed: 0 },
+            budget: { maxModelCalls: intent.mode === 'chat' ? 1 + (routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : 48, maxOutputTokens: intent.mode === 'chat' ? 4096 : 64000, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: input.permissions?.write === true, commands: input.permissions?.commands === true, deploy: input.permissions?.deploy === true },
             createdAt: now(), updatedAt: now()
         };
-        if (routeId && intent.kind !== 'service') conversation.routeId = routeId;
+        if (routeId && intent.kind !== 'service') {
+            conversation.routeId = routeId;
+            conversation.accountSelection = routing?.strategy === 'pinned' ? 'pinned' : routing?.accountSelection;
+        }
         conversation.updatedAt = now();
         if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
             conversation.title = text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
@@ -331,7 +347,7 @@ export class Orchestrator {
                 run.status = 'planning';
                 run.phase = `Piano e assegnazioni · ciclo ${run.iteration + 1}/${run.maxIterations}`;
                 let planner = run.tasks.find(t => t.id === checkpoint.plannerTaskId);
-                const coordinatorPlans = this.antigravityRoute(run.routeId);
+                const coordinatorPlans = !this.config.isolatedAntigravityText && this.antigravityRoute(run.routeId);
                 if (coordinatorPlans && !planner) {
                     const output = serialDeliveryPlan(run.goal, needsFiles, feedback);
                     const coderRoute = project.routes.coder ?? run.routeId;
@@ -435,7 +451,7 @@ export class Orchestrator {
                     continue;
                 throw error;
             }
-            if (!review.evidenceIds.length) this.evidence(run, review, 'review', 'Revisione del codice', assessment.approved, reviewResult);
+            if (!review.evidenceIds.some(id => this.store.get<Evidence>('evidence', id)?.kind === 'review')) this.evidence(run, review, 'review', 'Revisione del codice', assessment.approved, reviewResult);
             if (!assessment.approved) {
                 feedback = 'Reviewer found these issues:\n' + assessment.issues.join('\n');
                 if (run.iteration + 1 < run.maxIterations)
@@ -616,17 +632,20 @@ export class Orchestrator {
             signal.throwIfAborted();
             const retrievalMs = Date.now() - contextStarted;
             const localTarget = project.targetId ? this.config.targets.find(t => t.id === project.targetId) : undefined;
-            const initialRouteId = task.routeId;
-            const selectRoute = async (preferredRouteId: string, allowFallback: boolean, httpAlternatives?: string[]) => {
+            let initialRouteId = task.routeId;
+            let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
+            const exhaustedAccounts = new Set<string>();
+            const selectRoute = async (preferredRouteId: string, allowFallback: boolean, httpAlternatives?: string[], admissionSignal = signal) => {
                 const result = await router.reserve({
                     user, preferredRouteId, originalRouteId:initialRouteId,
-                    alternativeRouteIds: httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
-                    strategy: allowFallback ? run.routing?.strategy ?? 'pinned' : 'pinned',
+                    accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
+                    alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+                    strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
                     purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
                     nativeAllowed: !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
                     minimumContextTokens: estimateTokens(task.instruction) + 1500,
                     priority: run.mode === 'chat' ? 'interactive' : 'normal',
-                    maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === 'chat' ? 8000 : 30000), signal,
+                    maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
                     onQueued: wait => {
                         task.status = 'queued';
                         run.phase = `Attesa modello · posizione ${wait.position}. Puoi interrompere o scegliere un’alternativa.`;
@@ -634,20 +653,40 @@ export class Orchestrator {
                         this.emit(run, 'route.queued', run.phase, { ...wait }, task.id);
                     }
                 });
+                if (admissionSignal.aborted) {
+                    result.release();
+                    admissionSignal.throwIfAborted();
+                }
                 queueMs += result.waitMs;
                 task.status = 'running';
                 task.routeId = result.route.id;
                 const attempt = task.attempts?.at(-1);
                 if (attempt) attempt.routeId = result.route.id;
-                if (allowFallback) task.routing = { requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason };
+                if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason };
                 run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
                 this.store.put('run', run);
                 this.emit(run, 'route.selected', result.reason, { ...task.routing }, task.id);
                 return result;
             };
-            reservation = await selectRoute(task.routeId, true);
+            const control = this.taskControls.get(task.id);
+            // Changing a queued task cancels only its initial scheduler wait.
+            // After dispatch each tool round retains the same concrete account.
+            while (!reservation) {
+                const admission = new AbortController();
+                if (control) control.initialAdmission = admission;
+                try {
+                    reservation = await selectRoute(initialRouteId, true, undefined, AbortSignal.any([signal, admission.signal]));
+                } catch (error) {
+                    if (!admission.signal.aborted || signal.aborted) throw error;
+                    initialRouteId = task.routeId;
+                    family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
+                } finally {
+                    if (control) control.initialAdmission = undefined;
+                }
+            }
             let { route, provider, account, connection, secret } = reservation;
-            if (run.mode === 'mission' && provider.kind === 'antigravity') {
+            const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary');
+            if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
                 assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
                 assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
             }
@@ -657,6 +696,7 @@ export class Orchestrator {
             const compileForRoute = (chosen: typeof route) => {
                 const instructions = [SYSTEM, `Your role: ${task.role}.`];
                 if (run.mode === 'chat') instructions.push('Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
+                if (isolatedText) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
                 if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
                 else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
                 if (run.mode === 'mission' && provider.kind === 'codex') instructions.push('For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.');
@@ -718,9 +758,9 @@ export class Orchestrator {
                 } : undefined;
                 // A raw ACP chat can access the workspace despite a read-only prompt.
                 // A mission already owns its workspace for the duration of the run.
-                const unlockChat = run.mode === 'chat' && provider.kind === 'antigravity' ? await this.acquireGitGuardedWorkspace(project, signal, false) : undefined;
+                const unlockChat = !isolatedText && run.mode === 'chat' && provider.kind === 'antigravity' ? await this.acquireGitGuardedWorkspace(project, signal, false) : undefined;
                 try {
-                    const result = await runNativeAgent({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: a => {
+                    const result = await runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: a => {
                         if (readOnly && (a.kind === 'write' || a.kind === 'command')) return Promise.resolve(false);
                         if ((a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands)) {
                             this.emit(run, 'approval.granted', a.title, {kind:a.kind,source:'run-grant'}, task.id);return Promise.resolve(true);
@@ -793,7 +833,6 @@ export class Orchestrator {
             let output = '', last: Metrics | undefined;
             const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
             let completeUsage = true;
-            const exhaustedAccounts = new Set<string>();
             let reselections = 0;
             for (let round = 0; round < 10; round++) {
                 signal.throwIfAborted();
@@ -826,12 +865,16 @@ export class Orchestrator {
                 catch (error) {
                     const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
                     if (observation?.quota) this.catalog.quota(account, observation.quota);
-                    if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== 'auto' || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                    if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
                     exhaustedAccounts.add(account.id);
                     if (!observation.quota) this.catalog.quota(account, { state: 'limited', source: 'provider-headers', observedAt: now() });
                     const original = this.store.require<ModelRoute>('model', initialRouteId);
                     const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
-                    fallbackRouteIds = [...new Set([initialRouteId, ...run.routing.fallbackRouteIds])].filter(key => available.has(key));
+                    const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter(model => {
+                        const kind = this.store.require<Provider>('provider', model.providerId).kind;
+                        return kind !== 'antigravity' && kind !== 'codex';
+                    }).map(model => model.id) : [...new Set([initialRouteId, ...(run.routing?.fallbackRouteIds ?? [])])];
+                    fallbackRouteIds = permitted.filter(key => available.has(key));
                     if (!fallbackRouteIds.length) throw error;
                     this.emit(run, 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
                 }
@@ -1235,7 +1278,27 @@ export class Orchestrator {
         this.save(run);
         return run;
     }
-    setTaskRoute(user: User, key: string, routeId: string): Run { const saved = this.store.all<Run>('run').find(r => r.tasks.some(t => t.id === key) && r.ownerId === user.id); assert(saved, 404, 'NOT_FOUND', 'Task non trovato.'); const run = this.active.get(saved.id)?.run ?? saved; const task = run.tasks.find(t => t.id === key)!; assert(task.status === 'queued' || task.control === 'paused', 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.'); this.catalog.resolve(user, routeId); task.routeId = routeId; this.save(run); return structuredClone(run); }
+    setTaskRoute(user: User, key: string, routeId: string, accountSelection?: 'same-model'): Run {
+        const saved = this.store.all<Run>('run').find(run => run.ownerId === user.id && run.tasks.some(task => task.id === key));
+        assert(saved, 404, 'NOT_FOUND', 'Task non trovato.');
+        this.store.projectFor(user, saved.projectId);
+        const run = this.active.get(saved.id)?.run ?? saved;
+        const task = run.tasks.find(task => task.id === key)!;
+        const control = this.taskControls.get(key);
+        assert((task.status === 'queued' || task.control === 'paused') && (!control || control.initialAdmission), 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.');
+        validateModelSelection(this.catalog, user, routeId, accountSelection);
+        task.routeId = routeId;
+        task.accountSelection = accountSelection ?? 'pinned';
+        if (run.mode === 'chat' && run.budget.callsUsed === 0) {
+            const selected = this.store.require<ModelRoute>('model', routeId);
+            const siblings = accountSelection === 'same-model' ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
+            run.budget.maxModelCalls = 1 + Math.min(MAX_QUOTA_RESELECTIONS, siblings);
+        }
+        control?.initialAdmission?.abort();
+        this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection}, task.id);
+        this.save(run);
+        return structuredClone(run);
+    }
     async manageWorktree(user: User, key: string, action: 'promote' | 'cleanup', verificationDigest?: string): Promise<Run> {
         const run = this.store.own<Run>(user, 'run', key);
         assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Operazione Git riservata agli operatori.');

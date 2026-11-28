@@ -216,7 +216,7 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
 });
 
-async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean}={}){
+async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean}={}){
   const calls:Array<{model:string;role:string}>=[];
   const endpoint=await httpFixture(t,(req,res)=>{
     if(req.url==='/health'){res.statusCode=options.healthStatus??200;res.end(res.statusCode===200?'healthy':'down');return;}
@@ -226,6 +226,7 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
       if(role==='primary')content=JSON.stringify({tasks:[{id:'implementation',title:'Create product',role:'coder',instruction:'Create product.ts with the required implementation.',dependsOn:[]}]});
       else if(role==='coder'&&!options.claimOnly&&!messages.some(m=>m.role==='tool'))toolCalls=[{id:'call_write',type:'function',function:{name:'write_file',arguments:JSON.stringify({path:'product.ts',content:options.badProduct?'export const answer = 0;\n':'export const answer = 42;\n'})}}];
       else if(role==='coder')content='Created product.ts.';
+      else if(role==='reviewer'&&options.reviewReads&&!messages.some(m=>m.role==='tool'))toolCalls=[{id:'call_read',type:'function',function:{name:'read_file',arguments:JSON.stringify({path:'product.ts'})}}];
       else if(role==='reviewer')content=JSON.stringify({approved:true,issues:[],summary:'Implementation created and reviewed.',methodCandidate:{title:'Verify before release',content:'Run the configured product test before approving release.'}});
       res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:'fixture',object:'chat.completion',model:request.model,choices:[{index:0,message:{role:'assistant',content,...(toolCalls?{tool_calls:toolCalls}:{})},finish_reason:toolCalls?'tool_calls':'stop'}],usage:{prompt_tokens:100,completion_tokens:20,total_tokens:120}}));
     });
@@ -242,6 +243,15 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
   const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:options.claimOnly ? 'scrivi un sofware in C tipo minecraft' : 'Build and verify product.ts. Stop before release.',routeId:f.routes.planner.id,mode:'mission',permissions:{write:true,commands:true,deploy:false},maxIterations:1,maxParallel:3}});assert.equal(response.status,202);await f.app.orchestrator.idle(response.data.id);
   return{...f,runId:response.data.id as string,calls};
 }
+test('a reviewer reading the implementation records its tool result and a separate approval in the dossier',async t=>{
+  const f=await missionFixture(t,{reviewReads:true}),run=f.app.store.require<Run>('run',f.runId);
+  assert.equal(run.verificationPassed,true);
+  const reviewer=run.tasks.find(task=>task.role==='reviewer')!;
+  const evidence=reviewer.evidenceIds.map(id=>f.app.store.require<Evidence>('evidence',id));
+  assert.deepEqual(evidence.map(e=>e.kind),['tool','review']);
+  assert.ok(evidence.every(e=>e.ok));
+});
+
 test('real HTTP mission plans, changes files, reviews, verifies and waits for release before deployment',async t=>{
   const f=await missionFixture(t),run=f.app.store.require<Run>('run',f.runId);assert.equal(run.status,'awaiting_release');assert.equal(run.verificationPassed,true);assert.equal(await readFile(path.join(f.workspace,'product.ts'),'utf8'),'export const answer = 42;\n');await assert.rejects(readFile(path.join(f.workspace,'release.txt')));
   assert.deepEqual(f.calls.map(c=>c.model),['planner','coder','coder','reviewer']);assert.ok(f.app.store.all<Memory>('memory').some(m=>m.status==='candidate'&&m.kind==='method'));
@@ -556,4 +566,26 @@ test('SSH diagnostics accept only a configured SSH target and a trusted operator
   assert.equal((await api('/api/targets/fixture-target/inspect-ssh',{body:{}})).status,404);
   assert.equal((await api('/api/targets/absent/inspect-ssh',{body:{}})).status,404);
   assert.equal((await api(endpoint,{body:{host:'arbitrary'}})).status,400);
+});
+
+test('account routing policy is owned, scoped to one account/model, CAS protected and private to authorized clients',async t=>{
+  const {app,api,routes,bob,viewer,alice}=await fixture(t);
+  const route=routes.planner, account=app.store.require<Account>('account',route.accountId);
+  account.shared=true;
+  account.quota={source:'provider',remainingRequests:20,observedAt:now()};
+  app.store.put('account',account);
+  const endpoint='/api/models/'+route.id+'/account-routing';
+  const b={priority:80,reservePercent:20,expectedRevision:0,estimate:{remainingPercent:70,validUntil:new Date(Date.now()+3_600_000).toISOString()}};
+  assert.equal((await api(endpoint,{method:'PATCH',body:b})).status,200);
+  const stored=app.store.require<ModelRoute>('model',route.id).accountRouting!;
+  assert.equal(stored.revision,1);assert.equal(stored.priority,80);
+  assert.equal(app.store.require<ModelRoute>('model',routes.coder.id).accountRouting,undefined);
+  assert.deepEqual(app.store.require<Account>('account',route.accountId).quota,account.quota);
+  assert.equal((await api(endpoint,{method:'PATCH',body:{...b,priority:60}})).status,409);
+  assert.equal((await api(endpoint,{method:'PATCH',body:b,token:bob.token})).status,404);
+  assert.equal((await api(endpoint,{method:'PATCH',body:b,token:viewer.token})).status,403);
+  assert.equal(app.bootstrap(alice.user).models.find(m=>m.id===route.id)?.accountRouting?.priority,80);
+  assert.equal(app.bootstrap(bob.user).models.find(m=>m.id===route.id)?.accountRouting?.priority,80);
+  const guest=await api('/api/bootstrap',{token:null});
+  if(guest.status===200) assert.ok(guest.data.models.every((m:ModelRoute)=>!m.accountRouting));
 });

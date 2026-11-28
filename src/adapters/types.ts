@@ -78,6 +78,7 @@ export interface EmbedRequest {
 }
 export interface EmbeddingResult { model: string; dimensions: number; vectors: number[][]; inputTokens?: number; }
 export interface NativeRequest {
+  isolatedText?: boolean;
   connection: AdapterConnection;
   model: ModelSelection;
   cwd: string;

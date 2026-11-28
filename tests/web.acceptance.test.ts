@@ -141,7 +141,7 @@ test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpr
   assert.equal(root.querySelectorAll('.node-card').length, 3); assert.match(root.querySelector('#page-view')!.textContent!, /Configurato, da verificare/); assert.match(root.querySelector('#page-view')!.textContent!, /Dual Strix · modello distribuito/);
 });
 
-test('switch modello/account conserva conversazione e invia la route scelta al prossimo messaggio', async t => {
+test('switch modello conserva conversazione e invia la route scelta al prossimo messaggio', async t => {
   const { root, click, api, flush, dom } = await setup(t);
   click('#model-picker'); click('[data-route-id="remote"]'); await flush();
   assert.match(root.querySelector('#messages')!.textContent!, /Questo è il contesto da mantenere/);
@@ -196,8 +196,8 @@ test('attività in coda riassegnabile e dipendenze/contesto restano visibili', a
   const api = new FixtureApi(); api.state.runs.push(runFixture());
   const { root, click, buttonText, flush } = await setup(t, api);
   assert.match(root.querySelector('.task-deps')!.textContent!, /Analizza i requisiti/);
-  click('[data-task-id="t2"]'); buttonText('Cambia modello / account').click(); click('[data-route-id="remote"]'); await flush();
-  assert.deepEqual(api.calls.find(call => call.path === '/api/tasks/t2/route')?.body, { routeId: 'remote' });
+  click('[data-task-id="t2"]'); buttonText('Cambia modello').click(); click('[data-route-id="remote"]'); await flush();
+  assert.deepEqual(api.calls.find(call => call.path === '/api/tasks/t2/route')?.body, { routeId: 'remote',accountSelection:'same-model' });
   buttonText('Contesto').click(); assert.match(root.querySelector('#task-detail')!.textContent!, /Metodo di lavoro/); assert.match(root.querySelector('#task-detail')!.textContent!, /500 token stimati/);
 });
 
@@ -299,7 +299,7 @@ test('un agente può essere messo in pausa, riassegnato e ripreso senza fermare 
   const { root, click, buttonText, flush } = await setup(t, api);
   click('[data-task-id="t2"]'); buttonText('Pausa agente').click(); await flush();
   assert.ok(api.calls.some(item => item.path === '/api/tasks/t2/pause')); assert.equal(api.calls.some(item => item.path === '/api/runs/r1/pause'), false);
-  assert.match(root.querySelector('#task-detail')!.textContent!, /In pausa/); assert.ok(buttonText('Cambia modello / account'));
+  assert.match(root.querySelector('#task-detail')!.textContent!, /In pausa/); assert.ok(buttonText('Cambia modello'));
   buttonText('Riprendi agente').click(); await flush(); assert.ok(api.calls.some(item => item.path === '/api/tasks/t2/resume')); assert.equal(api.state.runs[0]!.status, 'executing');
 });
 
@@ -397,7 +397,7 @@ test('Auto risponde ai saluti senza modello e senza sospendere la missione apert
   assert.equal(api.calls.some(call => call.path.endsWith('/steer')), false); assert.equal(api.calls.some(call => call.path.endsWith('/pause')), false);
 });
 
-test('il picker mostra occupazione reale e inoltra soltanto le alternative autorizzate', async t => {
+test('il picker mostra occupazione reale e mantiene il modello scelto sotto rotazione account', async t => {
   const api = new FixtureApi(); api.state.routeAvailability = [
     { routeId: 'qwen', status: 'busy', activeCount: 1, queueCount: 2, resourceGroupIds: ['dual'], busyResourceIds: ['dual'], busyResourceLabels: ['Dual Strix'], reason: 'Dual Strix occupato da una richiesta.', observedAt: now, source: 'coordinator' },
     { routeId: 'remote', status: 'available', activeCount: 0, queueCount: 0, resourceGroupIds: [], busyResourceIds: [], busyResourceLabels: [], reason: 'Slot libero nel coordinator.', observedAt: now, source: 'coordinator' }
@@ -405,12 +405,11 @@ test('il picker mostra occupazione reale e inoltra soltanto le alternative autor
   const { root, click, dom, flush } = await setup(t, api); click('#model-picker');
   const dialog = root.querySelector('dialog')!;
   assert.match(dialog.querySelector('[data-route-id="qwen"]')!.textContent!, /Occupato/); assert.match(dialog.textContent!, /2 in coda/);
-  assert.equal(dialog.querySelectorAll('.fallback-choices input:checked').length, 0);
-  const alternate = dialog.querySelector<HTMLInputElement>('.fallback-choices input[value="remote"]')!; alternate.checked = true; alternate.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  assert.equal(dialog.querySelector('.fallback-choices'), null);
   (dialog.querySelector('[data-route-id="qwen"]') as HTMLButtonElement).click(); await flush();
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Spiegami come funziona il contesto.'; input.dispatchEvent(new dom.window.Event('input')); root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'))!;
-  assert.deepEqual(request.body.routing.fallbackRouteIds, ['remote']); assert.equal(request.body.routing.strategy, 'auto');
+  assert.deepEqual(request.body.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]});
 });
 
 test('il flusso HUD distingue attesa e attività, gli impulsi arrivano dagli eventi e possono essere disattivati', async t => {
@@ -794,9 +793,9 @@ test('model links choose a visible route and pin an explicit chat only after log
   form.querySelector('input')!.value = 'fixture-key';
   form.dispatchEvent(new dom.window.Event('submit', {cancelable:true})); await flush();
   assert.equal(root.querySelector('dialog'), null);
-  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini.*Lavoro/);
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/); assert.doesNotMatch(root.querySelector('#model-label')!.textContent!, /Lavoro/);
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat');
-  assert.equal(root.querySelector('#routing-policy')!.textContent, 'Modello fisso');
+  assert.equal(root.querySelector('#routing-policy'), null);
   await app.refresh();
   assert.deepEqual(api.calls.filter(call => call.method !== 'GET').map(call => call.path), ['/api/login']);
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -804,31 +803,32 @@ test('model links choose a visible route and pin an explicit chat only after log
   root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', {cancelable:true})); await flush();
   const sent = api.calls.find(call => call.path.endsWith('/messages'));
   assert.equal(sent?.body.routeId, 'remote'); assert.equal(sent?.body.mode,'chat');
-  assert.deepEqual(sent?.body.routing,{strategy:'pinned',fallbackRouteIds:[]});
+  assert.deepEqual(sent?.body.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]});
 });
 
-test('multi-account links offer only eligible accounts for the exact model, preserve the explicit choice and never fall back on revocation', async t => {
-  const api = new FixtureApi();
-  const original = api.state.models[1]!;
+test('model shortcuts select a single logical model and explicit account links fail closed on revocation', async t => {
+  const api = new FixtureApi(), original = api.state.models[1]!;
   const account = api.state.accounts.find(a=>a.id===original.accountId)!;
   api.state.accounts.push({...account,id:'second',label:'Secondo'});
   api.state.models.push({...original,id:'second-route',accountId:'second'}, {...original,id:'other-model',model:'gemma-alt'}, {...original,id:'no-grant',accountId:'missing'});
   const hash = '#view=control&provider=gemrouter-inference&model=gemini-test';
-  const {root,click,dom,app,flush} = await setup(t,api,win=>win.history.replaceState(null,'',hash));
-  assert.deepEqual([...root.querySelectorAll<HTMLElement>('dialog [data-route-id]')].map(el=>el.dataset.routeId),['remote','second-route']);
-  const message = root.querySelector<HTMLTextAreaElement>('#message-input')!;message.value = 'Quanto fa 17 per 23?';message.dispatchEvent(new dom.window.Event('input'));
-  assert(root.querySelector<HTMLButtonElement>('#send')!.disabled);
-  click('dialog [data-route-id="second-route"]');await flush();
-  assert.match(root.querySelector('#model-label')!.textContent!, /Secondo/);
-  assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('route'),'second-route');
-  const reload = await setup(t,api,win=>win.history.replaceState(null,'',dom.window.location.hash));
-  assert.match(reload.root.querySelector('#model-label')!.textContent!, /Secondo/);
-  assert.equal(reload.root.querySelector('dialog'),null);
+  const {root,click} = await setup(t,api,win=>win.history.replaceState(null,'',hash));
+  assert.equal(root.querySelector('dialog'),null);
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/);
+  assert.doesNotMatch(root.querySelector('#model-label')!.textContent!, /Lavoro|Secondo/);
+  click('#model-picker');
+  const selected = root.querySelector('dialog [aria-pressed="true"]')!;
+  assert.match(selected.textContent!, /2 account abilitati/);
+  const exact = await setup(t,api,win=>win.history.replaceState(null,'',hash+'&route=second-route'));
+  assert.match(exact.root.querySelector('#model-label')!.textContent!, /Secondo/);
   api.state.accounts = api.state.accounts.filter(a=>a.id!=='second');
-  await app.refresh();
-  assert(!root.querySelector('#model-label')!.textContent!.includes('Gemini'));
-  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
-  assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
+  await exact.app.refresh();
+  assert.doesNotMatch(exact.root.querySelector('#model-label')!.textContent!, /Gemini/);
+  const message = exact.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  message.value='Quanto fa 17 per 23?'; message.dispatchEvent(new exact.dom.window.Event('input'));
+  assert.equal(exact.root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+  exact.root.querySelector('#composer')!.dispatchEvent(new exact.dom.window.Event('submit',{cancelable:true}));await exact.flush();
+  assert.equal(api.calls.some(call => call.path.endsWith('/messages')),false);
 });
 
 test('missing or role-incompatible linked models leave no other model selected or available to send', async t => {
@@ -968,4 +968,79 @@ test('conversation options handle active missions, viewers, and deletion in anot
   assert.equal(input.value,''); assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
   api.state.user.role='viewer';await app.refresh();click('[data-conversation-options="other"]');
   assert.ok(buttonText('Esporta conversazione')); assert.doesNotMatch(root.querySelector('dialog')!.textContent!,/Rinomina|Elimina conversazione/);
+});
+
+test('verified delivery alert follows a live mission with real output, supports dismissal and ignores the initial history', async t => {
+  const api = new FixtureApi();
+  const run = runFixture('executing'); api.state.runs = [run];
+  const {root, app, click} = await setup(t,api);
+  assert.equal(root.querySelector('[data-delivery-notice]'),null);
+  run.status = 'succeeded'; run.verificationPassed = true;
+  run.verification = {digest:'a'.repeat(64),workspaceDigest:'b'.repeat(64),definitionDigest:'c'.repeat(64),verifiedAt:now,evidenceIds:[]};
+  await app.refresh();
+  assert.equal(root.querySelector('[data-delivery-notice]'),null);
+  run.verification.outputFiles = [{path:'main.c',artifactId:'file',sha256:'d'.repeat(64)}];
+  await app.refresh(); assert.match(root.querySelector('[data-delivery-notice]')!.textContent!,/Consegna verificata/);
+  await app.refresh(); assert.equal(root.querySelectorAll('[data-delivery-notice]').length,1);
+  click('[data-delivery-notice] button:last-child'); await app.refresh();
+  assert.equal(root.querySelector('[data-delivery-notice]'),null);
+  const fresh = await setup(t,api); assert.equal(fresh.root.querySelector('[data-delivery-notice]'),null);
+});
+
+test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi circoscritti al workspace locale', async t => {
+  const api = new FixtureApi(), template = api.state.models[1]!, provider = api.state.providers[1]!, original = api.state.accounts[1]!;
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,isolatedAntigravityText:true};
+  api.state.providers.push({...provider,id:'acp',kind:'antigravity',tag:undefined});
+  const observed = new Date().toISOString(), expires = new Date(Date.now() + 60000).toISOString();
+  for (const [index, profile] of ['observed','manual','unknown','exhausted'].entries()) {
+    const account = {...original,id:profile,providerId:'acp',label:'private-profile-'+index,quota:undefined};
+    api.state.accounts.push({...account,quota:profile === 'observed' || profile === 'exhausted' ? {source:'provider',observedAt:observed,remainingRequests:profile === 'observed' ? 15 : 0} : undefined});
+    for (const model of ['claude-sonnet-4-6','claude-opus-4-6-thinking']) api.state.models.push({...template,id:profile+'-'+model,accountId:profile,providerId:'acp',model,accountRouting:profile === 'manual' ? {revision:1,updatedAt:observed,priority:50,reservePercent:0,estimate:{remainingPercent:50,validUntil:expires}} : undefined});
+  }
+  const local = api.state.models[0]!;
+  api.state.models.push({...local,id:'glm',label:'GLM Flash',model:'glm-5.3-flash'}, {...local,id:'glm-abliterated',label:'GLM Flash Abliterated',model:'glm-5.3-flash-abliterated',mayaAbliteration:{baseModel:'glm-5.3-flash'}});
+  const {root,app,click,dom,flush} = await setup(t,api); click('#model-picker');
+  const dialog = root.querySelector<HTMLDialogElement>('dialog')!;
+  const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.model-option'));
+  assert.match(choices[0]!.textContent!, /Opus.*SOTA/);
+  assert.match(choices[1]!.textContent!, /Sonnet/);
+  for (const name of ['Opus','Sonnet']) {
+    const hits = choices.filter(row => row.querySelector('strong')!.textContent!.includes(name)); assert.equal(hits.length,1);
+    const text = hits[0]!.textContent!;
+    assert.match(text,/4 account abilitati/); assert.match(text,/1 con quota verificata/); assert.match(text,/1 con quota dichiarata/); assert.match(text,/1 con quota ignota/); assert.doesNotMatch(text,/private-profile/);
+  }
+  const search = dialog.querySelector<HTMLInputElement>('input[type=search]')!;
+  search.value='local nsfw';search.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(dialog.querySelectorAll('.model-option').length,1); assert.equal(dialog.querySelector('.model-option')?.getAttribute('data-route-id'),'glm-abliterated');
+  assert.deepEqual(Array.from(dialog.querySelectorAll('.model-choice-tag')).map(el=>el.textContent),['FAST','LOCAL','NSFW']);
+  search.value='sonnet';search.dispatchEvent(new dom.window.Event('input'));
+  dialog.querySelector<HTMLButtonElement>('.model-option')!.click(); await flush();
+  assert.equal(root.querySelector('#model-label')!.textContent,'Claude Sonnet 4.6 (Thinking)');
+  click('[data-view="agents"]');
+  for (const role of ['primary','coder','reviewer','researcher']) {
+    assert.equal([...root.querySelectorAll('#agent-pick-'+role+' option')].filter(option=>option.textContent?.includes('Sonnet')).length,['primary','coder'].includes(role)?1:0);
+  }
+  api.state.targets[0]!.kind='ssh';await app.refresh();
+  click('[data-view="control"]');click('#model-picker');
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-route-id="observed-claude-sonnet-4-6"]')?.disabled,true);
+});
+
+test('un pin rimane nella conversazione originaria, anche dopo un cambio di conversazione e revoca', async t => {
+  const api = new FixtureApi();
+  api.state.conversations[0]!.accountSelection='pinned';
+  api.state.conversations[0]!.routeId='remote';
+  api.state.conversations.push({...api.state.conversations[0]!,id:'other',accountSelection:'same-model',routeId:'qwen',updatedAt:'2020-01-01T00:00:00Z'});
+  const {root,click,dom,flush,app}=await setup(t,api,win=>win.history.replaceState(null,'','#view=control&provider=gemrouter-inference&model=gemini-test&route=remote'));
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini.*Lavoro/);
+  click('#history .history-item[data-conversation-id="other"]');
+  assert.doesNotMatch(dom.window.location.hash,/provider=|route=/);
+  assert.match(root.querySelector('#model-label')!.textContent!, /Qwen/);
+  assert.doesNotMatch(root.querySelector('#model-label')!.textContent!, /Cluster condiviso/);
+  click('#history .history-item[data-conversation-id="c1"]');
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini.*Lavoro/);
+  api.state.models=api.state.models.filter(m=>m.id!=='remote');await app.refresh();
+  const message=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  message.value='Risolvi questa espressione';message.dispatchEvent(new dom.window.Event('input'));await flush();
+  assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+  assert.match(root.querySelector('#composer-next')!.textContent!, /modello selezionato non è disponibile/);
 });

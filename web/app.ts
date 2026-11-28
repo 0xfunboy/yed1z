@@ -13,8 +13,11 @@ import type { RequestedMode, RoutingPreferences } from '../src/contracts.ts';
 import { renderManual } from './manual.ts';
 import { rememberClusterReading } from './cluster-reading.ts';
 import { sshTargetsPanel } from './ssh-targets.ts';
+import { renderAccountRoutingSettings } from './account-routing-settings.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { ConversationHistory } from './conversation-history.ts';
+import { modelChoices } from './model-choices.ts';
+import { modelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { catalogSource } from './catalog-source.ts';
 
 type View = 'control'|'journey'|'infrastructure'|'knowledge'|'connections'|'releases'|'models'|'agents'|'workspace'|'servers'|'manual';
@@ -118,7 +121,7 @@ export class ControlRoom {
       <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
       <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch"><option value="">Scegli un progetto</option></select>
+      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
       <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni…" autocomplete="off"><div class="history" id="history"></div>
@@ -127,7 +130,7 @@ export class ControlRoom {
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attività" title="Contesto dell'ultima attività"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore…" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Scegli modello e account</span></button><label class="sr-only" for="mode-select">Modalità</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="routing-policy" class="routing-button" type="button" title="Disponibilità e alternative autorizzate">Routing</button><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attività" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio ↵ · A capo ⇧↵</span></div></div></section>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore…" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalità</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attività" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio ↵ · A capo ⇧↵</span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attività in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
@@ -218,7 +221,7 @@ export class ControlRoom {
       this.setView(view);
     });
     this.q<HTMLSelectElement>('#project-select').addEventListener('change', event => {
-      this.saveDraft(); this.projectId = (event.target as HTMLSelectElement).value; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
+      this.saveDraft(); this.leaveModelShortcut(); this.projectId = (event.target as HTMLSelectElement).value; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
       this.searchQuery = ''; this.searchResults = undefined;
       this.chooseConversation(); this.restoreDraft(); this.savePosition(); this.render(); this.loadJournalIfVisible();
     });
@@ -232,7 +235,6 @@ export class ControlRoom {
       else if (this.shortcutProvider) this.modelDialog(undefined, undefined, this.shortcutProvider);
       else this.connectionDialog();
     });
-    this.q('#routing-policy').addEventListener('click', () => this.routingDialog());
     this.q('#quick-connect').addEventListener('click', () => this.data?.user.id === 'guest' ? this.showLogin() : this.connectionDialog());
     this.q('#appearance-settings').addEventListener('click', () => this.appearanceDialog());
     this.q('#language-switch').addEventListener('click', () => this.toggleLanguage());
@@ -342,13 +344,32 @@ export class ControlRoom {
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
   private provider(id?: string): Provider | undefined { return this.data?.providers.find(item => item.id === id); }
-  private usableRoute(route: ModelRoute, _writeRole = false): boolean { const kind = this.provider(route.providerId)?.kind; return route.enabled && !(route.capabilities.includes('embedding') && !route.capabilities.includes('chat')) && (this.operator || !['codex', 'antigravity'].includes(kind ?? '')); }
+  private usableRoute(route: ModelRoute, writeRole = false, textOnly = true): boolean {
+    const kind = this.provider(route.providerId)?.kind;
+    return route.enabled && !route.archived && route.discoveryStatus !== 'missing' &&
+      !(route.capabilities.includes('embedding') && !route.capabilities.includes('chat')) &&
+      (this.operator || !['codex','antigravity'].includes(kind ?? '')) &&
+      (!writeRole || ['codex','antigravity'].includes(kind ?? '') || route.capabilities.includes('tools')) &&
+      (kind !== 'antigravity' || writeRole || (textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true));
+  }
   private routeCompatible(route: ModelRoute): boolean {
     const kind = this.provider(route.providerId)?.kind;
-    return !['codex', 'antigravity'].includes(kind ?? '') || this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true;
+    return !['codex','antigravity'].includes(kind ?? '') || this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true;
   }
-
-  private get routing(): RoutingPreferences { return this.routingOverrides.get(this.projectId) ?? this.project?.routing ?? { strategy: 'auto', fallbackRouteIds: [] }; }
+  private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
+  private get routing(): RoutingPreferences {
+    const explicit = this.routingOverrides.get(this.routingKey);
+    if (explicit) return explicit;
+    if (this.conversation?.accountSelection === 'pinned') return {strategy:'pinned',fallbackRouteIds:[]};
+    if (this.conversation?.accountSelection === 'same-model') return {strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+    const configured = this.project?.routing;
+    if (configured && (configured.strategy === 'pinned' || configured.fallbackRouteIds.length)) return configured;
+    return {...configured,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+  }
+  private groupedOptions(routes: ModelRoute[], preferred?: string): Array<{value:string;label:string}> {
+    if (!this.data) return [];
+    return modelChoices(this.data,routes,() => true,preferred).map(choice => ({value:choice.model.id,label:choice.label}));
+  }
   private availability(routeId: string) { return this.data?.routeAvailability?.find(item => item.routeId === routeId); }
   private applyMotion(enabled: boolean): void {
     this.motionEnabled = enabled;
@@ -487,7 +508,7 @@ export class ControlRoom {
   }
   private routingEditor(initial: RoutingPreferences, onChange: (value: RoutingPreferences) => void): HTMLElement {
     const wrapper = this.el('details', 'routing-editor advanced'); wrapper.append(this.el('summary', '', this.t('Se il modello è occupato')));
-    const strategy = this.select([{ value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Attendi il modello selezionato') }], initial.strategy);
+    const strategy = this.select([{value:'same-model',label:this.t('Conserva il modello e scegli l’account automaticamente')}, { value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Attendi il modello selezionato') }], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
     strategy.setAttribute('aria-label', this.t('Instradamento quando il modello è occupato'));
     wrapper.append(this.field(this.t('Comportamento'), strategy));
     const wait = this.input('number', initial.maxWaitMs === undefined ? '' : String(initial.maxWaitMs / 1000), this.t('Automatico'));
@@ -501,23 +522,13 @@ export class ControlRoom {
     const help = this.el('p', 'fine-print', this.t('Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.'));
     wrapper.append(this.el('p', 'field-label', this.t('Alternative autorizzate')), choices, help);
     const update = () => {
-      choices.hidden = strategy.value === 'pinned';
+      choices.hidden = strategy.value !== 'auto';
       if (!wait.validity.valid) return;
-      onChange({ strategy: strategy.value as RoutingPreferences['strategy'], fallbackRouteIds: Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), ...(wait.value === '' ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1000) }) });
+      onChange({ strategy: strategy.value === 'pinned' ? 'pinned' : 'auto', accountSelection: strategy.value === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: strategy.value === 'same-model' ? [] : Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), ...(wait.value === '' ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1000) }) });
     };
-    strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); choices.hidden = strategy.value === 'pinned'; return wrapper;
+    strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); choices.hidden = strategy.value !== 'auto'; return wrapper;
   }
 
-  private routingDialog(): void {
-    if (!this.project || !this.canWrite) return;
-    const { dialog, body } = this.modal(this.t('Routing della richiesta'), this.t('Le alternative autorizzate possono ricevere il contesto della richiesta.'));
-    const form = this.el('form'); let selected = this.routing;
-    const editor = this.routingEditor(selected, value => { selected = value; }) as HTMLDetailsElement; editor.open = true;
-    const reset = this.button(this.t('Usa regole del progetto'), () => { this.routingOverrides.delete(this.projectId); this.updateComposer(); dialog.close(); }, { className: 'button subtle' });
-    const save = this.el('button', 'button primary', this.t('Usa in questa sessione')); save.type = 'submit';
-    const actions = this.el('div', 'dialog-actions'); actions.append(reset, save); form.append(editor, actions); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); this.routingOverrides.set(this.projectId, selected); this.updateComposer(); dialog.close(); });
-  }
 
   async refresh(initial = false): Promise<void> {
     if (this.disposed) return;
@@ -539,7 +550,9 @@ export class ControlRoom {
           return;
         }
         for (const c of removed) this.forgetConversation(c);
+        const previousRuns = previousUser === data.user.id ? this.data?.runs : undefined;
         this.data = data;
+        if (previousRuns) this.updateDeliveryNotices(previousRuns, data.runs);
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
         if (wasGuest && data.user.id !== 'guest') { this.view = 'control'; this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat'; }
         if (previousUser !== data.user.id && data.user.id !== 'guest') this.restorePosition();
@@ -547,7 +560,10 @@ export class ControlRoom {
         this.chooseConversation();
         if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
-        if (!this.shortcutProvider && !data.models.some(item => item.id === this.routeId && this.usableRoute(item))) { const suggested = this.conversation?.routeId ?? this.project?.routes.primary; this.routeId = data.models.find(item => item.id === suggested && this.usableRoute(item))?.id ?? data.models.find(item => this.usableRoute(item))?.id ?? ''; }
+        if (!this.shortcutProvider && !this.data.models.some(item => item.id === this.routeId && this.usableRoute(item))) {
+          const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
+          this.routeId = suggested || data.models.find(item => this.usableRoute(item))?.id || '';
+        }
         this.loginDialog?.close(); this.loginDialog = undefined;
         if (initial && data.user.id === 'guest') {
           this.view = 'infrastructure';
@@ -641,22 +657,28 @@ export class ControlRoom {
     this.setView('control');
     const routes = this.shortcutRoutes(provider);
     const specified = hash.get('route');
-    const selected = specified ? routes.find(route => route.id === specified) : routes.length === 1 ? routes[0] : undefined;
+    const models = this.groupedOptions(routes);
+    const selected = specified ? routes.find(route => route.id === specified) : models.length === 1 ? routes.find(route => route.id === models[0]!.value) : undefined;
     this.routeId = selected?.id ?? '';
-    this.pinShortcutRoute();
+    this.setShortcutScope(Boolean(specified));
     this.q<HTMLSelectElement>('#mode-select').value = 'chat';
     this.updateComposer();
-    if (!selected && routes.length) this.modelDialog(undefined, undefined, provider);
+    if (!specified && !selected && routes.length) this.modelDialog(undefined, undefined, provider);
   }
 
-  private pinShortcutRoute(): void {
-    this.routingOverrides.set(this.projectId, {strategy: 'pinned', fallbackRouteIds: []});
+  private setShortcutScope(pinned: boolean): void {
+    this.routingOverrides.set(this.routingKey,pinned ? {strategy:'pinned',fallbackRouteIds:[]} : {strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]});
   }
 
   private recordShortcutSelection(route: ModelRoute): void {
     if (!this.shortcutProvider) return;
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
-    if (this.shortcutRoutes(this.shortcutProvider).some(allowed => allowed.id === route.id)) hash.set('route', route.id);
+    if (this.shortcutRoutes(this.shortcutProvider).some(allowed => allowed.id === route.id)) {
+      if (this.routing.strategy === 'pinned') hash.set('route', route.id);
+      else hash.delete('route');
+      hash.set('model', route.model);
+      this.shortcutModel = route.model;
+    }
     else {
       this.shortcutProvider = ''; this.shortcutModel = '';
       hash.delete('provider'); hash.delete('route'); hash.delete('model');
@@ -664,9 +686,18 @@ export class ControlRoom {
     this.win.history.replaceState(this.win.history.state, '', '#' + hash);
   }
 
+  private leaveModelShortcut(): void {
+    if (!this.shortcutProvider) return;
+    this.shortcutProvider = ''; this.shortcutModel = '';
+    const hash = new URLSearchParams(this.win.location.hash.slice(1));
+    for (const key of ['provider','route','model']) hash.delete(key);
+    this.win.history.replaceState(this.win.history.state,'','#' + hash);
+  }
+
   private selectConversation(conversation: Conversation): void {
     if (!this.data?.conversations.some(c => c.id === conversation.id)) return;
     this.saveDraft();
+    if (this.conversationId !== conversation.id) this.leaveModelShortcut();
     this.projectId = conversation.projectId;
     this.conversationId = conversation.id;
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
@@ -686,7 +717,7 @@ export class ControlRoom {
       return;
     }
     if (this.conversationId !== run.conversationId) {
-      this.saveDraft();
+      this.saveDraft(); this.leaveModelShortcut();
       this.projectId = run.projectId;
       this.conversationId = run.conversationId;
       this.restoreDraft();
@@ -770,7 +801,18 @@ export class ControlRoom {
     if (guestBtn) guestBtn.hidden = !isGuest;
     const projectSelect = this.q<HTMLSelectElement>('#project-select'); projectSelect.replaceChildren();
     if (!this.data.projects.length) { const option = this.el('option', '', isGuest ? this.t('Modalità ospite') : this.t('Crea un progetto')); option.value = ''; projectSelect.append(option); }
-    for (const project of this.data.projects) { const option = this.el('option', '', project.name); option.value = project.id; projectSelect.append(option); }
+    const groups = new Map<string, HTMLOptGroupElement>();
+    const scope = this.q('#project-workspace');
+    scope.textContent = ''; scope.hidden = !this.project;
+    for (const project of this.data.projects) {
+      const target = this.data.targets.find(item => item.id === project.targetId);
+      const location = target ? [target.label, project.workspace || '.'].join(' / ') : this.t('Workspace da configurare');
+      const key = JSON.stringify([project.targetId, project.workspace]);
+      let group = groups.get(key);
+      if (!group) { group = this.el('optgroup'); group.label = location; groups.set(key, group); projectSelect.append(group); }
+      const option = this.el('option', '', project.name); option.value = project.id; group.append(option);
+      if (project.id === this.projectId) { scope.textContent = location; scope.title = location; }
+    }
     projectSelect.value = this.projectId;
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
@@ -847,6 +889,7 @@ export class ControlRoom {
 
   private forgetConversation(conversation: Conversation): void {
     const key = conversation.projectId + '/' + conversation.id;
+    this.routingOverrides.delete(key);
     this.drafts.delete(key);
     if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = undefined;
   }
@@ -1158,13 +1201,12 @@ export class ControlRoom {
     const service = intent.kind === 'service';
     const active = this.activeChat ?? this.activeMission;
     const guide = mode.value === 'steer' && !service;
-    const route = this.route(this.routeId), account = this.account(route?.accountId), availability = this.availability(this.routeId);
+    const route = this.route(this.routeId), provider = this.provider(route?.providerId), availability = this.availability(this.routeId);
     input.maxLength = guide ? 12000 : conversationMessageChars(route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
     this.q<HTMLButtonElement>('#mission-settings').disabled = !this.operator;
     mode.title = this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
-    this.q('#model-label').textContent = route ? `${route.label} · ${account?.label ?? 'account'}` : this.shortcutProvider ? this.t('Scegli modello e account') : this.t('Collega un modello');
-    this.q('#routing-policy').textContent = this.routing.strategy === 'pinned' ? this.t('Modello fisso') : this.routing.fallbackRouteIds.length ? this.t`Routing · ${this.routing.fallbackRouteIds.length} alternative` : 'Routing';
+    this.q('#model-label').textContent = route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
     const sendButton = this.q<HTMLButtonElement>('#send');
     sendButton.title = guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio yed1z') : this.t('Invia all’orchestratore');
@@ -1172,7 +1214,7 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
-    this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : account?.status === 'cooldown' ? this.t('Quota in attesa. Puoi scegliere un altro account o autorizzare un’alternativa.') : intent.mode === 'mission' ? this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
+    this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
     if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
       if (mode.value === 'chat') {
         this.q('#composer-status').textContent = this.operator ? this.t('Per creare e scaricare file, seleziona Auto o Squadra.') : this.t('Per creare file nel workspace serve un operatore del progetto.');
@@ -1203,16 +1245,22 @@ export class ControlRoom {
     if (this.shortcutProvider) {
       const choices = this.shortcutRoutes(this.shortcutProvider);
       if (!choices.some(choice => choice.id === this.routeId)) {
-        if (choices.length) return {text: this.t('Scegli il modello e l’account per questo collegamento.'), label: this.t('Scegli modello e account'), action: () => this.modelDialog(undefined, undefined, this.shortcutProvider)};
+        if (choices.length) return {text: this.t('Seleziona un modello per questo collegamento.'), label: this.t('Seleziona modello'), action: () => this.modelDialog(undefined, undefined, this.shortcutProvider)};
         return {text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t('Apri Account e connessioni'), action: () => this.setView('connections')};
       }
     }
     if (intent.kind === 'service' || guide) return;
+    if (this.routeId && (!route || !this.usableRoute(route))) return {text:this.t('Il modello selezionato non è disponibile in questa conversazione.'),label:this.t('Scegli modello'),action:()=>this.modelDialog()};
     if (!route || !this.usableRoute(route)) return { text: this.t('Collega un modello per la prima chat. Saluti, aiuto e stato sono già disponibili.'), label: this.t('Collega modello'), action: this.canWrite ? () => this.connectionDialog() : undefined };
     if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
     if (intent.mode === 'mission' && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
     if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
-    if (!this.routeCompatible(route) && (this.routing.strategy === 'pinned' || !this.routing.fallbackRouteIds.some(id => { const alternative = this.route(id); return !!alternative && this.routeCompatible(alternative); }))) return { text: this.t('Questo modello CLI richiede un workspace locale autorizzato.'), label: this.t('Scegli modello'), action: () => this.modelDialog() };
+    const currentProvider = this.provider(route.providerId);
+    const familyIsCompatible = this.routing.accountSelection === 'same-model' && currentProvider && this.data?.models.some(other => {
+      const provider = this.provider(other.providerId);
+      return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && modelIdentity(route,currentProvider) === modelIdentity(other,provider);
+    });
+    if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === 'pinned' || !this.routing.fallbackRouteIds.some(id => { const alternative = this.route(id); return !!alternative && this.routeCompatible(alternative); }))) return { text: this.t('Questo modello CLI richiede un workspace locale autorizzato.'), label: this.t('Scegli modello'), action: () => this.modelDialog() };
   }
 
   private renderTeam(): void {
@@ -1271,8 +1319,12 @@ export class ControlRoom {
     const nodeNames = route?.nodeIds.map(id => this.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
     for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
     target.append(meta);
-    if (task.routing) target.append(this.el('p', 'routing-decision', this.t`${task.routing.switched ? this.t('Alternativa selezionata') : this.t('Modello selezionato')} · ${task.routing.reason} · attesa osservata ${this.value(task.routing.waitMs / 1000, ' s')}`));
-    if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(this.button(this.t('Cambia modello / account'), () => this.modelDialog(task), { className: 'text-button', disabled: !this.operator }));
+    if (task.routing) {
+      const decision = task.routing;
+      const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t('Alternativa selezionata') : this.t('Modello selezionato');
+      target.append(this.el('p','routing-decision',this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1000, ' s')}`));
+    }
+    if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(this.button(this.t('Cambia modello'), () => this.modelDialog(task), { className: 'text-button', disabled: !this.operator }));
     const individualControl = !historical && this.operator && ['researcher', 'coder'].includes(task.role) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
     if (individualControl) {
       const controls = this.el('div', 'run-controls agent-controls');
@@ -1943,8 +1995,8 @@ export class ControlRoom {
 
   private useCatalogChat(model: ModelRoute): void {
     this.routeId = model.id;
+    this.setShortcutScope(true);
     this.recordShortcutSelection(model);
-    this.pinShortcutRoute();
     this.q<HTMLSelectElement>('#mode-select').value = 'chat';
     this.saveDraft(); this.setView('control'); this.updateComposer(); this.renderActivity();
     this.q('#message-input').focus();
@@ -1958,7 +2010,9 @@ export class ControlRoom {
     const project = this.project;
     if (!project || !this.canConfigureTeam()) return;
     const epoch = this.identityEpoch;
-    await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id), { routes: { [role]: routeId } });
+    // Keep explicit project-wide fallback rules when changing an individual role.
+    const routing = project.routing?.strategy === 'pinned' || project.routing?.fallbackRouteIds.length ? project.routing : {...project.routing,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+    await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id), {routes:{[role]:routeId},routing});
     if (epoch !== this.identityEpoch || project.id !== this.projectId) return;
     this.roleEdits.delete(project.id + ':' + role);
     await this.refresh();
@@ -2044,8 +2098,8 @@ export class ControlRoom {
           if (!guest) {
             actions.append(this.button(this.t('Dettagli'), () => this.modelSettingsDialog(model), {className:'button small subtle'}));
             if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
-              if (acp && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
-              else if (!acp && this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
+              if (acp && this.canConfigureTeam() && this.routeCompatible(model)) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
+              if (this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
             } else if (this.canWrite && !this.project) actions.append(this.button(this.t('Crea un progetto'), () => this.projectDialog(), {className:'text-button'}));
             else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t('Configura workspace locale'), () => this.setView('workspace'), {className:'text-button'}));
           }
@@ -2059,7 +2113,7 @@ export class ControlRoom {
   private renderAgents(page: HTMLElement): void {
     const project = this.project;
     if (!project) { this.projectRequired(page); return; }
-    page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Assegna un modello e un account a ogni ruolo. Le modifiche valgono per le prossime missioni.'), project.name,
+    page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), project.name,
       this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book'})));
     const grid = this.el('div','agent-roster');
     for (const [role, icon, description] of [
@@ -2070,14 +2124,14 @@ export class ControlRoom {
       const title = this.el('h3'); title.append(this.icon(icon),this.document.createTextNode(this.roleLabels[role]));
       card.append(title, this.el('p','',this.t(description)));
       const model = this.route(project.routes[role]);
-      if (model) card.append(this.el('strong','agent-model',model.label),this.el('small','', [this.provider(model.providerId)?.label,this.account(model.accountId)?.label].filter(Boolean).join(' · ')));
+      if (model) card.append(this.el('strong','agent-model',model.label));
       else card.append(this.el('span','agent-unassigned',this.t('Nessun modello assegnato')));
       if (this.canConfigureTeam()) {
-        const choices = this.data!.models.filter(m => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== 'error' && !m.archived && m.discoveryStatus !== 'missing' && (role === 'coder' || this.provider(m.providerId)?.kind !== 'antigravity') && this.usableRoute(m, role === 'coder') && this.routeCompatible(m) && (role !== 'coder' || ['codex','antigravity'].includes(this.provider(m.providerId)?.kind ?? '') || m.capabilities.includes('tools')));
+        const choices = this.data!.models.filter(m => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== 'error' && !m.archived && m.discoveryStatus !== 'missing' && this.usableRoute(m, role === 'coder', role === 'primary') && this.routeCompatible(m) && (role !== 'coder' || ['codex','antigravity'].includes(this.provider(m.providerId)?.kind ?? '') || m.capabilities.includes('tools')));
         const editKey = project.id + ':' + role;
         const pending = this.roleEdits.get(editKey);
         const selected = pending && choices.some(m => m.id === pending) ? pending : model?.id;
-        const pick = this.select([{value:'',label:this.t('Scegli modello e account')},...choices.map(m=>({value:m.id,label:[m.label,this.provider(m.providerId)?.label,this.account(m.accountId)?.label].filter(Boolean).join(' · ')}))],selected);
+        const pick = this.select([{value:'',label:this.t('Seleziona modello')},...this.groupedOptions(choices,selected)],selected);
         pick.id = 'agent-pick-'+role; pick.setAttribute('aria-label',this.roleLabels[role]);
         const save = this.button(this.t('Assegna'), () => this.assignRole(role,pick.value), {className:'button small',disabled:!pick.value || pick.value === project.routes[role]});
         pick.addEventListener('change', () => {this.roleEdits.set(editKey,pick.value); save.disabled = !pick.value || pick.value === project.routes[role];});
@@ -2117,6 +2171,12 @@ export class ControlRoom {
     const search = this.input('search', this.accountSearch, this.t('Cerca provider, account o modello…')); search.id = 'accounts-search'; search.classList.add('accounts-search'); search.setAttribute('aria-label', this.t('Cerca nelle connessioni'));
     search.addEventListener('input', () => { this.accountSearch = search.value; this.renderPage(); });
     const toolbar = this.el('div', 'row accounts-toolbar'); toolbar.append(search);
+    if (this.data?.workbenchFeatures?.accountRouting && this.data.user.id !== 'guest') {
+      toolbar.append(this.button(this.t('Quote e priorità'), () => {
+        const {body} = this.modal(this.t('Quote e priorità'), this.t('Confronta gli account dello stesso modello e configura le regole del proprietario.'), 'account-routing-dialog');
+        renderAccountRoutingSettings(body, this.api, () => this.data!, () => this.refresh(), this.document.documentElement.lang === 'en' ? 'en' : 'it');
+      }, {icon:'settings'}));
+    }
     if (this.data?.user.id !== 'guest') toolbar.append(this.button(this.t('Consumi'), () => this.usageDialog(), { icon: 'activity' }));
     page.append(toolbar);
     const copilot = this.el('div', 'copilot-config');
@@ -2346,14 +2406,19 @@ export class ControlRoom {
     const { dialog, body } = this.modal(project ? this.t('Impostazioni del progetto') : this.t('Un posto per il tuo prossimo risultato.'), project ? this.t('Obiettivo, squadra e destinazione restano legati al progetto.') : this.t('Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare.'));
     const form = this.el('form'); const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
     const description = this.el('textarea'); description.value = project?.description ?? ''; description.rows = 3; description.placeholder = this.t('Scopo, convenzioni e criteri di riuscita del progetto');
-    const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.data.models.filter(item => this.usableRoute(item)).map(item => ({ value: item.id, label: `${item.label} · ${this.account(item.accountId)?.label ?? ''}` }))];
+    const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(this.data.models.filter(item => this.usableRoute(item)),project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
     form.append(this.field(this.t('Nome del progetto'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
     const roleInputs = {} as Record<'coder' | 'reviewer' | 'researcher' | 'embedding', HTMLSelectElement>;
     const roles = this.el('div', 'form-grid');
-    for (const [role, label] of [['coder', this.t('Sviluppatore (scrittura codice)')], ['reviewer', this.t('Revisore (ispezione verifiche)')], ['researcher', this.t('Ricercatore (analisi & doc)')], ['embedding', this.t('Embedding memoria')]] as const) { const choices = role === 'embedding' ? this.data.models.filter(item => item.enabled && item.capabilities.includes('embedding')).map(item => ({ value: item.id, label: `${item.label} · ${this.account(item.accountId)?.label ?? ''}` })) : role === 'coder' ? this.data.models.filter(item => this.usableRoute(item, true)).map(item => ({ value: item.id, label: `${item.label} · ${this.account(item.accountId)?.label ?? ''}` })) : options.slice(1); const input = this.select([{ value: '', label: role === 'embedding' ? this.t('Solo ricerca lessicale') : this.t('Come l’orchestratore') }, ...choices], project?.routes[role] ?? ''); roleInputs[role] = input; roles.append(this.field(label, input)); }
+    for (const [role, label] of [['coder', this.t('Sviluppatore (scrittura codice)')], ['reviewer', this.t('Revisore (ispezione verifiche)')], ['researcher', this.t('Ricercatore (analisi & doc)')], ['embedding', this.t('Embedding memoria')]] as const) {
+      const candidates = this.data.models.filter(item => role === 'embedding' ? item.enabled && item.capabilities.includes('embedding') : this.usableRoute(item,role === 'coder',false));
+      const choices = this.groupedOptions(candidates,project?.routes[role]);
+      const input = this.select([{value:'',label:role === 'embedding' ? this.t('Solo ricerca lessicale') : this.t('Come l’orchestratore')},...choices],project?.routes[role] ?? '');
+      roleInputs[role] = input; roles.append(this.field(label,input));
+    }
     form.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
-    let routing: RoutingPreferences = { ...(project?.routing ?? { strategy: 'auto', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
+    let routing: RoutingPreferences = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
     form.append(this.routingEditor(routing, value => { routing = value; }));
     const advanced = this.el('details', 'advanced'); advanced.append(this.el('summary', '', this.t('Workspace, verifiche e destinazione')));
     advanced.open = focus === 'execution';
@@ -2383,120 +2448,101 @@ export class ControlRoom {
       if (this.operator) { value.targetId = target.value; value.workspace = workspace.value.trim(); value.verifyRecipeIds = Array.from(recipes.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value); value.deploymentRecipeId = deployments.value; if (project?.workspaceIsolation !== undefined || isolation.value !== 'shared') value.workspaceIsolation = isolation.value; }
       if (project && this.operator && (project.ownerId === this.data!.user.id || this.data!.user.role === 'admin')) value.memberIds = members.value.split(',').map(item => item.trim()).filter(Boolean);
       const saved = await this.api.request<Project>(project ? 'PATCH' : 'POST', project ? `/api/projects/${encodeURIComponent(project.id)}` : '/api/projects', value);
-      this.routingOverrides.delete(saved.id); const changed = saved.id !== this.projectId; if (changed) this.saveDraft(); this.projectId = saved.id; this.routeId = saved.routes.primary ?? this.routeId; if (changed) { this.conversationId = ''; this.runId = ''; } await this.refresh(); dialog.close(); if (changed) this.restoreDraft(); this.setView('control'); this.updateComposer();
+      if (saved.id === this.projectId) this.routingOverrides.delete(this.routingKey); const changed = saved.id !== this.projectId; if (changed) this.saveDraft(); this.projectId = saved.id; this.routeId = saved.routes.primary ?? this.routeId; if (changed) { this.conversationId = ''; this.runId = ''; } await this.refresh(); dialog.close(); if (changed) this.restoreDraft(); this.setView('control'); this.updateComposer();
     }); }); (focus === 'execution' && this.operator ? target : name).focus();
   }
 
   private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string): void {
-    const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Scegli modello e disponibilità'), task ? this.t('Riassegna un’attività in coda o in pausa.') : this.t('Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate.'));
-    body.className = ''; const searchWrap = this.el('div', 'model-search'); const search = this.input('search', '', this.t('Cerca modello, account o macchina…')); search.setAttribute('aria-label', this.t('Cerca un modello o un account')); searchWrap.append(search);
+    const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
+      accountId ? this.t('Modelli di questa connessione.') : this.t('Il coordinator sceglie un account autorizzato per il modello selezionato.'), 'model-choice-dialog');
+    const searchWrap = this.el('div', 'model-search');
+    const search = this.input('search', '', this.t('Cerca per modello o tag'));
+    search.setAttribute('aria-label', this.t('Cerca per modello o tag'));
+    searchWrap.append(search);
+    const list = this.el('div', 'model-options');
+    const footer = this.el('div','model-choice-footer');
+    const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
-      const defaultRow = this.el('label', 'row fine-print default-checkbox-label');
-      const defaultCheck = this.input('checkbox');
-      defaultCheck.id = 'make-default-orchestrator';
-      defaultRow.append(defaultCheck, this.document.createTextNode(this.t` Salva anche come modello predefinito di «${this.project.name}»`));
-      searchWrap.append(defaultRow);
+      const label = this.el('label', 'default-checkbox-label');
+      label.append(defaultCheck,this.document.createTextNode(this.t`Usa come predefinito per «${this.project.name}»`));
+      footer.append(label);
     }
-    const pickerError = this.el('p', 'form-error'); pickerError.hidden = true; pickerError.setAttribute('role', 'alert');
-    searchWrap.append(pickerError);
-    const list = this.el('div', 'model-options'); body.append(searchWrap);
-    if (!task) { const policy = this.el('div', 'picker-policy'); policy.append(this.routingEditor(this.routing, value => { this.routingOverrides.set(this.projectId, value); this.updateComposer(); })); body.append(policy); }
-    body.append(list);
+    const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
+    const summary = this.el('p','fine-print model-choice-count'); summary.setAttribute('role','status');
+    searchWrap.append(summary);
+    body.append(searchWrap,list,footer,error);
     const render = () => {
-      const focusedRoute = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-route-id]') as HTMLElement | null)?.dataset.routeId : undefined;
-      const scrollTop = list.scrollTop;
-      list.replaceChildren(); const query = search.value.toLocaleLowerCase();
-      const candidates = providerFilter ? this.shortcutRoutes(providerFilter) : this.data?.models;
-      const allModels = candidates?.filter(model => (!accountId || model.accountId === accountId) && this.usableRoute(model, task?.role === 'coder') && `${model.label} ${model.model} ${this.account(model.accountId)?.label} ${this.provider(model.providerId)?.label} ${model.nodeIds.join(' ')}`.toLocaleLowerCase().includes(query)) ?? [];
-
-      const rank = (model: ModelRoute) => {
-        if (!this.routeCompatible(model)) return 5;
-        const avail = this.availability(model.id);
-        const status = avail?.status ?? this.account(model.accountId)?.status ?? 'unknown';
-        if (status === 'available' || status === 'ready') return 0;
-        if (status === 'busy') return 1;
-        if (status === 'cooldown') return 2;
-        if (status === 'unknown') return 3;
-        return 4;
-      };
-
-      allModels.sort((a, b) => {
-        const diff = rank(a) - rank(b);
-        if (diff !== 0) return diff;
-        return a.label.localeCompare(b.label);
-      });
-
-      const createModelButton = (model: ModelRoute) => {
-        const account = this.account(model.accountId), provider = this.provider(model.providerId), availability = this.availability(model.id);
-        const selected = model.id === (task?.routeId ?? this.routeId), button = this.el('button', `model-option ${selected ? 'selected' : ''}`); button.type = 'button'; button.dataset.routeId = model.id;
-        const check = this.el('span', 'check'); if (selected) check.append(this.icon('check'));
-        const isDefault = !task && this.project?.routes.primary === model.id;
-        const info = this.el('div', 'grow');
-        const titleRow = this.el('div', 'row model-title-row');
-        titleRow.append(this.el('h3', '', model.label));
-        if (isDefault) titleRow.append(this.el('span', 'pill ready small', this.t('Predefinito')));
-        info.append(titleRow, this.el('p', '', `${provider?.label ?? 'Provider'} · ${account?.label ?? 'Account'}${model.nodeIds.length ? ` · ${model.nodeIds.map(id => this.data?.nodes.find(node => node.id === id)?.label ?? id).join(' + ')}` : ''}`));
-        if (availability) info.append(this.el('p', 'route-reason', availability.reason));
-        if (!this.routeCompatible(model)) {
-          button.disabled = true;
-          info.append(this.el('p', 'route-reason', this.t('La CLI richiede un workspace locale autorizzato.')));
+      if (!this.data) return;
+      const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
+      const scroll = list.scrollTop;
+      const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
+      const routes = source.filter(route => (!accountId || route.accountId === accountId) && this.usableRoute(route,task?.role === 'coder',!task));
+      const selectedId = task?.routeId ?? this.routeId;
+      const choices = modelChoices(this.data,routes,route => this.routeCompatible(route),selectedId)
+        .filter(choice => words.every(word => (choice.label.toLowerCase()+' '+choice.keywords).includes(word)));
+      summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
+      list.replaceChildren();
+      for (const choice of choices) {
+        const model = choice.model;
+        const selected = Boolean(selectedId && choice.ids.includes(selectedId));
+        const option = this.el('button','model-option' + (selected ? ' selected' : ''));
+        option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
+        option.setAttribute('aria-pressed',String(selected)); option.disabled = !choice.compatible || !choice.eligibleAccounts;
+        const text = this.el('span','model-choice-text');
+        const title = this.el('strong','model-choice-name',choice.label);
+        const tags = this.el('span','model-choice-tags');
+        for (const tag of choice.tags) {
+          const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag); tags.append(chip);
         }
-        const status = this.el('span', 'option-quota');
-        const statusLabels: Record<string, string> = { available: this.t('Slot libero'), ready: this.t('Slot libero'), busy: this.t('Occupato'), cooldown: this.t('Quota in attesa'), unavailable: this.t('Non disponibile'), disabled: this.t('Disabilitato'), unknown: this.t('Da verificare') };
-        status.append(this.pill(availability?.status === 'available' ? 'ready' : availability?.status === 'busy' ? 'pending' : availability?.status ?? account?.status ?? 'unknown', availability ? statusLabels[availability.status] : this.labels[account?.status ?? 'unknown']));
-        if (availability?.queueCount) status.append(this.el('small', '', this.t`${availability.queueCount} in coda`));
-        if (availability && (availability.externalActiveRequests !== undefined || availability.externalQueuedRequests !== undefined)) status.append(this.el('small', '', this.t`Motore: ${availability.externalActiveRequests ?? '—'} attive · ${availability.externalQueuedRequests ?? '—'} in coda`));
-        if (account?.quota?.windows?.[0]?.usedPercent !== undefined) status.append(this.el('small', '', `${this.value(100 - account.quota.windows[0].usedPercent, '%')} quota`));
-        const reset = account?.quota?.cooldownUntil ?? account?.quota?.windows?.find(window => window.resetAt)?.resetAt ?? account?.quota?.resetAt;
-        if (reset) status.append(this.el('small', '', this.t`Quota · ${this.relativeTime(reset)}`));
-        button.append(check, info, status);
-        button.addEventListener('click', () => {
-          if (button.disabled) return;
-          void this.formAction(button, pickerError, async () => {
-            if (task) {
-              await this.api.request('POST', `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id });
-            } else {
-              const makeDefault = searchWrap.querySelector<HTMLInputElement>('#make-default-orchestrator')?.checked;
-              if (makeDefault && this.project && this.canWrite && this.project.routes.primary !== model.id) {
-                await this.api.request('PATCH', `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id } });
-                this.project.routes.primary = model.id;
-                this.toast(this.t`${model.label} impostato come modello predefinito del progetto.`);
+        const head = this.el('span','model-choice-head');head.append(title,tags);
+        const detail = this.el('small','model-choice-detail');
+        const facts: string[] = [];
+        if (!choice.compatible) facts.push(this.t('La CLI richiede un workspace locale autorizzato.'));
+        else {
+          facts.push(choice.eligibleAccounts === 1 ? this.t('1 account abilitato') : this.t`${choice.eligibleAccounts} account abilitati`);
+          if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
+          if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
+          if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
+          if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t('Quota in attesa'));
+          if (choice.busy) facts.push(this.t('Occupato'));
+          if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
+        }
+        const report = this.availability(model.id);
+        if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
+        detail.textContent = facts.join(' · ');
+        text.append(head,detail); option.append(text);
+        if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
+        option.addEventListener('click', () => {
+          if (option.disabled) return;
+          void this.formAction(option,error,async () => {
+            const pinned = Boolean(accountId);
+            const policy: RoutingPreferences = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : {strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+            if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {})});
+            else {
+              if (defaultCheck.checked && this.project && this.canWrite) {
+                await this.api.request('PATCH',`/api/projects/${encodeURIComponent(this.project.id)}`,{routes:{primary:model.id},routing:policy});
+                this.project.routes.primary=model.id; this.project.routing=policy;
               }
-              this.routeId = model.id;
-              this.recordShortcutSelection(model);
-              this.saveDraft();
+              this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
+              this.recordShortcutSelection(model); this.saveDraft();
             }
             dialog.close();
             if (task) await this.refresh();
-            this.updateComposer();
-            this.renderActivity();
+            this.updateComposer(); this.renderActivity();
           });
         });
-        return button;
-      };
-
-      const availableModels = allModels.filter(m => rank(m) < 3);
-      const unverifiedModels = allModels.filter(m => rank(m) >= 3);
-
-      if (query || !availableModels.length) {
-        for (const model of allModels) list.append(createModelButton(model));
-      } else {
-        for (const model of availableModels) list.append(createModelButton(model));
-        if (unverifiedModels.length) {
-          const details = this.el('details', 'unverified-models-section');
-          const summary = this.el('summary', 'fine-print', this.t`Altri modelli non collegati o da verificare (${unverifiedModels.length})`);
-          details.append(summary);
-          for (const model of unverifiedModels) details.append(createModelButton(model));
-          list.append(details);
-        }
+        list.append(option);
       }
-      if (!allModels.length) list.append(this.el('p', 'empty', this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
-      if (focusedRoute) Array.from(list.querySelectorAll<HTMLElement>('[data-route-id]')).find(element => element.dataset.routeId === focusedRoute)?.focus({ preventScroll: true });
-      list.scrollTop = scrollTop;
-    }; search.addEventListener('input', render); this.modelPickerRender = render; dialog.addEventListener('close', () => { if (this.modelPickerRender === render) this.modelPickerRender = undefined; }); render();
-    const footer = this.el('footer', 'dialog-footer');
-    if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'), () => { dialog.close(); this.modelDialog(); }, {className: 'text-button'}));
-    footer.append(this.el('span', '', this.t('Disponibilità osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato.')), this.button(this.t('Collega un account'), () => { dialog.close(); this.connectionDialog(); }, { className: 'text-button', disabled: !this.canWrite })); body.append(footer); search.focus();
+      if (!choices.length) list.append(this.el('p','empty',words.length ? this.t('Nessun modello corrisponde alla ricerca.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element => element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});
+      list.scrollTop=scroll;
+    };
+    search.addEventListener('input',render);
+    this.modelPickerRender=render;
+    dialog.addEventListener('close',()=>{if(this.modelPickerRender===render)this.modelPickerRender=undefined;},{once:true});
+    if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
+    render();search.focus();
   }
 
   private connectionDialog(existing?: Provider, existingAccount?: Account): void {
@@ -2557,7 +2603,7 @@ export class ControlRoom {
 
   private async newConversation(): Promise<Conversation | undefined> {
     if (!this.projectId || !this.canWrite) return;
-    try { const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId: this.projectId, routeId: this.routeId || undefined }); this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = ''; await this.refresh(); this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus(); return conversation; }
+    try { const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId: this.projectId, routeId: this.routeId || undefined, ...(this.routeId ? {accountSelection:this.routing.strategy === 'pinned' ? 'pinned' : this.routing.accountSelection} : {}) }); this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = ''; await this.refresh(); this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus(); return conversation; }
     catch (error) { this.showBanner(this.errorMessage(error), true); return; }
   }
 
@@ -2600,7 +2646,7 @@ export class ControlRoom {
       if (steer) await this.api.request('POST', `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
       else {
         if (!thread) {
-          const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId, routeId });
+          const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId, routeId, ...(routeId ? {accountSelection:routing.strategy === 'pinned' ? 'pinned' : routing.accountSelection} : {}) });
           if (epoch !== this.identityEpoch) return;
           if (viewing()) this.conversationId = conversation.id;
           thread = conversation.id;
@@ -2633,7 +2679,7 @@ export class ControlRoom {
     this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
     this.selectedAttachments = this.data?.artifacts.filter(item => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
     if (this.shortcutProvider) {
-      this.pinShortcutRoute();
+      this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has('route'));
       if (!this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
     } else {
       this.routeId = draft?.routeId ?? this.conversation?.routeId ?? this.project?.routes.primary ?? this.data?.models.find(item => item.enabled)?.id ?? '';
@@ -2849,6 +2895,29 @@ export class ControlRoom {
       }
     } finally {
       if (button.isConnected) button.disabled = false;
+    }
+  }
+  private updateDeliveryNotices(previous: Run[], current: Run[]): void {
+    const verified = (run: Run) => run.mode === 'mission' && run.verificationPassed === true &&
+      (run.status === 'succeeded' || run.status === 'awaiting_release') && !!run.verification?.outputFiles?.length;
+    const notices = this.q('#toasts');
+    for (const notice of notices.querySelectorAll<HTMLElement>('[data-delivery-notice]')) {
+      if (!current.some(run => run.id === notice.dataset.deliveryNotice && verified(run))) notice.remove();
+    }
+    const before = new Map(previous.map(run => [run.id, run]));
+    for (const run of current) {
+      if (!verified(run)) continue;
+      const last = before.get(run.id);
+      if (last ? verified(last) : !this.events.some(event => event.runId === run.id && event.type === 'verification.recorded')) continue;
+      if (Array.from(notices.children).some(notice => (notice as HTMLElement).dataset.deliveryNotice === run.id)) continue;
+      const notice = this.el('div', 'toast delivery-notice');
+      notice.dataset.deliveryNotice = run.id;
+      const project = this.data?.projects.find(project => project.id === run.projectId);
+      notice.append(this.el('strong', '', this.t('Consegna verificata')), this.el('span', '', [project?.name, run.goal].filter(Boolean).join(' · ')));
+      const actions = this.el('div', 'row');
+      actions.append(this.button(this.t('Apri consegna'), () => { notice.remove(); this.openRun(run, 'control'); this.setTeamDrawer(false); this.root.querySelector('.thread-deliveries')?.scrollIntoView?.({block:'nearest'}); }, {className:'button small'}),
+        this.button(this.t('Chiudi'), () => notice.remove(), {className:'text-button small'}));
+      notice.append(actions); notices.append(notice);
     }
   }
   private toast(text: string, error = false): void { const toast = this.el('div', `toast ${error ? 'error' : ''}`, text); this.q('#toasts').append(toast); setTimeout(() => toast.remove(), 5500); }

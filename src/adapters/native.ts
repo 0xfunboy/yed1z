@@ -1,5 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { withAntigravityText } from './antigravity-text.ts';
 import { CodexBackend } from './vendor/backends/codex.ts';
 import { AntigravityBackend } from './vendor/backends/antigravity.ts';
 import { inspectCodex } from './vendor/inspect.ts';
@@ -63,6 +64,16 @@ export function normalizeNativeQuota(value: unknown): QuotaObservation {
 export async function runNativeAgent(request: NativeRequest): Promise<NativeResult> {
   const key = await accountKey(request.connection);
   return exclusive(key, request.signal, async () => {
+    if (request.isolatedText) {
+      if (request.connection.kind !== 'antigravity' || !request.readOnly || request.workspaceTools || request.resumeId) throw new Error('Invalid isolated text request.');
+      return withAntigravityText(request.connection, request.signal, async launch => {
+        const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
+        const result = await backend.run({ profile: { ...profile(request.connection, request.model), command: launch.command, args: launch.args, env: {} },
+          cwd: launch.cwd, prompt: request.prompt, readOnly: false, approve: async () => false, signal: request.signal,
+          onEvent: event => { if (event.type === 'tool') throw new Error('Strumenti non disponibili nella sessione testuale isolata.'); request.onEvent(event); } });
+        return { ...result, quota: unknownQuota() };
+      });
+    }
     const instance = request.connection.kind === 'codex' ? new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs }) : new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
     let quota = unknownQuota();
     const result = await instance.run({ profile: profile(request.connection, request.model), cwd: request.cwd, prompt: request.prompt, readOnly: request.readOnly, workspaceTools: request.workspaceTools, signal: request.signal, resumeId: request.resumeId, approve: request.approve,

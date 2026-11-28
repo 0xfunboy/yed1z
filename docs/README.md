@@ -7,6 +7,7 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 
 | Se stai cercando… | Parti da qui |
 |---|---|
+| Il flusso quotidiano, dal workspace alla consegna verificata | [Una giornata con l’orchestratore](FLUSSO-ORCHESTRATORE.md) |
 | Una presentazione del prodotto, un caso reale e i benchmark | [README del prodotto](../README.md) |
 | I passaggi da fare davanti all’interfaccia | [Manuale della Control Room](GUIDA-PRODOTTO.md) |
 | Un endpoint, i campi accettati, il permesso o l’errore previsto | [Riferimento HTTP per funzione](RIFERIMENTO-FUNZIONI.md) |

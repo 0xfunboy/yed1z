@@ -1,6 +1,7 @@
 /** Public routing data. No account owners, credentials or other users' task text. */
 export type RoutePurpose = 'chat' | 'primary' | 'researcher' | 'coder' | 'reviewer' | 'embedding';
 export interface RouteDecision {
+    accountDecision?: {accountId: string; quota: import('./account-routing-policy.ts').RouteQuotaSignal; priority: number};
     requestedRouteId: string;
     chosenRouteId: string;
     switched: boolean;

@@ -75,7 +75,7 @@ La macchina che genera testo, quella che ospita il workspace e il target finale 
 <a id="connessioni"></a>
 ## Collegare un modello con il wizard
 
-Apri **Collega modello** nella barra principale oppure **Account e connessioni → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Due account con lo stesso catalogo danno luogo a scelte distinte.
+Apri **Collega modello** nella barra principale oppure **Account e connessioni → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Nel selettore della chat, più account cloud con lo stesso ID modello compaiono su una sola riga. Il coordinator sceglie fra quelli autorizzati a ogni richiesta.
 
 | Preset | Cosa inserire o verificare |
 |---|---|
@@ -111,12 +111,14 @@ In **Account e connessioni** puoi cercare una connessione, esaminare i modelli d
 
 L’azione **Accesso** presenta gli utenti delegabili al proprietario autorizzato. Seleziona le persone autorizzate a usare il profilo. L’operatore vede gli utenti abilitati con cui condivide un progetto, l’amministratore può scegliere fra gli utenti abilitati del coordinator. Per i provider HTTP puoi anche condividere con gli utenti abilitati. Per i profili nativi scegli esplicitamente gli operatori autorizzati. Rimuovi una selezione e salva per revocare l’uso futuro. Per aggiornare una chiave senza creare un altro account modifica la connessione esistente. Usa una diversa etichetta quando vuoi invece un secondo profilo.
 
+Apri **Account e connessioni → Quote e priorità** e scegli un modello per confrontare i profili che lo espongono. **Modifica regola** salva una preferenza del titolare per quella coppia account/modello. La priorità va da 0 a 100 (predefinita 50). La riserva minima va da 0 a 99% (predefinita 0%). Quando una percentuale residua nota raggiunge la soglia, il router esclude la rotta. Se manca una misura recente puoi indicare il residuo manuale e la sua scadenza in ora locale. Per cancellarlo svuota il campo e salva. Il saldo osservato resta separato e un blocco o un esaurimento comunicato dal provider ha precedenza. Se apri due finestre e modifichi la stessa regola, la seconda ti permette di ricaricare la versione già salvata.
+
 Leggi insieme la fonte della quota, la data di osservazione, l’eventuale finestra di ripristino e lo stato. Se due profili dello stesso proprietario dipendono dallo stesso limite, associa il medesimo dominio quota nelle opzioni dell’account. Un limite osservato si propaga tra i profili di quel dominio. Un dato assente resta sconosciuto. Una risposta del provider che segnala congestione può rendere inutilizzabile un modello anche quando il catalogo è raggiungibile.
 
 <a id="routing"></a>
 ## Scegliere una rotta e autorizzare le alternative
 
-Nel composer apri il selettore del modello. Cerca la rotta per nome, confronta account, disponibilità e capacità, poi sceglila. Lo stesso selettore può essere aperto da un account o dal dettaglio di un agente. Una scelta per la conversazione agisce sui turni successivi. Per cambiare l’orchestratore condiviso del progetto usa l’opzione esplicita per salvarlo come predefinito, se autorizzato.
+Nel composer apri il selettore del modello. Cerca il modello per nome, controlla la disponibilità dei suoi account e selezionalo. L’account effettivo appare nel percorso della missione. Lo stesso selettore può essere aperto da un account o dal dettaglio di un agente. Una scelta per la conversazione agisce sui turni successivi. Per cambiare l’orchestratore condiviso del progetto usa l’opzione esplicita per salvarlo come predefinito, se autorizzato.
 
 | Strategia | Decisione del coordinator |
 |---|---|

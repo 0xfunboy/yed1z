@@ -1,3 +1,4 @@
+import { accountsForModel, personalConversationModel, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { Readable } from 'node:stream';
 import { deliveryZip, threadDeliveries } from './thread-deliveries.ts';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
@@ -23,6 +24,7 @@ import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
+import { updateAccountRoutingPolicy } from './account-routing-settings.ts';
 import { SshInspector } from './ssh-inspection.ts';
 import { WorkspaceGit } from './workspace-git.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
@@ -256,10 +258,11 @@ export class Application {
         const models = this.catalog.models(user);
         return {
             version: VERSION,
-            workbenchFeatures: { workspaceGit: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
-            projects,
-            conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId)),
+            projects: projects.map(project => personalProjectModels(this.catalog, user, project, models)),
+            conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId))
+                .map(c => personalConversationModel(this.catalog, c, models)),
             providers,
             accounts,
             models,
@@ -607,10 +610,10 @@ export class Application {
 
         if (pathname === '/api/conversations' && method === 'POST') {
             const b = await body(req), project = this.store.projectFor(user, str(b.projectId, 'Progetto'));
-            if (b.routeId)
-                this.catalog.resolve(user, str(b.routeId, 'Modello'));
+            assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
+            if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection);
             assert(this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id).length < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
-            const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, messages: [], createdAt: now(), updatedAt: now() };
+            const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
             this.store.put('conversation', c);
             this.changed(user, c.projectId);
             json(res, 201, c);
@@ -667,7 +670,7 @@ export class Application {
                 return;
             }
             if (method === 'GET') {
-                json(res, 200, c);
+                json(res, 200, personalConversationModel(this.catalog, c, this.catalog.models(user)));
                 return;
             }
             if (method === 'DELETE') {
@@ -793,7 +796,7 @@ export class Application {
 
         if (segments[1] === 'tasks' && segments[3] === 'route' && method === 'POST') {
             const b = await body(req);
-            json(res, 200, this.orchestrator.setTaskRoute(user, key, str(b.routeId, 'Modello')));
+            json(res, 200, this.orchestrator.setTaskRoute(user, key, str(b.routeId, 'Modello'), b.accountSelection as 'same-model' | undefined));
             return;
         }
 
@@ -937,11 +940,27 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'account-routing' && method === 'PATCH') {
+            const input = await body(req);
+            const route = this.store.require<ModelRoute>('model', key);
+            const account = this.store.own<Account>(user, 'account', route.accountId);
+            const currentUser = this.store.require<User>('user', user.id);
+            assert(currentUser.role !== 'viewer', 403, 'FORBIDDEN', 'La configurazione richiede un profilo abilitato.');
+            const provider = this.store.require<Provider>('provider', route.providerId);
+            if (provider.kind === 'antigravity' || provider.kind === 'codex') operator(currentUser);
+            const policy = updateAccountRoutingPolicy(route.accountRouting,input);
+            if (policy !== route.accountRouting) {
+                this.store.put<ModelRoute>('model',{...route,accountRouting:policy});
+                this.catalogChanged(account);
+            }
+            json(res, 200, policy);
+            return;
+        }
         if (segments[1] === 'models' && segments.length === 3 && method === 'PATCH') {
             operator(user);
+            const b = await body(req);
             const m = this.store.require<ModelRoute>('model', key);
             this.store.own<Account>(user, 'account', m.accountId);
-            const b = await body(req);
             if (b.label !== undefined)
                 m.label = str(b.label, 'Nome', 200);
             if (b.enabled !== undefined) {
@@ -1091,7 +1110,7 @@ export class Application {
                         continue;
                     }
                     const routeId = str(routes[key], 'Modello');
-                    this.catalog.resolve(user, routeId);
+                    validateModelSelection(this.catalog, user, routeId, key === 'embedding' ? undefined : p.routing?.accountSelection);
                     p.routes[key] = routeId;
                 }
         }
@@ -1201,6 +1220,8 @@ export class Application {
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
             '/assets/style.css': ['style.css', 'text/css; charset=utf-8'],
+            '/assets/guide-quota.webp': ['guide-quota.webp', 'image/webp'],
+            '/assets/guide-picker.webp': ['guide-picker.webp', 'image/webp'],
             '/assets/guide-models.webp': ['guide-models.webp', 'image/webp'],
             '/assets/guide-connections.webp': ['guide-connections.webp', 'image/webp'],
             '/assets/guide-workspace.webp': ['guide-workspace.webp', 'image/webp'],
@@ -1260,7 +1281,9 @@ export class Application {
             return kind !== 'antigravity' && kind !== 'codex';
         });
         const matches = httpMatches.length ? httpMatches : candidates;
-        assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
+        const preferences = routingPreferences(user, this.catalog, input.routing, { strategy: 'pinned', fallbackRouteIds: [] });
+        const family = preferences.accountSelection === 'same-model';
+        assert(matches.length <= 1 || (family && accountsForModel(this.catalog, matches[0], matches).length === matches.length), 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
         const route = matches[0];
         assert(route, 404, 'MODEL', 'Modello non trovato.');
         const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
@@ -1288,20 +1311,25 @@ export class Application {
         const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
         const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
         const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
-        const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: 'pinned', fallbackRouteIds: [] });
         const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
             ? Date.now() + 90_000 : undefined;
         const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
-        let remaining = [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
+        const exhaustedAccounts = new Set<string>();
+        let remaining = family ? accountsForModel(this.catalog, route, available).filter(candidate => {
+            const kind = this.store.require<Provider>('provider', candidate.providerId).kind;
+            return kind !== 'codex' && kind !== 'antigravity';
+        }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
         // A single local generation can hold the hardware through a long prefill.
         // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
         const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
         const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
         const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
         const created = Math.floor(Date.now() / 1000);
+        assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
         while (remaining.length) {
             const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy,
-                alternativeRouteIds: remaining.slice(1), purpose: 'chat', requiredCapabilities,
+                accountSelection: preferences.accountSelection, excludedAccountIds: exhaustedAccounts,
+                alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
                 minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
             const release = lease.release;
@@ -1442,9 +1470,12 @@ export class Application {
                     this.catalog.quota(resolved.account, { ...details.quota, observedAt:details.quota?.observedAt ?? now(), source:details.quota?.source ?? 'provider-headers', state:'limited' });
                 else if (details.quota) this.catalog.quota(resolved.account, details.quota);
                 if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
-                    remaining=remaining.filter(routeId=>routeId!==route.id);
-                    this.store.emit({ownerId:user.id,type:'routing.quota_fallback',data:{requestId,routeId:route.id}});
-                    continue;
+                    exhaustedAccounts.add(resolved.account.id);
+                    remaining = remaining.filter(routeId => family ? !exhaustedAccounts.has(this.store.require<ModelRoute>('model', routeId).accountId) : routeId !== route.id);
+                    if (remaining.length) {
+                        this.store.emit({ownerId:user.id,type:'routing.quota_fallback',data:{requestId,routeId:route.id}});
+                        continue;
+                    }
                 }
                 const status = details.status && details.status >= 400 && details.status <= 599 ? details.status : 502;
                 if (streamed && responseOutput) {

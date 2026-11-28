@@ -843,3 +843,150 @@ test('a new conversation keeps a single-line title beyond the sidebar width and 
     assert.equal(thread.title, prefix);
     assert.equal(thread.messages[0].text, goal);
 });
+
+for (const phase of ['before-output','text','tool','reasoning'] as const) {
+    test('model-selected chat handles quota refusal at ' + phase + ' without changing model or replaying output', async t => {
+        let refusedId = '';
+        const f = await fixture(t, { complete: async request => {
+            if (request.connection.accountId === refusedId) {
+                if (phase === 'text') request.onText('Risposta parziale');
+                if (phase === 'tool') request.onToolDelta?.({index:0,id:'call',function:{arguments:'{'}});
+                if (phase === 'reasoning') request.onReasoning?.('Provider event');
+                throw Object.assign(new Error('Quota reached'),{status:429});
+            }
+            request.onText('Risposta completa');
+            return answer('Risposta completa');
+        }});
+        const first = f.routes['primary-provider'];
+        const other = f.app.catalog.addAccount(f.owner.user,first.providerId,'Second');
+        f.app.store.put('account',{...other,status:'ready'});
+        const route = f.app.store.put<ModelRoute>('model',{...first,id:id('mdl'),accountId:other.id});
+        refusedId = first.accountId;
+        f.app.catalog.quota(f.app.store.require<Account>('account',first.accountId),{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:100});
+        const conversation = (await f.api('/api/conversations',{projectId:f.project.id,routeId:first.id,accountSelection:'same-model'})).data as Conversation;
+        const offered = await f.send(conversation,{text:'Spiegami come funziona la cache',mode:'chat'});
+        assert.equal(offered.status,202);
+        const run = await f.done(offered.data);
+        assert.deepEqual(f.calls.map(call=>call.model.id),phase==='before-output' ? [first.model,first.model] : [first.model]);
+        if (phase !== 'before-output') {
+            assert.ok(['interrupted','failed'].includes(run.status));
+            return;
+        }
+        assert.equal(run.status,'succeeded',run.error);
+        assert.deepEqual(f.calls.map(call=>call.connection.accountId),[first.accountId,other.id]);
+        assert.equal(run.tasks[0].routing?.chosenRouteId,route.id);
+        assert.equal(run.tasks[0].routing?.accountDecision?.accountId,other.id);
+        const saved = f.app.store.require<Conversation>('conversation',conversation.id);
+        assert.equal(saved.routeId,first.id);
+        assert.equal(saved.accountSelection,'same-model');
+        assert.equal(saved.messages.at(-1)?.routeId,route.id);
+        const continued = await f.send(saved,{text:'Approfondisci la spiegazione della cache',mode:'chat'});
+        assert.equal((await f.done(continued.data)).status,'succeeded');
+        assert.equal(f.calls.at(-1)?.connection.accountId,other.id);
+    });
+}
+
+test('a shared project resolves the selected model on each operator’s accounts and rejects a guessed foreign route', async t => {
+    const f = await fixture(t);
+    const member = f.app.store.createUser('Second operator','operator');
+    const selected = f.routes['primary-provider'];
+    const original = f.app.store.require<Account>('account',selected.accountId);
+    f.app.store.put('account',{...original,shared:false});
+    const own = f.app.catalog.addAccount(member.user,selected.providerId,'Personal');
+    const ownRoute = f.app.store.put<ModelRoute>('model',{...selected,id:id('mdl'),accountId:own.id});
+    f.app.store.put('project',{...f.project,memberIds:[member.user.id],routing:{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]}});
+    const state = (await f.api('/api/bootstrap',undefined,member.token)).data as Bootstrap;
+    assert.equal(state.projects[0].routes.primary,ownRoute.id);
+    assert.ok(!state.models.some(route=>route.accountId===original.id));
+    assert.equal((await f.api('/api/conversations',{projectId:f.project.id,routeId:selected.id,accountSelection:'same-model'},member.token)).status,404);
+    const c = (await f.api('/api/conversations',{projectId:f.project.id},member.token)).data as Conversation;
+    const started = await f.api('/api/conversations/'+c.id+'/messages',{text:'Spiegami la cache',mode:'chat'},member.token);
+    assert.equal(started.status,202);
+    assert.equal((await f.done(started.data)).status,'succeeded');
+    assert.deepEqual(f.calls.map(call=>call.connection.accountId),[own.id]);
+    assert.equal(f.app.store.require<Project>('project',f.project.id).routes.primary,selected.id);
+});
+
+test('OpenAI HTTP clients can opt into account pooling by model name, while route IDs and legacy ambiguity remain compatible', async t => {
+    const f = await fixture(t);
+    const first = f.routes['primary-provider'],other = f.app.catalog.addAccount(f.owner.user,first.providerId,'Second');
+    f.app.store.put('account',{...other,status:'ready'});
+    const route = f.app.store.put<ModelRoute>('model',{...first,id:id('mdl'),accountId:other.id});
+    f.app.catalog.quota(other,{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:77});
+    const body = {model:first.model,messages:[{role:'user',content:'Spiegami la cache'}]};
+    assert.equal((await f.api('/v1/chat/completions',body)).status,400);
+    const pooled = await f.api('/v1/chat/completions',{...body,routing:{strategy:'auto',accountSelection:'same-model'}});
+    assert.equal(pooled.status,200);
+    assert.equal(pooled.data.model,route.id);
+    assert.equal(f.calls[0].connection.accountId,other.id);
+    const pinned = await f.api('/v1/chat/completions',{...body,model:first.id});
+    assert.equal(pinned.status,200);
+    assert.equal(f.calls[1].connection.accountId,first.accountId);
+});
+
+test('changing a task model while admission is queued withdraws its old lease before dispatch', async t => {
+    const f = await fixture(t), thread = await f.conversation();
+    const hold = await f.app.scheduler.acquire(['primary'],AbortSignal.timeout(5000));
+    try {
+        const offered = await f.send(thread,{text:'Spiegami una cache associativa',mode:'chat',routing:{strategy:'pinned',fallbackRouteIds:[],maxWaitMs:3000}});
+        assert.equal(offered.status,202);
+        const deadline = Date.now()+1000;
+        while (!f.app.scheduler.queue.length && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,5));
+        assert.equal(f.app.scheduler.queue.length,1);
+        const task = f.app.store.require<Run>('run',offered.data.id).tasks[0];
+        const alternate = f.routes['alternate-provider'];
+        const change = await f.api('/api/tasks/'+task.id+'/route',{routeId:alternate.id,accountSelection:'same-model'});
+        assert.equal(change.status,200);
+        const run = await f.done(offered.data);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.deepEqual(f.calls.map(call=>call.model.id),[alternate.model]);
+        assert.equal(run.tasks[0].routing?.accountDecision?.accountId,alternate.accountId);
+        assert.equal(f.app.scheduler.queue.length,0);
+    } finally { hold(); }
+});
+
+test('an explicit dashboard pin survives reconnect and refuses cooldown until the operator chooses the model pool', async t => {
+    const f = await fixture(t);
+    const model = f.routes['primary-provider'];
+    const other = f.app.catalog.addAccount(f.owner.user,model.providerId,'Alternative');
+    const sibling = f.app.store.put<ModelRoute>('model',{...model,id:id('mdl'),accountId:other.id});
+    const created = await f.api('/api/conversations',{projectId:f.project.id,routeId:model.id,accountSelection:'pinned'});
+    assert.equal(created.status,201);
+    const first = await f.send(created.data,{mode:'chat',text:'Spiegami una cache'});
+    assert.equal((await f.done(first.data)).status,'succeeded');
+    f.app.catalog.quota(f.app.store.require<Account>('account',model.accountId),{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000});
+    const reloaded = (await f.api('/api/conversations/'+created.data.id)).data as Conversation;
+    assert.equal(reloaded.accountSelection,'pinned');
+    assert.equal((await f.send(reloaded,{mode:'chat',text:'Approfondisci la spiegazione'})).status,429);
+    const pooled = await f.send(reloaded,{mode:'chat',text:'Approfondisci la spiegazione',routing:{strategy:'auto',accountSelection:'same-model'}});
+    const run = await f.done(pooled.data);
+    assert.equal(run.status,'succeeded');
+    assert.equal(run.tasks[0].routeId,sibling.id);
+    assert.deepEqual(f.calls.map(call=>call.connection.accountId),[model.accountId,other.id]);
+});
+
+test('legacy project roles and an archived family representative reopen on the visible sibling without modifying history', async t => {
+    const f = await fixture(t);
+    const member = f.app.store.createUser('Second operator','operator');
+    const original = f.routes['primary-provider'];
+    const a = f.app.store.require<Account>('account',original.accountId);
+    f.app.store.put('account',{...a,shared:false});
+    const other = f.app.catalog.addAccount(member.user,original.providerId,'Other operator');
+    const sibling = f.app.store.put<ModelRoute>('model',{...original,id:id('mdl'),accountId:other.id});
+    f.app.store.put('project',{...f.project,memberIds:[member.user.id]});
+    const shared = (await f.api('/api/bootstrap',undefined,member.token)).data as Bootstrap;
+    assert.deepEqual(shared.projects[0].routes,{primary:sibling.id,coder:sibling.id,reviewer:sibling.id});
+    const old = await f.conversation();
+    const history = [{id:id('msg'),role:'assistant' as const,text:'Prima risposta',routeId:original.id,createdAt:now()}];
+    f.app.store.put('conversation',{...old,routeId:original.id,ownerId:member.user.id,messages:history});
+    const path = '/api/conversations/'+old.id;
+    const reply = await f.api(path+'/messages',{mode:'chat',text:'Approfondisci la risposta',routing:{strategy:'auto',accountSelection:'same-model'}},member.token);
+    assert.equal(reply.status,202);
+    assert.equal((await f.done(reply.data)).status,'succeeded');
+    assert.deepEqual((await f.api(path,undefined,member.token)).data.messages[0],history[0]);
+    f.app.store.put('model',{...sibling,enabled:false,archived:true});
+    const another = f.app.store.put<ModelRoute>('model',{...sibling,id:id('mdl')});
+    const reopened = (await f.api(path,undefined,member.token)).data as Conversation;
+    assert.equal(reopened.routeId,another.id);
+    assert.equal(reopened.messages[0].routeId,original.id);
+});

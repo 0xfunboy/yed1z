@@ -1,3 +1,5 @@
+import { accountsForModel, rankModelAccounts } from './model-accounts.ts';
+import { routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { Catalog } from './catalog.ts';
 import { routeResources, type SeedProvider } from './config.ts';
@@ -9,6 +11,7 @@ import type { LoadProbe, ProviderLoadObservation } from './load-types.ts';
 export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 
 export interface RouteRequirements {
+    accountSelection?: 'same-model';
     purpose?: RoutePurpose;
     requiredCapabilities?: string[];
     minimumContextTokens?: number;
@@ -22,6 +25,7 @@ export interface RoutingRequest extends RouteRequirements {
     originalRouteId?: string;
     /** Explicit user/project-approved pool. Never expanded to all visible models. */
     alternativeRouteIds?: string[];
+    excludedAccountIds?: ReadonlySet<string>;
     strategy?: 'auto' | 'pinned';
     priority?: SchedulePriority;
     maxWaitMs?: number;
@@ -78,9 +82,14 @@ export class RouteRouter {
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
         if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
+        if (options.accountSelection && (route.archived || route.discoveryStatus === 'missing')) return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
+        if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny('QUOTA', 'Quota utilizzabile esaurita per questo account e modello.', 'cooldown');
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (native && options.nativeAllowed === false) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+        if (this.catalog.config.isolatedAntigravityText && provider.kind === 'antigravity' && options.purpose &&
+            !['chat','primary','coder'].includes(options.purpose))
+            return deny('READ_ONLY_UNSUPPORTED', 'Il revisore e il ricercatore richiedono una rotta con accesso controllato al workspace.');
         const required = new Set(options.requiredCapabilities ?? []);
         if (options.purpose === 'embedding') required.add('embedding');
         else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
@@ -193,6 +202,8 @@ export class RouteRouter {
         const maxWaitMs = request.maxWaitMs ?? (request.purpose === 'chat' ? 8000 : 30000);
         if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 300000) throw new AppError(400, 'ROUTING', 'Attesa massima non valida.');
         const started = Date.now();
+        const family = request.accountSelection === 'same-model';
+        if (family && (strategy !== 'auto' || request.alternativeRouteIds?.length)) throw new AppError(400, 'ROUTING', 'La selezione del modello consente solo i suoi account.');
         const ids = [...new Set([request.preferredRouteId, ...(strategy === 'auto' ? request.alternativeRouteIds ?? [] : [])])];
         const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false };
         let lastFailure: AppError | undefined;
@@ -204,9 +215,10 @@ export class RouteRouter {
             if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, 'NOT_FOUND', 'Modello non disponibile.');
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
-            let candidates = ids.flatMap(id => {
+            const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map(route => route.id) : ids;
+            let candidates = allowedIds.flatMap(id => {
                 const route = visible.get(id);
-                if (!route || excluded.has(id) || !compatibleModelProfile(original, route)) return [];
+                if (!route || request.excludedAccountIds?.has(route.accountId) || excluded.has(id) || !compatibleModelProfile(original, route)) return [];
                 return [this.candidate(user, route, options)];
             });
             // An already admissible approved alternative should not wait for a
@@ -222,13 +234,18 @@ export class RouteRouter {
                 signal.throwIfAborted();
                 candidates = candidates.map(candidate => this.candidate(user, this.catalog.store.require<ModelRoute>('model', candidate.route.id), options));
             }
-            const eligible = candidates.filter(candidate => !candidate.unavailable);
+            let eligible = candidates.filter(candidate => !candidate.unavailable);
             if (!eligible.length) {
                 const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
                 if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
-            if (strategy === 'auto') {
+            if (family) {
+                eligible = rankModelAccounts(eligible, candidate => {
+                    const status = this.describe(candidate).status;
+                    return status === 'available' ? 0 : status === 'unknown' ? 1 : 2;
+                });
+            } else if (strategy === 'auto') {
                 const rank = (candidate: Candidate) => {
                     const available = this.describe(candidate);
                     return available.status === 'available' ? 0 : available.status === 'unknown' ? 1 : 2;
@@ -271,6 +288,7 @@ export class RouteRouter {
                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
                 }
                 if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+                if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {
                     lease.release();
@@ -289,9 +307,10 @@ export class RouteRouter {
                         try { this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map(provider => provider.id)); }
                         finally { lease.release(); }
                     },
+                    ...(family ? {accountDecision: {accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50}} : {}),
                     requestedRouteId: request.preferredRouteId, chosenRouteId: lease.choiceId, switched,
                     waitMs: Math.max(0, Date.now() - started),
-                    reason: switched ? 'Scelta un’alternativa autorizzata compatibile con le risorse e le quote disponibili.' : lease.waitMs > 0 ? 'Modello selezionato prenotato dopo l’attesa delle risorse.' : 'Modello selezionato prenotato.'
+                    reason: family ? 'Account autorizzato selezionato per questo modello in base a disponibilità, quota e priorità.' : switched ? 'Scelta un’alternativa autorizzata compatibile con le risorse e le quote disponibili.' : lease.waitMs > 0 ? 'Modello selezionato prenotato dopo l’attesa delle risorse.' : 'Modello selezionato prenotato.'
                 };
             } catch (error) {
                 lease.release();

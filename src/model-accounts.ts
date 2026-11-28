@@ -1,0 +1,73 @@
+import type { Catalog } from './catalog.ts';
+import type { Account, Conversation, ModelRoute, Project, Provider, User } from './contracts.ts';
+import { modelIdentity } from './model-identity.ts';
+import { routeQuotaSignal } from './account-routing-policy.ts';
+import { assert } from './util.ts';
+
+export function accountsForModel(catalog: Catalog, anchor: ModelRoute, visible: Iterable<ModelRoute>): ModelRoute[] {
+    const providers = new Map(catalog.store.all<Provider>('provider').map(provider => [provider.id, provider]));
+    const identity = (route: ModelRoute) => {
+        const provider = providers.get(route.providerId);
+        return provider && modelIdentity(route, provider);
+    };
+    const key = identity(anchor);
+    return key ? Array.from(visible).filter(route => identity(route) === key) : [];
+}
+
+/** Only persisted project/conversation preferences may refer to another user's
+ * old representative. Never translate caller-supplied private route IDs. */
+export function personalModelId(catalog: Catalog, routeId: string, visible: ModelRoute[]): string {
+    const usable = (model: ModelRoute) => model.enabled && !model.archived && model.discoveryStatus !== 'missing';
+    if (visible.some(model => model.id === routeId && usable(model))) return routeId;
+    const anchor = catalog.store.get<ModelRoute>('model', routeId);
+    return (anchor && accountsForModel(catalog, anchor, visible).find(usable)?.id) ?? routeId;
+}
+
+export function personalConversationModel(catalog: Catalog, conversation: Conversation, models: ModelRoute[]): Conversation {
+    if (conversation.accountSelection !== 'same-model' || !conversation.routeId) return conversation;
+    return {...conversation, routeId:personalModelId(catalog, conversation.routeId, models)};
+}
+
+export function personalProjectModels(catalog: Catalog, user: User, project: Project, visible?: ModelRoute[], selection = project.routing): Project {
+    if (selection && selection.accountSelection !== 'same-model' && (selection.strategy === 'pinned' || selection.fallbackRouteIds.length)) return project;
+    visible ??= catalog.models(user);
+    const routes = {...project.routes};
+    for (const role of ['primary','coder','reviewer','researcher'] as const) {
+        const routeId = routes[role];
+        if (routeId) routes[role] = personalModelId(catalog, routeId, visible);
+    }
+    return {...project, routes};
+}
+
+export function validateModelSelection(catalog: Catalog, user: User, routeId: string, selection: unknown): void {
+    assert(selection === undefined || selection === 'same-model' || selection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
+    if (selection === 'same-model') {
+        assert(catalog.models(user).some(model => model.id === routeId), 404, 'NOT_FOUND', 'Modello non disponibile.');
+    } else catalog.resolve(user, routeId);
+}
+
+export function rankModelAccounts<T extends {account: Account; route: ModelRoute}>(choices: T[], availabilityRank: (choice: T) => number): T[] {
+    const at = Date.now();
+    const rows = choices.map(choice => {
+        const quota = routeQuotaSignal(choice.account, choice.route, at);
+        return {choice, rank: availabilityRank(choice), quota,
+            sourceRank: quota.source === 'observed' ? 0 : quota.source === 'manual' ? 1 : 2,
+            priority: choice.route.accountRouting?.priority ?? 50};
+    });
+    // Incomparable quota units get a stable slot based on configured priority.
+    rows.sort((a,b) => a.rank - b.rank || a.sourceRank - b.sourceRank || b.priority - a.priority);
+    const groups = new Map<string, number[]>();
+    rows.forEach((row, i) => {
+        if (row.quota.remaining === undefined) return;
+        const key = JSON.stringify([row.rank,row.sourceRank,row.quota.unit]);
+        const indices = groups.get(key) ?? [];
+        indices.push(i);
+        groups.set(key, indices);
+    });
+    const ranked = rows.map(row => row.choice);
+    for (const slots of groups.values()) {
+        const ordered = slots.map(i => rows[i]).sort((a,b) => b.quota.remaining! - a.quota.remaining! || b.priority - a.priority);
+        slots.forEach((index,i) => { ranked[index] = ordered[i].choice; });
+    }
+    return ranked;
+}

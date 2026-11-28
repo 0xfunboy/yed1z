@@ -6,13 +6,16 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   const input = value === undefined ? {} : object(value);
   const strategy = input.strategy ?? defaults?.strategy ?? 'auto';
   assert(strategy === 'auto' || strategy === 'pinned', 400, 'ROUTING', 'Strategia di routing non valida.');
+  const accountSelection = input.accountSelection ?? (input.strategy === undefined ? defaults?.accountSelection : undefined);
+  assert(accountSelection === undefined || (accountSelection === 'same-model' && strategy === 'auto'), 400, 'ROUTING', 'La selezione automatica degli account richiede il routing Auto.');
   const explicitAlternatives = input.fallbackRouteIds !== undefined;
-  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : defaults?.fallbackRouteIds ?? [])];
+  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : accountSelection ? [] : defaults?.fallbackRouteIds ?? [])];
+  assert(!accountSelection || !requestedAlternatives.length, 400, 'ROUTING', 'La selezione del modello consente solo account dello stesso modello.');
   const visible = new Set(catalog.models(user).map(route => route.id));
   // A shared project may inherit its owner's private routes. They are not
   // authorized for a member and must not prevent that member's own chat.
   if (explicitAlternatives) assert(requestedAlternatives.every(routeId => visible.has(routeId)), 404, 'NOT_FOUND', 'Una delle alternative di routing non è disponibile per questo account.');
   const fallbackRouteIds = requestedAlternatives.filter(routeId => visible.has(routeId));
   const maxWaitMs = input.maxWaitMs === undefined ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8000, 0, 120000);
-  return { strategy, fallbackRouteIds, ...(maxWaitMs === undefined ? {} : { maxWaitMs }) };
+  return { strategy, fallbackRouteIds, ...(accountSelection ? {accountSelection} : {}), ...(maxWaitMs === undefined ? {} : { maxWaitMs }) };
 }
