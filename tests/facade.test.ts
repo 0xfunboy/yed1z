@@ -62,7 +62,7 @@ async function httpFixture(t: test.TestContext, handler: RequestListener): Promi
   return `http://127.0.0.1:${address.port}`;
 }
 
-async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[] } = {}) {
+async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[]; tag?: string } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-facade-')), workspace = path.join(root, 'workspace');
   await mkdir(workspace);
   const config: Config = {
@@ -71,6 +71,7 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
     resourceGroups: [{ id: 'fixture-resource', label: 'Fixture inference', nodeIds: [], capacity: 1 }],
     providers: [{
       id: 'fixture-provider', label: 'Fixture inference', kind: 'openai-compatible', enabled: true,
+      tag: options.tag,
       baseUrl: options.baseUrl ?? 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: ['fixture-resource'],
         models: [{ model: 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
     }],
@@ -165,6 +166,60 @@ test('pinned stream activation errors use HTTP before output and SSE errors afte
   assert.equal(late.status, 200);
   const [failure] = await readChatStream(late);
   assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
+});
+
+test('pinned local chat streams queue for 120 seconds and start streaming promptly after a long wait', { timeout: 10000 }, async t => {
+  const finish = Promise.withResolvers<void>();
+  const f = await fixture(t, { tag: 'cluster', completion: async request => {
+    await finish.promise;
+    request.onText('ready');
+    return result('ready');
+  } });
+  const release = await f.app.scheduler.acquire(['fixture-resource'], new AbortController().signal);
+  const send = (routing?: { maxWaitMs: number }) => f.request('/v1/chat/completions', {
+    model: f.route.id, messages: [{ role: 'user', content: 'Hello' }], stream: true, routing,
+  });
+  const explicit = await send({ maxWaitMs: 0 });
+  assert.equal(explicit.status, 503);
+  assert.equal((await explicit.json()).error.code, 'QUEUE_TIMEOUT');
+
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  try {
+    let requested = Promise.withResolvers<void>();
+    const acquire = f.app.scheduler.acquireAny.bind(f.app.scheduler);
+    t.mock.method(f.app.scheduler, 'acquireAny', (...args: Parameters<typeof acquire>) => {
+      const reservation = acquire(...args);
+      requested.resolve();
+      return reservation;
+    });
+    const timedOut = send();
+    await requested.promise;
+    t.mock.timers.tick(120_000);
+    const busy = await timedOut;
+    assert.equal(busy.status, 503);
+    assert.equal((await busy.json()).error.code, 'QUEUE_TIMEOUT');
+
+    requested = Promise.withResolvers<void>();
+    const waiting = send();
+    await requested.promise;
+    t.mock.timers.tick(119_000);
+    assert.equal(f.app.scheduler.queue.length, 1);
+    release();
+    const response = await waiting;
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-yed1z-queue-ms'), '119000');
+    const reader = response.body!.getReader(), decoder = new TextDecoder();
+    assert.equal(decoder.decode((await reader.read()).value), ': keepalive\n\n');
+    finish.resolve();
+    let tail = '';
+    for (let part = await reader.read(); !part.done; part = await reader.read()) tail += decoder.decode(part.value);
+    assert.match(tail, /"content":"ready"/);
+    assert.match(tail, /data: \[DONE\]\n\n$/);
+  } finally {
+    finish.resolve();
+    release();
+    t.mock.timers.reset();
+  }
 });
 
 test('slow pinned Cloudflare JSON cold starts return a retry receipt and hold the lease without running the old prompt', { timeout: 10000 }, async t => {
@@ -651,4 +706,23 @@ test('disconnect during a controller-only launch holds the reservation until the
     ready.resolve();
     await writeFile(release, 'release');
   }
+});
+
+test('one HTTP route resolves a raw model ID also advertised by multiple ACP accounts', async t => {
+  const calls: InferenceRequest[] = [];
+  const f = await fixture(t, { completion: async request => { calls.push(request); return result('HTTP route reached'); } });
+  const http = f.app.store.require<Provider>('provider', f.route.providerId);
+  const native = f.app.store.put<Provider>('provider', { ...http, id: 'acp', kind: 'antigravity', label: 'CLI' });
+  for (const key of ['first', 'second']) {
+    const account = f.app.store.put<Account>('account', { ...f.account, id: key, providerId: native.id });
+    f.app.store.put<ModelRoute>('model', { ...f.route, id: 'mdl_' + key, providerId: native.id, accountId: account.id });
+  }
+  const payload = { model: f.route.model, messages: [{ role: 'user', content: 'Which account handles HTTP?' }] };
+  assert.equal((await f.request('/v1/chat/completions', payload)).status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].connection.kind, http.kind);
+  const explicitNative = await f.request('/v1/chat/completions', { ...payload, model: 'mdl_first' });
+  assert.equal(explicitNative.status, 409);
+  assert.equal((await explicitNative.json()).code, 'NATIVE_TARGET');
+  assert.equal(calls.length, 1);
 });

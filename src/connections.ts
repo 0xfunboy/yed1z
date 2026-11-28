@@ -223,6 +223,7 @@ export class Connections {
       provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native ? { command: preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) ? 'local' : 'cloud' };
     }
     if (!account) account = store.all<Account>('account').find(a => a.ownerId === user.id && a.providerId === provider!.id && a.label === accountLabel);
+    assert(!account || !this.catalog.catalogBusy(account.id), 409, 'CATALOG_BUSY', 'Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.');
     const reusedAccount = !!account;
     const shared = native ? false : body.shared === undefined ? account?.shared ?? false : body.shared === true;
     assert(body.shared === undefined || typeof body.shared === 'boolean', 400, 'INVALID', 'Condivisione account non valida.');
@@ -242,7 +243,7 @@ export class Connections {
       account.quotaDomain = domain;
     }
     const manualIds = body.modelIds === undefined ? [] : textList(body.modelIds, 32).map(value => str(value.trim(), 'Modello', 200));
-    if (secret && secret !== store.secret(account.id)) { account.hasSecret = true; account.status = 'unknown'; delete account.quota; }
+    if (secret && secret !== store.secret(account.id)) { account.hasSecret = true; account.status = 'unknown'; delete account.quota; delete account.catalogObservedAt; }
     store.transaction(() => {
       if (!reusedProvider || previousTopology) store.put('provider', provider!);
       if (previousTopology) for (const route of store.all<ModelRoute>('model').filter(model => model.providerId === provider!.id)) {

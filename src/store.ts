@@ -109,6 +109,9 @@ export class Store {
         let count = 0;
         const recovered: Run[] = [];
         this.transaction(() => {
+            for (const receipt of this.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')) {
+                if (receipt.status === 'running') this.put('git-operation', { ...receipt, status: 'uncertain' });
+            }
             for (const run of this.all<Run>('run')) {
                 const pendingGit = run.operations?.filter(operation => ['promotion', 'cleanup'].includes(operation.kind) && ['dispatched', 'running'].includes(operation.state)) ?? [];
                 if (pendingGit.length && ['awaiting_release', 'succeeded', 'failed', 'cancelled'].includes(run.status)) {

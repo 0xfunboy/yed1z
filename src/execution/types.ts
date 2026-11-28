@@ -27,6 +27,7 @@ export interface ExecutionTarget {
   workspaceRoot: string;
   sshHost?: string;
   sshPort?: number;
+  resourceMachineId?: string;
   remoteNode?: string;
   remoteRunner?: string;
   remoteConfig?: string;

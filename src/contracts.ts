@@ -132,6 +132,9 @@ export interface Account {
     label: string;
     shared: boolean;
     status: 'unknown' | 'ready' | 'cooldown' | 'error';
+    /** Most recent catalog inspection and last complete, authoritative listing for this account. */
+    catalogAttemptedAt?: string;
+    catalogObservedAt?: string;
     quota?: Quota;
     /** Explicit operator mapping. A label only groups accounts under the same owner. */
     quotaDomain?: string;
@@ -246,6 +249,7 @@ export interface TaskAttempt {
     evidenceIds?: string[];
 }
 export interface RunOperation {
+    resource?: { machineId: string; path: string };
     id: string;
     taskId: string;
     attemptId?: string;
@@ -261,6 +265,7 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string };
 }
 export interface RunSpec {
+    resource?: { machineId: string; path: string };
     capturedAt: string;
     targetId?: string;
     workspace?: string;
@@ -525,6 +530,7 @@ export interface TargetSummary {
     }>;
 }
 export interface Bootstrap {
+    workbenchFeatures?: { workspaceGit: boolean; catalogRefresh: boolean };
     version: string;
     user: User;
     projects: Project[];
@@ -570,3 +576,5 @@ export interface ConversationDeliveries {
     files: ConversationDeliveryFile[];
     unavailableCount: number;
 }
+
+export type { GitCheckout, GitProfile, GitSyncReceipt, WorkspaceGitState } from './git-contracts.ts';

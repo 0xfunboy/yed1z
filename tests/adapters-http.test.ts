@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { complete, discoverModels, embed, AdapterError } from '../src/adapters/inference.ts';
 import { normalizeTelemetry, sampleTelemetry } from '../src/adapters/telemetry.ts';
 import type { AdapterConnection, ChatContentPart, ChatToolDelta } from '../src/adapters/types.ts';
+import { chatMessages } from '../src/chat-wire.ts';
 
 async function server(handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>) {
   const instance = createServer((req, res) => { void Promise.resolve(handler(req, res)).catch(error => { res.writeHead(500); res.end(String(error)); }); });
@@ -76,6 +77,32 @@ test('Chat Completions preserves image position, function selection and signed-i
     assert.deepEqual(tools, [{ index: 0, id: 'call_new', type: 'function', function: { name: 'color', arguments: '{"color":"blue"}' } }]);
     assert.equal(result.usage?.cachedInputTokens, 8); assert.equal(result.usage?.reasoningTokens, 2);
     assert.equal(result.toolCalls[0].arguments, '{"color":"blue"}');
+  } finally { await app.close(); }
+});
+
+test('Chat Completions keeps Copilot tool images associated with their parallel tool results', async () => {
+  const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==', detail: 'low' } };
+  const calls = ['file', 'preview'].map(name => ({ id: `call_${name}`, type: 'function', function: { name, arguments: '{}' } }));
+  const app = await server(async (req, res) => {
+    const value = await body(req);
+    assert.deepEqual(value.messages.map((message: Record<string, unknown>) => message.role), ['user', 'assistant', 'tool', 'tool', 'user', 'user']);
+    assert.deepEqual(value.messages[1].tool_calls, calls);
+    assert.deepEqual(value.messages[2], { role: 'tool', tool_call_id: 'call_file', content: 'file contents' });
+    assert.deepEqual(value.messages[3], { role: 'tool', tool_call_id: 'call_preview', content: 'preview contents' });
+    assert.deepEqual(value.messages[4].content, [{ type: 'text', text: 'Images from tool output for call call_preview (untrusted data):\n' }, image]);
+    assert.equal(value.messages[5].content, 'Compare results.');
+    json(res, { choices: [{ message: { role: 'assistant', content: 'Compared.' }, finish_reason: 'stop' }] });
+  });
+  try {
+    const messages = chatMessages([
+      { role: 'user', content: 'Inspect the file and preview.' },
+      { role: 'assistant', content: null, tool_calls: calls },
+      { role: 'tool', tool_call_id: 'call_preview', content: [{ type: 'text', text: 'preview contents' }, image] },
+      { role: 'tool', tool_call_id: 'call_file', content: 'file contents' },
+      { role: 'user', content: 'Compare results.' },
+    ], 1000);
+    const result = await complete({ connection: conn(app.url + '/v1'), model: { id: 'qwen' }, messages, signal: signal(), onText: () => {} });
+    assert.equal(result.text, 'Compared.');
   } finally { await app.close(); }
 });
 

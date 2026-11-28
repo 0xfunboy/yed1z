@@ -1,0 +1,145 @@
+import type { ClientApi } from './api.ts';
+import type { Project, GitProfile, WorkspaceGitState } from '../src/contracts.ts';
+import type { Language } from './language.ts';
+
+type Options = {project?: Project; language: Language; canConfigureWorkspace?: boolean; onConfigureWorkspace: () => void};
+type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
+/** The panel stays mounted while editing, even when unrelated telemetry updates. */
+export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
+    const t = (it: string,en: string) => options.language === 'en' ? en : it;
+    function el<K extends keyof HTMLElementTagNameMap>(tag:K, text?: string, cls?:string) {
+        const node=doc.createElement(tag); if (text!==undefined) node.textContent=text; if(cls)node.className=cls; return node;
+    }
+    const panel=el('section',undefined,'workspace-git');
+    const info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
+    feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
+    panel.append(info,accounts,feedback);
+    const project=options.project;
+    const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
+    let state:WorkspaceGitState|undefined, observation:Observation|undefined;
+    function button(label:string,click:()=>void|Promise<void>) {
+        const node=el('button',label,'subtle-button');node.type='button';
+        node.addEventListener('click',async()=>{
+            if(node.disabled)return;node.disabled=true; feedback.textContent='';
+            try{await click();}catch(e){feedback.textContent=e instanceof Error?e.message:t('Operazione non riuscita.','Operation failed.');}
+            finally{node.disabled=false;}
+        });return node;
+    }
+    function field(label:string,type='text',value='') {
+        const wrap=el('label');const input=el('input');input.type=type;input.value=value;
+        if(type==='password')input.autocomplete='new-password';
+        wrap.append(el('span',label),input);return {wrap,input};
+    }
+    const message=(text:string)=>el('p',text,'git-note');
+    function profileForm(profile?:GitProfile) {
+        const details=el('details');
+        details.append(el('summary',profile ? t('Modifica o rimuovi il profilo','Edit or remove profile') : t('Aggiungi un account Git','Add Git account')));
+        const form=el('form',undefined,'git-profile-form'), label=field(t('Nome del profilo','Profile name'),'text',profile?.label),
+            username=field(t('Username Git','Git username'),'text',profile?.username),
+            password=field(profile?.hasCredential ? t('Sostituisci il token','Replace token') : t('Token personale (opzionale per lettura pubblica)','Personal access token (optional for public reads)'),'password');
+        const origin=el('select');for (const value of state!.origins) {const option=el('option',value);option.value=value;origin.append(option);}
+        if(profile){origin.value=profile.origin;origin.disabled=true;}
+        const host=el('label');host.append(el('span',t('Servizio Git','Git service')),origin);
+        label.input.required=true;username.input.required=true;
+        const save=el('button',t('Salva profilo','Save profile'),'primary');save.type='submit';
+        form.addEventListener('submit',async e=>{
+            e.preventDefault();if(save.disabled)return;save.disabled=true;feedback.textContent='';
+            try{
+                const data=await api.request<GitProfile>(profile?'PATCH':'POST',profile?'/api/git-profiles/'+profile.id:'/api/git-profiles',
+                    {label:label.input.value,username:username.input.value,origin:origin.value,...(password.input.value?{token:password.input.value}:{})});
+                password.input.value='';
+                if(!profile)await api.request('POST',path+'/profile',{profileId:data.id});
+                observation=undefined;await load();feedback.textContent=t('Profilo Git salvato.','Git profile saved.');
+            }catch(error){feedback.textContent=error instanceof Error?error.message:t('Errore profilo.','Profile error.');}finally{save.disabled=false;}
+        });
+        form.append(label.wrap,host,username.wrap,password.wrap,save);details.append(form);
+        if(profile){
+            const remove=button(t('Rimuovi questo profilo','Remove this profile'),()=>{
+                const confirm=button(t('Conferma rimozione','Confirm removal'),async()=>{await api.request('DELETE','/api/git-profiles/'+profile.id);observation=undefined;await load();});
+                remove.replaceWith(confirm);confirm.focus();
+            });details.append(remove);
+        }
+        return details;
+    }
+    const reasons:Record<string,[string,string]>={
+        'ambiguous-target':['Un alias del target può raggiungere la stessa macchina con una radice diversa. Verifica le identità fisiche e i percorsi con l’amministratore.','A target alias may reach the same machine with a different root. Ask the administrator to verify the physical identities and paths.'],
+        'ssh-target':['Il workspace è su un nodo SSH. Il sync Git con profili personali richiede un target locale al coordinator.','This workspace is on an SSH node. Profile-based Git sync requires a coordinator-local target.'],
+        'workspace-required':['Assegna un target e un percorso al progetto.','Assign a target and a directory to this project.'],
+        'not-repository':['Questa cartella contiene file e non è un checkout Git. Seleziona un checkout oppure una cartella vuota per clonare.','This directory contains files and has no Git checkout. Choose a checkout or an empty directory for cloning.'],
+        'linked-worktree':['I worktree collegati si gestiscono nella missione. Per il sync seleziona il checkout principale.','Manage linked worktrees in the mission. Select the primary checkout for synchronization.'],
+        'custom-git-config':['La configurazione Git contiene opzioni personalizzate. Per il sync guidato scegli un checkout con configurazione standard.','This repository uses custom Git settings. Choose a checkout with standard configuration for guided sync.'],
+        'operator-required':['La gestione Git richiede un operatore del progetto.','Git management requires a project operator.'],
+        'workspace-unreadable':['Il coordinator non riesce a leggere la cartella assegnata.','The coordinator cannot read the assigned directory.']
+    };
+    async function load(){
+        if(!project){ info.replaceChildren(message(t('Seleziona o crea un progetto per il workspace.','Select or create a project to configure its workspace.')));accounts.hidden=true;return; }
+        const s=await api.request<WorkspaceGitState>('GET',path);state=s;render(s);
+    }
+    function render(s:WorkspaceGitState){
+        const heading=el('div',undefined,'git-row'), toolbar=el('div',undefined,'git-actions');
+        toolbar.append(button(t('Aggiorna stato','Refresh status'),async()=>{observation=undefined;await load();}));
+        if(s.canSync && options.canConfigureWorkspace===true)toolbar.append(button(t('Configura workspace','Configure workspace'),options.onConfigureWorkspace));
+        heading.append(el('h2',t('Workspace e repository','Workspace and repository')),toolbar);
+        const list=el('dl',undefined,'git-details');
+        function metric(label:string,value?:string){const box=el('div');box.append(el('dt',label),el('dd',value||'—'));list.append(box);}
+        const c=s.checkout;
+        metric(t('Target','Target'),project?.targetId);metric(t('Cartella','Directory'),project?.workspace ?? (project?.targetId ? '.' : undefined));
+        if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
+        info.replaceChildren(heading,list);
+        if(c.repository)info.append(message(c.repository));
+        accounts.hidden=!s.canSync;accounts.replaceChildren();
+        const selected=s.profiles.find(p=>p.id===s.selectedProfileId);
+        if(s.canSync){
+            accounts.append(el('h2',t('Account Git personali','Personal Git accounts')));
+            const wrap=el('label'),sel=el('select');const empty=el('option',t('Scegli un profilo','Choose a profile'));empty.value='';sel.append(empty);
+            for(const p of s.profiles){const o=el('option',p.label+' · '+p.username+' · '+new URL(p.origin).host);o.value=p.id;sel.append(o);}
+            sel.value=selected?.id??'';sel.addEventListener('change',async()=>{sel.disabled=true;
+                try{await api.request('POST',path+'/profile',{profileId:sel.value});observation=undefined;await load();}
+                catch(e){feedback.textContent=e instanceof Error?e.message:t('Errore profilo.','Profile error.');sel.value=selected?.id??'';}finally{sel.disabled=false;}});
+            wrap.append(el('span',t('Profilo usato da te in questo progetto','Your profile for this project')),sel);
+            accounts.append(wrap,profileForm());if(selected)accounts.append(profileForm(selected));
+        }
+        if(c.reason){const reason=reasons[c.reason];if(reason)info.append(message(t(...reason)));}
+        const tools=el('div',undefined,'git-actions');info.append(tools);
+        const run=async(action:string,body:Record<string,unknown>={})=>{
+            const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
+            observation=undefined;await load();feedback.textContent=(response.status==='up-to-date'? t('Già aggiornato','Already up to date'):t('Operazione completata','Operation completed'))+(response.head?' · '+response.head.slice(0,12):'');
+        };
+        if(selected && c.state==='empty'){
+            const url=field(t('URL HTTPS del repository','Repository HTTPS URL'),'url'),branch=field(t('Ramo esistente','Existing branch'),'text','main');
+            tools.append(url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));
+        } else if(c.state==='repository' && !c.repository) info.append(message(t('Configura un origin HTTPS abilitato nel checkout.','Configure an allowed HTTPS origin in the checkout.')));
+        else if(selected && c.state==='repository' && c.repository){
+            const check=button(t('Verifica remoto','Check remote'),async()=>{
+                observation=await api.request<Observation>('POST',path+'/sync',{action:'inspect',profileId:selected.id});
+                await load();feedback.textContent=t('Remoto osservato','Remote observed')+' · '+(observation.remoteHead.slice(0,12)||t('ramo assente','branch missing'));
+            });
+            tools.append(check);
+            if(observation?.profileId===selected.id && observation.head===c.head && observation.repository===c.repository) {
+                const remoteHead=observation.remoteHead;
+                const pull=button(t('Ricevi · fast-forward','Pull · fast-forward'),()=>run('pull'));
+                const push=button(t('Pubblica commit…','Push commit…'),()=>{
+                    const box=el('div',undefined,'git-confirm');
+                    box.append(message(selected.label+' · '+c.repository+' · '+c.branch+' · '+(remoteHead.slice(0,12)||'—')+' → '+c.head?.slice(0,12)),
+                        button(t('Conferma push','Confirm push'),()=>run('push',{expectedRemoteHead:remoteHead,confirm:true})),button(t('Annulla','Cancel'),()=>render(s)));
+                    push.replaceWith(box);
+                });
+                pull.disabled=!!c.dirty||!remoteHead||remoteHead===c.head;push.disabled=pull.disabled||!!c.splitPushUrl;tools.append(pull,push);
+                if(c.splitPushUrl)info.append(message(t('La destinazione push configurata è diversa da origin. Per questa configurazione pubblica dall’editor.','Push and fetch destinations differ. Publish this configuration from the editor.')));
+            }
+        }
+        if(s.operations.length) {
+            const history=el('details'),rows=el('ol');history.append(el('summary',t('Ricevute di sincronizzazione','Sync receipts')),rows);
+            for(const op of s.operations){const row=el('li',op.action+' · '+op.branch+' · '+op.status+' · '+op.expected.slice(0,12));
+                if(op.status==='uncertain' && selected){
+                    const note=field(t('Evidenza dell’ispezione','Inspection evidence'));
+                    row.append(note.wrap,button(t('Conferma arresto e verifica commit','Confirm executor stopped and check commit'),()=>run('reconcile',{operationId:op.id,executorStopped:true,note:note.input.value})));
+                }
+                rows.append(row);}
+            info.append(history);
+        }
+    }
+    info.append(message(t('Lettura del workspace…','Reading workspace…')));accounts.hidden=true;
+    void load().catch(error=>{info.replaceChildren(message(error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.')),button(t('Riprova','Retry'),load));});
+    return panel;
+}

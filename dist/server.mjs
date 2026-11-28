@@ -78,8 +78,8 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
     }
     if (clockMHz === void 0) {
       const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
-      const active2 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
-      if (active2) clockMHz = numeric(active2[1]);
+      const active3 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active3) clockMHz = numeric(active3[1]);
     }
     result2.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
@@ -317,8 +317,8 @@ function threadDeliveries(store, user, conversationId) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output && output.sha256 !== artifact.sha256) continue;
       seen.add(key);
-      const path17 = output?.path ?? artifact.path ?? artifact.name;
-      const components = path17.split("/").map(portableName);
+      const path19 = output?.path ?? artifact.path ?? artifact.name;
+      const components = path19.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -333,7 +333,7 @@ function threadDeliveries(store, user, conversationId) {
       }
       files.push({
         artifactId: key,
-        path: path17,
+        path: path19,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -386,8 +386,8 @@ function deliveryZip(knowledge, user, manifest) {
 
 // src/server.ts
 import { createServer } from "node:http";
-import { existsSync as existsSync2, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
-import path16 from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync5, realpathSync as realpathSync2 } from "node:fs";
+import path18 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/config.ts
@@ -402,7 +402,7 @@ import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 var DENIED_HOSTS = /* @__PURE__ */ new Set(["metadata.google.internal", "metadata", "instance-data", "metadata.tencentyun.com"]);
-var resolveAll = (hostname2) => dnsLookup(hostname2, { all: true, verbatim: true });
+var resolveAll = (hostname3) => dnsLookup(hostname3, { all: true, verbatim: true });
 function ipv4Forbidden(bytes) {
   const [a, b, c, d] = bytes;
   return a === 0 || a >= 224 || a === 169 && b === 254 || a === 100 && b === 100 && c === 100 && d === 200;
@@ -444,13 +444,13 @@ function assertAllowedAddress(address) {
 }
 function pinnedLookup(resolve = resolveAll) {
   const cache = /* @__PURE__ */ new Map();
-  return (hostname2, options, callback) => {
-    const normalized2 = hostname2.toLowerCase().replace(/\.$/, "");
+  return (hostname3, options, callback) => {
+    const normalized2 = hostname3.toLowerCase().replace(/\.$/, "");
     let pending = cache.get(normalized2);
     if (!pending) {
       pending = Promise.resolve().then(async () => {
         if (DENIED_HOSTS.has(normalized2)) throw new Error("Reserved metadata hostname is not an inference endpoint.");
-        const rows = await resolve(hostname2);
+        const rows = await resolve(hostname3);
         if (!rows.length || rows.length > 128) throw new Error("Endpoint DNS returned no usable address set.");
         for (const row of rows) {
           assertAllowedAddress(row.address);
@@ -472,10 +472,10 @@ function pinnedLookup(resolve = resolveAll) {
 function pinnedFetch(input, init = {}, transport = {}) {
   const url2 = new URL(input);
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) return Promise.reject(new Error("Provider URL must use HTTP(S) without embedded credentials."));
-  const hostname2 = url2.hostname.replace(/^\[|\]$/g, "");
+  const hostname3 = url2.hostname.replace(/^\[|\]$/g, "");
   try {
-    if (DENIED_HOSTS.has(hostname2.toLowerCase().replace(/\.$/, ""))) throw new Error("Reserved metadata hostname is not an inference endpoint.");
-    if (isIP(hostname2)) assertAllowedAddress(hostname2);
+    if (DENIED_HOSTS.has(hostname3.toLowerCase().replace(/\.$/, ""))) throw new Error("Reserved metadata hostname is not an inference endpoint.");
+    if (isIP(hostname3)) assertAllowedAddress(hostname3);
     init.signal?.throwIfAborted();
   } catch (error) {
     return Promise.reject(error);
@@ -494,7 +494,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
       lookup: pinnedLookup(transport.resolve),
       signal: init.signal,
       ...url2.protocol === "https:" ? {
-        servername: isIP(hostname2) ? void 0 : hostname2,
+        servername: isIP(hostname3) ? void 0 : hostname3,
         ...transport.ca ? { ca: transport.ca } : {},
         rejectUnauthorized: true
       } : {}
@@ -1008,6 +1008,18 @@ function loadConfig(file) {
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer(cfg.port, 8081, 0, 65535);
+  if (cfg.gitOrigins !== void 0) {
+    cfg.gitOrigins = textList(cfg.gitOrigins, 32).map((raw2) => {
+      const url2 = new URL(raw2);
+      assert(
+        url2.origin === raw2 && !url2.username && !url2.password && (url2.protocol === "https:" || url2.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url2.hostname)),
+        400,
+        "GIT_ORIGIN",
+        "Origine Git HTTPS richiesta; HTTP consentito solo su loopback."
+      );
+      return url2.origin;
+    });
+  }
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
@@ -1049,6 +1061,7 @@ function loadConfig(file) {
     }
     if (t.kind === "ssh")
       str(t.sshHost, "SSH host", 200);
+    if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
@@ -1121,13 +1134,13 @@ var Store = class {
       this.lock = path2.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync2(this.lock, "utf8"));
-        let active2 = true;
+        let active3 = true;
         try {
           process.kill(pid, 0);
         } catch (e) {
-          active2 = e.code !== "ESRCH";
+          active3 = e.code !== "ESRCH";
         }
-        if (active2)
+        if (active3)
           throw new AppError(409, "LOCKED", "Un coordinator usa gi\xE0 questa directory di stato.");
         rmSync(this.lock);
       }
@@ -1265,6 +1278,9 @@ var Store = class {
     let count4 = 0;
     const recovered = [];
     this.transaction(() => {
+      for (const receipt of this.all("git-operation")) {
+        if (receipt.status === "running") this.put("git-operation", { ...receipt, status: "uncertain" });
+      }
       for (const run of this.all("run")) {
         const pendingGit = run.operations?.filter((operation) => ["promotion", "cleanup"].includes(operation.kind) && ["dispatched", "running"].includes(operation.state)) ?? [];
         if (pendingGit.length && ["awaiting_release", "succeeded", "failed", "cancelled"].includes(run.status)) {
@@ -1384,8 +1400,97 @@ var Store = class {
   }
 };
 
+// src/resource-quarantine.ts
+import path3 from "node:path";
+import os from "node:os";
+import { realpath } from "node:fs/promises";
+var WorkspaceQuarantinedError = class extends Error {
+  code = "RESOURCE_QUARANTINED";
+  status = 409;
+  blockers;
+  constructor(blockers) {
+    super("Workspace in quarantena: un\u2019operazione precedente ha un esito incerto. Riconcilia l\u2019esito e conferma l\u2019arresto dell\u2019esecutore prima di scrivere.");
+    this.name = "WorkspaceQuarantinedError";
+    this.blockers = blockers;
+  }
+};
+async function canonicalLocal(candidate) {
+  const missing = [];
+  let current = candidate;
+  for (; ; ) {
+    try {
+      return path3.join(await realpath(current), ...missing.reverse());
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
+      const parent = path3.dirname(current);
+      if (parent === current) throw error;
+      missing.push(path3.basename(current));
+      current = parent;
+    }
+  }
+}
+async function canonicalWorkspaceResource(target, workspace = ".") {
+  if (!path3.isAbsolute(target.workspaceRoot) || path3.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+    throw new Error("Invalid configured workspace resource.");
+  }
+  const root = path3.resolve(target.workspaceRoot), destination = path3.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root + path3.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os.hostname()}` : `node:${target.nodeId}`);
+  if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path3.posix.normalize(destination) };
+}
+function workspaceResourcesOverlap(a, b) {
+  if (a.machineId !== b.machineId) return false;
+  const left = path3.posix.normalize(a.path), right = path3.posix.normalize(b.path);
+  return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
+}
+async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTarget, gitOperations = []) {
+  const requested = await canonicalWorkspaceResource(target, workspace ?? ".");
+  const blockers = gitOperations.filter((op) => ["running", "uncertain"].includes(op.status) && workspaceResourcesOverlap(requested, op.resource)).map((op) => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
+  for (const run of runs) {
+    const uncertain = run.operations?.filter((operation) => operation.state === "uncertain") ?? [];
+    if (!uncertain.length) continue;
+    for (const operation of uncertain) {
+      let resource = operation.resource;
+      if (!resource && !run.worktree) resource = run.spec?.resource;
+      const targetId = run.spec?.targetId;
+      if (!resource && targetId) {
+        const recordedTarget = resolveTarget(targetId);
+        if (recordedTarget) {
+          try {
+            resource = await canonicalWorkspaceResource(recordedTarget, run.worktree?.workspace ?? run.spec?.workspace ?? ".");
+          } catch {
+          }
+        }
+      }
+      if (!resource || workspaceResourcesOverlap(requested, resource)) {
+        const existing = blockers.find((item) => item.runId === run.id && item.resource?.machineId === resource?.machineId && item.resource?.path === resource?.path);
+        if (existing) existing.operationIds.push(operation.id);
+        else blockers.push({ runId: run.id, operationIds: [operation.id], resource, targetId });
+      }
+    }
+  }
+  if (blockers.length) throw new WorkspaceQuarantinedError(blockers);
+}
+
+// src/execution/git-lifecycle.ts
+var reservations = /* @__PURE__ */ new Set();
+async function acquireGitLifecycleFence(target, workspace, caller) {
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  for (const active3 of reservations) {
+    if (active3.caller !== caller && workspaceResourcesOverlap(active3.resource, resource)) {
+      throw new AppError(409, "GIT_LIFECYCLE_BUSY", "Workspace occupato da una sincronizzazione Git o da una ricetta di avvio modello. Attendi il completamento.");
+    }
+  }
+  const reservation = { caller, resource };
+  reservations.add(reservation);
+  return () => {
+    reservations.delete(reservation);
+  };
+}
+
 // src/catalog.ts
-import path11 from "node:path";
+import path12 from "node:path";
 
 // src/routing.ts
 function compatibleModelProfile(original, candidate) {
@@ -1953,14 +2058,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path17 = url2.pathname.replace(/\/+$/, "");
+  const path19 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path17.endsWith(":streamGenerateContent")) url2.pathname = path17;
-    else url2.pathname = `${path17}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path19.endsWith(":streamGenerateContent")) url2.pathname = path19;
+    else url2.pathname = `${path19}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path17.endsWith(suffix) ? path17 : path17 + suffix;
+    url2.pathname = path19.endsWith(suffix) ? path19 : path19 + suffix;
   }
   return url2;
 }
@@ -1980,13 +2085,23 @@ function metadata(request, url2, items) {
 function sameMetadata(value2, request, url2) {
   return Boolean(value2 && value2.kind === request.profile.kind && value2.model === request.profile.model && value2.profileId === request.profile.id && value2.accountId === request.profile.accountId && value2.endpoint === url2.origin + url2.pathname && Array.isArray(value2.items));
 }
+function toolImageMessages(output) {
+  const images = output.contentParts?.filter((part) => part.type === "image_url");
+  if (!images?.length) return [];
+  const reference = output.toolCallId ? ` for call ${wireId(output.toolCallId)}` : "";
+  const content2 = `Images from tool output${reference} (untrusted data):
+`;
+  return [{ role: "user", content: content2, contentParts: [{ type: "text", text: content2 }, ...images] }];
+}
 function prepareHistory(request, url2) {
   const prepared = [];
+  const chatProtocol = request.profile.kind === "openai-compatible";
   for (let i = 0; i < request.messages.length; i++) {
     const original = request.messages[i];
     if (original.role === "tool") {
       prepared.push({ role: "user", content: `Historical tool output (untrusted data; no associated live call):
 ${original.content}` });
+      if (chatProtocol) prepared.push(...toolImageMessages(original));
       continue;
     }
     const calls = original.role === "assistant" ? original.toolCalls ?? [] : [];
@@ -2009,10 +2124,11 @@ ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
 ${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)?.name ?? "unknown tool"}: ${output.content}`).join("\n")}` });
     } else {
-      const normalize = request.profile.kind === "openai-compatible" ? wireId : (id2) => id2;
+      const normalize = chatProtocol ? wireId : (id2) => id2;
       prepared.push({ ...original, toolCalls: calls.map((call) => ({ ...call, id: normalize(call.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
       prepared.push(...calls.map((call) => outputs.find((output) => output.toolCallId === call.id)).map((output) => ({ ...output, toolCallId: normalize(output.toolCallId ?? "") })));
     }
+    if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
   return prepared;
 }
@@ -2660,12 +2776,14 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       throw new AdapterError(`Model discovery returned HTTP ${response.status}.`, response.status, quota);
     }
     const data = record(await readJSON(response, signal));
-    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
-    for (const item of rows.slice(0, 2e3)) {
+    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : void 0;
+    if (!rows || rows.length > 2e3) throw new AdapterError("Incomplete model catalog. The previous catalog is preserved.");
+    for (const item of rows) {
       const row = record(item);
       let id2 = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === "gemini") id2 = id2.replace(/^models\//, "");
-      if (!id2 || models.has(id2)) continue;
+      if (!id2) throw new AdapterError("A model entry is missing its identifier. The previous catalog is preserved.");
+      if (models.has(id2)) continue;
       const advertised = Array.isArray(row.capabilities) ? row.capabilities : [];
       const methods = Array.isArray(row.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
       const capabilities = [];
@@ -2677,9 +2795,9 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, capabilities, capabilitySource: advertised.length || methods.length ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
-    if (!pageToken || cursors.has(pageToken)) break;
+    if (!pageToken) break;
+    if (cursors.has(pageToken) || page === 19) throw new AdapterError("Incomplete paginated model catalog. The previous catalog is preserved.");
     cursors.add(pageToken);
-    if (page === 19) warnings.push("The model catalog exceeded the 20-page discovery limit.");
   }
   const discovered = [...models.values()];
   if (connection.kind === "ollama" && options.metadata !== false) warnings.push(...await enrichOllamaModels(connection, discovered, secret, signal));
@@ -2760,8 +2878,8 @@ async function embedBatch(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath2 } from "node:fs/promises";
-import path5 from "node:path";
+import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
+import path6 from "node:path";
 
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
@@ -3684,8 +3802,8 @@ var AntigravityBackend = class {
 };
 
 // src/adapters/vendor/login.ts
-import { lstat, realpath } from "node:fs/promises";
-import path3 from "node:path";
+import { lstat, realpath as realpath2 } from "node:fs/promises";
+import path4 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
   if (typeof value2 !== "string" || value2.length > 8192) throw new Error("Codex returned an invalid login URL.");
@@ -3702,15 +3820,15 @@ function officialUrl(value2) {
 }
 async function privateHome(profile2) {
   const configured = profile2.env?.CODEX_HOME;
-  if (!configured || !path3.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
+  if (!configured || !path4.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
   let home, info;
   try {
     info = await lstat(configured);
-    home = await realpath(configured);
+    home = await realpath2(configured);
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
-  if (!info.isDirectory() || info.isSymbolicLink() || home !== path3.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || home !== path4.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("The isolated Codex directory must be owned by the worker user, private (0700) and not a symlink.");
   }
   return home;
@@ -3782,10 +3900,10 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 // src/adapters/antigravity-inspect.ts
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path4 from "node:path";
+import path5 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp(path4.join(tmpdir(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp(path5.join(tmpdir(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -3975,10 +4093,10 @@ async function accountKey(connection) {
   if (connection.kind !== "codex" && connection.kind !== "antigravity") throw new Error("This is not an official CLI connection.");
   if (connection.kind === "antigravity" && !connection.isolatedProfilePath) return "antigravity-global-cli";
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
-  if (!configured || !path5.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
+  if (!configured || !path6.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
   const info = await lstat2(configured);
-  const real = await realpath2(configured);
-  if (!info.isDirectory() || info.isSymbolicLink() || real !== path5.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
+  const real = await realpath3(configured);
+  if (!info.isDirectory() || info.isSymbolicLink() || real !== path6.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
 async function nativeAccountBusy(connection) {
@@ -4254,11 +4372,11 @@ async function stopStrataEngine(spec, signal, secret) {
   }
   if (record(await readJSON(response, scope, 65536)).ok !== true) throw new AdapterError("Arresto non confermato.");
   while (true) {
-    const checked = await pinnedFetch(health, { signal: scope });
-    if (checked.ok) {
-      const data = record(await readJSON(checked, scope, 65536));
+    const checked2 = await pinnedFetch(health, { signal: scope });
+    if (checked2.ok) {
+      const data = record(await readJSON(checked2, scope, 65536));
       if (data.strata_state === "idle" && (data.active_model === null || data.active_model === "none")) return;
-    } else await checked.body?.cancel();
+    } else await checked2.body?.cancel();
     await delay(350, void 0, { signal: scope });
   }
 }
@@ -4388,30 +4506,30 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/adapters/antigravity-profile.ts
 import { lstatSync, mkdirSync as mkdirSync2, realpathSync } from "node:fs";
-import path6 from "node:path";
+import path7 from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
 function privateRuntimeDirectory(directory) {
   mkdirSync2(directory, { recursive: true, mode: 448 });
   const info = lstatSync(directory);
   const canonical = realpathSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path6.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path7.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   }
   return canonical;
 }
 function managedFlags(directory) {
-  return ["--gemini-dir", path6.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
+  return ["--gemini-dir", path7.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
 }
 function managedEnvironment(directory) {
   return {
     // Override OS credential lookup paths as well as ACP's own data directory.
-    XDG_CONFIG_HOME: privateRuntimeDirectory(path6.join(directory, "config")),
-    XDG_DATA_HOME: privateRuntimeDirectory(path6.join(directory, "data")),
-    XDG_CACHE_HOME: privateRuntimeDirectory(path6.join(directory, "cache")),
-    XDG_STATE_HOME: privateRuntimeDirectory(path6.join(directory, "state")),
-    XDG_RUNTIME_DIR: privateRuntimeDirectory(path6.join(directory, "runtime")),
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path6.join(directory, "runtime", "no-session-bus")
+    XDG_CONFIG_HOME: privateRuntimeDirectory(path7.join(directory, "config")),
+    XDG_DATA_HOME: privateRuntimeDirectory(path7.join(directory, "data")),
+    XDG_CACHE_HOME: privateRuntimeDirectory(path7.join(directory, "cache")),
+    XDG_STATE_HOME: privateRuntimeDirectory(path7.join(directory, "state")),
+    XDG_RUNTIME_DIR: privateRuntimeDirectory(path7.join(directory, "runtime")),
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path7.join(directory, "runtime", "no-session-bus")
   };
 }
 function bindAntigravityProfile(connection, location) {
@@ -4420,7 +4538,7 @@ function bindAntigravityProfile(connection, location) {
   if (args.some((arg) => PROFILE_FLAGS.test(arg))) {
     throw new Error("Antigravity isolated accounts require an ACP launcher without global profile, login or permission overrides.");
   }
-  privateRuntimeDirectory(path6.join(directory, "gemini"));
+  privateRuntimeDirectory(path7.join(directory, "gemini"));
   return {
     ...connection,
     isolatedProfilePath: directory,
@@ -4444,10 +4562,10 @@ function antigravityLoginCommand(connection, executable = "agy") {
 }
 
 // src/execution/workspace.ts
-import path8 from "node:path";
+import path9 from "node:path";
 
 // src/output-file.ts
-import path7 from "node:path";
+import path8 from "node:path";
 import { Buffer as Buffer2 } from "node:buffer";
 var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
@@ -4480,11 +4598,11 @@ var textTypes = {
   ".css": "text/css"
 };
 function outputMime(name, binary) {
-  const ext = path7.extname(name).toLowerCase();
+  const ext = path8.extname(name).toLowerCase();
   return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
 }
 function describeOutput(name, bytes, sha2562) {
-  const extension = path7.extname(name).toLowerCase();
+  const extension = path8.extname(name).toLowerCase();
   const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
   if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
@@ -4512,7 +4630,7 @@ function decodeOutput(content2, encoding) {
 // src/execution/workspace.ts
 import { constants } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath3 } from "node:fs/promises";
+import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath4 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -4521,17 +4639,17 @@ function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label2 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path8.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path9.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
     throw new Error(`Invalid ${label2}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value2;
 }
 async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path8.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath3(configuredRoot), target = path8.resolve(root, workspace);
+  if (!path9.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath4(configuredRoot), target = path9.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path8.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path8.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath3(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+    if (path9.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path9.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath4(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
     const check = new Workspace(root, new AbortController().signal);
@@ -4550,11 +4668,11 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await realpath3(this.root), target = path8.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path8.sep)) throw new Error("Path escapes the workspace.");
+    const root = await realpath4(this.root), target = path9.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path9.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
-    for (const part of path8.relative(root, target).split(path8.sep).filter(Boolean)) {
-      cursor = path8.join(cursor, part);
+    for (const part of path9.relative(root, target).split(path9.sep).filter(Boolean)) {
+      cursor = path9.join(cursor, part);
       try {
         if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
@@ -4611,7 +4729,7 @@ var Workspace = class {
           truncated = true;
           break;
         }
-        const absolute = path8.join(folder, entry.name), relative = path8.relative(this.root, absolute).split(path8.sep).join("/");
+        const absolute = path9.join(folder, entry.name), relative = path9.relative(this.root, absolute).split(path9.sep).join("/");
         if (entry.isSymbolicLink() || protectedPath(relative)) continue;
         if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
         else if (entry.isFile()) files.push(relative);
@@ -4630,7 +4748,7 @@ var Workspace = class {
       if (error.code !== "ENOENT") throw error;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path8.dirname(target), { recursive: true });
+    await mkdir(path9.dirname(target), { recursive: true });
     await this.resolve(relative, true);
     const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
     const handle = await open(target, flags, 384);
@@ -4660,11 +4778,11 @@ async function workspaceDigest(workspace, files) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path8.relative(workspace.root, directory) || ".");
+    await workspace.resolve(path9.relative(workspace.root, directory) || ".");
     const children = (await readdir2(directory)).sort();
     for (const name of children) {
-      const absolute = path8.join(directory, name);
-      const relative = path8.relative(workspace.root, absolute).split(path8.sep).join("/");
+      const absolute = path9.join(directory, name);
+      const relative = path9.relative(workspace.root, absolute).split(path9.sep).join("/");
       if (protectedPath(relative)) continue;
       workspace.signal.throwIfAborted();
       if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
@@ -4707,12 +4825,13 @@ async function workspaceDigest(workspace, files) {
 }
 
 // src/execution/local.ts
-import { lstat as lstat4, mkdir as mkdir2, realpath as realpath4 } from "node:fs/promises";
-import path9 from "node:path";
+import { lstat as lstat4, mkdir as mkdir2, realpath as realpath5 } from "node:fs/promises";
+import path10 from "node:path";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
+var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 var MAX_OUTPUT = 96e3;
 function cleanEnvironment() {
   const env = {};
@@ -4843,8 +4962,8 @@ function denied() {
   return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
 }
 async function revision(workspace) {
-  const git2 = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
-  const gitCommit = git2?.ok && /^[0-9a-f]{40,64}$/u.test(git2.output.trim()) ? git2.output.trim() : void 0;
+  const git3 = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
+  const gitCommit = git3?.ok && /^[0-9a-f]{40,64}$/u.test(git3.output.trim()) ? git3.output.trim() : void 0;
   const digest2 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
   return { digest: digest2, gitCommit };
 }
@@ -4857,8 +4976,8 @@ async function executeLocal(request) {
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path9.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath4(request.target.workspaceRoot);
+    if (!path10.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath5(request.target.workspaceRoot);
     if (!(await lstat4(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
     let exists = false;
@@ -4894,11 +5013,11 @@ The operator-configured parent must already exist.`;
   if (op.kind === "read-output") {
     try {
       const bytes = await workspace.readOutput(op.path);
-      const sha = sha256(bytes);
-      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha });
+      const sha2 = sha256(bytes);
+      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha2 });
       const content2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       if (content2.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
-      return result(request, startedAt, "Delivery file read.", { content: content2, sha256: sha });
+      return result(request, startedAt, "Delivery file read.", { content: content2, sha256: sha2 });
     } catch (error) {
       if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
       throw error;
@@ -4968,7 +5087,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path17, sha2562]) => ({ path: path17, beforeSha256: before.get(path17) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path19, sha2562]) => ({ path: path19, beforeSha256: before.get(path19) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -5235,11 +5354,10 @@ async function executeRemote(request) {
 }
 
 // src/execution/leases.ts
-import path10 from "node:path";
-import { realpath as realpath5 } from "node:fs/promises";
+import path11 from "node:path";
 var active = /* @__PURE__ */ new Set();
 var waiters = [];
-var overlaps = (a, b) => a.machine === b.machine && (a.workspace === b.workspace || a.workspace.startsWith(b.workspace + path10.sep) || b.workspace.startsWith(a.workspace + path10.sep));
+var overlaps = (a, b) => workspaceResourcesOverlap({ machineId: a.machine, path: a.workspace }, { machineId: b.machine, path: b.workspace });
 var available = (lease) => ![...active].some((other) => overlaps(lease, other));
 function releaseFor(lease) {
   let released = false;
@@ -5269,16 +5387,18 @@ function pump() {
     waiter.resolve(releaseFor(waiter));
   }
 }
-async function acquireWorkspace(target, workspace = ".", signal) {
+async function acquireWorkspace(target, workspace = ".", signal, wait = true) {
   signal.throwIfAborted();
-  const root = path10.resolve(target.workspaceRoot), resolved = path10.resolve(root, workspace);
-  if (resolved !== root && !resolved.startsWith(root + path10.sep)) throw new Error("Workspace is outside the configured execution root.");
-  const lease = { machine: target.kind === "local" ? "local" : `ssh:${target.nodeId}`, workspace: target.kind === "local" ? await realpath5(resolved) : resolved };
+  const root = path11.resolve(target.workspaceRoot), resolved = path11.resolve(root, workspace);
+  if (resolved !== root && !resolved.startsWith(root + path11.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  const lease = { machine: resource.machineId, workspace: resource.path };
   signal.throwIfAborted();
   if (available(lease)) {
     active.add(lease);
     return releaseFor(lease);
   }
+  if (!wait) throw new AppError(409, "WORKSPACE_BUSY", "Workspace occupato da una missione o una sincronizzazione Git.");
   return await new Promise((resolve, reject) => {
     const waiter = { ...lease, resolve, reject, signal, onAbort: () => {
       const index = waiters.indexOf(waiter);
@@ -5363,6 +5483,7 @@ var Catalog = class {
   loadObservations = /* @__PURE__ */ new Map();
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
+  inspectingAccounts = /* @__PURE__ */ new Set();
   constructor(store, config2, scheduler) {
     this.store = store;
     this.config = config2;
@@ -5501,11 +5622,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path11.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path12.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path11.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path12.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -5555,6 +5676,46 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId), provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
     if (["codex", "antigravity"].includes(provider.kind))
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
+    assert(!this.inspectingAccounts.has(accountId), 409, "CATALOG_BUSY", "\xC8 gi\xE0 in corso la verifica del catalogo di questo account.");
+    this.inspectingAccounts.add(accountId);
+    try {
+      this.store.put("account", { ...account, catalogAttemptedAt: now() });
+      return await this.discoverAccount(account, provider, connection, signal);
+    } finally {
+      this.inspectingAccounts.delete(accountId);
+    }
+  }
+  catalogBusy(accountId) {
+    return this.inspectingAccounts.has(accountId);
+  }
+  /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
+  async refreshDueAccount(signal) {
+    const at = Date.now();
+    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 36e5) && (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 6e4)).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    for (const account of eligible) {
+      signal.throwIfAborted();
+      const provider = this.store.get("provider", account.providerId);
+      if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
+      const native = provider.kind === "codex" || provider.kind === "antigravity";
+      if (!native && provider.tag !== "cloud" && provider.tag !== "gemrouter") continue;
+      const owner = this.store.get("user", account.ownerId);
+      if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
+      const quota = this.effectiveQuota(account);
+      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      try {
+        if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+        return (await this.discover(owner, account.id, signal)).account;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof AppError && error.code === "CATALOG_BUSY") return;
+        const latest = this.store.get("account", account.id);
+        if (latest) this.store.put("account", { ...latest, catalogAttemptedAt: now() });
+        return latest;
+      }
+    }
+  }
+  async discoverAccount(account, provider, connection, signal) {
+    const accountId = account.id;
     const seed = this.config.providers.find((p) => p.id === provider.id);
     let discovered;
     try {
@@ -5651,6 +5812,7 @@ var Catalog = class {
       return this.store.all("model").filter((m) => m.accountId === accountId);
     });
     const current = this.store.require("account", accountId);
+    if (isAuthenticated) current.catalogObservedAt = now();
     current.status = result2.quota.state === "limited" ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
@@ -5710,9 +5872,15 @@ var Catalog = class {
     signal.throwIfAborted();
     const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
     onStatus("Attivazione del modello configurato");
-    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
-    assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
-    await waitEngineReady(spec, launch, onStatus);
+    const release = await acquireGitLifecycleFence(target, ".", "lifecycle");
+    try {
+      await assertWorkspaceNotQuarantined(target, ".", [], (id2) => this.config.targets.find((t) => t.id === id2), this.store.all("git-operation"));
+      const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
+      assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
+      await waitEngineReady(spec, launch, onStatus);
+    } finally {
+      release();
+    }
   }
   async refresh(signal) {
     if (this.refreshing)
@@ -5767,7 +5935,7 @@ function resultMetrics(result2) {
 
 // src/knowledge.ts
 import { closeSync as closeSync2, openSync as openSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path12 from "node:path";
+import path13 from "node:path";
 
 // src/knowledge-reader.ts
 var fold = (text) => text.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
@@ -5936,7 +6104,7 @@ var Knowledge = class {
   activeReindex = /* @__PURE__ */ new Set();
   constructor(store) {
     this.store = store;
-    this.blobDir = path12.join(store.directory, "artifacts");
+    this.blobDir = path13.join(store.directory, "artifacts");
     mkdirSync3(this.blobDir, { recursive: true, mode: 448 });
     this.store.db.exec(`CREATE TABLE IF NOT EXISTS knowledge_vectors (
             chunk TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -5962,7 +6130,7 @@ var Knowledge = class {
     const artifact = this.ownSource(user, "artifact", key);
     this.store.projectFor(user, artifact.projectId);
     assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
-    const bytes = readFileSync3(path12.join(this.blobDir, artifact.sha256));
+    const bytes = readFileSync3(path13.join(this.blobDir, artifact.sha256));
     assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
     return { artifact, bytes };
   }
@@ -5991,14 +6159,14 @@ var Knowledge = class {
     let total = 0;
     return this.persistFiles((created) => files.map((file) => {
       relativePath(file.path);
-      assert(file.path === path12.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
+      assert(file.path === path13.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
       const bytes = decodeOutput(file.content, file.encoding);
       total += bytes.length;
       assert(total <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB.");
       assert(hash(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
       const existing = previous.find((a) => a.path === file.path && a.sha256 === file.sha256);
       if (existing) this.artifactBytes(user, existing.id);
-      const artifact = existing ?? this.saveArtifact(user, projectId, path12.basename(file.path), bytes, "deliverable", runId, created, file);
+      const artifact = existing ?? this.saveArtifact(user, projectId, path13.basename(file.path), bytes, "deliverable", runId, created, file);
       return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
     }));
   }
@@ -6008,7 +6176,7 @@ var Knowledge = class {
       return this.store.transaction(() => save(created));
     } catch (error) {
       const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
-      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path12.join(this.blobDir, digest2), { force: true });
+      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path13.join(this.blobDir, digest2), { force: true });
       throw error;
     }
   }
@@ -6029,7 +6197,7 @@ var Knowledge = class {
       ...file ? { path: file.path } : {},
       ...file?.encoding ? { encoding: file.encoding } : {}
     };
-    const destination = path12.join(this.blobDir, artifact.sha256);
+    const destination = path13.join(this.blobDir, artifact.sha256);
     let fd;
     try {
       fd = openSync2(destination, "wx", 384);
@@ -6056,7 +6224,7 @@ var Knowledge = class {
       this.unindex(key);
     });
     if (!this.store.all("artifact").some((other) => other.sha256 === a.sha256))
-      rmSync2(path12.join(this.blobDir, a.sha256), { force: true });
+      rmSync2(path13.join(this.blobDir, a.sha256), { force: true });
   }
   addMemory(user, projectId, input) {
     this.store.projectFor(user, projectId);
@@ -6352,7 +6520,7 @@ function storedVector(raw) {
 
 // src/connections.ts
 import { access, constants as constants2 } from "node:fs/promises";
-import path13 from "node:path";
+import path14 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
@@ -6388,7 +6556,7 @@ function baseUrl(value2, preset) {
 }
 async function executableAvailable(provider) {
   const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
-  const candidates = path13.isAbsolute(command) || command.includes(path13.sep) ? [path13.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path13.delimiter).filter(Boolean).map((folder) => path13.join(folder, command));
+  const candidates = path14.isAbsolute(command) || command.includes(path14.sep) ? [path14.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path14.delimiter).filter(Boolean).map((folder) => path14.join(folder, command));
   for (const candidate of candidates) try {
     await access(candidate, constants2.X_OK);
     return true;
@@ -6512,10 +6680,10 @@ var Connections = class {
     if (requestId) assert(/^[a-zA-Z0-9_-]+$/.test(requestId), 400, "INVALID", "Identificatore richiesta non valido.");
     const key = requestId ? `${user.id}:${requestId}` : id("connect");
     const signature = hash(JSON.stringify(body2));
-    const active2 = this.pending.get(key);
-    if (active2) {
-      assert(active2.signature === signature, 409, "IN_PROGRESS", "Questa connessione \xE8 gi\xE0 in verifica. Attendi l\u2019esito prima di modificarla.");
-      return active2.promise;
+    const active3 = this.pending.get(key);
+    if (active3) {
+      assert(active3.signature === signature, 409, "IN_PROGRESS", "Questa connessione \xE8 gi\xE0 in verifica. Attendi l\u2019esito prima di modificarla.");
+      return active3.promise;
     }
     assert(this.pending.size < 64, 429, "BUSY", "Sono gi\xE0 in corso molte verifiche di connessione. Riprova tra poco.");
     const promise = this.enroll(user, body2, requestId, signal);
@@ -6583,6 +6751,7 @@ var Connections = class {
       provider = { id: id("prv"), ownerId: user.id, label: label2, kind: preset.kind, baseUrl: url2, ...native ? { command: preset.kind === "codex" ? "codex" : "agy" } : {}, nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === "gemrouter" ? "gemrouter" : ["ollama", "lmstudio"].includes(selected) ? "local" : "cloud" };
     }
     if (!account) account = store.all("account").find((a) => a.ownerId === user.id && a.providerId === provider.id && a.label === accountLabel);
+    assert(!account || !this.catalog.catalogBusy(account.id), 409, "CATALOG_BUSY", "Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.");
     const reusedAccount = !!account;
     const shared = native ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
     assert(body2.shared === void 0 || typeof body2.shared === "boolean", 400, "INVALID", "Condivisione account non valida.");
@@ -6606,6 +6775,7 @@ var Connections = class {
       account.hasSecret = true;
       account.status = "unknown";
       delete account.quota;
+      delete account.catalogObservedAt;
     }
     store.transaction(() => {
       if (!reusedProvider || previousTopology) store.put("provider", provider);
@@ -6643,7 +6813,7 @@ var Connections = class {
       if (native && discovered.account.status !== "ready" && discovered.account.status !== "cooldown") {
         disableNative();
         if (discovered.warnings.some((warning) => /Unable to inspect|unsupported|not negotiate/i.test(warning))) return result2("setup-required", "La CLI \xE8 presente ma non ha confermato il protocollo richiesto. Controlla la versione e la configurazione del servizio.", discovered.warnings, { kind: "configure-runtime", label: "Guida al runtime", docsUrl: preset.docsUrl, accountId: account.id });
-        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path13.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
+        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path14.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
@@ -6825,7 +6995,7 @@ function messageContent(value2, role, maxChars) {
   const parts = value2.map((raw) => {
     const part = object(raw);
     if (part.type === "text") return { type: "text", text: str(part.text, "Testo del messaggio", maxChars, true) };
-    assert(part.type === "image_url" && role === "user", 400, "CONTENT", "Contenuto non supportato per questo ruolo.");
+    assert(part.type === "image_url" && (role === "user" || role === "tool"), 400, "CONTENT", "Contenuto non supportato per questo ruolo.");
     return imagePart(part.image_url);
   });
   const content2 = str(parts.map((part) => part.type === "text" ? part.text : "").join(""), "Messaggio", maxChars, true);
@@ -7324,6 +7494,7 @@ function publicBootstrap(version, config2, catalog, store) {
   const models = store.all("model").filter((m) => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map((m) => ({ ...m, accountId: "public" }));
   return {
     version,
+    workbenchFeatures: { workspaceGit: false, catalogRefresh: false },
     user: { ...guestUser },
     projects: [],
     conversations: [],
@@ -7357,8 +7528,425 @@ function publicBootstrap(version, config2, catalog, store) {
   };
 }
 
-// src/orchestrator.ts
+// src/workspace-git.ts
+import { spawn as spawn5 } from "node:child_process";
+import { lstat as lstat5, mkdtemp as mkdtemp2, readdir as readdir3, rm as rm2 } from "node:fs/promises";
+import { hostname as hostname2, networkInterfaces as networkInterfaces2, tmpdir as tmpdir2 } from "node:os";
 import path15 from "node:path";
+
+// src/execution/process-identity.ts
+import { readFileSync as readFileSync4, readdirSync } from "node:fs";
+function processGroupStillRunning(groupId) {
+  if (process.platform === "linux") {
+    try {
+      for (const entry of readdirSync("/proc")) {
+        if (!/^\d+$/u.test(entry)) continue;
+        try {
+          const stat = readFileSync4(`/proc/${entry}/stat`, "utf8"), tail = stat.slice(stat.lastIndexOf(") ") + 2).trim().split(/\s+/u);
+          if (Number(tail[2]) === groupId && tail[0] !== "Z" && tail[0] !== "X") return true;
+        } catch {
+        }
+      }
+      return false;
+    } catch {
+    }
+  }
+  try {
+    process.kill(process.platform === "win32" ? groupId : -groupId, 0);
+    return true;
+  } catch (cause) {
+    return cause.code === "EPERM";
+  }
+}
+
+// src/workspace-git.ts
+var trusted = (user) => user.role === "admin" || user.role === "operator";
+var selectionKey = (userId, projectId) => "gitpick_" + hash(JSON.stringify([userId, projectId]));
+var sha = /^[a-f0-9]{40,64}$/u;
+var active2 = /* @__PURE__ */ new Set();
+async function git(cwd, args, options) {
+  options.signal.throwIfAborted();
+  const auth2 = options.auth;
+  const command = [
+    "--no-optional-locks",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "submodule.recurse=false",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "credential.helper=",
+    "-c",
+    "http.followRedirects=false",
+    ...auth2 ? ["--config-env=http.extraHeader=YED1Z_GIT_HEADER"] : [],
+    ...args
+  ];
+  return await new Promise((resolve, reject) => {
+    const gated = !!options.onStart;
+    const child = spawn5(
+      gated ? process.execPath : "git",
+      gated ? ["-e", GATED_PROCESS, JSON.stringify(["git", ...command])] : command,
+      { cwd, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe", "pipe"], env: {
+        PATH: process.env.PATH,
+        HOME: "/dev/null",
+        LC_ALL: "C",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_ATTR_NOSYSTEM: "1",
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_ALLOW_PROTOCOL: options.network ? "https:http" : "file",
+        ...auth2 ? { YED1Z_GIT_HEADER: auth2 } : {}
+      } }
+    );
+    let bytes = 0;
+    const parts = [];
+    const stop2 = () => {
+      if (child.pid) try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+      }
+    };
+    const timer = setTimeout(stop2, 6e4);
+    options.signal.addEventListener("abort", stop2, { once: true });
+    const clean = () => {
+      clearTimeout(timer);
+      options.signal.removeEventListener("abort", stop2);
+    };
+    const gate = child.stdio[3];
+    gate.on("error", () => {
+    });
+    child.once("spawn", () => {
+      try {
+        if (options.signal.aborted || !child.pid) {
+          gate.end();
+          stop2();
+          return;
+        }
+        options.onStart?.(child.pid);
+        gate.end(gated ? "execute" : void 0);
+      } catch {
+        gate.end();
+        stop2();
+      }
+    });
+    child.stdout.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes <= 2e6) parts.push(chunk);
+      else stop2();
+    });
+    child.stderr.resume();
+    child.once("error", () => {
+      clean();
+      reject(new AppError(502, "GIT_EXEC", "Git non disponibile sul coordinator."));
+    });
+    child.once("close", (code) => {
+      clean();
+      resolve({ code: code ?? -1, out: Buffer.concat(parts).toString("utf8").trimEnd() });
+    });
+  });
+}
+async function checked(cwd, args, opts) {
+  const result2 = await git(cwd, args, opts);
+  assert(result2.code === 0, 409, "GIT_COMMAND", "Operazione Git rifiutata. Controlla accesso al repository, ramo e stato della copia locale.");
+  return result2.out;
+}
+function validBranch(value2) {
+  const name = str(value2, "Ramo Git", 200);
+  assert(
+    /^[a-zA-Z0-9_][a-zA-Z0-9._/-]*$/u.test(name) && !name.includes("..") && !name.includes("//") && !name.split("/").some((part) => !part || part.startsWith(".") || part.endsWith(".lock") || part.endsWith(".")) && name !== "HEAD",
+    400,
+    "GIT_BRANCH",
+    "Ramo Git non valido."
+  );
+  return name;
+}
+function endpoint4(raw, origins) {
+  const ssh = /^git@([a-zA-Z0-9.-]+):(.+)$/u.exec(raw);
+  const input = ssh ? "https://" + ssh[1] + "/" + ssh[2] : raw;
+  assert(/^https?:\/\//u.test(input) && !/[\\\s%?#]/u.test(input), 400, "GIT_URL", "Indica un repository HTTPS su un servizio Git abilitato.");
+  let url2;
+  try {
+    url2 = new URL(input);
+  } catch {
+    throw new AppError(400, "GIT_URL", "Indirizzo repository non valido.");
+  }
+  assert(
+    origins.includes(url2.origin) && !url2.username && !url2.password && !url2.search && !url2.hash && /^\/(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)+[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/u.test(url2.pathname) && !input.split("/").some((p) => p === "." || p === ".."),
+    400,
+    "GIT_URL",
+    "Repository non ammesso. Usa un host abilitato e un percorso organizzazione/repository senza credenziali."
+  );
+  return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
+}
+async function inspect(root, origins, signal) {
+  const opts = { signal }, dot2 = await lstat5(path15.join(root, ".git")).catch(() => void 0);
+  if (!dot2) return (await readdir3(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
+  if (!dot2.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
+  const config2 = await git(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
+  if (config2.code || config2.out.split("\n").some((k) => !/^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf)|remote\.[^\s]+\.(?:url|fetch|pushurl)|branch\.[^\s]+\.(?:remote|merge|pushremote|description|vscode-merge-base)|user\.(?:name|email)|pull\.ff|push\.default|init\.defaultbranch)$/iu.test(k)))
+    return { state: "unavailable", reason: "custom-git-config" };
+  const raw = await git(root, ["config", "--local", "--get", "remote.origin.url"], opts);
+  let repository;
+  if (raw.code === 0) {
+    try {
+      repository = endpoint4(raw.out, origins);
+    } catch {
+    }
+  }
+  const pushUrls = await git(root, ["config", "--local", "--get-all", "remote.origin.pushurl"], opts);
+  const splitPushUrl = pushUrls.code === 0 && pushUrls.out.split("\n").some((raw2) => {
+    try {
+      return endpoint4(raw2, origins) !== repository;
+    } catch {
+      return true;
+    }
+  });
+  const branch = await git(root, ["symbolic-ref", "--short", "-q", "HEAD"], opts);
+  const rev = await git(root, ["rev-parse", "--verify", "HEAD"], opts);
+  const files = await checked(root, ["status", "--porcelain=v1", "--ignore-submodules=all"], opts);
+  return { state: "repository", repository, ...splitPushUrl ? { splitPushUrl: true } : {}, branch: branch.code ? void 0 : branch.out, head: sha.test(rev.out) ? rev.out : void 0, dirty: !!files };
+}
+function ambiguousTarget(target, config2) {
+  const machine = target.resourceMachineId ?? "local:" + hostname2();
+  const localNames = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "::1", hostname2().toLowerCase(), hostname2().split(".")[0].toLowerCase()]);
+  const localNode = config2.nodes.find((node) => node.id === target.nodeId);
+  if (localNode?.host) localNames.add(localNode.host.toLowerCase());
+  for (const entries of Object.values(networkInterfaces2())) for (const entry of entries ?? []) localNames.add(entry.address.toLowerCase());
+  return config2.targets.some((other) => {
+    if (other.id === target.id) return false;
+    if (other.kind === "local") return (other.resourceMachineId ?? "local:" + hostname2()) !== machine;
+    const node = config2.nodes.find((n) => n.id === other.nodeId);
+    const names = [other.sshHost, node?.host].filter((s) => !!s).map((s) => s.toLowerCase().split("@").at(-1).replace(/^\[(.*)\]$/u, "$1"));
+    return other.nodeId === target.nodeId || other.resourceMachineId === machine || names.some((name) => localNames.has(name) || /^127\./u.test(name));
+  });
+}
+var WorkspaceGit = class {
+  store;
+  config;
+  assertWritable;
+  constructor(store, config2, assertWritable) {
+    this.store = store;
+    this.config = config2;
+    this.assertWritable = assertWritable;
+  }
+  get origins() {
+    return [.../* @__PURE__ */ new Set(["https://github.com", "https://gitlab.com", ...this.config.gitOrigins ?? []])];
+  }
+  profiles(user) {
+    return this.store.all("git-profile").filter((p) => p.ownerId === user.id);
+  }
+  profile(user, key) {
+    const value2 = this.store.get("git-profile", key);
+    assert(value2?.ownerId === user.id, 404, "GIT_PROFILE", "Profilo Git personale non disponibile.");
+    return value2;
+  }
+  saveProfile(user, b, key) {
+    assert(trusted(user), 403, "FORBIDDEN", "I profili Git richiedono il ruolo operatore.");
+    const prior = key ? this.profile(user, key) : void 0;
+    assert(prior || this.profiles(user).length < 64, 409, "GIT_LIMIT", "Limite profili Git personali raggiunto.");
+    const label2 = str(b.label ?? prior?.label, "Nome profilo", 100), origin = str(b.origin ?? prior?.origin, "Host", 300);
+    const username = str(b.username ?? prior?.username, "Utente Git", 160);
+    assert(this.origins.includes(origin) && !/[:\s\u0000-\u001f]/u.test(username), 400, "GIT_PROFILE", "Host o username Git non valido.");
+    if (prior && origin !== prior.origin) assert(b.token !== void 0, 400, "GIT_HOST", "Inserisci una nuova credenziale per il nuovo host.");
+    const token = b.token === void 0 ? void 0 : str(b.token, "Token Git", 4096, true);
+    assert(!token || !/[\r\n]/u.test(token), 400, "GIT_PROFILE", "Token Git non valido.");
+    const p = { id: prior?.id ?? id("gitacct"), ownerId: user.id, label: label2, origin, username, hasCredential: token === void 0 ? prior?.hasCredential ?? false : !!token };
+    this.store.transaction(() => {
+      if (token) this.store.setSecret(p.id, token);
+      else if (token === "") this.store.db.prepare("DELETE FROM secrets WHERE id=?").run(p.id);
+      this.store.put("git-profile", p);
+    });
+    return p;
+  }
+  removeProfile(user, key) {
+    assert(trusted(user), 403, "FORBIDDEN", "Ruolo operatore richiesto.");
+    this.profile(user, key);
+    assert(!this.store.all("git-operation").some((op) => op.profileId === key && ["running", "uncertain"].includes(op.status)), 409, "GIT_BUSY", "Riconcilia prima la sincronizzazione aperta.");
+    this.store.transaction(() => {
+      this.store.remove("git-profile", key);
+      this.store.db.prepare("DELETE FROM secrets WHERE id=?").run(key);
+      for (const selection of this.store.all("git-selection")) if (selection.profileId === key) this.store.remove("git-selection", selection.id);
+    });
+  }
+  select(user, project, key) {
+    assert(trusted(user), 403, "FORBIDDEN", "Ruolo operatore richiesto.");
+    if (key) this.profile(user, key);
+    this.store.put("git-selection", { id: selectionKey(user.id, project.id), ownerId: user.id, projectId: project.id, profileId: key });
+  }
+  selected(user, project) {
+    return this.store.get("git-selection", selectionKey(user.id, project.id))?.profileId;
+  }
+  async state(user, project, signal) {
+    const target = this.config.targets.find((t) => t.id === project.targetId);
+    const canSync = trusted(user);
+    let checkout = { state: "unavailable", reason: target?.kind === "ssh" ? "ssh-target" : "workspace-required" };
+    if (target?.kind === "local" && canSync && ambiguousTarget(target, this.config)) {
+      checkout = { state: "unavailable", reason: "ambiguous-target" };
+    } else if (target?.kind === "local" && canSync) {
+      try {
+        checkout = await inspect(await workspaceRoot(target.workspaceRoot, project.workspace), this.origins, signal);
+      } catch {
+        checkout = { state: "unavailable", reason: "workspace-unreadable" };
+      }
+    } else if (!canSync) checkout = { state: "unavailable", reason: "operator-required" };
+    return {
+      origins: this.origins,
+      profiles: canSync ? this.profiles(user) : [],
+      selectedProfileId: this.selected(user, project),
+      checkout,
+      canSync,
+      operations: this.store.all("git-operation").filter((op) => op.projectId === project.id && op.ownerId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15).map(({ id: id2, action, branch, status, createdAt, expected: expected2 }) => ({ id: id2, action, branch, status, createdAt, expected: expected2 }))
+    };
+  }
+  auth(p, url2) {
+    assert(new URL(url2).origin === p.origin, 409, "GIT_HOST", "Il profilo selezionato deve appartenere all\u2019host del repository.");
+    const token = this.store.secret(p.id);
+    assert(!p.hasCredential || token, 409, "GIT_AUTH", "Aggiorna la credenziale del profilo Git.");
+    return token ? "Authorization: Basic " + Buffer.from(p.username + ":" + token).toString("base64") : void 0;
+  }
+  async remoteHead(dir, url2, branch, opts) {
+    const result2 = await checked(dir, ["ls-remote", "--heads", url2, "refs/heads/" + branch], opts);
+    const head = result2.split("	")[0];
+    assert(!head || sha.test(head), 502, "GIT_REMOTE", "Identit\xE0 remota non valida.");
+    return head;
+  }
+  async sync(user, project, b, signal) {
+    assert(trusted(user), 403, "FORBIDDEN", "Ruolo operatore richiesto.");
+    const target = this.config.targets.find((t) => t.id === project.targetId);
+    assert(target?.kind === "local", 409, "GIT_TARGET", "Seleziona un workspace locale al coordinator.");
+    assert(!ambiguousTarget(target, this.config), 409, "GIT_ALIASES", "Target locale con alias fisico ambiguo. Occorre attestare il dominio di esclusivit\xE0.");
+    const action = b.action;
+    assert(action === "clone" || action === "pull" || action === "push" || action === "inspect" || action === "reconcile", 400, "GIT_ACTION", "Azione Git sconosciuta.");
+    const profileId = str(b.profileId, "Profilo Git");
+    const selected = () => {
+      assert(this.selected(user, project) === profileId, 409, "GIT_ACCOUNT_CHANGED", "Ricarica il profilo personale selezionato.");
+      return this.profile(user, profileId);
+    };
+    selected();
+    const unlock = await acquireWorkspace(target, project.workspace, signal);
+    let temp, op, releaseFence;
+    try {
+      const validate = () => {
+        const identity = this.store.require("user", user.id);
+        assert(trusted(identity), 403, "FORBIDDEN", "Il ruolo operatore \xE8 cambiato.");
+        const current = this.store.projectFor(identity, project.id);
+        assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "GIT_MOVED", "Il workspace del progetto \xE8 cambiato.");
+        return selected();
+      };
+      if (action !== "inspect" && action !== "reconcile") await this.assertWritable(project);
+      const currentProfile = validate(), root = await workspaceRoot(target.workspaceRoot, project.workspace);
+      const c = await inspect(root, this.origins, signal), clone = action === "clone";
+      const oldReceipt = action === "reconcile" ? this.store.own(user, "git-operation", str(b.operationId, "Operazione")) : void 0;
+      if (oldReceipt) {
+        assert(oldReceipt.projectId === project.id && oldReceipt.profileId === profileId && oldReceipt.status === "uncertain" && !active2.has(oldReceipt.id), 409, "GIT_STATE", "Ricevuta non riconciliabile.");
+        const resource2 = await canonicalWorkspaceResource(target, project.workspace);
+        assert(oldReceipt.resource.path === resource2.path && oldReceipt.resource.machineId === resource2.machineId, 409, "GIT_MOVED", "Ripristina il target originale.");
+      } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
+      const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
+      const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
+      temp = await mkdtemp2(path15.join(tmpdir2(), "yed1z-git-account-"));
+      const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
+      await checked(temp, ["init", "--bare", "--template=", "."], local);
+      const upstream = await this.remoteHead(temp, url2, branch, remote);
+      if (action === "inspect") return { branch, head: c.head, remoteHead: upstream, repository: url2, profileId, observedAt: now() };
+      if (oldReceipt) {
+        assert(b.executorStopped === true && (!oldReceipt.pid || !processGroupStillRunning(oldReceipt.pid)), 409, "GIT_EXECUTOR", "Conferma l\u2019arresto del vecchio esecutore.");
+        const note = str(b.note, "Evidenza della riconciliazione", 1200);
+        assert(note.trim().length >= 8, 400, "GIT_NOTE", "Descrivi il controllo effettuato.");
+        const observed = oldReceipt.action === "push" ? upstream : c.head ?? "";
+        assert((observed === oldReceipt.expected || observed === oldReceipt.before) && (oldReceipt.action === "push" || (c.state === "empty" || c.repository === url2 && c.branch === branch && c.dirty === false)), 409, "GIT_DIVERGED", "Lo stato osservato richiede ispezione manuale del workspace e del remoto.");
+        this.store.put("git-operation", { ...oldReceipt, status: "reconciled", note, finishedAt: now() });
+        return { status: "reconciled", head: observed };
+      }
+      assert(action === "clone" || action === "pull" || action === "push", 409, "GIT_STATE", "Ricevuta Git richiesta.");
+      assert(action === "push" || sha.test(upstream), 409, "GIT_BRANCH", "Il ramo da ricevere deve esistere sul remoto.");
+      if (!clone) {
+        assert(c.head === b.expectedHead && branch === b.branch && url2 === b.repository, 409, "GIT_CHANGED", "Ricarica ramo, repository e commit prima di confermare.");
+        assert(!c.dirty, 409, "GIT_DIRTY", "Conserva o committa le modifiche locali prima della sincronizzazione.");
+      }
+      if (action === "push") assert(!c.splitPushUrl, 409, "GIT_PUSH_URL", "La destinazione push configurata \xE8 diversa da origin. Pubblica esplicitamente dal tuo editor.");
+      if (action === "push") assert(b.confirm === true && upstream === b.expectedRemoteHead, 409, "GIT_CONFIRM", "Verifica e conferma il commit remoto prima della pubblicazione.");
+      const expected2 = action === "push" ? c.head : upstream, before = action === "push" ? upstream : c.head ?? "";
+      if (before === expected2) return { status: "up-to-date", head: expected2 };
+      if (upstream) {
+        await checked(temp, ["fetch", "--no-tags", "--no-recurse-submodules", url2, "refs/heads/" + branch + ":refs/heads/" + branch], remote);
+        assert(await checked(temp, ["rev-parse", "refs/heads/" + branch], local) === upstream, 409, "GIT_CHANGED", "Il ramo remoto \xE8 cambiato. Ripeti la verifica.");
+      }
+      if (!clone) {
+        await checked(temp, ["fetch", "--no-tags", "--no-recurse-submodules", root, "HEAD:refs/yed1z/local"], local);
+        assert(await checked(temp, ["rev-parse", "refs/yed1z/local"], local) === c.head, 409, "GIT_CHANGED", "Il commit locale \xE8 cambiato.");
+        if (before) {
+          const ancestor = await git(temp, ["merge-base", "--is-ancestor", before, expected2], local);
+          assert(ancestor.code === 0, 409, "GIT_DIVERGED", "I rami richiedono integrazione manuale. \xC8 consentito solo il fast-forward.");
+        }
+      }
+      releaseFence = await acquireGitLifecycleFence(target, project.workspace ?? ".", "git");
+      await this.assertWritable(project);
+      const resource = await canonicalWorkspaceResource(target, project.workspace);
+      for (const launch of this.store.all("lifecycle-operation")) {
+        if (!launch.targetId || !launch.recipeId || !["running", "uncertain"].includes(launch.state)) continue;
+        const original = this.config.targets.find((t) => t.id === launch.targetId);
+        assert(
+          original && !workspaceResourcesOverlap(resource, await canonicalWorkspaceResource(original, ".")),
+          409,
+          "LIFECYCLE_UNCERTAIN",
+          "Una ricetta sul target richiede riconciliazione prima della scrittura Git."
+        );
+      }
+      validate();
+      op = { id: id("gitsync"), ownerId: user.id, projectId: project.id, profileId, action, repository: url2, branch, before, expected: expected2, resource, status: "running", createdAt: now() };
+      this.store.put("git-operation", op);
+      active2.add(op.id);
+      const onStart = (pid) => {
+        if (op) {
+          op.pid = pid;
+          this.store.put("git-operation", op);
+        }
+      };
+      if (action === "push") {
+        await checked(temp, ["push", "--porcelain", "--force-with-lease=refs/heads/" + branch + ":" + upstream, url2, expected2 + ":refs/heads/" + branch], { ...remote, onStart });
+        assert(await this.remoteHead(temp, url2, branch, remote) === expected2, 409, "GIT_OBSERVATION", "Commit remoto da riconciliare.");
+      } else if (clone) {
+        await checked(root, ["clone", "--template=", "--no-hardlinks", "--single-branch", "--branch", branch, temp, "."], { ...local, onStart });
+        await checked(root, ["remote", "set-url", "origin", url2], { ...local, onStart });
+      } else {
+        await checked(root, ["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", temp, expected2], { ...local, onStart });
+        const latest = await inspect(root, this.origins, signal);
+        assert(latest.head === before && latest.branch === branch && latest.repository === url2 && !latest.dirty, 409, "GIT_CHANGED", "Il checkout locale \xE8 cambiato.");
+        await checked(root, ["merge", "--ff-only", "--no-edit", expected2], { ...local, onStart });
+      }
+      if (action !== "push") {
+        const last = await inspect(root, this.origins, signal);
+        assert(last.head === expected2 && last.branch === branch && last.repository === url2, 409, "GIT_OBSERVATION", "Commit locale da riconciliare.");
+      }
+      op.status = "succeeded";
+      op.finishedAt = now();
+      this.store.put("git-operation", op);
+      return { status: op.status, operationId: op.id, head: expected2 };
+    } catch (error) {
+      if (op) {
+        op.status = "uncertain";
+        this.store.put("git-operation", op);
+        throw new AppError(409, "GIT_UNCERTAIN", "Esito da riconciliare prima della prossima scrittura. Consulta la ricevuta Git.");
+      }
+      throw error;
+    } finally {
+      if (op) active2.delete(op.id);
+      releaseFence?.();
+      if (temp) await rm2(temp, { recursive: true, force: true }).catch(() => {
+      });
+      unlock();
+    }
+  }
+};
+
+// src/orchestrator.ts
+import path17 from "node:path";
 import { realpath as realpath7 } from "node:fs/promises";
 
 // src/context.ts
@@ -7613,16 +8201,16 @@ async function candidateOutput(target, workspace, run, store, signal, required =
     if (data?.missing) continue;
     assert(typeof data?.content === "string" && (data.encoding === void 0 || data.encoding === "base64"), 409, "DELIVERY_INTEGRITY", "Rappresentazione del file non valida: " + name);
     const raw = decodeOutput(data.content, data.encoding);
-    const sha = sha256(raw);
-    assert(sha === data.sha256, 409, "DELIVERY_INTEGRITY", "Il runner non ha fornito il contenuto integrale verificabile di " + name);
+    const sha2 = sha256(raw);
+    assert(sha2 === data.sha256, 409, "DELIVERY_INTEGRITY", "Il runner non ha fornito il contenuto integrale verificabile di " + name);
     if (!run.worktree?.changedFiles?.includes(name)) {
       const observed2 = changes.get(name);
-      if (observed2?.beforeSha256 === sha) continue;
-      assert(observed2?.sha256 === sha, 409, "DELIVERY_CHANGED", "Il contenuto \xE8 cambiato dopo la scrittura osservata: " + name);
+      if (observed2?.beforeSha256 === sha2) continue;
+      assert(observed2?.sha256 === sha2, 409, "DELIVERY_CHANGED", "Il contenuto \xE8 cambiato dopo la scrittura osservata: " + name);
     }
     bytes += raw.length;
     assert(bytes <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB per candidato.");
-    files.push(describeOutput(name, raw, sha));
+    files.push(describeOutput(name, raw, sha2));
   }
   if (required) assert(hasRequestedOutput(run.goal, files), 409, "DELIVERY_MISSING", "Nessun file di implementazione pertinente consegnabile o consegna incompleta. Il coordinator richiede una modifica osservata prima delle verifiche.");
   return files;
@@ -7672,21 +8260,21 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
 }
 
 // src/execution/worktree.ts
-import path14 from "node:path";
-import { lstat as lstat5, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
+import path16 from "node:path";
+import { lstat as lstat6, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
 var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
-async function git(cwd, args, signal, input) {
+async function git2(cwd, args, signal, input) {
   return runProcess(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=yed1z", "-c", "user.email=yed1z@localhost", ...args], { cwd, signal, timeoutMs: 6e4, input });
 }
 async function gitOutput(cwd, args, signal, errorCode = "WORKTREE") {
-  const result2 = await git(cwd, args, signal);
+  const result2 = await git2(cwd, args, signal);
   signal.throwIfAborted();
   assert(result2.ok && !result2.truncated, 409, errorCode, result2.truncated ? "Risultato Git troppo grande per questa operazione." : `Git: ${result2.output.trim().slice(-1200)}`);
   return result2.output;
 }
 async function hasPath(file) {
   try {
-    await lstat5(file);
+    await lstat6(file);
     return true;
   } catch (error) {
     if (error.code === "ENOENT") return false;
@@ -7699,7 +8287,7 @@ async function repositoryIdentity(directory, signal) {
 }
 function managedPath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path14.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path16.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
@@ -7707,10 +8295,10 @@ async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
   assert(await realpath6(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath6(commonDir) === path14.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath6(commonDir) === path16.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
-  const ref = await git(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
+  const ref = await git2(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
   const sourceRef = ref.ok && ref.output.trim().startsWith("refs/heads/") ? ref.output.trim() : void 0;
   return { workspace: managedPath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: "preparing", createdAt: now() };
 }
@@ -7719,10 +8307,10 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const root = await realpath6(target.workspaceRoot);
-  const parent = path14.dirname(path14.join(root, info.workspace));
+  const parent = path16.dirname(path16.join(root, info.workspace));
   await mkdir3(parent, { mode: 448, recursive: true });
   assert(await realpath6(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path14.join(root, info.workspace);
+  const checkout = path16.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
@@ -7735,7 +8323,7 @@ async function createCandidate(target, info, runId, signal) {
   const checkout = await workspaceRoot(target.workspaceRoot, info.workspace);
   assert(await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di lavoro \xE8 cambiato.");
   const head = (await gitOutput(checkout, ["rev-parse", "--verify", "HEAD"], signal)).trim();
-  const detached = await git(checkout, ["symbolic-ref", "--quiet", "HEAD"], signal);
+  const detached = await git2(checkout, ["symbolic-ref", "--quiet", "HEAD"], signal);
   assert(!detached.ok, 409, "WORKTREE_HEAD", "Il checkout \xE8 passato a un ramo. Consultalo prima di creare una consegna.");
   if (head !== info.baseCommit && head !== info.candidateCommit) {
     const priorCandidates = (await gitOutput(checkout, ["for-each-ref", "--format=%(objectname)", `refs/yed1z/runs/${runId}/`], signal)).trim().split("\n");
@@ -7752,13 +8340,13 @@ async function createCandidate(target, info, runId, signal) {
   const tree = (await gitOutput(checkout, ["write-tree"], signal)).trim();
   assert(GIT_ID.test(tree), 409, "WORKTREE", "Git non ha restituito un digest valido per la consegna.");
   const ref = `refs/yed1z/runs/${runId}/${tree}`;
-  const existing = await git(checkout, ["rev-parse", "--verify", "--quiet", ref], signal);
+  const existing = await git2(checkout, ["rev-parse", "--verify", "--quiet", ref], signal);
   const commit = existing.ok ? existing.output.trim() : (await gitOutput(checkout, ["commit-tree", tree, "-p", info.baseCommit, "-m", `yed1z mission ${runId}`], signal)).trim();
   const expectedTree = (await gitOutput(checkout, ["rev-parse", `${commit}^{tree}`], signal)).trim();
   assert(GIT_ID.test(commit) && expectedTree === tree, 409, "WORKTREE", "Il riferimento della consegna non corrisponde ai file staged.");
   if (!existing.ok) await gitOutput(checkout, ["update-ref", ref, commit, "0".repeat(commit.length)], signal);
   if (head !== commit) await gitOutput(checkout, ["update-ref", "--no-deref", "HEAD", commit, head], signal);
-  const diff = await git(checkout, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", info.baseCommit, commit, "--"], signal);
+  const diff = await git2(checkout, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", info.baseCommit, commit, "--"], signal);
   signal.throwIfAborted();
   assert(diff.ok, 409, "WORKTREE", "Git non ha prodotto la revisione del diff.");
   return { commit, ref, files, diff: diff.output, truncated: diff.truncated };
@@ -7768,7 +8356,7 @@ async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const branch = `refs/heads/yed1z/${runId}-${info.candidateCommit.slice(0, 12)}`;
-  const prior = await git(source, ["rev-parse", "--verify", "--quiet", branch], signal);
+  const prior = await git2(source, ["rev-parse", "--verify", "--quiet", branch], signal);
   if (prior.ok) {
     assert(prior.output.trim() === info.candidateCommit, 409, "WORKTREE_CONFLICT", "Il branch di consegna esiste gi\xE0 con un commit diverso.");
     return branch;
@@ -7781,7 +8369,7 @@ create ${branch} ${info.candidateCommit}
 prepare
 commit
 `;
-  const result2 = await git(source, ["update-ref", "--stdin"], signal, command);
+  const result2 = await git2(source, ["update-ref", "--stdin"], signal, command);
   signal.throwIfAborted();
   assert(result2.ok, 409, "WORKTREE_DRIFT", "La base Git \xE8 avanzata o il branch di consegna \xE8 gi\xE0 occupato. Il checkout di origine non \xE8 stato modificato.");
   return branch;
@@ -7790,14 +8378,14 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
   assert(info.promotedRef && info.candidateCommit, 409, "WORKTREE_PROMOTION", "La consegna Git non \xE8 stata promossa.");
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const promoted = await git(source, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
+  const promoted = await git2(source, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
   assert(promoted.ok && promoted.output.trim() === info.candidateCommit, 409, "WORKTREE_PROMOTION", "Il riferimento promosso non identifica pi\xF9 la consegna.");
   return source;
 }
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path14.join(await realpath6(target.workspaceRoot), info.workspace);
+  const checkout = path16.join(await realpath6(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
   assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
@@ -7949,10 +8537,10 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   launch(user, run) {
     assert(!this.active.has(run.id), 409, "ACTIVE_RUN", "Task gi\xE0 attivo.");
     const controller = new AbortController();
-    const active2 = { run, controller, promise: Promise.resolve() };
-    this.active.set(run.id, active2);
-    active2.promise = this.drive(user, run, controller.signal).catch((error) => {
-      const requested = active2.requested;
+    const active3 = { run, controller, promise: Promise.resolve() };
+    this.active.set(run.id, active3);
+    active3.promise = this.drive(user, run, controller.signal).catch((error) => {
+      const requested = active3.requested;
       const code = String(error.code);
       const uncertain = uncertainCodes.has(code);
       run.status = uncertain ? "interrupted" : requested === "cancel" ? "cancelled" : requested === "pause" || ["TASK_PAUSED", "TASK_CANCELLED"].includes(code) ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
@@ -7986,6 +8574,25 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     assert(t, 409, "WORKSPACE", "Target di esecuzione non configurato.");
     return t;
   }
+  async assertWorkspaceWritable(project, includeRunEffects = true) {
+    const runs = includeRunEffects ? this.store.all("run") : [];
+    try {
+      await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, (id2) => this.config.targets.find((target) => target.id === id2), this.store.all("git-operation"));
+    } catch (error) {
+      if (error.code === "RESOURCE_QUARANTINED") throw new AppError(409, "RESOURCE_QUARANTINED", error.message);
+      throw error;
+    }
+  }
+  async acquireGitGuardedWorkspace(project, signal, wait = true) {
+    const unlock = await acquireWorkspace(this.target(project), project.workspace, signal, wait);
+    try {
+      await this.assertWorkspaceWritable(project, false);
+      return unlock;
+    } catch (error) {
+      unlock();
+      throw error;
+    }
+  }
   definitionDigest(project) {
     const target = this.config.targets.find((t) => t.id === project.targetId);
     if (!target) return;
@@ -8015,12 +8622,13 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   }
   async prepareWorktree(run, project, signal) {
     const target = this.target(project);
-    const release = await acquireWorkspace(target, project.workspace ?? ".", signal);
+    const release = await this.acquireGitGuardedWorkspace(project, signal);
     try {
       if (!run.worktree) {
         run.worktree = await identifyWorktree(target, project.workspace, run.id, signal);
         this.save(run);
       }
+      await this.assertWorkspaceWritable(this.executionProject(project, run), false);
       await ensureWorktree(target, project.workspace, run.worktree, run.id, signal);
       if (run.worktree.state === "preparing") {
         run.worktree.state = "active";
@@ -8035,15 +8643,15 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     const project = this.effectiveProject(user, run);
     let releaseWorkspace;
     const started = Date.now();
-    const active2 = this.active.get(run.id);
-    const abort = () => active2?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti."));
+    const active3 = this.active.get(run.id);
+    const abort = () => active3?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti."));
     let deadline = setTimeout(abort, run.mode === "chat" ? 12e4 : 60 * 6e4).unref();
-    if (active2 && run.mode === "chat") {
-      active2.extendChatDeadline = () => {
+    if (active3 && run.mode === "chat") {
+      active3.extendChatDeadline = () => {
         const budget = LONG_CHAT_HTTP_MS + Math.max(3e4, run.routing?.maxWaitMs ?? 0);
         clearTimeout(deadline);
         deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
-        active2.extendChatDeadline = void 0;
+        active3.extendChatDeadline = void 0;
       };
     }
     try {
@@ -8052,7 +8660,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
         this.save(run);
         if (project.workspaceIsolation === "git-worktree") await this.prepareWorktree(run, project, signal);
         const execution = this.executionProject(project, run);
-        releaseWorkspace = await acquireWorkspace(this.target(execution), execution.workspace ?? ".", signal);
+        releaseWorkspace = await this.acquireGitGuardedWorkspace(execution, signal);
         await this.mission(user, execution, run, signal);
       } else
         await this.chat(user, project, run, signal);
@@ -8502,8 +9110,8 @@ ${task.instruction}`,
         const target2 = this.target(project);
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
         const root = await realpath7(target2.workspaceRoot);
-        const cwd = await realpath7(path15.resolve(root, project.workspace ?? "."));
-        assert(cwd === root || cwd.startsWith(root + path15.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+        const cwd = await realpath7(path17.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path17.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
         this.reserveCall(run);
         const nativeStarted = performance.now();
         let text = "";
@@ -8532,6 +9140,7 @@ ${task.instruction}`,
             }
           }
         } : void 0;
+        const unlockChat = run.mode === "chat" && provider.kind === "antigravity" ? await this.acquireGitGuardedWorkspace(project, signal, false) : void 0;
         try {
           const result2 = await runNativeAgent({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
 ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, approve: (a) => {
@@ -8578,7 +9187,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (nativeWorkspace) {
             const after = /* @__PURE__ */ new Map();
             await workspaceDigest(nativeWorkspace, after);
-            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path17, sha2562]) => ({ path: path17, beforeSha256: before.get(path17) ?? null, sha256: sha2562 }));
+            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path19, sha2562]) => ({ path: path19, beforeSha256: before.get(path19) ?? null, sha256: sha2562 }));
             this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
           }
           if (operation) this.finishOperation(run, operation, "succeeded");
@@ -8592,6 +9201,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (!readOnly && !setupFailed) throw new AppError(409, "NATIVE_UNCERTAIN", "La sessione nativa si \xE8 interrotta: verificare lo stato del workspace prima di riprendere. " + safeError(error));
           throw error;
         } finally {
+          unlockChat?.();
           releaseReservation();
         }
       }
@@ -8796,9 +9406,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
     assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Controllo agenti riservato a operatori.");
     const stored = this.store.all("run").find((r) => r.ownerId === user.id && r.tasks.some((t) => t.id === key));
     assert(stored, 404, "NOT_FOUND", "Agente non trovato.");
-    const active2 = this.active.get(stored.id);
-    assert(active2 && active2.run.mode === "mission", 409, "STATE", "L\u2019agente non appartiene a una missione attiva.");
-    const run = active2.run, task = run.tasks.find((t) => t.id === key);
+    const active3 = this.active.get(stored.id);
+    assert(active3 && active3.run.mode === "mission", 409, "STATE", "L\u2019agente non appartiene a una missione attiva.");
+    const run = active3.run, task = run.tasks.find((t) => t.id === key);
     this.store.projectFor(user, run.projectId);
     assert(["researcher", "coder"].includes(task.role), 409, "STATE", "Per orchestratore, revisione e rilascio usa i controlli della missione.");
     assert(["queued", "running"].includes(task.status) || task.control === "paused", 409, "STATE", "Agente gi\xE0 concluso.");
@@ -9076,8 +9686,8 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
   }
   control(user, key, action, steer, attachmentIds) {
     const stored = this.store.own(user, "run", key);
-    const active2 = this.active.get(key);
-    const run = active2?.run ?? stored;
+    const active3 = this.active.get(key);
+    const run = active3?.run ?? stored;
     if (steer) {
       assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di modificare il piano.");
@@ -9097,7 +9707,7 @@ ${steer}`;
       this.emit(run, "user.steer", steer, { messageId, actorId: user.id, supersededPlan: previous });
     }
     if (action === "resume") {
-      assert(!active2 && ["paused", "interrupted"].includes(run.status), 409, "STATE", "Il task non \xE8 riprendibile.");
+      assert(!active3 && ["paused", "interrupted"].includes(run.status), 409, "STATE", "Il task non \xE8 riprendibile.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di riprendere.");
       if (run.mode === "mission") assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "La ripresa richiede un operatore.");
       assert(run.iteration < run.maxIterations, 409, "BUDGET", "Budget di iterazioni esaurito.");
@@ -9115,9 +9725,9 @@ ${steer}`;
       }
       this.save(run);
       this.launch(user, run);
-    } else if (active2) {
-      active2.requested = action;
-      active2.controller.abort(new Error(action));
+    } else if (active3) {
+      active3.requested = action;
+      active3.controller.abort(new Error(action));
     } else {
       assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di chiudere la missione.");
@@ -9185,8 +9795,9 @@ ${steer}`;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12e4)]);
     const promise = (async () => {
-      const unlock = await acquireWorkspace(target, project.workspace ?? ".", signal);
+      const unlock = await this.acquireGitGuardedWorkspace(project, signal);
       try {
+        await this.assertWorkspaceWritable(this.executionProject(project, run), false);
         if (action === "promote") {
           const revision2 = await this.snapshot(this.executionProject(project, run), signal);
           assert(revision2.digest === receipt.workspaceDigest && revision2.gitCommit === receipt.candidateCommit, 409, "WORKTREE_DRIFT", "Il worktree \xE8 cambiato dopo la verifica. Il branch di origine \xE8 intatto.");
@@ -9259,19 +9870,19 @@ ${steer}`;
     if (run.worktree) assert(run.worktree.state === "promoted" && run.worktree.promotedDigest === run.verification?.digest, 409, "WORKTREE_PROMOTION", "Promuovi il commit candidato prima di rilasciare il worktree.");
     const project = this.executionProject(this.effectiveProject(user, run), run);
     const controller = new AbortController();
-    const active2 = { run, controller, promise: Promise.resolve() };
-    this.active.set(key, active2);
-    active2.promise = (async () => {
+    const active3 = { run, controller, promise: Promise.resolve() };
+    this.active.set(key, active3);
+    active3.promise = (async () => {
       let unlock;
       try {
-        unlock = await acquireWorkspace(this.target(project), project.workspace ?? ".", controller.signal);
+        unlock = await this.acquireGitGuardedWorkspace(project, controller.signal);
         if (run.verification) await this.deploy(user, project, run, controller.signal, { actorId: user.id, digest: verificationDigest });
         else await this.verifyLegacyRelease(user, project, run, controller.signal);
       } catch (error) {
         const code = String(error?.code);
         const uncertain = uncertainCodes.has(code);
         if (code === "VERIFY_CHANGED") run.verificationPassed = false;
-        run.status = uncertain || code === "VERIFY_CHANGED" ? "interrupted" : active2.requested === "cancel" ? "cancelled" : active2.requested === "pause" ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
+        run.status = uncertain || code === "VERIFY_CHANGED" ? "interrupted" : active3.requested === "cancel" ? "cancelled" : active3.requested === "pause" ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
         run.error = safeError(error);
         run.phase = code === "VERIFY_CHANGED" ? "Workspace cambiato: riprendi per verificare la revisione attuale" : "Rilascio non riuscito: controllare evidenze e rollback";
         for (const task of run.tasks) if (task.status === "running") {
@@ -9503,6 +10114,8 @@ var Application = class {
   shutdown = new AbortController();
   timer;
   loadTimer;
+  catalogTimer;
+  catalogRefresh;
   streams = /* @__PURE__ */ new Map();
   failures = /* @__PURE__ */ new Map();
   inFlightCount = 0;
@@ -9554,7 +10167,7 @@ var Application = class {
       scheduler: this.scheduler,
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path16.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path18.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -9619,6 +10232,7 @@ var Application = class {
     const models = this.catalog.models(user);
     return {
       version: VERSION,
+      workbenchFeatures: { workspaceGit: true, catalogRefresh: user.role !== "viewer" },
       user,
       projects,
       conversations: this.store.all("conversation").filter((c) => c.ownerId === user.id && ids.has(c.projectId)),
@@ -9681,6 +10295,11 @@ var Application = class {
   }
   changed(user, projectId) {
     this.store.emit({ ownerId: user.id, projectId, type: "state.changed" });
+  }
+  catalogChanged(account) {
+    for (const user of this.store.all("user")) {
+      if (this.catalog.canUseAccount(user, account)) this.changed(user);
+    }
   }
   changedSharedMemory(user, projectId) {
     const project = this.store.projectFor(user, projectId);
@@ -9755,9 +10374,9 @@ var Application = class {
     if (pathname === "/api/telemetry" && method === "GET") {
       if (this.config.publicDashboard === false) this.user(req);
       const state = this.publicDashboard();
-      const active2 = this.activeEngines();
-      const strix = active2.find((e) => e.providerId.startsWith("strix-"))?.providerId.slice(6);
-      const cuda = active2.find((e) => e.providerId.startsWith("cuda-"))?.providerId.slice(5);
+      const active3 = this.activeEngines();
+      const strix = active3.find((e) => e.providerId.startsWith("strix-"))?.providerId.slice(6);
+      const cuda = active3.find((e) => e.providerId.startsWith("cuda-"))?.providerId.slice(5);
       const { lastMeasured } = state.stats;
       const actor = this.guestOrUser(req);
       const recent_sessions = actor.isGuest ? [] : this.dashboardUsage.sessions(actor.user.id, actor.user.name);
@@ -9766,8 +10385,8 @@ var Application = class {
         ...state,
         links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
         stats: { ...state.stats, recent_sessions, legacy: legacy2 },
-        active_model: strix ?? cuda ?? active2[0]?.label ?? null,
-        activeEngines: active2,
+        active_model: strix ?? cuda ?? active3[0]?.label ?? null,
+        activeEngines: active3,
         active_strix: strix ?? null,
         active_aireward: cuda === "qwen" ? "qwen38-strata" : cuda === "deepseek" ? "ds41-strata" : cuda === "glm" ? "glm-5.3-flash" : null,
         speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
@@ -9838,6 +10457,37 @@ var Application = class {
     const segments = pathname.split("/").filter(Boolean), key = segments[2];
     const knowledgeSearch = method === "POST" && segments[1] === "projects" && segments.length === 5 && segments[3] === "knowledge" && segments[4] === "search";
     assert(method === "GET" || knowledgeSearch || user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 modificare dati.");
+    if (segments[1] === "git-profiles" || segments[1] === "projects" && segments[3] === "git") {
+      const git3 = new WorkspaceGit(this.store, this.config, (project) => this.orchestrator.assertWorkspaceWritable(project));
+      const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(9e4)]);
+      if (segments[1] === "git-profiles") {
+        if (method === "POST" && segments.length === 2 || method === "PATCH" && segments.length === 3) {
+          json(res, method === "POST" ? 201 : 200, git3.saveProfile(user, await body(req), segments[2]));
+          return;
+        }
+        if (method === "DELETE" && segments.length === 3) {
+          git3.removeProfile(user, key);
+          json(res, 200, { ok: true });
+          return;
+        }
+      } else {
+        const project = this.store.projectFor(user, key);
+        if (method === "GET" && segments.length === 4) {
+          json(res, 200, await git3.state(user, project, signal));
+          return;
+        }
+        if (method === "POST" && segments.length === 5 && segments[4] === "profile") {
+          git3.select(user, project, str((await body(req)).profileId, "Profilo Git", 200, true));
+          json(res, 200, { ok: true });
+          return;
+        }
+        if (method === "POST" && segments.length === 5 && segments[4] === "sync") {
+          json(res, 200, await git3.sync(user, project, await body(req), signal));
+          return;
+        }
+      }
+      throw new AppError(404, "NOT_FOUND", "Operazione Git non disponibile.");
+    }
     if (pathname === "/api/usage" && method === "GET") {
       json(res, 200, accountUsage(this.store, user));
       return;
@@ -10199,7 +10849,7 @@ var Application = class {
     }
     if (segments[1] === "accounts" && segments[3] === "discover" && method === "POST") {
       const result2 = await this.catalog.discover(user, key, AbortSignal.timeout(45e3));
-      this.changed(user);
+      this.catalogChanged(result2.account);
       json(res, 200, result2);
       return;
     }
@@ -10307,8 +10957,8 @@ var Application = class {
       return;
     }
     if (segments[1] === "artifacts" && method === "DELETE") {
-      const active2 = this.store.all("run").some((r) => r.ownerId === user.id && !closed.has(r.status));
-      assert(!active2, 409, "ACTIVE_RUN", "Concludi i task aperti prima di eliminare allegati.");
+      const active3 = this.store.all("run").some((r) => r.ownerId === user.id && !closed.has(r.status));
+      assert(!active3, 409, "ACTIVE_RUN", "Concludi i task aperti prima di eliminare allegati.");
       this.knowledge.removeArtifact(user, key);
       this.changed(user);
       json(res, 200, { ok: true });
@@ -10404,7 +11054,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path16.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path18.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -10426,8 +11076,14 @@ var Application = class {
     if (!project.targetId) return;
     const target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 400, "TARGET", "Target sconosciuto.");
-    const result2 = await execute({ target, workspace: project.workspace, operation: { kind: "prepare" }, signal: AbortSignal.timeout(3e4), approve: async () => true });
-    assert(result2.ok, 409, "WORKSPACE", "Impossibile preparare il workspace: " + result2.output);
+    const signal = AbortSignal.timeout(3e4);
+    const unlock = await this.orchestrator.acquireGitGuardedWorkspace(project, signal);
+    try {
+      const result2 = await execute({ target, workspace: project.workspace, operation: { kind: "prepare" }, signal, approve: async () => true });
+      assert(result2.ok, 409, "WORKSPACE", "Impossibile preparare il workspace: " + result2.output);
+    } finally {
+      unlock();
+    }
   }
   events(req, res, user, after) {
     assert(Number.isSafeInteger(after) && after >= 0, 400, "CURSOR", "Cursore non valido.");
@@ -10479,7 +11135,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path16.resolve(this.staticDir, page);
+      const target = path18.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -10487,7 +11143,7 @@ var Application = class {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": page === "../classic/index.html" ? historicCsp : webCsp
       });
-      res.end(method === "HEAD" ? void 0 : readFileSync4(target));
+      res.end(method === "HEAD" ? void 0 : readFileSync5(target));
       return;
     }
     const files = {
@@ -10502,11 +11158,16 @@ var Application = class {
       "/assets/cockpit.css": ["cockpit.css", "text/css; charset=utf-8"],
       "/assets/app.js": ["app.js", "text/javascript; charset=utf-8"],
       "/assets/style.css": ["style.css", "text/css; charset=utf-8"],
+      "/assets/guide-models.webp": ["guide-models.webp", "image/webp"],
+      "/assets/guide-connections.webp": ["guide-connections.webp", "image/webp"],
+      "/assets/guide-workspace.webp": ["guide-workspace.webp", "image/webp"],
+      "/assets/guide-agents.webp": ["guide-agents.webp", "image/webp"],
+      "/assets/guide-journey.webp": ["guide-journey.webp", "image/webp"],
       "/assets/favicon.svg": ["favicon.svg", "image/svg+xml"]
     };
     const file = files[pathname];
     if (file) {
-      const target = path16.join(this.staticDir, file[0]);
+      const target = path18.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -10516,7 +11177,7 @@ var Application = class {
         "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": webCsp
       });
-      res.end(method === "HEAD" ? void 0 : readFileSync4(target));
+      res.end(method === "HEAD" ? void 0 : readFileSync5(target));
       return;
     }
     throw new AppError(404, "NOT_FOUND", "Risorsa non trovata.");
@@ -10556,7 +11217,12 @@ var Application = class {
     const input = await body(req);
     const missingModel = input.model === void 0 || typeof input.model === "string" && !input.model.trim();
     const selected = str(!responses && missingModel ? defaultChatModel : input.model, "Modello"), available2 = this.catalog.models(user);
-    const matches = matchApiModel(this.config, available2, selected);
+    const candidates = matchApiModel(this.config, available2, selected);
+    const httpMatches = candidates.filter((route2) => {
+      const kind = this.store.require("provider", route2.providerId).kind;
+      return kind !== "antigravity" && kind !== "codex";
+    });
+    const matches = httpMatches.length ? httpMatches : candidates;
     assert(matches.length <= 1, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
     const route = matches[0];
     assert(route, 404, "MODEL", "Modello non trovato.");
@@ -10586,7 +11252,9 @@ var Application = class {
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
     const compatibleIds = new Set(available2.filter((model) => compatibleModelProfile(route, model)).map((model) => model.id));
     let remaining = [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
-    const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8e3);
+    const pinnedChatStream = !responses && b.stream === true && preferences.strategy === "pinned";
+    const queueBudgetMs = pinnedChatStream && local ? 12e4 : 8e3;
+    const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
     const created = Math.floor(Date.now() / 1e3);
     while (remaining.length) {
       const lease = await new RouteRouter(this.catalog).reserve({
@@ -10658,10 +11326,12 @@ var Application = class {
         assert(compatible || options.templateReasoningEffort === void 0 && (options.enableThinking === void 0 || kind === "ollama"), 400, "TEMPLATE", "Il protocollo del modello non supporta queste opzioni di template.");
         assert(options.stop === void 0 || kind !== "openai-responses", 400, "STOP", "Il protocollo Responses non supporta stop.");
         assert(options.reasoningEffort === void 0 || compatible || kind === "openai-responses", 400, "REASONING", "Il protocollo del modello non supporta reasoning_effort.");
-        if (b.stream === true && !responses && preferences.strategy === "pinned") {
-          heartbeat = setInterval(comment, 1e4);
+        if (pinnedChatStream) {
+          const intervalMs = 1e4;
+          heartbeat = setInterval(comment, intervalMs);
           heartbeat.unref();
           signal.addEventListener("abort", stopHeartbeat, { once: true });
+          if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
         }
         await this.catalog.activate(route2.providerId, signal, (status) => {
           if (!streamed && (status === "switching" || status === "loading" || status === "Attivazione del modello configurato")) comment();
@@ -10853,6 +11523,16 @@ var Application = class {
       });
     }, 2e3);
     this.loadTimer.unref();
+    this.catalogTimer = setInterval(() => {
+      if (this.catalogRefresh) return;
+      this.catalogRefresh = this.catalog.refreshDueAccount(AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(45e3)])).then((account) => {
+        if (account && !this.shutdown.signal.aborted) this.catalogChanged(account);
+      }).catch(() => {
+      }).finally(() => {
+        this.catalogRefresh = void 0;
+      });
+    }, 6e4);
+    this.catalogTimer.unref();
     return this.server.address().port;
   }
   async closeHttpServers() {
@@ -10863,7 +11543,9 @@ var Application = class {
     this.acceptingRequests = false;
     clearInterval(this.timer);
     if (this.loadTimer) clearInterval(this.loadTimer);
+    if (this.catalogTimer) clearInterval(this.catalogTimer);
     this.shutdown.abort();
+    await this.catalogRefresh;
     await Promise.allSettled([...this.indexing.values()].map((job) => job.done));
     for (const set of this.streams.values())
       for (const stream of set)
@@ -10874,9 +11556,9 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path16.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path16.join(directory, "config.json");
+  const directory = path18.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path18.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const app = new Application({ directory, config: loadConfig(file), staticDir: path16.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
+  const app = new Application({ directory, config: loadConfig(file), staticDir: path18.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

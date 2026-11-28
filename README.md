@@ -1,5 +1,10 @@
 # yed1z · Control Room
 
+[Catalogo del team](https://yed1z.ai/control#view=models) · [Gemini 4 Hydrogen per account](https://yed1z.ai/control#view=models&q=hydrogen) · [Squadra del progetto](https://yed1z.ai/control#view=agents) · [Workspace e Git](https://yed1z.ai/control#view=workspace) · [Manuale illustrato](https://yed1z.ai/control#view=manual)
+
+Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anche le rotte personali e delegate. Apri la scheda di una rotta per distinguerne fonte, account e capacità. Per scegliere chi lavora sul codice entra nel progetto, apri **Agenti**, seleziona modello e account per **Sviluppatore** e premi **Assegna**. Il manuale ha percorsi dedicati per [collegare un account API](https://yed1z.ai/control#view=manual&topic=api-account), [autenticare una CLI](https://yed1z.ai/control#view=manual&topic=cli-account) e [sincronizzare un repository](https://yed1z.ai/control#view=manual&topic=git-sync).
+
+
 [Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM abliterato su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
@@ -60,7 +65,7 @@ La home è il cockpit del Gateway originale. Puoi osservare i due Strix, il nodo
 
 ## Account, quote e scelta del motore
 
-In **Modelli e account** colleghi un provider, scegli il profilo e interroghi il suo catalogo. La rotta identifica il modello offerto da **quell’account**. Due account possono esporre lo stesso nome di modello e avere quote, autorizzazioni e disponibilità differenti. Il modello può cambiare fra un turno e il successivo mantenendo storia e allegati nel progetto.
+In **Account e connessioni** colleghi un provider, scegli il profilo e interroghi il suo catalogo. La rotta identifica il modello offerto da **quell’account**. Due account possono esporre lo stesso nome di modello e avere quote, autorizzazioni e disponibilità differenti. Il modello può cambiare fra un turno e il successivo mantenendo storia e allegati nel progetto.
 
 | Fonte | Collegamento | Evidenza sul cluster di riferimento |
 |---|---|---|

@@ -21,7 +21,7 @@ function messageContent(value: unknown, role: Message['role'], maxChars: number)
     const parts: ChatContentPart[] = value.map(raw => {
         const part = object(raw);
         if (part.type === 'text') return { type: 'text', text: str(part.text, 'Testo del messaggio', maxChars, true) };
-        assert(part.type === 'image_url' && role === 'user', 400, 'CONTENT', 'Contenuto non supportato per questo ruolo.');
+        assert(part.type === 'image_url' && (role === 'user' || role === 'tool'), 400, 'CONTENT', 'Contenuto non supportato per questo ruolo.');
         return imagePart(part.image_url);
     });
     const content = str(parts.map(part => part.type === 'text' ? part.text : '').join(''), 'Messaggio', maxChars, true);

@@ -341,7 +341,7 @@ test('renderer Markdown lascia HTML inerte e rifiuta link eseguibili o con crede
   assert.equal(body.querySelector('script'), null); assert.equal(body.querySelector('img'), null); assert.equal(body.querySelectorAll('a').length, 1); assert.equal(body.querySelector('a')!.getAttribute('rel'), 'noopener noreferrer'); assert.match(body.querySelector('pre')!.textContent!, /<img/); dom.window.close();
 });
 
-test('Copilot Chat configuration downloads from Models and accounts in either language and from the native panel', async t => {
+test('Copilot Chat configuration downloads from Accounts and connections in either language and from the native panel', async t => {
   const { root, click } = await setup(t);
   click('[data-view="connections"]');
   const download = () => root.querySelector<HTMLAnchorElement>('a[download="chatLanguageModels.json"]')!;
@@ -829,12 +829,12 @@ test('missing or role-incompatible linked models leave no other model selected o
     root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
   }
   assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
-  buttonText('Apri Modelli e account').click(); assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+  buttonText('Apri Account e connessioni').click(); assert.equal(root.querySelector('#page-title')!.textContent,'Account e connessioni');
 });
 
 test('connections and usage links open the personal views without a project ID', async t => {
   const {root,api,dom,flush} = await setup(t,new FixtureApi(),win=>win.history.replaceState(null,'','#view=connections'));
-  assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+  assert.equal(root.querySelector('#page-title')!.textContent,'Account e connessioni');
   dom.window.history.replaceState(null,'','#view=usage');
   dom.window.dispatchEvent(new dom.window.Event('hashchange'));await flush();
   assert.match(root.querySelector('dialog')!.textContent!, /Consumi/);

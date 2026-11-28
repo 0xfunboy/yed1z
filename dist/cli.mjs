@@ -226,7 +226,7 @@ var init_local_telemetry = __esm({
 
 // src/cli.ts
 import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as realpathSync3, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import path11 from "node:path";
+import path12 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/store.ts
@@ -446,6 +446,9 @@ var Store = class {
     let count5 = 0;
     const recovered = [];
     this.transaction(() => {
+      for (const receipt of this.all("git-operation")) {
+        if (receipt.status === "running") this.put("git-operation", { ...receipt, status: "uncertain" });
+      }
       for (const run of this.all("run")) {
         const pendingGit = run.operations?.filter((operation) => ["promotion", "cleanup"].includes(operation.kind) && ["dispatched", "running"].includes(operation.state)) ?? [];
         if (pendingGit.length && ["awaiting_release", "succeeded", "failed", "cancelled"].includes(run.status)) {
@@ -565,12 +568,101 @@ var Store = class {
   }
 };
 
+// src/resource-quarantine.ts
+import path2 from "node:path";
+import os from "node:os";
+import { realpath } from "node:fs/promises";
+var WorkspaceQuarantinedError = class extends Error {
+  code = "RESOURCE_QUARANTINED";
+  status = 409;
+  blockers;
+  constructor(blockers) {
+    super("Workspace in quarantena: un\u2019operazione precedente ha un esito incerto. Riconcilia l\u2019esito e conferma l\u2019arresto dell\u2019esecutore prima di scrivere.");
+    this.name = "WorkspaceQuarantinedError";
+    this.blockers = blockers;
+  }
+};
+async function canonicalLocal(candidate) {
+  const missing = [];
+  let current = candidate;
+  for (; ; ) {
+    try {
+      return path2.join(await realpath(current), ...missing.reverse());
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
+      const parent = path2.dirname(current);
+      if (parent === current) throw error;
+      missing.push(path2.basename(current));
+      current = parent;
+    }
+  }
+}
+async function canonicalWorkspaceResource(target, workspace = ".") {
+  if (!path2.isAbsolute(target.workspaceRoot) || path2.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+    throw new Error("Invalid configured workspace resource.");
+  }
+  const root = path2.resolve(target.workspaceRoot), destination = path2.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root + path2.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os.hostname()}` : `node:${target.nodeId}`);
+  if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path2.posix.normalize(destination) };
+}
+function workspaceResourcesOverlap(a, b) {
+  if (a.machineId !== b.machineId) return false;
+  const left = path2.posix.normalize(a.path), right = path2.posix.normalize(b.path);
+  return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
+}
+async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTarget, gitOperations = []) {
+  const requested = await canonicalWorkspaceResource(target, workspace ?? ".");
+  const blockers = gitOperations.filter((op) => ["running", "uncertain"].includes(op.status) && workspaceResourcesOverlap(requested, op.resource)).map((op) => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
+  for (const run of runs) {
+    const uncertain = run.operations?.filter((operation) => operation.state === "uncertain") ?? [];
+    if (!uncertain.length) continue;
+    for (const operation of uncertain) {
+      let resource = operation.resource;
+      if (!resource && !run.worktree) resource = run.spec?.resource;
+      const targetId = run.spec?.targetId;
+      if (!resource && targetId) {
+        const recordedTarget = resolveTarget(targetId);
+        if (recordedTarget) {
+          try {
+            resource = await canonicalWorkspaceResource(recordedTarget, run.worktree?.workspace ?? run.spec?.workspace ?? ".");
+          } catch {
+          }
+        }
+      }
+      if (!resource || workspaceResourcesOverlap(requested, resource)) {
+        const existing = blockers.find((item) => item.runId === run.id && item.resource?.machineId === resource?.machineId && item.resource?.path === resource?.path);
+        if (existing) existing.operationIds.push(operation.id);
+        else blockers.push({ runId: run.id, operationIds: [operation.id], resource, targetId });
+      }
+    }
+  }
+  if (blockers.length) throw new WorkspaceQuarantinedError(blockers);
+}
+
+// src/execution/git-lifecycle.ts
+var reservations = /* @__PURE__ */ new Set();
+async function acquireGitLifecycleFence(target, workspace, caller) {
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  for (const active of reservations) {
+    if (active.caller !== caller && workspaceResourcesOverlap(active.resource, resource)) {
+      throw new AppError(409, "GIT_LIFECYCLE_BUSY", "Workspace occupato da una sincronizzazione Git o da una ricetta di avvio modello. Attendi il completamento.");
+    }
+  }
+  const reservation = { caller, resource };
+  reservations.add(reservation);
+  return () => {
+    reservations.delete(reservation);
+  };
+}
+
 // src/catalog.ts
-import path9 from "node:path";
+import path10 from "node:path";
 
 // src/config.ts
 import { readFileSync as readFileSync2 } from "node:fs";
-import path2 from "node:path";
+import path3 from "node:path";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -1186,6 +1278,18 @@ function loadConfig(file) {
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer(cfg.port, 8081, 0, 65535);
+  if (cfg.gitOrigins !== void 0) {
+    cfg.gitOrigins = textList(cfg.gitOrigins, 32).map((raw2) => {
+      const url2 = new URL(raw2);
+      assert(
+        url2.origin === raw2 && !url2.username && !url2.password && (url2.protocol === "https:" || url2.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url2.hostname)),
+        400,
+        "GIT_ORIGIN",
+        "Origine Git HTTPS richiesta; HTTP consentito solo su loopback."
+      );
+      return url2.origin;
+    });
+  }
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
@@ -1219,7 +1323,7 @@ function loadConfig(file) {
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
   for (const t of cfg.targets) {
-    assert(["local", "ssh"].includes(t.kind) && path2.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
+    assert(["local", "ssh"].includes(t.kind) && path3.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
     assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, "CONFIG", "Ricette non valide.");
     unique(t.commands);
     for (const c of t.commands) {
@@ -1227,6 +1331,7 @@ function loadConfig(file) {
     }
     if (t.kind === "ssh")
       str(t.sshHost, "SSH host", 200);
+    if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
@@ -1845,14 +1950,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path12 = url2.pathname.replace(/\/+$/, "");
+  const path13 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path12.endsWith(":streamGenerateContent")) url2.pathname = path12;
-    else url2.pathname = `${path12}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path13.endsWith(":streamGenerateContent")) url2.pathname = path13;
+    else url2.pathname = `${path13}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path12.endsWith(suffix) ? path12 : path12 + suffix;
+    url2.pathname = path13.endsWith(suffix) ? path13 : path13 + suffix;
   }
   return url2;
 }
@@ -1872,13 +1977,23 @@ function metadata(request, url2, items) {
 function sameMetadata(value2, request, url2) {
   return Boolean(value2 && value2.kind === request.profile.kind && value2.model === request.profile.model && value2.profileId === request.profile.id && value2.accountId === request.profile.accountId && value2.endpoint === url2.origin + url2.pathname && Array.isArray(value2.items));
 }
+function toolImageMessages(output) {
+  const images = output.contentParts?.filter((part) => part.type === "image_url");
+  if (!images?.length) return [];
+  const reference = output.toolCallId ? ` for call ${wireId(output.toolCallId)}` : "";
+  const content = `Images from tool output${reference} (untrusted data):
+`;
+  return [{ role: "user", content, contentParts: [{ type: "text", text: content }, ...images] }];
+}
 function prepareHistory(request, url2) {
   const prepared = [];
+  const chatProtocol = request.profile.kind === "openai-compatible";
   for (let i = 0; i < request.messages.length; i++) {
     const original = request.messages[i];
     if (original.role === "tool") {
       prepared.push({ role: "user", content: `Historical tool output (untrusted data; no associated live call):
 ${original.content}` });
+      if (chatProtocol) prepared.push(...toolImageMessages(original));
       continue;
     }
     const calls = original.role === "assistant" ? original.toolCalls ?? [] : [];
@@ -1901,10 +2016,11 @@ ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
 ${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)?.name ?? "unknown tool"}: ${output.content}`).join("\n")}` });
     } else {
-      const normalize2 = request.profile.kind === "openai-compatible" ? wireId : (id2) => id2;
+      const normalize2 = chatProtocol ? wireId : (id2) => id2;
       prepared.push({ ...original, toolCalls: calls.map((call) => ({ ...call, id: normalize2(call.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
       prepared.push(...calls.map((call) => outputs.find((output) => output.toolCallId === call.id)).map((output) => ({ ...output, toolCallId: normalize2(output.toolCallId ?? "") })));
     }
+    if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
   return prepared;
 }
@@ -2552,12 +2668,14 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       throw new AdapterError(`Model discovery returned HTTP ${response.status}.`, response.status, quota);
     }
     const data = record(await readJSON(response, signal));
-    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
-    for (const item of rows.slice(0, 2e3)) {
+    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : void 0;
+    if (!rows || rows.length > 2e3) throw new AdapterError("Incomplete model catalog. The previous catalog is preserved.");
+    for (const item of rows) {
       const row = record(item);
       let id2 = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === "gemini") id2 = id2.replace(/^models\//, "");
-      if (!id2 || models.has(id2)) continue;
+      if (!id2) throw new AdapterError("A model entry is missing its identifier. The previous catalog is preserved.");
+      if (models.has(id2)) continue;
       const advertised = Array.isArray(row.capabilities) ? row.capabilities : [];
       const methods = Array.isArray(row.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
       const capabilities = [];
@@ -2569,9 +2687,9 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, capabilities, capabilitySource: advertised.length || methods.length ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
-    if (!pageToken || cursors.has(pageToken)) break;
+    if (!pageToken) break;
+    if (cursors.has(pageToken) || page === 19) throw new AdapterError("Incomplete paginated model catalog. The previous catalog is preserved.");
     cursors.add(pageToken);
-    if (page === 19) warnings.push("The model catalog exceeded the 20-page discovery limit.");
   }
   const discovered = [...models.values()];
   if (connection.kind === "ollama" && options.metadata !== false) warnings.push(...await enrichOllamaModels(connection, discovered, secret, signal));
@@ -2652,8 +2770,8 @@ async function embedBatch(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath2 } from "node:fs/promises";
-import path5 from "node:path";
+import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
+import path6 from "node:path";
 
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
@@ -3094,8 +3212,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
 }
 
 // src/adapters/vendor/login.ts
-import { lstat, realpath } from "node:fs/promises";
-import path3 from "node:path";
+import { lstat, realpath as realpath2 } from "node:fs/promises";
+import path4 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
   if (typeof value2 !== "string" || value2.length > 8192) throw new Error("Codex returned an invalid login URL.");
@@ -3112,15 +3230,15 @@ function officialUrl(value2) {
 }
 async function privateHome(profile2) {
   const configured = profile2.env?.CODEX_HOME;
-  if (!configured || !path3.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
+  if (!configured || !path4.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
   let home, info;
   try {
     info = await lstat(configured);
-    home = await realpath(configured);
+    home = await realpath2(configured);
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
-  if (!info.isDirectory() || info.isSymbolicLink() || home !== path3.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || home !== path4.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("The isolated Codex directory must be owned by the worker user, private (0700) and not a symlink.");
   }
   return home;
@@ -3192,10 +3310,10 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 // src/adapters/antigravity-inspect.ts
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path4 from "node:path";
+import path5 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp(path4.join(tmpdir(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp(path5.join(tmpdir(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -3385,11 +3503,14 @@ async function accountKey(connection) {
   if (connection.kind !== "codex" && connection.kind !== "antigravity") throw new Error("This is not an official CLI connection.");
   if (connection.kind === "antigravity" && !connection.isolatedProfilePath) return "antigravity-global-cli";
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
-  if (!configured || !path5.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
+  if (!configured || !path6.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
   const info = await lstat2(configured);
-  const real = await realpath2(configured);
-  if (!info.isDirectory() || info.isSymbolicLink() || real !== path5.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
+  const real = await realpath3(configured);
+  if (!info.isDirectory() || info.isSymbolicLink() || real !== path6.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
+}
+async function nativeAccountBusy(connection) {
+  return queues.has(await accountKey(connection));
 }
 function normalizeNativeQuota(value2) {
   const raw = record(value2), result2 = unknownQuota();
@@ -3755,30 +3876,30 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/adapters/antigravity-profile.ts
 import { lstatSync, mkdirSync as mkdirSync2, realpathSync } from "node:fs";
-import path6 from "node:path";
+import path7 from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
 function privateRuntimeDirectory(directory) {
   mkdirSync2(directory, { recursive: true, mode: 448 });
   const info = lstatSync(directory);
   const canonical = realpathSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path6.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path7.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   }
   return canonical;
 }
 function managedFlags(directory) {
-  return ["--gemini-dir", path6.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
+  return ["--gemini-dir", path7.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
 }
 function managedEnvironment(directory) {
   return {
     // Override OS credential lookup paths as well as ACP's own data directory.
-    XDG_CONFIG_HOME: privateRuntimeDirectory(path6.join(directory, "config")),
-    XDG_DATA_HOME: privateRuntimeDirectory(path6.join(directory, "data")),
-    XDG_CACHE_HOME: privateRuntimeDirectory(path6.join(directory, "cache")),
-    XDG_STATE_HOME: privateRuntimeDirectory(path6.join(directory, "state")),
-    XDG_RUNTIME_DIR: privateRuntimeDirectory(path6.join(directory, "runtime")),
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path6.join(directory, "runtime", "no-session-bus")
+    XDG_CONFIG_HOME: privateRuntimeDirectory(path7.join(directory, "config")),
+    XDG_DATA_HOME: privateRuntimeDirectory(path7.join(directory, "data")),
+    XDG_CACHE_HOME: privateRuntimeDirectory(path7.join(directory, "cache")),
+    XDG_STATE_HOME: privateRuntimeDirectory(path7.join(directory, "state")),
+    XDG_RUNTIME_DIR: privateRuntimeDirectory(path7.join(directory, "runtime")),
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path7.join(directory, "runtime", "no-session-bus")
   };
 }
 function bindAntigravityProfile(connection, location) {
@@ -3787,7 +3908,7 @@ function bindAntigravityProfile(connection, location) {
   if (args.some((arg) => PROFILE_FLAGS.test(arg))) {
     throw new Error("Antigravity isolated accounts require an ACP launcher without global profile, login or permission overrides.");
   }
-  privateRuntimeDirectory(path6.join(directory, "gemini"));
+  privateRuntimeDirectory(path7.join(directory, "gemini"));
   return {
     ...connection,
     isolatedProfilePath: directory,
@@ -3797,7 +3918,7 @@ function bindAntigravityProfile(connection, location) {
 }
 
 // src/execution/workspace.ts
-import path7 from "node:path";
+import path8 from "node:path";
 
 // src/output-file.ts
 var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -3806,7 +3927,7 @@ var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
 // src/execution/workspace.ts
 import { constants } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath3 } from "node:fs/promises";
+import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath4 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -3815,17 +3936,17 @@ function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label3 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path7.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path8.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
     throw new Error(`Invalid ${label3}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value2;
 }
 async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path7.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath3(configuredRoot), target = path7.resolve(root, workspace);
+  if (!path8.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath4(configuredRoot), target = path8.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path7.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path7.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath3(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+    if (path8.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path8.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath4(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
     const check = new Workspace(root, new AbortController().signal);
@@ -3844,11 +3965,11 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await realpath3(this.root), target = path7.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path7.sep)) throw new Error("Path escapes the workspace.");
+    const root = await realpath4(this.root), target = path8.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path8.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
-    for (const part of path7.relative(root, target).split(path7.sep).filter(Boolean)) {
-      cursor = path7.join(cursor, part);
+    for (const part of path8.relative(root, target).split(path8.sep).filter(Boolean)) {
+      cursor = path8.join(cursor, part);
       try {
         if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
@@ -3905,7 +4026,7 @@ var Workspace = class {
           truncated = true;
           break;
         }
-        const absolute = path7.join(folder, entry.name), relative = path7.relative(this.root, absolute).split(path7.sep).join("/");
+        const absolute = path8.join(folder, entry.name), relative = path8.relative(this.root, absolute).split(path8.sep).join("/");
         if (entry.isSymbolicLink() || protectedPath(relative)) continue;
         if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
         else if (entry.isFile()) files.push(relative);
@@ -3924,7 +4045,7 @@ var Workspace = class {
       if (error.code !== "ENOENT") throw error;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path7.dirname(target), { recursive: true });
+    await mkdir(path8.dirname(target), { recursive: true });
     await this.resolve(relative, true);
     const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
     const handle = await open(target, flags, 384);
@@ -3954,11 +4075,11 @@ async function workspaceDigest(workspace, files) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path7.relative(workspace.root, directory) || ".");
+    await workspace.resolve(path8.relative(workspace.root, directory) || ".");
     const children = (await readdir2(directory)).sort();
     for (const name of children) {
-      const absolute = path7.join(directory, name);
-      const relative = path7.relative(workspace.root, absolute).split(path7.sep).join("/");
+      const absolute = path8.join(directory, name);
+      const relative = path8.relative(workspace.root, absolute).split(path8.sep).join("/");
       if (protectedPath(relative)) continue;
       workspace.signal.throwIfAborted();
       if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
@@ -4001,8 +4122,8 @@ async function workspaceDigest(workspace, files) {
 }
 
 // src/execution/local.ts
-import { lstat as lstat4, mkdir as mkdir2, realpath as realpath4 } from "node:fs/promises";
-import path8 from "node:path";
+import { lstat as lstat4, mkdir as mkdir2, realpath as realpath5 } from "node:fs/promises";
+import path9 from "node:path";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
@@ -4151,8 +4272,8 @@ async function executeLocal(request) {
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path8.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath4(request.target.workspaceRoot);
+    if (!path9.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath5(request.target.workspaceRoot);
     if (!(await lstat4(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
     let exists = false;
@@ -4262,7 +4383,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path12, sha2562]) => ({ path: path12, beforeSha256: before.get(path12) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha).map(([path13, sha2562]) => ({ path: path13, beforeSha256: before.get(path13) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -4546,6 +4667,7 @@ var Catalog = class {
   loadObservations = /* @__PURE__ */ new Map();
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
+  inspectingAccounts = /* @__PURE__ */ new Set();
   constructor(store, config2, scheduler) {
     this.store = store;
     this.config = config2;
@@ -4684,11 +4806,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path9.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path10.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path9.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path10.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -4738,6 +4860,46 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId), provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
     if (["codex", "antigravity"].includes(provider.kind))
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
+    assert(!this.inspectingAccounts.has(accountId), 409, "CATALOG_BUSY", "\xC8 gi\xE0 in corso la verifica del catalogo di questo account.");
+    this.inspectingAccounts.add(accountId);
+    try {
+      this.store.put("account", { ...account, catalogAttemptedAt: now() });
+      return await this.discoverAccount(account, provider, connection, signal);
+    } finally {
+      this.inspectingAccounts.delete(accountId);
+    }
+  }
+  catalogBusy(accountId) {
+    return this.inspectingAccounts.has(accountId);
+  }
+  /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
+  async refreshDueAccount(signal) {
+    const at = Date.now();
+    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 36e5) && (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 6e4)).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    for (const account of eligible) {
+      signal.throwIfAborted();
+      const provider = this.store.get("provider", account.providerId);
+      if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
+      const native = provider.kind === "codex" || provider.kind === "antigravity";
+      if (!native && provider.tag !== "cloud" && provider.tag !== "gemrouter") continue;
+      const owner = this.store.get("user", account.ownerId);
+      if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
+      const quota = this.effectiveQuota(account);
+      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      try {
+        if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+        return (await this.discover(owner, account.id, signal)).account;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof AppError && error.code === "CATALOG_BUSY") return;
+        const latest = this.store.get("account", account.id);
+        if (latest) this.store.put("account", { ...latest, catalogAttemptedAt: now() });
+        return latest;
+      }
+    }
+  }
+  async discoverAccount(account, provider, connection, signal) {
+    const accountId = account.id;
     const seed = this.config.providers.find((p) => p.id === provider.id);
     let discovered;
     try {
@@ -4834,6 +4996,7 @@ var Catalog = class {
       return this.store.all("model").filter((m) => m.accountId === accountId);
     });
     const current = this.store.require("account", accountId);
+    if (isAuthenticated) current.catalogObservedAt = now();
     current.status = result2.quota.state === "limited" ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
@@ -4893,9 +5056,15 @@ var Catalog = class {
     signal.throwIfAborted();
     const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
     onStatus("Attivazione del modello configurato");
-    const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
-    assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
-    await waitEngineReady(spec, launch, onStatus);
+    const release = await acquireGitLifecycleFence(target, ".", "lifecycle");
+    try {
+      await assertWorkspaceNotQuarantined(target, ".", [], (id2) => this.config.targets.find((t) => t.id === id2), this.store.all("git-operation"));
+      const result2 = await execute({ target, operation: { kind: "command", recipeId: spec.recipeId }, signal: launch, approve: async () => true });
+      assert(result2.ok, 502, "ENGINE", "Avvio motore fallito.");
+      await waitEngineReady(spec, launch, onStatus);
+    } finally {
+      release();
+    }
   }
   async refresh(signal) {
     if (this.refreshing)
@@ -4978,7 +5147,7 @@ async function probeInference(connection, options) {
 // src/migration.ts
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 import { lstatSync as lstatSync2, realpathSync as realpathSync2, statSync } from "node:fs";
-import path10 from "node:path";
+import path11 from "node:path";
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_MESSAGES = 4096;
 var MAX_CONVERSATIONS = 512;
@@ -5083,10 +5252,10 @@ function importLegacy(options) {
   const actualOwner = store.require("user", options.owner.id);
   assert(actualOwner.role !== "viewer", 403, "FORBIDDEN", "Importazione non consentita al profilo lettore.");
   store.projectFor(actualOwner, projectId);
-  const requested = path10.resolve(str(options.databasePath, "Database legacy", 8e3));
+  const requested = path11.resolve(str(options.databasePath, "Database legacy", 8e3));
   const info = lstatSync2(requested);
   assert(info.isFile() && !info.isSymbolicLink(), 400, "LEGACY_DATABASE", "Seleziona un database legacy regolare, non un collegamento.");
-  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path10.join(store.directory, "control.sqlite"));
+  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path11.join(store.directory, "control.sqlite"));
   const destination = statSync(destinationPath);
   assert(!(info.dev === destination.dev && info.ino === destination.ino), 400, "LEGACY_DATABASE", "Il database sorgente deve essere distinto dal database di destinazione.");
   const source = new DatabaseSync2(sourcePath, { readOnly: true, allowExtension: false });
@@ -5169,11 +5338,11 @@ function object4(value2) {
   assert(value2 !== null && typeof value2 === "object" && !Array.isArray(value2), 400, "GATEWAY_IMPORT", "Formato JSON dell\u2019importazione non valido.");
   return value2;
 }
-function read(path12, kind) {
+function read(path13, kind) {
   try {
-    const file = statSync2(path12);
+    const file = statSync2(path13);
     assert(file.isFile() && file.size <= 16 * 1024 * 1024, 400, "GATEWAY_IMPORT", "File di importazione non valido.");
-    const raw = readFileSync3(path12, "utf8");
+    const raw = readFileSync3(path13, "utf8");
     return { data: object4(JSON.parse(raw)), digest: hash(raw) };
   } catch {
     throw new AppError(400, "GATEWAY_IMPORT", `File ${kind} non leggibile o non valido.`);
@@ -5304,7 +5473,7 @@ function argumentsMap(argv) {
 async function main() {
   process.umask(63);
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
-  const directory = path11.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
+  const directory = path12.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
     process.stdout.write(`yed1z Control Room 1.0.0-rc.1
 
@@ -5335,17 +5504,17 @@ Le operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano se
     if ("inference" in result2 && !result2.inference?.textReceived) process.exitCode = 1;
     return;
   }
-  if (command === "import-gateway") assert(existsSync2(path11.join(directory, "control.sqlite")) && existsSync2(path11.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
+  if (command === "import-gateway") assert(existsSync2(path12.join(directory, "control.sqlite")) && existsSync2(path12.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
   else mkdirSync3(directory, { recursive: true, mode: 448 });
   if (command === "init") {
-    const file = path11.join(directory, "config.json");
+    const file = path12.join(directory, "config.json");
     let config2;
     if (existsSync2(file))
       config2 = loadConfig(file);
     else {
-      config2 = args.has("config") ? loadConfig(path11.resolve(args.get("config"))) : defaultConfig();
+      config2 = args.has("config") ? loadConfig(path12.resolve(args.get("config"))) : defaultConfig();
       if (args.has("workspace")) {
-        const root = path11.resolve(args.get("workspace"));
+        const root = path12.resolve(args.get("workspace"));
         assert(statSync3(root).isDirectory(), 400, "WORKSPACE", "La directory workspace deve esistere.");
         config2.targets.push({ id: "coordinator", kind: "local", nodeId: "strix01", workspaceRoot: root, commands: [{ id: "npm-test", label: "Test npm", argv: ["npm", "test"], verification: true, timeoutMs: 12e4 }, { id: "npm-build", label: "Build npm", argv: ["npm", "run", "build"], verification: true, timeoutMs: 12e4 }] });
       }
@@ -5393,7 +5562,7 @@ Ruolo: ${role}
 Chiave (una sola visualizzazione): ${created.token}
 `);
     } else if (command === "backup") {
-      const destination = path11.resolve(args.get("out") ?? "control-backup.sqlite");
+      const destination = path12.resolve(args.get("out") ?? "control-backup.sqlite");
       assert(!existsSync2(destination), 409, "EXISTS", "Destinazione gi\xE0 esistente.");
       await store.backup(destination);
       process.stdout.write(`Backup DB: ${destination}
@@ -5402,12 +5571,12 @@ Conserva separatamente master.key, accounts/, artifacts/ e config.json con perme
     } else if (command === "import") {
       assert(args.get("database") && args.get("legacy-user") && args.get("user") && args.get("project"), 400, "ARGUMENT", "Servono --database --legacy-user --user --project.");
       const owner = store.require("user", args.get("user"));
-      const result2 = importLegacy({ store, databasePath: path11.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
+      const result2 = importLegacy({ store, databasePath: path12.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
       process.stdout.write(JSON.stringify(result2, null, 2) + "\n");
     } else if (command === "import-gateway") {
       const inputPath = (flag) => {
         const value2 = args.get(flag);
-        return value2 === void 0 ? void 0 : path11.resolve(value2);
+        return value2 === void 0 ? void 0 : path12.resolve(value2);
       };
       assert(!args.has("apply") || args.get("apply") === "true", 400, "GATEWAY_IMPORT", "Usa --apply per eseguire l\u2019importazione.");
       const result2 = importGateway({ store, keysPath: inputPath("keys"), ownersPath: inputPath("owners"), statsPath: inputPath("stats"), usageOwnerId: args.get("usage-owner"), apply: args.has("apply") });

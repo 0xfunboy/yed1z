@@ -59,7 +59,7 @@ Apri **Accedi** e inserisci la chiave personale di yed1z. Sul Web il server crea
 | Operatore | Può inoltre configurare l’esecuzione autorizzata, usare i profili nativi consentiti, controllare i motori e avviare missioni. |
 | Amministratore | Può gestire utenti, consultare e amministrare i progetti secondo le regole del coordinator. Le conversazioni, le run e i consumi personali mantengono la propria identità. |
 
-In **Modelli e account → Gestisci utenti**, l’amministratore consulta nomi, ruoli e ID. Per aggiungere una persona sceglie nome e ruolo e consegna al titolare la chiave restituita alla creazione. L’ID utente serve per la membership del progetto. La delega di un account di inferenza si gestisce separatamente dal pannello **Accesso** di quell’account.
+In **Account e connessioni → Gestisci utenti**, l’amministratore consulta nomi, ruoli e ID. Per aggiungere una persona sceglie nome e ruolo e consegna al titolare la chiave restituita alla creazione. L’ID utente serve per la membership del progetto. La delega di un account di inferenza si gestisce separatamente dal pannello **Accesso** di quell’account.
 
 <a id="progetto"></a>
 ## Creare e configurare un progetto
@@ -75,7 +75,7 @@ La macchina che genera testo, quella che ospita il workspace e il target finale 
 <a id="connessioni"></a>
 ## Collegare un modello con il wizard
 
-Apri **Collega modello** nella barra principale oppure **Modelli e account → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Due account con lo stesso catalogo danno luogo a scelte distinte.
+Apri **Collega modello** nella barra principale oppure **Account e connessioni → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Due account con lo stesso catalogo danno luogo a scelte distinte.
 
 | Preset | Cosa inserire o verificare |
 |---|---|
@@ -93,7 +93,7 @@ Nelle opzioni avanzate puoi distinguere il nome della connessione e l’etichett
 <a id="login-codex"></a>
 ### Login Codex
 
-In **Modelli e account** apri la scheda del tuo profilo Codex e scegli **Accedi a Codex**. Usa il sito ufficiale e il codice temporaneo mostrati nella finestra. Quando il titolare completa il device login, il coordinator interroga il runtime. Controlla il catalogo, le eventuali finestre di quota e il nome del profilo prima di usarlo nel progetto. Per un secondo account scegli **Aggiungi account**, assegna un’etichetta distinta e ripeti il consenso. Un profilo nativo usa un solo turno per volta.
+In **Account e connessioni** apri la scheda del tuo profilo Codex e scegli **Accedi a Codex**. Usa il sito ufficiale e il codice temporaneo mostrati nella finestra. Quando il titolare completa il device login, il coordinator interroga il runtime. Controlla il catalogo, le eventuali finestre di quota e il nome del profilo prima di usarlo nel progetto. Per un secondo account scegli **Aggiungi account**, assegna un’etichetta distinta e ripeti il consenso. Un profilo nativo usa un solo turno per volta.
 
 Per una missione Codex serve un workspace sul target locale autorizzato. I tool di lettura, elenco e ricerca esposti dal gateway operano nel checkout assegnato. La lettura verificata nel collaudo è registrata nelle evidenze con percorso e hash del contenuto. Un client Codex configurato per usare un modello locale tramite la facciata Responses segue un percorso diverso, descritto nella [sezione API](#api).
 
@@ -107,7 +107,7 @@ I nuovi profili hanno directory distinte. Un profilo storico può apparire come 
 <a id="account"></a>
 ## Account, deleghe e quote
 
-In **Modelli e account** puoi cercare una connessione, esaminare i modelli di un account, verificarlo, aggiungere un altro profilo o aprire **Consumi**. Un operatore può aprire un modello e correggere il nome visibile, la finestra di contesto o le capacità dichiarate di conversazione, chiamata di tool, embedding e visione. Usa valori verificati per la specifica versione del motore.
+In **Account e connessioni** puoi cercare una connessione, esaminare i modelli di un account, verificarlo, aggiungere un altro profilo o aprire **Consumi**. Un operatore può aprire un modello e correggere il nome visibile, la finestra di contesto o le capacità dichiarate di conversazione, chiamata di tool, embedding e visione. Usa valori verificati per la specifica versione del motore.
 
 L’azione **Accesso** presenta gli utenti delegabili al proprietario autorizzato. Seleziona le persone autorizzate a usare il profilo. L’operatore vede gli utenti abilitati con cui condivide un progetto, l’amministratore può scegliere fra gli utenti abilitati del coordinator. Per i provider HTTP puoi anche condividere con gli utenti abilitati. Per i profili nativi scegli esplicitamente gli operatori autorizzati. Rimuovi una selezione e salva per revocare l’uso futuro. Per aggiornare una chiave senza creare un altro account modifica la connessione esistente. Usa una diversa etichetta quando vuoi invece un secondo profilo.
 
@@ -236,7 +236,7 @@ Per aggiungere un’altra macchina che offre inferenza, pubblica la sua API supp
 <a id="consumi"></a>
 ## Consumi e prestazioni osservabili
 
-Apri **Consumi** da **Modelli e account** o **Dashboard cluster**. Per la tua identità, il pannello raggruppa i dati per rotta e account. Le colonne indicano richieste, richieste con input misurato e token di input e output riportati.
+Apri **Consumi** da **Account e connessioni** o **Dashboard cluster**. Per la tua identità, il pannello raggruppa i dati per rotta e account. Le colonne indicano richieste, richieste con input misurato e token di input e output riportati.
 
 | Sezione | Unità contata |
 |---|---|

@@ -1,5 +1,8 @@
 "use strict";
 (() => {
+  // <define:__YED1Z_MANUAL_API__>
+  var define_YED1Z_MANUAL_API_default = { "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Corpo con token. Accetta anche key o l\u2019alias storico admin_key. Restituisce {ok,user} e cookie di sessione per 12 ore. Le chiavi errate ripetute attivano la limitazione per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare memberIds, targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina la conversazione propria. Un run ancora aperto restituisce 409.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "messageId ed eventuale title. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true } };
+
   // web/en.json
   var en_default = {
     "In coda": "Queued",
@@ -155,7 +158,7 @@
     "il modello selezionato": "the selected model",
     "Scegli il modello e l\u2019account per questo collegamento.": "Select the model and account for this link.",
     "Nessun modello utilizzabile per {0} in questo progetto. Controlla connessione, accesso e workspace.": "No usable model for {0} in this project. Check the connection, access and workspace.",
-    "Apri Modelli e account": "Open models and accounts",
+    "Apri Account e connessioni": "Open accounts and connections",
     "Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili.": "Connect a model for your first chat. Greetings, help and status are already available.",
     "In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta.": "This conversation already has an open mission.",
     "Collega modello": "Connect model",
@@ -228,7 +231,7 @@
     "Percorso del progetto": "Project journey",
     "Dashboard cluster": "Cluster dashboard",
     "Conoscenza del progetto": "Project knowledge",
-    "Modelli e account": "Models and accounts",
+    "Account e connessioni": "Accounts and connections",
     "Consegne e rilasci": "Deliveries and releases",
     "Missioni, rami e risultati dello stesso progetto.": "Missions, branches and results for this project.",
     PERCORSO: "JOURNEY",
@@ -657,7 +660,7 @@
     "Questa chiave viene mostrata una sola volta e non sar\xE0 inclusa nello storico della chat.": "This key appears only once and will stay out of chat history.",
     "Accesso completato. Scegli il modello dell\u2019account.": "Sign-in complete. Select the account\u2019s model.",
     "Accedi con il servizio ufficiale": "Sign in through the official service",
-    "Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Modelli e account.": "Complete authorization on the provider\u2019s site. You can resume from Models and accounts.",
+    "Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni.": "Complete authorization on the provider\u2019s site. You can resume from Accounts and connections.",
     "Codice temporaneo di accesso": "Temporary sign-in code",
     "Codice temporaneo": "Temporary code",
     "Apri autorizzazione ufficiale": "Open official authorization",
@@ -856,7 +859,172 @@
     "Esportazione non riuscita.": "Export failed.",
     "Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione.": "The server timed out. Check the operation status before retrying.",
     "Completa prima l\u2019esportazione in corso.": "Finish the current export first.",
-    "La vista \xE8 stata chiusa.": "The view was closed."
+    "La vista \xE8 stata chiusa.": "The view was closed.",
+    "Antigravity \xE8 disponibile per attivit\xE0 con scrittura autorizzata. La sola lettura non \xE8 garantita: questa rotta non viene usata per chat, planner o reviewer.": "Antigravity is available for authorized coding tasks. Chat, planning and review require a verified read-only runtime.",
+    "Bozza sul coordinator": "Draft on the coordinator",
+    "Carica altre prove": "Load more evidence",
+    "Carica attivit\xE0 precedenti": "Load earlier activities",
+    "Carica tutte le prove della missione": "Load all mission evidence",
+    "Caricamento a freddo, secondi": "Cold start, seconds",
+    "Caricamento e generazione pi\xF9 rapidi": "Fastest loading and generation",
+    "Caricamento\u2026": "Loading\u2026",
+    "Commutazioni registrate dal coordinator. Un esito incerto mantiene le risorse in quarantena.": "Model switches recorded by the coordinator. An uncertain outcome keeps resources in quarantine.",
+    Completata: "Completed",
+    "Confronta bozze": "Compare drafts",
+    "Contesti dei tentativi": "Attempt contexts",
+    "Contesto passato a ogni modello": "Context sent to each model",
+    "Costo per milione di token input": "Cost per million input tokens",
+    "Costo per milione di token output": "Cost per million output tokens",
+    "Costo stimato minore": "Lowest estimated cost",
+    "Da riconciliare": "Needs reconciliation",
+    Decisioni: "Decisions",
+    "Decisioni superate": "Superseded decisions",
+    "Dichiarare una capacit\xE0 non la rende verificata. Le prove restano visibili separatamente.": "Declared capabilities and verified capabilities are shown separately.",
+    "Disponibile come sviluppatore con scrittura autorizzata; sola lettura non garantita dalla CLI.": "Available as a coder with write permission. The CLI does not guarantee read-only access.",
+    "Dossier consegna": "Delivery dossier",
+    "Due bozze per questa conversazione": "Two drafts for this conversation",
+    "Esito osservato": "Observed outcome",
+    "Fra le rotte libere": "Among available routes",
+    "Ho verificato che il vecchio esecutore non pu\xF2 continuare ad agire.": "I verified that the previous executor can no longer act.",
+    "Ho verificato che il vecchio esecutore sia terminato o non possa pi\xF9 modificare la risorsa": "I verified that the previous executor has stopped or can no longer modify this resource",
+    "Impostazioni e stime di routing": "Routing settings and estimates",
+    "Indica entrambi i costi, anche zero se appropriato.": "Enter both costs, including zero when applicable.",
+    "Intenti originali, senza sintesi inventate": "Original intent extracted from messages",
+    "La prova usa il modello e pu\xF2 consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi n\xE9 modifica file.": "The probe runs the model and may use quota or load it on the node. Its test tool only echoes its input.",
+    "Lavoro aperto": "Open work",
+    "Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.": "Runtime capabilities are observed during a conversation in the authorized workspace.",
+    "Livello assegnato dall\u2019operatore. Non viene dedotto dal nome del modello.": "The operator assigns this level independently of the model name.",
+    "Livello interno, 0\u201310": "Internal tier, 0\u201310",
+    "Livello minimo del modello, 0\u201310": "Minimum model tier, 0\u201310",
+    "Mantieni questa bozza": "Keep this draft",
+    "Nessun effetto applicato": "No effects applied",
+    "Nessun manifest registrato per questa missione precedente.": "No manifest was recorded for this earlier mission.",
+    "Nessun minimo": "No minimum",
+    "Nessuna commutazione registrata.": "No model switches recorded.",
+    "Nessuna prova disponibile per questo collegamento.": "No evidence is available for this connection.",
+    "Non applicata": "Not applied",
+    "Obiettivo attuale": "Current objective",
+    "Obiettivo e decisioni confermati": "Confirmed objective and decisions",
+    "Ogni tentativo conserva la sua versione, la scelta di routing e il digest del prompt.": "Each attempt records its version, routing choice and prompt digest.",
+    "Operazione completata e verificata": "Operation completed and verified",
+    "Operazioni sui modelli": "Model operations",
+    "Ordine delle alternative": "Fallback order",
+    "Prova chiamata tool": "Test tool call",
+    "Prova risposta": "Test response",
+    "Prove dei collegamenti": "Connection probes",
+    "Questa finestra": "This window",
+    "Resta associato a questa conversazione e alle sue fonti quando cambi modello, account o interfaccia.": "Stays with this conversation and its sources when you switch models, accounts or clients.",
+    "Ricevuta del nodo, processi terminati e stato effettivo osservato\u2026": "Node receipt, terminated processes and observed state\u2026",
+    "Ricevuta riconciliata. La disponibilit\xE0 \xE8 stata rivalutata.": "Receipt reconciled. Availability has been checked again.",
+    "Riconcilia commutazione": "Reconcile model switch",
+    "Riconcilia esito": "Reconcile outcome",
+    Ripristinata: "Restored",
+    "Salva impostazioni": "Save settings",
+    "Salva stato del lavoro": "Save work state",
+    "Scala del team, usata come soglia minima nelle preferenze.": "Team scale used as a minimum in routing preferences.",
+    "Scarica manifest": "Download manifests",
+    "Senza dati confrontabili il router conserva l\u2019ordine autorizzato. Zero \xE8 un costo dichiarato, non una quota gratuita verificata.": "Without comparable data, the router keeps the authorized order. A zero price records a declared cost and does not verify free quota.",
+    "Stato del collegamento, prove osservate e impostazioni del modello.": "Connection status, observed probes and model settings.",
+    "Stato del lavoro": "Work state",
+    "Stato del lavoro salvato con provenienza.": "Work state saved with source references.",
+    "Stato e capacit\xE0 del modello": "Model status and capabilities",
+    "Stato precedente ripristinato": "Previous state restored",
+    "Supporto tool dichiarato": "Declared tool support",
+    "Un\u2019altra finestra ha salvato una versione diversa. Entrambe restano disponibili finch\xE9 scegli.": "Another window saved a different version. Both are available until you choose.",
+    "Usa la bozza del coordinator": "Use the coordinator draft",
+    "Usa stime esplicite di costo e velocit\xE0": "Use explicit cost and speed estimates",
+    "Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l\u2019ordine.": "Uses recent explicit estimates. If data are not comparable, the router keeps the original order.",
+    Valuta: "Currency",
+    "Velocit\xE0 osservata, token/s": "Observed speed, tokens/s",
+    "Verifica il nodo originale e termina il vecchio esecutore prima di riaprire l\u2019ammissione.": "Inspect the original node and stop the previous executor before reopening admission.",
+    "Verifica ricevuta e riconcilia": "Check receipt and reconcile",
+    "Vincoli correnti, uno per riga": "Current constraints, one per line",
+    Visione: "Vision",
+    "Attesa della prova\u2026": "Waiting for the probe\u2026",
+    "Esegue una breve richiesta: pu\xF2 consumare quota o caricare il modello.": "Runs a short request and may use quota or load the model.",
+    "La prova \xE8 facoltativa e usa la quota di questo account.": "This optional probe uses this account\u2019s quota.",
+    "Prova completata": "Probe completed",
+    "Riprova risposta": "Retry response probe",
+    "{0} attivit\xE0 caricate \xB7 {1} nello storico personale": "{0} activities loaded \xB7 {1} in personal history",
+    "Revisione {0} \xB7 {1} messaggi con provenienza \xB7 {2}": "Revision {0} \xB7 {1} messages with provenance \xB7 {2}",
+    "Artefatto verificato \xB7 {0}": "Verified artifact \xB7 {0}",
+    "{0}/{1} modelli con risposta verificata": "{0}/{1} models with a verified response",
+    "Stima {0} del {1}. Le modifiche diventano nuove stime dichiarate dall\u2019operatore.": "Estimate ({0}) from {1}. Edits are saved as new operator estimates.",
+    dichiarata: "declared",
+    misurata: "measured",
+    "Prova {0}": "Test {0}",
+    "Capacit\xE0 da verificare": "Capabilities awaiting verification",
+    "Catalogo verificato \xB7 risposta da provare": "Catalog verified \xB7 response untested",
+    "Risposta verificata": "Response verified",
+    "Risposta e strumenti verificati": "Response and tools verified",
+    "Collegamento da riparare": "Connection needs repair",
+    Servizio: "Service",
+    Catalogo: "Catalog",
+    Risposta: "Response",
+    Strumenti: "Tools",
+    "Arresto del lavoro remoto": "Remote cancellation",
+    Metriche: "Metrics",
+    "Sola lettura": "Read-only",
+    Verificato: "Verified",
+    Dichiarato: "Declared",
+    "Non riuscito": "Failed",
+    "Non ancora verificato": "Awaiting verification",
+    "Modello restituito dall\u2019ultima discovery": "Model returned by the latest discovery",
+    "Raggiunto durante la discovery; disponibilit\xE0 corrente nel router": "Reached during discovery. See the router for current availability.",
+    "Supporto strumenti dichiarato; da esercitare": "Tool support declared and awaiting a probe",
+    "Policy sandbox del runtime; verificare la CLI installata": "Runtime sandbox policy. Verify the installed CLI.",
+    "Strumenti applicati dal coordinator secondo il ruolo": "The coordinator enforces role-based tool permissions",
+    "Sola lettura non garantita dal runtime": "The runtime cannot guarantee read-only access",
+    "Ripara l\u2019accesso di questo account": "Repair this account\u2019s access",
+    PROGETTO: "PROJECT",
+    CONFIGURAZIONE: "SETUP",
+    "Catalogo modelli": "Model catalog",
+    Agenti: "Agents",
+    "Manuale interattivo": "Interactive guide",
+    "Workspace e Git": "Workspace and Git",
+    "Accedi per ritrovare i tuoi progetti e le tue conversazioni.": "Sign in to open your projects and conversations.",
+    "Crea il progetto per assegnare ruoli, workspace e verifiche.": "Create a project to assign roles, a workspace and checks.",
+    "Assegnazione del progetto salvata.": "Project assignment saved.",
+    "Catalogo aggiornato per questo account.": "Catalog refreshed for this account.",
+    "Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.": "You are viewing the public cluster models. Sign in to see your cloud and CLI connections.",
+    "Scegli il modello e l\u2019account per una chat o assegna il modello a un agente del progetto.": "Choose a model and an account for chat, or assign a model to a project agent.",
+    "Gestisci account": "Manage accounts",
+    "Cerca nome, ID, account o capacit\xE0": "Search name, ID, account or capability",
+    "Cerca nel catalogo modelli": "Search the model catalog",
+    "Tutte le fonti": "All sources",
+    "Filtra per fonte": "Filter by source",
+    "Guida ai modelli": "Model guide",
+    "{0} collegamenti modello/account \xB7 {1} fonti": "{0} model/account connections \xB7 {1} sources",
+    "Nessuna corrispondenza. Cambia ricerca o fonte.": "No matches. Change the search or source.",
+    "Collega un account e aggiorna il suo catalogo per vedere i modelli.": "Connect an account and refresh its catalog to see its models.",
+    "Azzera filtri": "Clear filters",
+    "Aggiorna catalogo": "Refresh catalog",
+    "{0} token di contesto": "{0} context tokens",
+    "Sviluppatore assegnato": "Assigned as developer",
+    "Usa come sviluppatore": "Assign as developer",
+    "Usa in chat": "Use in chat",
+    "Configura workspace locale": "Set up local workspace",
+    "Agenti del progetto": "Project agents",
+    "Assegna un modello e un account a ogni ruolo. Le modifiche valgono per le prossime missioni.": "Assign a model and an account to each role. Changes apply to future missions.",
+    "Guida alla squadra": "Team guide",
+    "Pianifica il lavoro e coordina la squadra.": "Plans work and coordinates the team.",
+    "Modifica i file nel workspace autorizzato.": "Edits files in the authorized workspace.",
+    "Raccoglie le fonti e ispeziona il progetto.": "Gathers sources and inspects the project.",
+    "Rilegge le modifiche e registra la revisione.": "Reviews changes and records the findings.",
+    "Nessun modello assegnato": "No model assigned",
+    Assegna: "Assign",
+    "Missioni e attivit\xE0": "Missions and tasks",
+    "Prepara missione": "Prepare mission",
+    "Le attivit\xE0 appariranno qui quando avvierai la prima missione.": "Tasks will appear here when you start your first mission.",
+    "Ambiente di collaudo": "Test environment",
+    "Questo catalogo usa dati di prova.": "This catalog uses test data.",
+    "Apri i modelli del team": "Open team models",
+    "Solo missioni aperte": "Open missions only",
+    "Filtra missioni": "Filter missions",
+    "Nessuna missione aperta.": "No open missions.",
+    "Missioni recenti": "Recent missions",
+    "Mostra altre missioni": "Show more missions",
+    "Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello.": "Update the coordinator to manage personal Git profiles and synchronization from this panel."
   };
 
   // web/language.ts
@@ -1819,7 +1987,817 @@
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
   }
 
+  // web/manual-topics.ts
+  var c = (it, en) => [it, en];
+  var groups = {
+    start: c("Iniziare", "Getting started"),
+    models: c("Account e connessioni", "Accounts and connections"),
+    workspace: c("Workspace e Git", "Workspaces and Git"),
+    mission: c("Agenti e consegne", "Agents and deliveries"),
+    admin: c("Conoscenza e operativit\xE0", "Knowledge and operations")
+  };
+  var topics = [
+    {
+      id: "catalog",
+      group: "models",
+      title: c("Trovare un modello", "Find a model"),
+      image: "models",
+      destination: "models",
+      action: c("Apri il catalogo", "Open the catalog"),
+      keywords: "catalogo catalog provider gemini 4 hydrogen gemrouter antigravity qwen deepseek glm local standby",
+      summary: c("Il catalogo riunisce le rotte visibili alla tua identit\xE0. Una rotta abbina modello, provider e account.", "The catalog brings together the routes your identity can access. A route pairs a model with a provider and account."),
+      steps: [
+        c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
+        c("Confronta provider, account, capacit\xE0 e stato. Lo stesso modello via GemRouter e via Antigravity ha due rotte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Compare the provider, account, capabilities and state. A model on GemRouter and on Antigravity has two routes. A local engine on standby may need to load."),
+        c("Scegli la rotta in base al lavoro. Usa una rotta HTTP per la chat o una CLI compatibile con il ruolo assegnato. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. Use an HTTP route for chat or a CLI compatible with the assigned role. To refresh the list, open the account in Accounts and connections and check its catalog.")
+      ],
+      caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
+      check: c("Se vedi il modello nel monitor hardware ma manca nel catalogo, confronta gateway, utente e deleghe. Un\u2019anteprima con uno stato separato pu\xF2 esporre solo modelli di collaudo.", "If the hardware monitor shows a model that you cannot find, compare gateway, identity and account grants. A preview with a separate database may expose only test models.")
+    },
+    {
+      id: "api-account",
+      group: "models",
+      title: c("Aggiungere un account API", "Add an API account"),
+      image: "connections",
+      destination: "connections",
+      action: c("Apri Account e connessioni", "Open Accounts and connections"),
+      keywords: "gemrouter openai anthropic gemini ollama endpoint URL secret key token chiave API models discovery adapter",
+      summary: c("Il coordinator contatta il servizio con la credenziale dell\u2019account scelto e registra i modelli restituiti.", "The coordinator contacts the service with the chosen account credential and records the returned models."),
+      steps: [
+        c("In Account e connessioni scegli di collegare un account. Se il provider esiste gi\xE0, apri la sua scheda e aggiungi un account a quel provider. Assegna un nome riconoscibile, per esempio \u201CLavoro\u201D.", "In Accounts and connections choose to connect an account. If its provider already exists, open the provider card and add another account there. Give it a recognizable name such as \u201CWork\u201D."),
+        c("Seleziona GemRouter, Ollama o il protocollo del servizio. Inserisci l\u2019URL raggiungibile dal coordinator e, se richiesta, la chiave API. In VS Code usa la finestra protetta per la credenziale.", "Select GemRouter, Ollama or the service protocol. Enter a URL reachable from the coordinator and the API key if required. In VS Code use the protected credential prompt."),
+        c("Premi \u201CCollega e trova modelli\u201D. Controlla il risultato della discovery. Per servizi senza catalogo puoi indicare gli ID nelle opzioni avanzate. Apri il modello e prova risposta e strumenti quando vuoi verificarli.", "Choose \u201CConnect and find models\u201D. Check the discovery result. For services without a catalog, specify model IDs under advanced options. Open a model and run the response and tools checks when you want to verify them.")
+      ],
+      caption: c("Nel wizard scegli il tipo di servizio. Il modulo sottostante cambia per URL, chiave API o login ufficiale.", "The service selected in the wizard determines whether the rest of the form asks for an endpoint, API key or official sign-in."),
+      check: c("Una prova di generazione pu\xF2 consumare quota o caricare un modello. Se l\u2019accesso fallisce, ripara la connessione esistente per conservare le rotte gi\xE0 usate dai progetti.", "A generation check may consume quota or load a model. If access fails, repair the existing connection to preserve routes already used by projects.")
+    },
+    {
+      id: "cli-account",
+      image: "connections",
+      caption: c("I preset Codex e Antigravity aprono il flusso specifico del profilo nativo.", "The Codex and Antigravity presets open the sign-in flow for a native profile."),
+      group: "models",
+      title: c("Collegare Codex e Antigravity", "Connect Codex and Antigravity"),
+      destination: "connections",
+      action: c("Gestisci profili CLI", "Manage CLI profiles"),
+      keywords: "OAuth Google ACP Gemini Hydrogen device-code auth CLI account login profilo",
+      summary: c("Ogni account nativo ha un profilo sul coordinator. Il login ufficiale stabilisce quali modelli pu\xF2 usare quell\u2019identit\xE0.", "Each native account has a profile on the coordinator. Official sign-in determines which models that identity can use."),
+      steps: [
+        c("Come operatore, apri Account e connessioni e scegli il preset ufficiale Codex o Antigravity. Crea un profilo con un nome distinto per ogni identit\xE0.", "As an operator, open Accounts and connections and choose the official Codex or Antigravity preset. Create a separately named profile for each identity."),
+        c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
+        c("Verifica l\u2019account dopo il consenso. Apri Modelli e seleziona la rotta con il provider e l\u2019account desiderati. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Open Models and select the route for the intended provider and account. For Antigravity use a coder role authorized to write when read-only operation is unavailable.")
+      ],
+      check: c("La discovery mostra il catalogo dell\u2019identit\xE0 in uso. Se il runtime segnala \u201Cmodello corrente\u201D, riapri la verifica dopo il login e controlla ci\xF2 che la CLI espone.", "Discovery reports the active identity\u2019s catalog. If the runtime reports \u201Ccurrent model\u201D, verify again after login and check what the CLI exposes.")
+    },
+    {
+      id: "routing",
+      group: "models",
+      title: c("Quote, deleghe e alternative", "Quotas, grants and alternatives"),
+      destination: "connections",
+      action: c("Controlla account e accesso", "Review accounts and access"),
+      keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
+      summary: c("Le alternative si autorizzano per progetto o turno. Le quote osservate aiutano il router a scegliere fra quelle compatibili.", "Authorize alternatives for a project or a turn. Observed quotas help the router choose among compatible routes."),
+      steps: [
+        c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
+        c("Nelle preferenze di routing scegli una rotta fissa per un test ripetibile, oppure Auto e le alternative ammesse. Confronta le stime di costo o velocit\xE0 solo quando disponibili.", "In routing preferences use a pinned route for a repeatable test, or choose Auto and the permitted alternatives. Compare cost or speed estimates when available."),
+        c("Apri il percorso della missione per leggere la scelta effettiva, l\u2019account e l\u2019attesa. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open the mission journey to see the actual route, account and wait. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
+      ],
+      check: c("Una quota ignota indica assenza di una misura. L\u2019accesso a un progetto e la delega a un account di inferenza si gestiscono separatamente.", "An unknown quota means a measurement is missing. Project membership and access to an inference account have separate settings.")
+    },
+    {
+      id: "access",
+      group: "start",
+      title: c("Accedere al gateway giusto", "Sign into the right gateway"),
+      destination: "infrastructure",
+      action: c("Apri il monitor del cluster", "Open the cluster monitor"),
+      keywords: "ruolo role admin member viewer monitor telemetry chiave login tema inglese lingua",
+      summary: c("L\u2019indirizzo e la chiave personale identificano l\u2019installazione e l\u2019utente. La dashboard hardware pu\xF2 essere consultabile anche come ospite.", "The address and personal key identify the installation and user. The hardware dashboard can also be accessible to guests."),
+      steps: [
+        c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave yed1z per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal yed1z key."),
+        c("Seleziona il progetto dalla navigazione. Il lettore pu\xF2 consultare le risorse autorizzate, il membro pu\xF2 usare la chat HTTP, l\u2019operatore pu\xF2 avviare missioni e l\u2019amministratore gestisce gli utenti.", "Select a project in navigation. A viewer can inspect authorized resources, a member can use HTTP chat, an operator can start missions and an administrator manages users."),
+        c("Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.", "Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.")
+      ],
+      check: c("Se mancano conversazioni attese, verifica origine, identit\xE0, progetto e proprietario del thread. Un altro utente dello stesso progetto pu\xF2 avere conversazioni personali diverse.", "If conversations appear to be missing, verify the origin, identity, project and thread owner. Another user in the same project can have different personal conversations.")
+    },
+    {
+      id: "project",
+      group: "workspace",
+      title: c("Definire il workspace", "Define a workspace"),
+      image: "workspace",
+      destination: "workspace",
+      action: c("Apri Workspace", "Open Workspace"),
+      keywords: "target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot",
+      summary: c("Il workspace \xE8 la cartella in cui operano gli agenti. Pu\xF2 trovarsi su una macchina diversa da quella del modello.", "The workspace is the directory where agents work. It can be on a different machine from the model."),
+      steps: [
+        c("Crea o seleziona un progetto. Nelle impostazioni indica l\u2019obiettivo e i modelli per orchestratore, sviluppo e revisione. Apri le impostazioni di esecuzione del progetto.", "Create or select a project. Set its goal and the models for orchestration, development and review. Open the project\u2019s execution settings."),
+        c("Scegli un target autorizzato e il percorso relativo alla sua radice registrata. Per esempio \u201Capps/atlas\u201D indica la cartella del progetto sotto la radice del target. Seleziona le ricette di test e build consentite.", "Choose an authorized target and a path relative to its registered root. For example, \u201Capps/atlas\u201D identifies a project directory beneath the target root. Select the allowed test and build recipes."),
+        c("Per un repository Git locale, valuta un worktree separato per la missione. Dopo il salvataggio, apri Workspace e controlla checkout, ramo e commit prima di assegnare un task di scrittura.", "For a local Git repository consider a separate worktree for the mission. After saving, open Workspace and inspect the checkout, branch and commit before assigning a writing task.")
+      ],
+      caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
+      check: c("Se il target \xE8 remoto controlla la configurazione e il protocollo del runner SSH col responsabile del nodo. Attivit\xE0 ancora aperte possono impedire un cambio di workspace.", "For a remote target check the SSH runner configuration and protocol with the node owner. Active work can prevent changing the workspace.")
+    },
+    {
+      id: "git-account",
+      image: "workspace",
+      caption: c("Il selettore mostra il profilo personale utilizzato in questo progetto. Espandi \u201CAggiungi un account Git\u201D per registrare un\u2019altra identit\xE0.", "The selector shows your profile for this project. Expand \u201CAdd Git account\u201D to register another identity."),
+      group: "workspace",
+      title: c("Scegliere l\u2019account Git", "Choose a Git account"),
+      destination: "workspace",
+      action: c("Gestisci i profili Git", "Manage Git profiles"),
+      keywords: "multiaccount git github gitlab pat token profilo credenziali credential private git login",
+      summary: c("Lo stesso checkout pu\xF2 essere usato con pi\xF9 profili HTTPS. Ogni utente sceglie il proprio profilo per il progetto.", "You can use the same checkout with multiple HTTPS profiles. Each user chooses their own profile for the project."),
+      steps: [
+        c("Apri Workspace, poi i profili Git. Crea un profilo per il servizio che ospita il repository. Indica un nome che distingua l\u2019identit\xE0 personale da quella di lavoro.", "Open Workspace and find Git profiles. Create a profile for the service hosting the repository. Choose a name that distinguishes personal and work identities."),
+        c("Imposta l\u2019host ammesso, il nome utente HTTPS e il token Git attraverso il modulo credenziali. Per il solo download \xE8 sufficiente il permesso di lettura del repository. Per il push occorre un token abilitato alla scrittura.", "Set the allowed host, HTTPS username and Git token in the credential form. Repository read access is sufficient for downloads. A push requires a token with write access."),
+        c("Seleziona il profilo per il progetto e verifica che l\u2019host coincida con quello del remote prima del trasferimento. Per lavorare con un\u2019altra identit\xE0, cambia la selezione personale.", "Select the profile for the project and verify that its host matches the remote before transferring data. Switch your personal selection when you intend to use another identity.")
+      ],
+      check: c("La chiave personale apre la Control Room, l\u2019account del modello paga l\u2019inferenza e il profilo Git autentica il trasferimento del codice. Controlla quale dei tre accessi sta chiedendo la schermata.", "Your personal key opens Control Room, the model account provides inference, and the Git profile authenticates code transfers. Check which of these the current screen requests.")
+    },
+    {
+      id: "git-sync",
+      image: "workspace",
+      caption: c("Con un profilo selezionato, \u201CVerifica remoto\u201D controlla il ramo prima di proporre le operazioni di sincronizzazione.", "With a profile selected, \u201CCheck remote\u201D inspects the branch before offering sync actions."),
+      group: "workspace",
+      title: c("Sincronizzare un repository", "Synchronize a repository"),
+      destination: "workspace",
+      action: c("Controlla il checkout", "Inspect the checkout"),
+      keywords: "git pull ff-only fetch push branch diverged fast forward conflitti conflitto",
+      summary: c("Controlla il ramo locale, l\u2019upstream e le modifiche del checkout prima di trasferire commit.", "Check the local branch, upstream and checkout changes before transferring commits."),
+      steps: [
+        c("Apri Workspace e controlla target, percorso del repository, ramo, HEAD e profilo Git selezionato. In una cartella vuota, inserisci URL HTTPS e ramo per clonare il repository. In un checkout gi\xE0 presente scegli \u201CVerifica remoto\u201D.", "Open Workspace and check the target, repository path, branch, HEAD and selected Git profile. In an empty folder, enter an HTTPS URL and branch to clone the repository. For an existing checkout choose \u201CCheck remote\u201D."),
+        c("Usa la sincronizzazione in ingresso per avanzare il ramo con un fast-forward. Se la storia diverge o il checkout contiene modifiche bloccanti, esamina i file e integra i commit nel workspace prima di riprovare.", "Use incoming sync to advance the branch by fast-forward. If history diverges or blocking changes exist, review the files and integrate commits in the workspace before trying again."),
+        c("Per pubblicare commit, verifica remote e ramo di destinazione e conferma il push. Rileggi lo stato dopo il trasferimento. Un task aperto o un effetto incerto pu\xF2 richiedere attesa o riconciliazione.", "To publish commits, verify the remote and destination branch and confirm the push. Refresh status after the transfer. An active task or uncertain effect may require waiting or reconciliation.")
+      ],
+      check: c("Il push aggiorna il repository remoto. La distribuzione dell\u2019applicazione passa dalle verifiche, dall\u2019approvazione del digest e dalla ricetta di rilascio.", "A push updates the remote repository. Deploying the application uses verification, digest approval and the release recipe.")
+    },
+    {
+      id: "conversation",
+      group: "start",
+      title: c("Parlare con l\u2019orchestratore", "Talk to the orchestrator"),
+      destination: "control",
+      action: c("Apri la conversazione", "Open the conversation"),
+      keywords: "chat modello thread composer greeting chat Auto mission attachments allegati branch ramo",
+      summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
+      steps: [
+        c("Apri o crea la conversazione nel progetto. Seleziona modello e account. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Open or create a conversation in the project. Choose a model and account. Attach reference files using the paperclip and describe the desired outcome."),
+        c("Chat risponde alle domande. Per generare file nel workspace scegli Missione e assegna la scrittura al coder. In Auto controlla l\u2019intento che il coordinator ha attribuito al turno.", "Chat answers questions. To generate files in the workspace, choose Mission and grant writing to the coder. In Auto inspect the intent the coordinator assigned to the turn."),
+        c("Apri la cronologia per ritrovare un turno. Per esplorare un\u2019alternativa crea un ramo dal messaggio desiderato e scegli in quale conversazione proseguire.", "Open history to find a turn. To explore an alternative, branch from the desired message and choose the conversation to continue.")
+      ],
+      check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
+    },
+    {
+      id: "agents",
+      group: "mission",
+      title: c("Assegnare e seguire gli agenti", "Assign and follow agents"),
+      image: "agents",
+      destination: "agents",
+      action: c("Apri Agenti", "Open Agents"),
+      keywords: "orchestrazione squadra team planner coder reviewer researcher tester model switch role agente task strumenti",
+      summary: c("I ruoli stabiliscono chi pianifica, scrive e revisiona. Ogni task conserva la rotta effettivamente usata e i propri eventi.", "Roles determine who plans, writes and reviews. Each task records the route actually used and its own events."),
+      steps: [
+        c("Nelle impostazioni del progetto assegna orchestratore, coder e reviewer compatibili. In Agenti controlla la configurazione del progetto e scegli la missione che vuoi seguire.", "Assign compatible orchestrator, coder and reviewer routes in project settings. In Agents review the project team and select the mission to follow."),
+        c("Apri un task per leggere obiettivo, dipendenze, modello, account e stato. Le deleghe rispecchiano il piano deciso per la missione. Una chat semplice pu\xF2 terminare con una sola risposta diretta.", "Open a task to see its objective, dependencies, model, account and state. Delegation follows the mission plan. A simple chat may complete with one direct answer."),
+        c("Usa i controlli disponibili sul task per inviare istruzioni, sospendere o scegliere una rotta compatibile; usa i controlli di missione per guidare l\u2019intera squadra. Controlla il nuovo stato nel registro.", "Use the task controls to send instructions, pause or choose a compatible route. Use mission controls to steer the whole team. Check the new state in the journal.")
+      ],
+      caption: c("Nella vista Agenti, passa dalla configurazione dei ruoli alla squadra della missione selezionata.", "In Agents, move from project role assignments to the tasks of the selected mission."),
+      check: c("Un coder autorizzato pu\xF2 scrivere nel workspace. Il reviewer verifica con una rotta compatibile con la sola lettura. Il controller esegue le ricette configurate.", "An authorized coder can write to the workspace. The reviewer verifies through a route compatible with read-only work. The controller runs the configured recipes.")
+    },
+    {
+      id: "permissions",
+      group: "mission",
+      title: c("Autonomia e approvazioni", "Autonomy and approvals"),
+      destination: "control",
+      action: c("Apri la missione", "Open the mission"),
+      keywords: "autonomy scrittura comandi release approval owner permission sandbox",
+      summary: c("Ogni missione riceve autorizzazioni esplicite e un budget. Una richiesta dell\u2019agente pu\xF2 creare un\u2019approvazione in attesa.", "Each mission has explicit permissions and a budget. An agent request can create a pending approval."),
+      steps: [c("Apri Autonomia dal composer. Abilita le operazioni richieste dal lavoro e imposta i limiti di chiamate, output o iterazioni disponibili.", "Open Autonomy from the composer. Enable operations needed by the task and set the available call, output or iteration limits."), c("Avvia la missione e apri l\u2019eventuale richiesta di approvazione. Leggi azione, target e contesto prima di decidere.", "Start the mission and open any approval request. Read the action, target and context before deciding."), c("Approva o nega la singola richiesta. Controlla stato ed evidenze per vedere come l\u2019agente ha proseguito.", "Approve or deny the request. Review state and evidence to see how the agent proceeded.")],
+      check: c("I comandi disponibili provengono dalle ricette registrate sul target. La richiesta in chat descrive il lavoro e il coordinator verifica il permesso effettivo.", "Available commands come from recipes registered on the target. The chat request describes the work, and the coordinator checks the effective permission.")
+    },
+    {
+      id: "journey",
+      group: "mission",
+      title: c("Leggere il percorso e il dossier", "Read the journey and dossier"),
+      image: "journey",
+      destination: "journey",
+      action: c("Apri il percorso", "Open Journey"),
+      keywords: "events thread run journal dossier trace prompt evidence storico pianificazione fonti manifest",
+      summary: c("Il percorso collega richiesta, fonti, decisione, inferenza, task e verifiche agli eventi della singola esecuzione.", "The journey links a request, sources, decisions, inference, tasks and checks to the events of one run."),
+      steps: [c("Seleziona la conversazione e apri il percorso della missione. Usa lo storico per raggiungere esecuzioni precedenti.", "Select the conversation and open the mission journey. Use history to reach earlier runs."), c("Apri i nodi del percorso per controllare fonti incluse, rotta realmente selezionata, task e verifiche. Nel dettaglio cronologico scegli l\u2019evento da esaminare.", "Open journey nodes to inspect included sources, the actual route, tasks and checks. Select an event in the timeline to inspect it."), c("Apri il dossier per confrontare tentativi e prove. I manifest del contesto identificano il prompt assemblato per ciascuna rotta, insieme alle fonti e alle omissioni.", "Open the dossier to compare attempts and evidence. Context manifests identify the prompt assembled for each route, together with its sources and omissions.")],
+      caption: c("Seleziona una fase del percorso per raggiungere la relativa osservazione nel dossier.", "Select a stage in the journey to inspect its corresponding observation in the dossier."),
+      check: c("L\u2019assenza di verifiche indica che quella run non ha registrato test. Per un risultato consegnabile controlla anche la sezione file del thread.", "An empty verification section means the run recorded no tests. For a deliverable, also check the thread\u2019s files section.")
+    },
+    {
+      id: "delivery",
+      group: "mission",
+      title: c("Scaricare, verificare e rilasciare", "Download, verify and release"),
+      destination: "releases",
+      action: c("Apri consegne e rilasci", "Open deliveries and releases"),
+      keywords: "download zip binary artifact digest manifest build test release deploy health rollback promotion file documenti",
+      summary: c("La consegna raccoglie i file prodotti. Il dossier collega le prove al candidato che pu\xF2 essere approvato per il rilascio.", "Delivery collects the generated files. The dossier links evidence to the candidate that can be approved for release."),
+      steps: [c("Nel thread apri i file consegnati e scarica il singolo documento o lo ZIP. Leggi nome, provenienza e impronta quando disponibile.", "Open delivered files in the thread and download an individual document or the ZIP. Review its name, provenance and digest when available."), c("Apri i risultati delle ricette di verifica e il diff. Per un worktree isolato controlla il commit candidato prima della promozione.", "Open verification recipe results and the diff. For an isolated worktree check the candidate commit before promotion."), c("Se il progetto ha una ricetta di rilascio, approva l\u2019artefatto identificato dal digest. Segui il deploy e la verifica della versione. Per un ripristino controlla l\u2019artefatto attestato dal rollback.", "If the project has a release recipe, approve the artifact identified by its digest. Follow deployment and version verification. For a rollback, inspect the identity of the restored artifact.")],
+      check: c("Se trovi una promessa in chat senza un file, controlla modalit\xE0 Missione, permesso di scrittura, target e stato del task coder nel dossier.", "If chat promises a file but none appears, check Mission mode, write permission, target and coder task status in the dossier.")
+    },
+    {
+      id: "recovery",
+      group: "mission",
+      title: c("Riprendere dopo un\u2019interruzione", "Recover after an interruption"),
+      destination: "journey",
+      action: c("Ispeziona gli effetti", "Inspect effects"),
+      keywords: "quarantine quarantena receipt uncertain riconciliazione riconciliare stop restart pausa guasto",
+      summary: c("Un timeout pu\xF2 lasciare un comando o una commutazione in esecuzione. Il journal conserva l\u2019identit\xE0 dell\u2019operazione.", "A timeout can leave a command or model switch running. The journal retains the operation identity."),
+      steps: [c("Apri la missione interrotta e leggi ID, target, ricevuta e ultima fase osservata. Ispeziona lo stato reale del workspace o del nodo.", "Open the interrupted mission and read its ID, target, receipt and last observed phase. Inspect the actual workspace or node."), c("L\u2019operatore verifica la terminazione dell\u2019esecutore precedente e gli effetti applicati. Registra esito ed evidenza nella riconciliazione.", "The operator checks that the previous executor has stopped and determines which effects were applied. Record the outcome and evidence in reconciliation."), c("Quando la risorsa torna disponibile, riprendi dal checkpoint o avvia il lavoro successivo. Controlla il nuovo tentativo nel dossier.", "When the resource becomes available, resume from its checkpoint or start the next task. Inspect the new attempt in the dossier.")],
+      check: c("La quarantena protegge anche altri progetti che usano la stessa risorsa. Un workspace disgiunto pu\xF2 proseguire quando i suoi prerequisiti sono soddisfatti.", "Quarantine also protects other projects sharing the resource. An independent workspace can proceed once its prerequisites are satisfied.")
+    },
+    {
+      id: "knowledge",
+      group: "admin",
+      title: c("Documenti, memorie e ricerca", "Documents, memory and search"),
+      destination: "knowledge",
+      action: c("Apri Knowledge", "Open Knowledge"),
+      keywords: "embedding encoder memorilla memory approve publish revoke knowledge RAG search version fonte",
+      summary: c("Gli allegati documentano il lavoro. Le memorie approvate conservano conoscenza riutilizzabile con ambito e proprietario espliciti.", "Attachments document the work. Approved memories preserve reusable knowledge with an explicit scope and owner."),
+      steps: [c("Carica un documento nel progetto o allegalo al messaggio. Per una regola riutilizzabile crea una memoria indicando tipo, contenuto e visibilit\xE0.", "Upload a document to the project or attach it to a message. For a reusable rule, create a memory with its type, content and visibility."), c("Rivedi la proposta prima di approvarla per il progetto. Cerca per domanda e apri la citazione per leggere fonte e revisione accessibili.", "Review the proposal before approving it for the project. Search with a question and open its citation to read the accessible source and revision."), c("Se necessario modifica, ritira o elimina la memoria. Per la ricerca semantica configura l\u2019encoder e aggiorna l\u2019indice dalle azioni disponibili.", "Edit, retire or delete the memory as needed. For semantic search configure the encoder and refresh the index through the available actions.")],
+      check: c("Il contesto di una run elenca le fonti effettivamente incluse. Un testo ritirato o la cui visibilit\xE0 \xE8 cambiata pu\xF2 risultare indisponibile nel dossier storico.", "A run\u2019s context lists the sources actually included. Retired text or a source whose visibility changed may become unavailable in a historical dossier.")
+    },
+    {
+      id: "context",
+      group: "admin",
+      title: c("Checkpoint, bozze e passaggio a VS Code", "Checkpoints, drafts and VS Code handoff"),
+      destination: "control",
+      action: c("Apri il thread", "Open the thread"),
+      keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
+      summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
+      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context.")],
+      check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
+    },
+    {
+      id: "cluster",
+      group: "admin",
+      title: c("Leggere telemetria, coda e motori", "Read telemetry, queues and engines"),
+      destination: "infrastructure",
+      action: c("Apri il cluster", "Open the cluster"),
+      keywords: "dashboard telemetry rpm mesh Strix GPU CUDA node bridge memory slot load idle queue switch stop",
+      summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta.", "The monitor shows node observations. The router reserves the physical groups needed by each request."),
+      steps: [c("Apri il monitor o Cluster. Controlla nodo, ora del campione e stato di temperatura, ventole, memoria e rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "Open the monitor or Cluster. Check the node, sample time and readings for temperature, fans, memory and network. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
+      check: c("Un modello configurato pu\xF2 trovarsi in standby. I campioni datati hanno un orario e le metriche sconosciute rimangono distinte dalle misure a zero.", "A configured model can be on standby. Older samples have timestamps, and unknown metrics are distinct from measured zeroes.")
+    },
+    {
+      id: "clients",
+      group: "admin",
+      title: c("Usare le API e Copilot Chat", "Use the API and Copilot Chat"),
+      destination: "models",
+      action: c("Controlla gli ID modello", "Inspect model IDs"),
+      keywords: "Copilot OpenAI-compatible /v1/models /v1/chat/completions Responses API JSON Bearer curl discovery",
+      summary: c("Un client pu\xF2 usare direttamente le rotte HTTP autorizzate tramite il gateway di inferenza.", "A client can call authorized HTTP routes directly through the inference gateway."),
+      steps: [c("Dalla dashboard scarica la configurazione JSON per Copilot Chat e associa la tua chiave yed1z nel client. Per un altro client imposta la base /v1 del gateway di inferenza.", "Download the Copilot Chat JSON configuration from the dashboard and associate your yed1z key in the client. For another client set the inference gateway\u2019s /v1 base."), c("Richiedi GET /v1/models con autenticazione Bearer. Copia l\u2019ID esatto. Per pi\xF9 account con lo stesso nome seleziona l\u2019ID della rotta desiderata.", "Call GET /v1/models with Bearer authentication. Copy the exact ID. For multiple accounts with the same model name select the intended route ID."), c("Invia un messaggio breve a /v1/chat/completions, oppure usa Responses con una rotta compatibile. Attiva streaming, immagini o tool solo quando sono supportati.", "Send a short message to /v1/chat/completions, or use Responses on a compatible route. Enable streaming, images or tools when supported.")],
+      check: c("Il catalogo del client dipende dalla chiave personale. Se un modello compare nella dashboard ma il client lo rifiuta, confronta l\u2019ID richiesto, l\u2019account e le capacit\xE0.", "A client\u2019s catalog depends on its personal key. If a dashboard model is rejected in the client, compare the requested ID, account and capabilities.")
+    },
+    {
+      id: "local-node",
+      group: "admin",
+      title: c("Collegare un nodo di inferenza", "Connect an inference node"),
+      destination: "connections",
+      action: c("Collega un servizio locale", "Connect a local service"),
+      keywords: "bridge engine GPU LAN tunnel SSH URL inference adapter scheduler load admission",
+      summary: c("Il bridge espone il catalogo e l\u2019inferenza di un motore remoto al coordinator. Il target di esecuzione identifica separatamente il workspace.", "The bridge exposes a remote engine\u2019s catalog and inference to the coordinator. The execution target identifies the workspace separately."),
+      steps: [c("Sul nodo configura il bridge con l\u2019endpoint del motore, la credenziale di ingresso e i gruppi hardware effettivamente coinvolti. Conserva il journal del nodo fra gli aggiornamenti.", "On the node configure the bridge with its engine endpoint, ingress credential and the hardware groups involved. Preserve the node journal across upgrades."), c("In Account e connessioni scegli il protocollo del servizio. Inserisci l\u2019URL del bridge raggiungibile dal coordinator e la credenziale prevista. Per un motore locale gi\xE0 registrato puoi rilevare i servizi configurati.", "Choose the service protocol in Accounts and connections. Enter the coordinator-reachable bridge URL and the required credential. For a previously registered local engine you can detect configured services."), c("Completa la discovery e confronta i modelli con quelli del nodo. Verifica una generazione breve, poi controlla nel cluster quale risorsa \xE8 stata utilizzata e quali metriche sono disponibili.", "Complete discovery and compare the models with those on the node. Test a short generation, then check which resource was used and what metrics are available in Cluster.")],
+      check: c("I motori che condividono memoria devono usare gli stessi gruppi fisici. Due bridge indipendenti richiedono un dominio di ammissione comune per arbitrare la GPU.", "Engines sharing memory need the same physical groups. Independent bridges need a shared admission domain to arbitrate the GPU.")
+    },
+    {
+      id: "users",
+      group: "admin",
+      title: c("Gestire utenti, ruoli e accessi", "Manage users, roles and access"),
+      destination: "connections",
+      action: c("Apri gli account", "Open accounts"),
+      keywords: "admin amministratore users access ruoli delega viewer membri membership token new user",
+      summary: c("La membership del progetto abilita le risorse di progetto. Le conversazioni personali e gli account di inferenza mantengono il proprio proprietario.", "Project membership grants access to project resources. Personal conversations and inference accounts retain their owner."),
+      steps: [c("Come amministratore apri la gestione utenti da Account e connessioni. Crea l\u2019utente con il ruolo adatto e consegnagli la chiave personale restituita alla creazione.", "As an administrator open user management in Accounts and connections. Create the user with the appropriate role and deliver the personal key returned at creation."), c("Nelle impostazioni del progetto indica i membri autorizzati. Per condividere un metodo o una decisione, approva esplicitamente una memoria con ambito progetto.", "In project settings specify authorized members. To share a method or decision, explicitly approve a project-scoped memory."), c("Dalla scheda dell\u2019account di inferenza apri Accesso e controlla chi pu\xF2 usarlo. Verifica la visibilit\xE0 dal catalogo del collaboratore; quando cambia il team rimuovi la relativa delega.", "Open Access on the inference account to review who may use it. Check visibility in the colleague\u2019s catalog; remove the relevant grant when the team changes.")],
+      check: c("La stessa chiave identifica lo stesso utente applicativo in ogni finestra. Usa utenti distinti per attribuire approvazioni e rilasci alle persone corrette.", "The same key identifies the same application user in each window. Use distinct users to attribute approvals and releases to the appropriate people.")
+    },
+    {
+      id: "maintenance",
+      group: "admin",
+      title: c("Aggiornare, salvare e ripristinare", "Update, back up and restore"),
+      destination: "infrastructure",
+      action: c("Controlla lo stato del servizio", "Check service status"),
+      keywords: "backup journal SQLite state upgrade restore rollback install server CLI node receipts health migrate",
+      summary: c("Un aggiornamento del coordinator coinvolge binari, stato privato ed esecutori. Identifica versione e unit\xE0 effettiva prima del passaggio.", "A coordinator upgrade involves bundles, private state and executors. Identify the actual version and service unit before switching."),
+      steps: [c("Controlla health, missioni, operazioni incerte e richieste dei client. Concorda una finestra per sospendere i nuovi ingressi e terminare il lavoro gi\xE0 avviato.", "Check health, missions, uncertain operations and client requests. Arrange a window to suspend new admissions and complete work already under way."), c("A coordinator fermo, conserva database, configurazione, chiave master, allegati, profili e journal in un backup privato. Installa il candidato in un percorso separato e prova la migrazione su una copia isolata.", "With the coordinator stopped, preserve the database, configuration, master key, attachments, profiles and journals in a private backup. Install the candidate separately and test migration on an isolated copy."), c("Verifica i checksum del pacchetto e la versione di Web, VSIX, runner e bridge. Per il ripristino riconcilia gli effetti gi\xE0 avviati e ripristina il backup coerente con il runtime scelto.", "Verify package checksums and the Web, VSIX, runner and bridge versions. To restore, reconcile effects already started and restore the backup matching the chosen runtime.")],
+      check: c("Il rollback di un\u2019app pubblicata usa la relativa ricetta e il controllo di versione del target. Il ripristino del coordinator segue il suo backup.", "A published application rolls back through its recipe and the target\u2019s version check. The coordinator restores from its own backup.")
+    },
+    {
+      id: "usage",
+      group: "admin",
+      title: c("Misurare uso e prestazioni", "Measure usage and performance"),
+      destination: "usage",
+      action: c("Apri i consumi", "Open usage"),
+      keywords: "quota metrics latency token/s token per second throughput TTFT first token p50 p95 usage costo",
+      summary: c("Leggi separatamente consumi della chat, chiamate di missione, richieste API e verifiche delle connessioni.", "Inspect chat usage, mission calls, API requests and connection checks separately."),
+      steps: [c("Apri Consumi e seleziona il periodo disponibile. Controlla provider, account e modello per attribuire il lavoro.", "Open Usage and inspect the available period. Check provider, account and model to attribute work."), c("Nel turno apri Misure e osserva le voci disponibili per coda, caricamento, primo contenuto e generazione. Identifica quali valori sono misurati dal provider.", "Open Measurements for the turn and inspect the available queue, loading, first-content and generation metrics. Identify which values were measured by the provider."), c("Per confrontare modelli usa richieste e condizioni comparabili. Conserva numerosit\xE0, finestra, lunghezza della risposta e stato a caldo o a freddo con i risultati.", "Compare models under similar requests and conditions. Record the sample count, context, output length and warm or cold state with the result.")],
+      check: c("Un saluto di servizio pu\xF2 rispondere senza inferenza. Le quote stimate e i campi mancanti vanno interpretati con la loro fonte.", "A service greeting can reply without inference. Interpret estimated quotas and missing metrics using their stated source.")
+    }
+  ];
+
+  // web/manual.ts
+  var callouts = {
+    models: [[24, 24, ["Cerca per nome, ID, account o capacit\xE0.", "Search by name, ID, account or capability."]], [84, 43, ["Aggiorna il catalogo del singolo account.", "Refresh this specific account\u2019s catalog."]], [84, 85, ["Scegli l\u2019azione supportata dalla rotta.", "Choose the action supported by this route."]]],
+    connections: [[36, 31, ["Per un account nativo scegli il preset della sua CLI.", "For a native account choose the corresponding CLI preset."]], [64, 50, ["Per GemRouter scegli il preset API.", "Select the API preset for GemRouter."]], [44, 66, ["Aggiungi un account a una connessione esistente.", "Add an account to an existing connection."]]],
+    workspace: [[62, 12, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [45, 40, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [43, 62, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
+    agents: [[29, 44, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [80, 38, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [35, 82, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
+    journey: [[48, 14, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [51, 51, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [37, 90, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
+  };
+  function normalize(text) {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  }
+  function renderManual(container, options) {
+    const doc = container.ownerDocument;
+    const lang = options.language === "en" ? 1 : 0;
+    const rc1 = /^1\.0\.0-rc\.1(?:$|[+-])/.test(options.version ?? "");
+    const t = (it, en) => lang ? en : it;
+    const aliases = { models: "catalog", connections: "api-account", workspace: "project", git: "git-account", mission: "agents" };
+    const requested = options.initialTopic ?? "catalog";
+    let active = topics.find((topic) => topic.id === (aliases[requested] ?? requested)) ?? topics[0];
+    let matches = [...topics];
+    function el(tag, className, text) {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+    function button(label, style, click) {
+      const result = el("button", style, label);
+      result.type = "button";
+      result.addEventListener("click", click);
+      return result;
+    }
+    const root = el("section", "product-manual");
+    root.setAttribute("aria-label", t("Manuale interattivo", "Interactive manual"));
+    const intro = el("header", "guide-header");
+    const introText = el("div");
+    introText.append(el("h2", "", t("Manuale della Control Room", "Control Room guide")), el("p", "", t("Scegli un\u2019attivit\xE0 o cerca un comando, un modello o un problema.", "Choose a task or search for a command, model or problem.")));
+    const searchField = el("label", "guide-search");
+    const searchLabel = el("span", "", t("Cerca nel manuale", "Search the guide"));
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = t("Es. Hydrogen, Git, revisore\u2026", "e.g. Hydrogen, Git, reviewer\u2026");
+    search.autocomplete = "off";
+    searchField.append(searchLabel, search);
+    if (options.version) introText.append(el("small", "guide-version", t("Coordinator in uso \xB7 ", "Connected coordinator \xB7 ") + options.version));
+    intro.append(introText, searchField);
+    const content = el("div", "guide-layout");
+    const index = el("nav", "guide-index");
+    index.setAttribute("aria-label", t("Indice degli argomenti", "Topic index"));
+    const article = el("article", "guide-article");
+    const status = el("p", "guide-status");
+    status.setAttribute("role", "status");
+    const narrow = el("details", "guide-mobile-index");
+    const narrowLabel = el("summary", "", t("Indice degli argomenti", "Topic index"));
+    const mobileIndex = el("nav");
+    mobileIndex.setAttribute("aria-label", t("Argomenti", "Topics"));
+    narrow.append(narrowLabel, mobileIndex);
+    const indexNodes = [index, mobileIndex];
+    const app = Array.from(doc.scripts).find((script) => /\/app\.js(?:[?#]|$)/.test(script.src));
+    const mediaBase = app?.src;
+    const assetVersion = app ? new URL(app.src).search : "";
+    const selectTopic = (id, focus) => {
+      const next = topics.find((topic) => topic.id === id);
+      if (!next) return;
+      active = next;
+      narrow.open = false;
+      renderIndex();
+      renderArticle();
+      if (focus) {
+        const heading = article.querySelector("h3");
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView?.({ block: "nearest" });
+      }
+    };
+    function renderIndex() {
+      for (const nav of indexNodes) {
+        nav.replaceChildren();
+        for (const group of Object.keys(groups)) {
+          const subset = matches.filter((topic) => topic.group === group);
+          if (!subset.length) continue;
+          const section = el("div", "guide-index-group");
+          section.append(el("h4", "", groups[group][lang]));
+          for (const topic of subset) {
+            const link = button(topic.title[lang], "guide-topic", () => selectTopic(topic.id, true));
+            link.dataset.topic = topic.id;
+            if (active.id === topic.id) link.setAttribute("aria-current", "page");
+            section.append(link);
+          }
+          nav.append(section);
+        }
+      }
+      const hasQuery = Boolean(search.value.trim());
+      status.hidden = !hasQuery;
+      status.textContent = matches.length ? t(`${matches.length} argomenti trovati`, `${matches.length} matching topics`) : t("Nessuna corrispondenza. Prova \u201Caccount\u201D, \u201CGit\u201D o \u201Ctask\u201D.", "No matches. Try \u201Caccount\u201D, \u201CGit\u201D or \u201Ctask\u201D.");
+      if (hasQuery && matches.length && doc.activeElement === search) narrow.open = true;
+    }
+    function renderArticle() {
+      article.replaceChildren();
+      article.hidden = !matches.length;
+      if (!matches.length) return;
+      const heading = el("h3", "", active.title[lang]);
+      heading.tabIndex = -1;
+      const lead = el("div", "guide-lead");
+      lead.append(el("span", "guide-section-name", groups[active.group][lang]), heading, el("p", "", active.summary[lang]));
+      const action = button(active.action[lang] + " \u2192", "button primary guide-action", () => options.onNavigate(active.destination));
+      lead.append(action);
+      article.append(lead);
+      if (rc1) {
+        const limits = {
+          "api-account": t("Su RC1 verifica l\u2019accesso e aggiorna il catalogo dell\u2019account. La prova integrata di risposta e strumenti sulla scheda della rotta richiede RC2; puoi provare una normale chat HTTP dalla conversazione.", "On RC1 check sign-in and refresh the account catalog. The route card\u2019s integrated response and tools checks require RC2; you can try an ordinary HTTP chat in the conversation."),
+          routing: t("Su RC1 puoi scegliere le alternative autorizzate e leggere le quote osservate. Le strategie basate sulle stime di costo e caricamento richiedono RC2.", "On RC1 you can choose permitted alternatives and inspect observed quotas. Routing policies using cost and loading estimates require RC2."),
+          knowledge: t("La lettura della revisione storica di una citazione su richiesta \xE8 disponibile in RC2. Sulla RC1 verifica sempre la fonte corrente.", "Opt-in access to the historical revision of a citation is available on RC2. On RC1 always check the current source."),
+          context: t("Checkpoint versionati, manifest del prompt e sincronizzazione delle bozze fra client richiedono il coordinator RC2.", "Versioned checkpoints, prompt manifests and cross-client draft sync require an RC2 coordinator."),
+          journey: t("I manifest dei prompt e lo storico paginato del dossier richiedono il coordinator RC2.", "Prompt manifests and paginated dossier history require an RC2 coordinator."),
+          recovery: t("La quarantena persistente fra progetti e le ricevute del runner v2 richiedono il coordinator RC2 con runner aggiornati.", "Persistent quarantine across projects and v2 runner receipts require an RC2 coordinator with updated runners."),
+          delivery: t("La verifica per digest dell\u2019artefatto congelato, incluso il controllo di versione per health e rollback, richiede RC2 e una ricetta compatibile.", "Frozen-artifact digest verification, including version checks on health and rollback, requires RC2 and a compatible deployment recipe.")
+        };
+        if (limits[active.id]) article.append(el("p", "guide-compatibility", limits[active.id]));
+      }
+      const steps = el("ol", "guide-steps");
+      for (const step of active.steps) steps.append(el("li", "", step[lang]));
+      article.append(steps);
+      if (active.image && active.caption) {
+        const figure = el("figure", "guide-example");
+        const img = el("img");
+        img.loading = "lazy";
+        img.decoding = "async";
+        const filename = `guide-${active.image}.webp${assetVersion}`;
+        img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
+        img.alt = t("Schermata di esempio. ", "Example screen. ") + active.caption[lang];
+        const enlarge = button(t("Ingrandisci la schermata", "Enlarge screenshot"), "guide-zoom", () => {
+          const dialog = el("dialog", "guide-image-dialog");
+          dialog.setAttribute("aria-label", active.title[lang]);
+          const close = button(t("Chiudi", "Close"), "button subtle", () => dialog.close());
+          const image = el("img");
+          image.src = img.src;
+          image.alt = img.alt;
+          dialog.append(close, image, el("p", "", img.alt));
+          root.append(dialog);
+          dialog.addEventListener("close", () => {
+            dialog.remove();
+            if (enlarge.isConnected) enlarge.focus();
+          }, { once: true });
+          dialog.showModal();
+          close.focus();
+        });
+        enlarge.setAttribute("aria-label", t("Ingrandisci la schermata", "Enlarge screenshot"));
+        enlarge.replaceChildren(img, el("span", "", t("Ingrandisci", "Enlarge")));
+        const caption = el("figcaption");
+        caption.append(el("strong", "", t("Progetto di esempio \xB7 interfaccia italiana", "Sample project \xB7 Italian interface")), doc.createTextNode(active.caption[lang]));
+        const frame = el("div", "guide-frame");
+        frame.append(enlarge);
+        const guideMarks = el("div", "guide-marks");
+        const explanation = el("p", "guide-mark-text");
+        explanation.setAttribute("aria-live", "polite");
+        const points = callouts[active.image];
+        points.forEach(([x, y, label], index3) => {
+          const mark = button(String(index3 + 1), "guide-mark", () => {
+            for (const peer of guideMarks.querySelectorAll("button")) peer.setAttribute("aria-pressed", String(peer === mark));
+            explanation.textContent = `${index3 + 1}. ${label[lang]}`;
+          });
+          mark.setAttribute("aria-label", `${index3 + 1}. ${label[lang]}`);
+          mark.setAttribute("aria-pressed", String(index3 === 0));
+          mark.style.left = x + "%";
+          mark.style.top = y + "%";
+          guideMarks.append(mark);
+        });
+        explanation.textContent = "1. " + points[0][2][lang];
+        frame.append(guideMarks);
+        caption.append(explanation);
+        figure.append(frame, caption);
+        article.append(figure);
+      }
+      const note = el("aside", "guide-note");
+      note.append(el("strong", "", t("Cosa controllare", "What to check")), el("p", "", active.check[lang]));
+      article.append(note);
+      const index2 = matches.indexOf(active);
+      if (matches.length > 1) {
+        const related = el("nav", "guide-turn");
+        related.setAttribute("aria-label", t("Sfoglia gli argomenti", "Browse topics"));
+        for (const [topic, prefix] of [[matches[index2 - 1], "\u2190 "], [matches[index2 + 1], "\u2192 "]]) {
+          if (topic) related.append(button(prefix + topic.title[lang], "button subtle", () => selectTopic(topic.id, true)));
+        }
+        article.append(related);
+      }
+    }
+    search.addEventListener("input", () => {
+      const terms = normalize(search.value).split(/\s+/).filter(Boolean);
+      matches = topics.filter((topic) => {
+        const termsIndex = normalize([topic.id, topic.keywords ?? "", groups[topic.group][lang], topic.title[lang], topic.summary[lang], ...topic.steps.map((step) => step[lang]), topic.check[lang]].join(" "));
+        return terms.every((term) => termsIndex.includes(term));
+      });
+      if (matches.length && !matches.includes(active)) active = matches[0];
+      renderIndex();
+      renderArticle();
+    });
+    content.append(index, article);
+    root.append(intro, status, narrow, content);
+    const reference = typeof define_YED1Z_MANUAL_API_default === "undefined" ? [] : Object.entries(define_YED1Z_MANUAL_API_default);
+    if (reference.length) {
+      const detail = el("details", "guide-reference");
+      detail.append(el("summary", "", t("Riferimento delle API", "API reference \xB7 Italian descriptions")));
+      detail.addEventListener("toggle", () => {
+        if (!detail.open || detail.childElementCount > 1) return;
+        const filter = el("input", "guide-reference-search");
+        filter.type = "search";
+        filter.placeholder = t("Cerca metodo, percorso o funzione", "Find a method, endpoint or feature");
+        filter.setAttribute("aria-label", filter.placeholder);
+        const count = el("p", "guide-status");
+        count.setAttribute("role", "status");
+        const scope = el("label", "guide-ref-scope"), showNew = el("input");
+        showNew.type = "checkbox";
+        scope.append(showNew, doc.createTextNode(t("Includi le funzioni della RC2", "Include RC2 features")));
+        const rows = el("div", "guide-reference-list");
+        rows.tabIndex = 0;
+        rows.setAttribute("aria-label", t("Endpoint documentati", "Documented endpoints"));
+        function list() {
+          const terms = normalize(filter.value).split(/\s+/).filter(Boolean);
+          rows.replaceChildren();
+          let total = 0;
+          for (const [method, info] of reference) {
+            if (rc1 && info.rc2 && !showNew.checked) continue;
+            const item = normalize(method + " " + info.description);
+            if (!terms.every((term) => item.includes(term))) continue;
+            total++;
+            const row = el("div", "guide-ref-row");
+            row.append(el("code", "", method), el("p", "", (info.rc2 ? "RC2 \xB7 " : "") + info.description));
+            rows.append(row);
+          }
+          count.textContent = t(`${total} endpoint documentati`, `${total} documented endpoints`);
+        }
+        filter.addEventListener("input", list);
+        showNew.addEventListener("change", list);
+        list();
+        detail.append(filter);
+        if (rc1 && reference.some(([, info]) => info.rc2)) detail.append(scope);
+        detail.append(count, rows);
+      });
+      root.append(detail);
+    }
+    container.replaceChildren(root);
+    renderIndex();
+    renderArticle();
+  }
+
+  // web/workspace-git.ts
+  function workspaceGitPanel(doc, api, options) {
+    const t = (it, en) => options.language === "en" ? en : it;
+    function el(tag, text, cls) {
+      const node = doc.createElement(tag);
+      if (text !== void 0) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    }
+    const panel = el("section", void 0, "workspace-git");
+    const info = el("div", void 0, "git-section"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
+    feedback.setAttribute("role", "status");
+    feedback.setAttribute("aria-live", "polite");
+    panel.append(info, accounts, feedback);
+    const project = options.project;
+    const path = project ? "/api/projects/" + encodeURIComponent(project.id) + "/git" : "";
+    let state, observation;
+    function button(label, click) {
+      const node = el("button", label, "subtle-button");
+      node.type = "button";
+      node.addEventListener("click", async () => {
+        if (node.disabled) return;
+        node.disabled = true;
+        feedback.textContent = "";
+        try {
+          await click();
+        } catch (e) {
+          feedback.textContent = e instanceof Error ? e.message : t("Operazione non riuscita.", "Operation failed.");
+        } finally {
+          node.disabled = false;
+        }
+      });
+      return node;
+    }
+    function field(label, type = "text", value = "") {
+      const wrap = el("label");
+      const input = el("input");
+      input.type = type;
+      input.value = value;
+      if (type === "password") input.autocomplete = "new-password";
+      wrap.append(el("span", label), input);
+      return { wrap, input };
+    }
+    const message = (text) => el("p", text, "git-note");
+    function profileForm(profile) {
+      const details = el("details");
+      details.append(el("summary", profile ? t("Modifica o rimuovi il profilo", "Edit or remove profile") : t("Aggiungi un account Git", "Add Git account")));
+      const form = el("form", void 0, "git-profile-form"), label = field(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field(t("Username Git", "Git username"), "text", profile?.username), password = field(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale (opzionale per lettura pubblica)", "Personal access token (optional for public reads)"), "password");
+      const origin = el("select");
+      for (const value of state.origins) {
+        const option = el("option", value);
+        option.value = value;
+        origin.append(option);
+      }
+      if (profile) {
+        origin.value = profile.origin;
+        origin.disabled = true;
+      }
+      const host = el("label");
+      host.append(el("span", t("Servizio Git", "Git service")), origin);
+      label.input.required = true;
+      username.input.required = true;
+      const save = el("button", t("Salva profilo", "Save profile"), "primary");
+      save.type = "submit";
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (save.disabled) return;
+        save.disabled = true;
+        feedback.textContent = "";
+        try {
+          const data = await api.request(
+            profile ? "PATCH" : "POST",
+            profile ? "/api/git-profiles/" + profile.id : "/api/git-profiles",
+            { label: label.input.value, username: username.input.value, origin: origin.value, ...password.input.value ? { token: password.input.value } : {} }
+          );
+          password.input.value = "";
+          if (!profile) await api.request("POST", path + "/profile", { profileId: data.id });
+          observation = void 0;
+          await load();
+          feedback.textContent = t("Profilo Git salvato.", "Git profile saved.");
+        } catch (error) {
+          feedback.textContent = error instanceof Error ? error.message : t("Errore profilo.", "Profile error.");
+        } finally {
+          save.disabled = false;
+        }
+      });
+      form.append(label.wrap, host, username.wrap, password.wrap, save);
+      details.append(form);
+      if (profile) {
+        const remove = button(t("Rimuovi questo profilo", "Remove this profile"), () => {
+          const confirm = button(t("Conferma rimozione", "Confirm removal"), async () => {
+            await api.request("DELETE", "/api/git-profiles/" + profile.id);
+            observation = void 0;
+            await load();
+          });
+          remove.replaceWith(confirm);
+          confirm.focus();
+        });
+        details.append(remove);
+      }
+      return details;
+    }
+    const reasons = {
+      "ambiguous-target": ["Un alias del target pu\xF2 raggiungere la stessa macchina con una radice diversa. Verifica le identit\xE0 fisiche e i percorsi con l\u2019amministratore.", "A target alias may reach the same machine with a different root. Ask the administrator to verify the physical identities and paths."],
+      "ssh-target": ["Il workspace \xE8 su un nodo SSH. Il sync Git con profili personali richiede un target locale al coordinator.", "This workspace is on an SSH node. Profile-based Git sync requires a coordinator-local target."],
+      "workspace-required": ["Assegna un target e un percorso al progetto.", "Assign a target and a directory to this project."],
+      "not-repository": ["Questa cartella contiene file e non \xE8 un checkout Git. Seleziona un checkout oppure una cartella vuota per clonare.", "This directory contains files and has no Git checkout. Choose a checkout or an empty directory for cloning."],
+      "linked-worktree": ["I worktree collegati si gestiscono nella missione. Per il sync seleziona il checkout principale.", "Manage linked worktrees in the mission. Select the primary checkout for synchronization."],
+      "custom-git-config": ["La configurazione Git contiene opzioni personalizzate. Per il sync guidato scegli un checkout con configurazione standard.", "This repository uses custom Git settings. Choose a checkout with standard configuration for guided sync."],
+      "operator-required": ["La gestione Git richiede un operatore del progetto.", "Git management requires a project operator."],
+      "workspace-unreadable": ["Il coordinator non riesce a leggere la cartella assegnata.", "The coordinator cannot read the assigned directory."]
+    };
+    async function load() {
+      if (!project) {
+        info.replaceChildren(message(t("Seleziona o crea un progetto per il workspace.", "Select or create a project to configure its workspace.")));
+        accounts.hidden = true;
+        return;
+      }
+      const s = await api.request("GET", path);
+      state = s;
+      render(s);
+    }
+    function render(s) {
+      const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
+      toolbar.append(button(t("Aggiorna stato", "Refresh status"), async () => {
+        observation = void 0;
+        await load();
+      }));
+      if (s.canSync && options.canConfigureWorkspace === true) toolbar.append(button(t("Configura workspace", "Configure workspace"), options.onConfigureWorkspace));
+      heading.append(el("h2", t("Workspace e repository", "Workspace and repository")), toolbar);
+      const list = el("dl", void 0, "git-details");
+      function metric(label, value) {
+        const box = el("div");
+        box.append(el("dt", label), el("dd", value || "\u2014"));
+        list.append(box);
+      }
+      const c2 = s.checkout;
+      metric(t("Target", "Target"), project?.targetId);
+      metric(t("Cartella", "Directory"), project?.workspace ?? (project?.targetId ? "." : void 0));
+      if (c2.state === "repository") {
+        metric(t("Ramo", "Branch"), c2.branch);
+        metric("HEAD", c2.head?.slice(0, 12));
+        metric(t("File locali", "Local files"), c2.dirty ? t("Modifiche presenti", "Local changes") : t("Puliti", "Clean"));
+      }
+      info.replaceChildren(heading, list);
+      if (c2.repository) info.append(message(c2.repository));
+      accounts.hidden = !s.canSync;
+      accounts.replaceChildren();
+      const selected = s.profiles.find((p) => p.id === s.selectedProfileId);
+      if (s.canSync) {
+        accounts.append(el("h2", t("Account Git personali", "Personal Git accounts")));
+        const wrap = el("label"), sel = el("select");
+        const empty = el("option", t("Scegli un profilo", "Choose a profile"));
+        empty.value = "";
+        sel.append(empty);
+        for (const p of s.profiles) {
+          const o = el("option", p.label + " \xB7 " + p.username + " \xB7 " + new URL(p.origin).host);
+          o.value = p.id;
+          sel.append(o);
+        }
+        sel.value = selected?.id ?? "";
+        sel.addEventListener("change", async () => {
+          sel.disabled = true;
+          try {
+            await api.request("POST", path + "/profile", { profileId: sel.value });
+            observation = void 0;
+            await load();
+          } catch (e) {
+            feedback.textContent = e instanceof Error ? e.message : t("Errore profilo.", "Profile error.");
+            sel.value = selected?.id ?? "";
+          } finally {
+            sel.disabled = false;
+          }
+        });
+        wrap.append(el("span", t("Profilo usato da te in questo progetto", "Your profile for this project")), sel);
+        accounts.append(wrap, profileForm());
+        if (selected) accounts.append(profileForm(selected));
+      }
+      if (c2.reason) {
+        const reason = reasons[c2.reason];
+        if (reason) info.append(message(t(...reason)));
+      }
+      const tools = el("div", void 0, "git-actions");
+      info.append(tools);
+      const run = async (action, body = {}) => {
+        const response = await api.request("POST", path + "/sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
+        observation = void 0;
+        await load();
+        feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
+      };
+      if (selected && c2.state === "empty") {
+        const url = field(t("URL HTTPS del repository", "Repository HTTPS URL"), "url"), branch = field(t("Ramo esistente", "Existing branch"), "text", "main");
+        tools.append(url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+      } else if (c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
+      else if (selected && c2.state === "repository" && c2.repository) {
+        const check = button(t("Verifica remoto", "Check remote"), async () => {
+          observation = await api.request("POST", path + "/sync", { action: "inspect", profileId: selected.id });
+          await load();
+          feedback.textContent = t("Remoto osservato", "Remote observed") + " \xB7 " + (observation.remoteHead.slice(0, 12) || t("ramo assente", "branch missing"));
+        });
+        tools.append(check);
+        if (observation?.profileId === selected.id && observation.head === c2.head && observation.repository === c2.repository) {
+          const remoteHead = observation.remoteHead;
+          const pull = button(t("Ricevi \xB7 fast-forward", "Pull \xB7 fast-forward"), () => run("pull"));
+          const push = button(t("Pubblica commit\u2026", "Push commit\u2026"), () => {
+            const box = el("div", void 0, "git-confirm");
+            box.append(
+              message(selected.label + " \xB7 " + c2.repository + " \xB7 " + c2.branch + " \xB7 " + (remoteHead.slice(0, 12) || "\u2014") + " \u2192 " + c2.head?.slice(0, 12)),
+              button(t("Conferma push", "Confirm push"), () => run("push", { expectedRemoteHead: remoteHead, confirm: true })),
+              button(t("Annulla", "Cancel"), () => render(s))
+            );
+            push.replaceWith(box);
+          });
+          pull.disabled = !!c2.dirty || !remoteHead || remoteHead === c2.head;
+          push.disabled = pull.disabled || !!c2.splitPushUrl;
+          tools.append(pull, push);
+          if (c2.splitPushUrl) info.append(message(t("La destinazione push configurata \xE8 diversa da origin. Per questa configurazione pubblica dall\u2019editor.", "Push and fetch destinations differ. Publish this configuration from the editor.")));
+        }
+      }
+      if (s.operations.length) {
+        const history = el("details"), rows = el("ol");
+        history.append(el("summary", t("Ricevute di sincronizzazione", "Sync receipts")), rows);
+        for (const op of s.operations) {
+          const row = el("li", op.action + " \xB7 " + op.branch + " \xB7 " + op.status + " \xB7 " + op.expected.slice(0, 12));
+          if (op.status === "uncertain" && selected) {
+            const note = field(t("Evidenza dell\u2019ispezione", "Inspection evidence"));
+            row.append(note.wrap, button(t("Conferma arresto e verifica commit", "Confirm executor stopped and check commit"), () => run("reconcile", { operationId: op.id, executorStopped: true, note: note.input.value })));
+          }
+          rows.append(row);
+        }
+        info.append(history);
+      }
+    }
+    info.append(message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
+    accounts.hidden = true;
+    void load().catch((error) => {
+      info.replaceChildren(message(error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.")), button(t("Riprova", "Retry"), load));
+    });
+    return panel;
+  }
+
+  // web/catalog-source.ts
+  function catalogSource(provider, nodes) {
+    if (!provider) return "";
+    if (provider.kind === "antigravity") return "Antigravity";
+    if (provider.kind === "codex") return "Codex";
+    if (provider.tag === "gemrouter") return "GemRouter";
+    const hardware = nodes.filter((node) => provider.nodeIds.includes(node.id));
+    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
+    const cuda = hardware.find((node) => node.kind === "cuda");
+    if (cuda) return cuda.label;
+    return provider.label;
+  }
+
   // web/app.ts
+  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "infrastructure", "manual"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   var paths = { grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", activity: "M2 12h4l3-8 5 16 3-8h5", layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6", plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5", rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01", plus: "M12 5v14M5 12h14", sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5", moon: "M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z", close: "m6 6 12 12M6 18 18 6", menu: "M4 6h16M4 12h16M4 18h16", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6M12 9v12", arrow: "M5 12h14m-6-6 6 6-6 6", refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16", server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6", chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z", people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8", code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18", check: "m5 12 4 4L19 6", checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12", file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6", upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5", download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5", search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4", paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9", pause: "M7 4v16M17 4v16", play: "m6 3 15 9-15 9z", stop: "M5 5h14v14H5z", edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z", terminal: "m4 5 6 7-6 7M12 19h8", share: "M6 12h12M12 6v12M6 3h.01M18 3h.01", shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6", appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18" };
@@ -1875,6 +2853,15 @@
     loginFingerprint;
     loginFallback;
     accountSearch = "";
+    roleEdits = /* @__PURE__ */ new Map();
+    missionLimit = 6;
+    agentRunFilter = "recent";
+    catalogQuery = "";
+    catalogFamily = "";
+    workspacePanel;
+    manualKey = "";
+    manualTopic = "";
+    discovering = /* @__PURE__ */ new Set();
     routingOverrides = /* @__PURE__ */ new Map();
     streamFrame;
     packetTimer;
@@ -1904,7 +2891,7 @@
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span></div>
       <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
       <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch"><option value="">Scegli un progetto</option></select>
-      <nav class="nav" aria-label="Sezioni"><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item" data-view="connections">Modelli e account</button><button class="nav-item" data-view="releases">Consegne e rilasci</button></nav>
+      <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div>
       <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
@@ -2045,7 +3032,7 @@
       const ids = { "new-project": "plus", "new-conversation": "plus", "user-action": this.api.native ? "settings" : "logout", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "mission-settings": "settings", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "shield", "quick-connect": "plug", "appearance-settings": "appearance" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
-      const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket" };
+      const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", manual: "info" };
       for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega un modello"));
@@ -2073,7 +3060,14 @@
         this.q("#user-action").setAttribute("aria-label", this.t("Configura connessione"));
         this.q("#user-action").title = this.t("Configura connessione");
       }
-      for (const item of this.root.querySelectorAll("[data-view]")) item.addEventListener("click", () => this.setView(item.dataset.view));
+      for (const item of this.root.querySelectorAll("[data-view]")) item.addEventListener("click", () => {
+        const view = item.dataset.view;
+        const hash = new URLSearchParams(this.win.location.hash.slice(1));
+        for (const key of ["view", "q", "source", "topic", "model", "provider", "route"]) hash.delete(key);
+        hash.set("view", view);
+        this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+        this.setView(view);
+      });
       this.q("#project-select").addEventListener("change", (event) => {
         this.saveDraft();
         this.projectId = event.target.value;
@@ -2097,7 +3091,7 @@
       });
       this.q("#model-picker").addEventListener("click", () => {
         if (this.data?.user.id === "guest") this.showLogin();
-        else if (this.routeId) this.modelDialog();
+        else if (this.routeId || !this.shortcutProvider && this.data?.models.some((model) => this.usableRoute(model))) this.modelDialog();
         else if (this.shortcutProvider) this.modelDialog(void 0, void 0, this.shortcutProvider);
         else this.connectionDialog();
       });
@@ -2540,7 +3534,6 @@
         this.projectId = position.project;
         this.conversationId = typeof position.conversation === "string" ? position.conversation : "";
         this.runId = typeof position.run === "string" ? position.run : "";
-        const views = ["control", "journey", "infrastructure", "knowledge", "connections", "releases"];
         if (views.some((view) => view === position.view)) this.view = position.view;
       }
     }
@@ -2555,6 +3548,18 @@
     applyShortcut() {
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
       const view = hash.get("view"), provider = hash.get("provider") ?? "";
+      if (!provider && view && ["models", "agents", "workspace", "manual"].includes(view)) {
+        if (view === "models") {
+          this.catalogQuery = hash.get("q") ?? "";
+          this.catalogFamily = hash.get("source") ?? "";
+        }
+        if (view === "manual") {
+          this.manualTopic = hash.get("topic") ?? "";
+          this.manualKey = "";
+        }
+        this.setView(view);
+        return;
+      }
       if (!provider && view !== "connections" && view !== "usage") return;
       if (this.data?.user.id === "guest") {
         this.showLogin();
@@ -3170,7 +4175,7 @@
         const choices = this.shortcutRoutes(this.shortcutProvider);
         if (!choices.some((choice) => choice.id === this.routeId)) {
           if (choices.length) return { text: this.t("Scegli il modello e l\u2019account per questo collegamento."), label: this.t("Scegli modello e account"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
-          return { text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t("Apri Modelli e account"), action: () => this.setView("connections") };
+          return { text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t("Apri Account e connessioni"), action: () => this.setView("connections") };
         }
       }
       if (intent.kind === "service" || guide) return;
@@ -3464,6 +4469,10 @@
       return meter;
     }
     setView(view) {
+      if (view !== this.view) {
+        this.q("#page-view").scrollTop = 0;
+        this.manualKey = "";
+      }
       this.view = view;
       this.q("#shell").classList.remove("sidebar-open");
       this.syncNavigation();
@@ -3473,7 +4482,7 @@
       this.loadJournalIfVisible();
     }
     syncView() {
-      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Modelli e account"), releases: this.t("Consegne e rilasci") };
+      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), manual: this.t("Manuale interattivo") };
       this.q("#page-title").textContent = titles[this.view];
       for (const item of this.root.querySelectorAll("[data-view]")) {
         const selected = item.dataset.view === this.view;
@@ -3487,12 +4496,56 @@
     renderPage() {
       const page = this.q("#page-view");
       if (this.view === "control" || !this.data) return;
+      const language = this.document.documentElement.lang === "en" ? "en" : "it";
+      if (this.view === "manual") {
+        const key = JSON.stringify([language, this.manualTopic, this.identityEpoch]);
+        if (this.manualKey !== key) {
+          this.manualKey = key;
+          page.replaceChildren();
+          renderManual(page, { language, version: this.data.version, initialTopic: this.manualTopic || void 0, onNavigate: (destination) => {
+            if (destination === "usage") {
+              this.setView("connections");
+              if (this.data?.user.id === "guest") this.showLogin();
+              else void this.usageDialog();
+            } else this.setView(destination);
+          } });
+        }
+        return;
+      }
+      this.manualKey = "";
+      if (this.view === "workspace" && this.project) {
+        const project = this.project;
+        if (!this.data.workbenchFeatures?.workspaceGit) {
+          page.replaceChildren(
+            this.pageIntro(
+              this.t("Workspace e Git"),
+              [project.name, project.workspace || project.targetId].filter(Boolean).join(" \xB7 "),
+              this.t("PROGETTO"),
+              this.button(this.t("Impostazioni del progetto"), () => this.projectDialog(project, "execution"), { icon: "settings", disabled: !this.canConfigureTeam() })
+            ),
+            this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
+          );
+          return;
+        }
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, language, this.data.user.role, project.ownerId]);
+        if (this.workspacePanel?.key !== key) this.workspacePanel = { key, element: workspaceGitPanel(this.document, this.api, {
+          project,
+          language,
+          canConfigureWorkspace: this.canConfigureTeam(),
+          onConfigureWorkspace: () => this.projectDialog(this.project, "execution")
+        }) };
+        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+        return;
+      }
       const active = this.document.activeElement;
       const activeId = active && page.contains(active) ? active.id : "";
-      const selection = activeId && active?.tagName === "INPUT" ? [active.selectionStart, active.selectionEnd] : void 0;
+      const selection = activeId && active?.tagName === "INPUT" && active.type === "search" ? [active.selectionStart, active.selectionEnd] : void 0;
       const scrollTop = page.scrollTop;
       page.replaceChildren();
-      if (this.view === "journey") this.renderJourney(page);
+      if (this.view === "models") this.renderCatalog(page);
+      else if (this.view === "agents") this.renderAgents(page);
+      else if (this.view === "workspace") this.projectRequired(page);
+      else if (this.view === "journey") this.renderJourney(page);
       else if (this.view === "infrastructure") this.renderInfrastructure(page);
       else if (this.view === "knowledge") this.renderKnowledge(page);
       else if (this.view === "connections") this.renderConnections(page);
@@ -4137,8 +5190,263 @@
       card.append(actions);
       return card;
     }
+    projectRequired(page) {
+      const guest = this.data?.user.id === "guest";
+      page.append(this.pageIntro(
+        this.t("Scegli un progetto"),
+        guest ? this.t("Accedi per ritrovare i tuoi progetti e le tue conversazioni.") : this.t("Crea il progetto per assegnare ruoli, workspace e verifiche."),
+        this.t("PROGETTO"),
+        this.button(guest ? this.t("Accedi") : this.t("Nuovo progetto"), () => guest ? this.showLogin() : this.projectDialog(), { icon: "plus", disabled: !guest && !this.canWrite })
+      ));
+    }
+    openGuide(topic) {
+      this.manualTopic = topic;
+      this.manualKey = "";
+      this.setView("manual");
+    }
+    useCatalogChat(model) {
+      this.routeId = model.id;
+      this.recordShortcutSelection(model);
+      this.pinShortcutRoute();
+      this.q("#mode-select").value = "chat";
+      this.saveDraft();
+      this.setView("control");
+      this.updateComposer();
+      this.renderActivity();
+      this.q("#message-input").focus();
+    }
+    canConfigureTeam() {
+      return !!this.project && this.operator && (this.project.ownerId === this.data.user.id || this.data.user.role === "admin");
+    }
+    async assignRole(role, routeId) {
+      const project = this.project;
+      if (!project || !this.canConfigureTeam()) return;
+      const epoch = this.identityEpoch;
+      await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { routes: { [role]: routeId } });
+      if (epoch !== this.identityEpoch || project.id !== this.projectId) return;
+      this.roleEdits.delete(project.id + ":" + role);
+      await this.refresh();
+      this.toast(this.t("Assegnazione del progetto salvata."));
+    }
+    async refreshCatalog(account) {
+      if (this.discovering.has(account.id)) return;
+      const epoch = this.identityEpoch;
+      this.discovering.add(account.id);
+      try {
+        await this.api.request("POST", "/api/accounts/" + encodeURIComponent(account.id) + "/discover", {});
+        if (this.identityEpoch !== epoch) return;
+        await this.refresh();
+        this.toast(this.t("Catalogo aggiornato per questo account."));
+      } finally {
+        this.discovering.delete(account.id);
+        if (this.identityEpoch === epoch) this.renderPage();
+      }
+    }
+    renderCatalog(page) {
+      const data = this.data, guest = data.user.id === "guest";
+      const providers = new Map(data.providers.map((p) => [p.id, p]));
+      const family = (m) => catalogSource(providers.get(m.providerId), data.nodes);
+      const routes = data.models.filter((m) => !m.archived && providers.has(m.providerId) && (guest || this.account(m.accountId)));
+      const heading = this.pageIntro(
+        this.t("Catalogo modelli"),
+        guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.t("Scegli il modello e l\u2019account per una chat o assegna il modello a un agente del progetto."),
+        this.t("INFERENZA"),
+        this.button(guest ? this.t("Accedi") : this.t("Gestisci account"), () => guest ? this.showLogin() : this.setView("connections"), { icon: guest ? "shield" : "plug" })
+      );
+      page.append(heading);
+      const toolbar = this.el("div", "catalog-toolbar");
+      const search = this.input("search", this.catalogQuery, this.t("Cerca nome, ID, account o capacit\xE0"));
+      search.id = "catalog-search";
+      search.setAttribute("aria-label", this.t("Cerca nel catalogo modelli"));
+      search.addEventListener("input", () => {
+        this.catalogQuery = search.value;
+        this.renderPage();
+      });
+      const families = Array.from(new Set(routes.map(family))).sort((a, b) => a.localeCompare(b));
+      const filter = this.select([{ value: "", label: this.t("Tutte le fonti") }, ...families.map((value) => ({ value, label: value }))], this.catalogFamily);
+      filter.id = "catalog-source";
+      filter.setAttribute("aria-label", this.t("Filtra per fonte"));
+      filter.addEventListener("change", () => {
+        this.catalogFamily = filter.value;
+        this.renderPage();
+      });
+      toolbar.append(search, filter, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
+      page.append(toolbar);
+      const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const model of routes) {
+        const name = family(model);
+        const text = [name, model.label, model.model, model.id, model.providerId, this.provider(model.providerId)?.label, this.account(model.accountId)?.label, ...model.capabilities].join(" ").toLocaleLowerCase();
+        if (this.catalogFamily && name !== this.catalogFamily || !words.every((word) => text.includes(word))) continue;
+        const group = groups2.get(name) ?? [];
+        group.push(model);
+        groups2.set(name, group);
+      }
+      const count = Array.from(groups2.values()).reduce((total, group) => total + group.length, 0);
+      const summary = this.el("div", "catalog-summary", this.t`${count} collegamenti modello/account · ${groups2.size} fonti`);
+      summary.setAttribute("role", "status");
+      page.append(summary);
+      if (!count) {
+        page.append(this.info(routes.length ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
+        if (routes.length) page.append(this.button(this.t("Azzera filtri"), () => {
+          this.catalogQuery = "";
+          this.catalogFamily = "";
+          this.renderPage();
+        }));
+        return;
+      }
+      for (const [source, models] of groups2) {
+        const section = this.el("section", "catalog-group"), head = this.el("header", "catalog-heading");
+        head.append(this.icon(models.some((m) => this.provider(m.providerId)?.tag === "local" || this.provider(m.providerId)?.tag === "cluster") ? "chip" : "cloud"), this.el("h3", "", source));
+        section.append(head);
+        const byAccount = /* @__PURE__ */ new Map();
+        for (const model of models) {
+          const list = byAccount.get(model.accountId) ?? [];
+          list.push(model);
+          byAccount.set(model.accountId, list);
+        }
+        for (const [accountId, list] of byAccount) {
+          const account = this.account(accountId);
+          if (account) {
+            const row = this.el("div", "catalog-account");
+            row.append(this.el("strong", "", account.label), this.el("span", "", account.shared ? this.t("condiviso") : account.ownerId === data.user.id ? this.t("personale") : this.t("delegato")));
+            if (account.catalogObservedAt) row.append(this.el("time", "", this.dateTime(account.catalogObservedAt)));
+            const provider = providers.get(account.providerId);
+            if (this.canWrite && account.ownerId === data.user.id && (!["codex", "antigravity"].includes(provider?.kind ?? "") || this.operator))
+              row.append(this.button(this.t("Aggiorna catalogo"), () => this.refreshCatalog(account), { className: "text-button", icon: "refresh", disabled: this.discovering.has(accountId) }));
+            section.append(row);
+          }
+          for (const model of list.sort((a, b) => a.label.localeCompare(b.label))) {
+            const row = this.el("article", "catalog-route");
+            row.dataset.catalogRoute = model.id;
+            const what = this.el("div", "catalog-name");
+            what.append(this.el("strong", "", model.label), this.el("code", "", model.model));
+            const facts = this.el("div", "catalog-facts");
+            if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
+            for (const cap of model.capabilities) facts.append(this.el("span", "", cap));
+            const provider = providers.get(model.providerId);
+            const acp = provider?.kind === "antigravity";
+            if (acp) facts.append(this.el("span", "role-tag", this.t("Sviluppatore")));
+            const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== "missing" && account?.status !== "error";
+            const available = this.availability(model.id);
+            if (!model.enabled || model.discoveryStatus === "missing" || provider?.enabled === false || account?.status === "error") facts.append(this.pill("unknown", this.t("Non disponibile")));
+            else if (available?.status === "busy" || available?.status === "cooldown") facts.append(this.pill("pending", this.t("In attesa")));
+            const actions = this.el("div", "catalog-actions");
+            if (!guest) {
+              actions.append(this.button(this.t("Dettagli"), () => this.modelSettingsDialog(model), { className: "button small subtle" }));
+              if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
+                if (acp && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
+                else if (!acp && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
+              } else if (this.canWrite && !this.project) actions.append(this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
+              else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
+            }
+            what.append(facts);
+            row.append(what, actions);
+            section.append(row);
+          }
+        }
+        page.append(section);
+      }
+    }
+    renderAgents(page) {
+      const project = this.project;
+      if (!project) {
+        this.projectRequired(page);
+        return;
+      }
+      page.append(this.pageIntro(
+        this.t("Agenti del progetto"),
+        this.t("Assegna un modello e un account a ogni ruolo. Le modifiche valgono per le prossime missioni."),
+        project.name,
+        this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book" })
+      ));
+      const grid = this.el("div", "agent-roster");
+      for (const [role, icon, description] of [
+        ["primary", "layers", "Pianifica il lavoro e coordina la squadra."],
+        ["coder", "code", "Modifica i file nel workspace autorizzato."],
+        ["researcher", "search", "Raccoglie le fonti e ispeziona il progetto."],
+        ["reviewer", "shield", "Rilegge le modifiche e registra la revisione."]
+      ]) {
+        const card = this.el("article", "agent-role");
+        card.dataset.agentRole = role;
+        const title = this.el("h3");
+        title.append(this.icon(icon), this.document.createTextNode(this.roleLabels[role]));
+        card.append(title, this.el("p", "", this.t(description)));
+        const model = this.route(project.routes[role]);
+        if (model) card.append(this.el("strong", "agent-model", model.label), this.el("small", "", [this.provider(model.providerId)?.label, this.account(model.accountId)?.label].filter(Boolean).join(" \xB7 ")));
+        else card.append(this.el("span", "agent-unassigned", this.t("Nessun modello assegnato")));
+        if (this.canConfigureTeam()) {
+          const choices = this.data.models.filter((m) => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && (role === "coder" || this.provider(m.providerId)?.kind !== "antigravity") && this.usableRoute(m, role === "coder") && this.routeCompatible(m) && (role !== "coder" || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
+          const editKey = project.id + ":" + role;
+          const pending = this.roleEdits.get(editKey);
+          const selected = pending && choices.some((m) => m.id === pending) ? pending : model?.id;
+          const pick = this.select([{ value: "", label: this.t("Scegli modello e account") }, ...choices.map((m) => ({ value: m.id, label: [m.label, this.provider(m.providerId)?.label, this.account(m.accountId)?.label].filter(Boolean).join(" \xB7 ") }))], selected);
+          pick.id = "agent-pick-" + role;
+          pick.setAttribute("aria-label", this.roleLabels[role]);
+          const save = this.button(this.t("Assegna"), () => this.assignRole(role, pick.value), { className: "button small", disabled: !pick.value || pick.value === project.routes[role] });
+          pick.addEventListener("change", () => {
+            this.roleEdits.set(editKey, pick.value);
+            save.disabled = !pick.value || pick.value === project.routes[role];
+          });
+          const form = this.el("div", "agent-assignment");
+          form.append(pick, save);
+          card.append(form);
+        }
+        grid.append(card);
+      }
+      page.append(grid);
+      const header = this.el("div", "section-heading");
+      header.append(this.el("h3", "", this.t("Missioni e attivit\xE0")));
+      if (this.operator) header.append(this.button(this.t("Prepara missione"), () => {
+        this.setView("control");
+        this.q("#mode-select").value = "mission";
+        this.updateComposer();
+        this.q("#message-input").focus();
+      }, { className: "button small", icon: "plus" }));
+      page.append(header);
+      const runs = this.data.runs.filter((r) => r.projectId === project.id && r.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      if (!runs.length) page.append(this.info(this.t("Le attivit\xE0 appariranno qui quando avvierai la prima missione.")));
+      if (runs.length) {
+        const filter = this.select([{ value: "recent", label: this.t("Missioni recenti") }, { value: "open", label: this.t("Solo missioni aperte") }], this.agentRunFilter);
+        filter.id = "agent-run-filter";
+        filter.setAttribute("aria-label", this.t("Filtra missioni"));
+        filter.addEventListener("change", () => {
+          this.agentRunFilter = filter.value;
+          this.missionLimit = 6;
+          this.renderPage();
+        });
+        page.append(filter);
+      }
+      const visible = this.agentRunFilter === "open" ? runs.filter((r) => !closedRunStatuses.has(r.status)) : runs;
+      if (runs.length && !visible.length) page.append(this.info(this.t("Nessuna missione aperta.")));
+      for (const run of visible.slice(0, this.missionLimit)) {
+        const item = this.el("article", "agent-run");
+        const heading = this.el("div", "row spread");
+        heading.append(this.el("h4", "", run.goal), this.pill(run.status));
+        item.append(heading);
+        const tasks = this.el("div", "agent-task-list");
+        for (const task of run.tasks) {
+          const label = [this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
+          const action = this.button(label, () => {
+            this.openRun(run, "control");
+            this.taskId = task.id;
+            this.taskTab = "output";
+            this.renderTeam();
+            this.savePosition();
+            this.q("#task-detail").scrollIntoView?.({ block: "nearest" });
+          }, { className: "agent-task", icon: "arrow" });
+          tasks.append(action);
+        }
+        item.append(tasks, this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "text-button" }));
+        page.append(item);
+      }
+      if (visible.length > this.missionLimit) page.append(this.button(this.t("Mostra altre missioni"), () => {
+        this.missionLimit += 12;
+        this.renderPage();
+      }));
+    }
     renderConnections(page) {
-      page.append(this.pageIntro(this.t("Modelli e account"), this.t("Collega un provider, verifica un account e consulta quote e disponibilit\xE0."), this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
+      page.append(this.pageIntro(this.t("Account e connessioni"), this.t("Collega un provider, verifica un account e consulta quote e disponibilit\xE0."), this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
       const search = this.input("search", this.accountSearch, this.t("Cerca provider, account o modello\u2026"));
       search.id = "accounts-search";
       search.classList.add("accounts-search");
@@ -4444,6 +5752,21 @@
         event.preventDefault();
         if (guest) dismiss();
       });
+      body.append(this.button(this.t("Manuale interattivo"), () => {
+        const help = this.modal(this.t("Manuale interattivo"), "", "login-guide");
+        renderManual(help.body, {
+          language: this.document.documentElement.lang === "en" ? "en" : "it",
+          version: this.data?.version,
+          onNavigate: (destination) => {
+            help.dialog.close();
+            if (!guest || destination !== "models" && destination !== "infrastructure") return;
+            dialog.close();
+            this.loginDialog = void 0;
+            this.setView(destination);
+            void this.refresh();
+          }
+        });
+      }, { className: "text-button login-guide-link", icon: "book" }));
       if (guest) body.append(this.button(this.t("Torna al monitor pubblico"), dismiss, { className: "button subtle full" }));
       if (this.api.native) {
         body.append(this.el("p", "fine-print", this.t("Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.")), this.button(this.t("Configura connessione"), () => this.api.configure?.(), { className: "button primary full", icon: "plug" }));
@@ -4515,6 +5838,15 @@
       this.searchQuery = "";
       this.journeyQuery = "";
       this.accountSearch = "";
+      this.catalogQuery = "";
+      this.catalogFamily = "";
+      this.workspacePanel = void 0;
+      this.manualKey = "";
+      this.manualTopic = "";
+      this.discovering.clear();
+      this.roleEdits.clear();
+      this.agentRunFilter = "recent";
+      this.missionLimit = 6;
       this.autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
       this.nextWorkspaceIsolation = void 0;
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
@@ -5345,7 +6677,7 @@
       const pending = data.status === "pending" || data.status === "starting";
       if (!pending && data.status !== "error") return;
       if (!this.accountLoginDialog?.isConnected) {
-        const { dialog } = this.modal(this.t("Accedi con il servizio ufficiale"), this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Modelli e account."), "login-dialog");
+        const { dialog } = this.modal(this.t("Accedi con il servizio ufficiale"), this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni."), "login-dialog");
         this.accountLoginDialog = dialog;
         dialog.addEventListener("close", () => {
           if (this.accountLoginDialog === dialog) {

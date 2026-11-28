@@ -32,6 +32,7 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     maxEmbeddingChars?: number;
 }
 export interface Config {
+    gitOrigins?: string[];
     defaultEmbeddingProviderId?: string;
     defaultChatModel?: string;
     inferenceListener?: { port: number; defaultChatModel: string };
@@ -60,6 +61,15 @@ export function loadConfig(file: string): Config {
     const cfg = { ...base, ...raw } as Config;
     str(cfg.bind, 'Bind', 200);
     cfg.port = integer(cfg.port, 8081, 0, 65535);
+    if (cfg.gitOrigins !== undefined) {
+        cfg.gitOrigins = textList(cfg.gitOrigins, 32).map(raw => {
+            const url = new URL(raw);
+            assert(url.origin === raw && !url.username && !url.password && (url.protocol === 'https:' ||
+                (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))),
+                400, 'GIT_ORIGIN', 'Origine Git HTTPS richiesta; HTTP consentito solo su loopback.');
+            return url.origin;
+        });
+    }
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     if (cfg.inferenceListener !== undefined) {
         const listener = object(cfg.inferenceListener);
@@ -100,6 +110,7 @@ export function loadConfig(file: string): Config {
         }
         if (t.kind === 'ssh')
             str(t.sshHost, 'SSH host', 200);
+        if (t.resourceMachineId !== undefined) str(t.resourceMachineId, 'Identità macchina risorsa', 300);
     }
     for (const p of cfg.providers) {
         if (p.loadProbe) validateLoadProbe(p.loadProbe);

@@ -586,3 +586,40 @@ test('Google guided login uses one private process and rediscovers only that acc
   assert.equal((await f.connections.connect(f.owner,{accountId:b.account.id},signal())).status,'login-required');
   assert.ok(!JSON.stringify(events).includes('valid-fixture-code'));
 });
+
+test('metadata refresh picks a connected stale cloud account, retains the last complete catalog and excludes local engines', async t => {
+  let payload: unknown = models;
+  let reads = 0;
+  const url = await endpoint(t, (req, res) => {
+    assert.equal(req.method, 'GET'); assert.equal(req.url, '/v1/models');
+    reads++; res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(payload));
+  });
+  const f = await fixture(t);
+  const linked = await f.connections.connect(f.owner, { preset: 'gemrouter', baseUrl: url, label: 'Hosted models', accountLabel: 'Team' }, signal());
+  const first = linked.account.catalogObservedAt;
+  assert(first);
+  assert.equal(await f.catalog.refreshDueAccount(signal()), undefined);
+  assert.equal(reads, 1);
+  const age = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const stale = () => {
+    const a = f.store.require<Account>('account', linked.account.id);
+    f.store.put<Account>('account', { ...a, catalogObservedAt: age, catalogAttemptedAt: age });
+  };
+  const local = f.store.put<Provider>('provider', { ...linked.provider, id: 'sleeping', ownerId: f.owner.id, baseUrl: url, tag: 'local', createdAt: now() });
+  f.store.put<Account>('account', { ...linked.account, id: 'sleeping-account', providerId: local.id, catalogObservedAt: undefined, catalogAttemptedAt: undefined });
+  stale();
+  payload = { message: 'Temporary upstream status page' };
+  await f.catalog.refreshDueAccount(signal());
+  const preserved = f.store.require<Account>('account', linked.account.id);
+  assert.equal(preserved.catalogObservedAt, age);
+  assert.notEqual(preserved.catalogAttemptedAt, age);
+  assert(linked.models.every(route => f.store.require<ModelRoute>('model', route.id).enabled));
+  assert.equal(await f.catalog.refreshDueAccount(signal()), undefined);
+  stale();
+  payload = { data: [...models.data, { id: 'newly-reported-model' }] };
+  const checked = await f.catalog.refreshDueAccount(signal());
+  assert.equal(checked?.id, linked.account.id);
+  assert.notEqual(checked?.catalogObservedAt, age);
+  assert(f.catalog.models(f.owner).some(route => route.accountId === linked.account.id && route.model === 'newly-reported-model'));
+  assert.equal(reads, 3);
+});

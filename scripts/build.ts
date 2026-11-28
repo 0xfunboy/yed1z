@@ -2,25 +2,39 @@ import { build } from 'esbuild';
 import copilotGroups from '../examples/vscode-local-models.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { buildRoot, sourceRoot as root } from './build-root.ts';
 import path from 'node:path';
-const root=fileURLToPath(new URL('..',import.meta.url));
-await mkdir(path.join(root,'dist/web'),{recursive:true});await mkdir(path.join(root,'vscode/dist'),{recursive:true});
+
+await mkdir(path.join(buildRoot,'dist/web'),{recursive:true});await mkdir(path.join(buildRoot,'vscode/dist'),{recursive:true});
+await cp(path.join(root,'static'),path.join(buildRoot,'dist/classic'),{recursive:true});
+// Index the same API contracts that ship with the repository. Plain data keeps
+// the reference accessible inside a VS Code webview with network access disabled.
+const manualApi = new Map<string, { description: string; rc2: boolean }>();
+for (const file of ['RIFERIMENTO-FUNZIONI.md', 'WORKSPACE-GIT.md', 'API.md']) {
+  const markdown = await readFile(path.join(root, 'docs', file), 'utf8');
+  const content = file === 'API.md' ? markdown.split('## Nuove API RC2')[1] ?? '' : markdown;
+  for (const line of content.split('\n')) {
+    const row = /^\| `?((?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) [^|]+?)`? \| (.+?) \|$/.exec(line);
+    if (row) manualApi.set(row[1].replaceAll('`', ''), { description: row[2].replaceAll('`', ''), rc2: file === 'API.md' });
+  }
+}
 await Promise.all([
-  build({entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(root,'static/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
-  build({entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(root,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(root,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
-  build({entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(root,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'src/cli.ts')],outfile:path.join(root,'dist/cli.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'src/execution/runner-entry.ts')],outfile:path.join(root,'dist/runner.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'web/app.ts')],outfile:path.join(root,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
-  build({entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(root,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
+  build({entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(buildRoot,'dist/classic/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
+  build({entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(buildRoot,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(buildRoot,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
+  build({entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(buildRoot,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({entryPoints:[path.join(root,'src/cli.ts')],outfile:path.join(buildRoot,'dist/cli.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({entryPoints:[path.join(root,'src/execution/runner-entry.ts')],outfile:path.join(buildRoot,'dist/runner.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({entryPoints:[path.join(root,'web/app.ts')],define:{__YED1Z_MANUAL_API__:JSON.stringify(Object.fromEntries(manualApi))},outfile:path.join(buildRoot,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
+  build({entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(buildRoot,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
 ]);
-for(const file of ['index.html','style.css','favicon.svg','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(root,'dist/web',file));
-await cp(path.join(root,'static'),path.join(root,'dist/classic'),{recursive:true});
+for(const file of ['index.html','style.css','favicon.svg','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
+const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
+await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n'));
+await cp(path.join(root, 'web/manual-images'), path.join(buildRoot, 'dist/web'), { recursive: true });
 // Browsers and the CDN cache each JS/CSS URL independently of its HTML page.
 for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html']) {
-  const filename = path.join(root, 'dist', page);
+  const filename = path.join(buildRoot, 'dist', page);
   let html = await readFile(filename, 'utf8');
   const assets = html.matchAll(/(href|src)="(\/(?:assets|static)\/([\w.-]+\.(?:js|css)))(?:\?[^"]*)?"/g);
   for (const [reference, attribute, url, name] of assets) {
@@ -30,15 +44,21 @@ for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html'])
   }
   await writeFile(filename, html);
 }
-await cp(path.join(root,'examples/vscode-local-models.json'),path.join(root,'dist/vscode-local-models.json'));
+await cp(path.join(root,'examples/vscode-local-models.json'),path.join(buildRoot,'dist/vscode-local-models.json'));
 // One provider group lets an editor configure a single credential for all local routes.
 const copilotDownload = [{
   name: 'yed1z', vendor: 'customendpoint', apiType: 'chat-completions',
   models: copilotGroups.flatMap(group => group.models)
 }];
-await writeFile(path.join(root,'dist/chatLanguageModels.json'), JSON.stringify(copilotDownload,null,2)+'\n');
-await cp(path.join(root,'dist/web'),path.join(root,'vscode/web'),{recursive:true});
-await cp(path.join(root,'LICENSE.md'),path.join(root,'vscode/LICENSE.md'));
+await writeFile(path.join(buildRoot,'dist/chatLanguageModels.json'), JSON.stringify(copilotDownload,null,2)+'\n');
+await cp(path.join(buildRoot,'dist/web'),path.join(buildRoot,'vscode/web'),{recursive:true});
+if (path.resolve(root) !== buildRoot) {
+  for (const file of ['package.json', 'README.md', '.vscodeignore', 'media'])
+    await cp(path.join(root, 'vscode', file), path.join(buildRoot, 'vscode', file), { recursive: true });
+} else {
+  await cp(path.join(buildRoot, 'dist/classic/hud.js'), path.join(root, 'static/hud.js'));
+}
+await cp(path.join(root,'LICENSE.md'),path.join(buildRoot,'vscode/LICENSE.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
-await writeFile(path.join(root,'dist/build.json'),JSON.stringify({version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs']},null,2)+'\n');
+await writeFile(path.join(buildRoot,'dist/build.json'),JSON.stringify({version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs']},null,2)+'\n');
 process.stdout.write('Build server, CLI, runner SSH, web e VS Code completata.\n');

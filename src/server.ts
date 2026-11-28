@@ -23,6 +23,7 @@ import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
+import { WorkspaceGit } from './workspace-git.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
 import { lifecycleSecret, stopStrataEngine } from './adapters/lifecycle.ts';
 import { isEngineReady } from './adapters/index.ts';
@@ -129,6 +130,8 @@ export class Application {
     shutdown = new AbortController();
     timer?: NodeJS.Timeout;
     loadTimer?: NodeJS.Timeout;
+    private catalogTimer?: NodeJS.Timeout;
+    private catalogRefresh?: Promise<void>;
     streams = new Map<string, Set<ServerResponse>>();
     failures = new Map<string, { count: number; until: number }>();
     inFlightCount = 0;
@@ -251,6 +254,7 @@ export class Application {
         const models = this.catalog.models(user);
         return {
             version: VERSION,
+            workbenchFeatures: { workspaceGit: true, catalogRefresh: user.role !== 'viewer' },
             user,
             projects,
             conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId)),
@@ -310,6 +314,11 @@ export class Application {
 
     changed(user: User, projectId?: string): void {
         this.store.emit({ ownerId: user.id, projectId, type: 'state.changed' });
+    }
+    private catalogChanged(account: Account): void {
+        for (const user of this.store.all<User>('user')) {
+            if (this.catalog.canUseAccount(user, account)) this.changed(user);
+        }
     }
     private changedSharedMemory(user: User, projectId: string): void {
         const project = this.store.projectFor(user, projectId);
@@ -472,6 +481,26 @@ export class Application {
         const knowledgeSearch = method === 'POST' && segments[1] === 'projects' && segments.length === 5 && segments[3] === 'knowledge' && segments[4] === 'search';
         assert(method === 'GET' || knowledgeSearch || user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può modificare dati.');
 
+        if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {
+            const git = new WorkspaceGit(this.store, this.config, project => this.orchestrator.assertWorkspaceWritable(project));
+            const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(90000)]);
+            if (segments[1] === 'git-profiles') {
+                if (method === 'POST' && segments.length === 2 || method === 'PATCH' && segments.length === 3) {
+                    json(res, method === 'POST' ? 201 : 200, git.saveProfile(user, await body(req), segments[2])); return;
+                }
+                if (method === 'DELETE' && segments.length === 3) { git.removeProfile(user, key); json(res, 200, {ok:true}); return; }
+            } else {
+                const project = this.store.projectFor(user,key);
+                if (method === 'GET' && segments.length === 4) { json(res, 200, await git.state(user,project,signal)); return; }
+                if (method === 'POST' && segments.length === 5 && segments[4] === 'profile') {
+                    git.select(user,project,str((await body(req)).profileId,'Profilo Git',200,true)); json(res, 200, {ok:true}); return;
+                }
+                if (method === 'POST' && segments.length === 5 && segments[4] === 'sync') {
+                    json(res, 200, await git.sync(user,project,await body(req),signal)); return;
+                }
+            }
+            throw new AppError(404,'NOT_FOUND','Operazione Git non disponibile.');
+        }
         if (pathname === '/api/usage' && method === 'GET') {
             json(res,200,accountUsage(this.store,user)); return;
         }
@@ -825,7 +854,7 @@ export class Application {
 
         if (segments[1] === 'accounts' && segments[3] === 'discover' && method === 'POST') {
             const result = await this.catalog.discover(user, key, AbortSignal.timeout(45000));
-            this.changed(user);
+            this.catalogChanged(result.account);
             json(res, 200, result);
             return;
         }
@@ -1069,8 +1098,12 @@ export class Application {
         if (!project.targetId) return;
         const target = this.config.targets.find(t => t.id === project.targetId);
         assert(target, 400, 'TARGET', 'Target sconosciuto.');
-        const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, signal: AbortSignal.timeout(30000), approve: async () => true });
-        assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
+        const signal = AbortSignal.timeout(30_000);
+        const unlock = await this.orchestrator.acquireGitGuardedWorkspace(project, signal);
+        try {
+            const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, signal, approve: async () => true });
+            assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
+        } finally { unlock(); }
     }
 
     events(req: IncomingMessage, res: ServerResponse, user: User, after: number): void {
@@ -1140,6 +1173,11 @@ export class Application {
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
             '/assets/style.css': ['style.css', 'text/css; charset=utf-8'],
+            '/assets/guide-models.webp': ['guide-models.webp', 'image/webp'],
+            '/assets/guide-connections.webp': ['guide-connections.webp', 'image/webp'],
+            '/assets/guide-workspace.webp': ['guide-workspace.webp', 'image/webp'],
+            '/assets/guide-agents.webp': ['guide-agents.webp', 'image/webp'],
+            '/assets/guide-journey.webp': ['guide-journey.webp', 'image/webp'],
             '/assets/favicon.svg': ['favicon.svg', 'image/svg+xml']
         };
         const file = files[pathname];
@@ -1186,7 +1224,14 @@ export class Application {
         const input = await body(req);
         const missingModel = input.model === undefined || (typeof input.model === 'string' && !input.model.trim());
         const selected = str(!responses && missingModel ? defaultChatModel : input.model, 'Modello'), available = this.catalog.models(user);
-        const matches = matchApiModel(this.config, available, selected);
+        const candidates = matchApiModel(this.config, available, selected);
+        // ACP/CLI routes belong to conversations. Only HTTP routes can resolve a shared
+        // underlying name here. Explicit route IDs still receive their usual policy errors.
+        const httpMatches = candidates.filter(route => {
+            const kind = this.store.require<Provider>('provider', route.providerId).kind;
+            return kind !== 'antigravity' && kind !== 'codex';
+        });
+        const matches = httpMatches.length ? httpMatches : candidates;
         assert(matches.length <= 1, 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
         const route = matches[0];
         assert(route, 404, 'MODEL', 'Modello non trovato.');
@@ -1220,7 +1265,11 @@ export class Application {
             ? Date.now() + 90_000 : undefined;
         const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
         let remaining = [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
-        const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? 8000);
+        // A single local generation can hold the hardware through a long prefill.
+        // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
+        const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
+        const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
+        const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
         const created = Math.floor(Date.now() / 1000);
         while (remaining.length) {
             const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy,
@@ -1268,10 +1317,13 @@ export class Application {
                 assert(compatible || (options.templateReasoningEffort === undefined && (options.enableThinking === undefined || kind === 'ollama')), 400, 'TEMPLATE', 'Il protocollo del modello non supporta queste opzioni di template.');
                 assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
                 assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
-                if (b.stream === true && !responses && preferences.strategy === 'pinned') {
-                    heartbeat = setInterval(comment, 10_000);
+                if (pinnedChatStream) {
+                    const intervalMs = 10_000;
+                    heartbeat = setInterval(comment, intervalMs);
                     heartbeat.unref();
                     signal.addEventListener('abort', stopHeartbeat, { once: true });
+                    // After a long queue wait, send the headers before the edge read deadline.
+                    if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
                 }
                 await this.catalog.activate(route.providerId, signal, status => {
                     if (!streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();
@@ -1448,6 +1500,13 @@ export class Application {
             if (hasLoadProbes) void this.catalog.loadMonitor.refresh(this.config.providers, this.shutdown.signal).catch(() => {});
         }, 2000);
         this.loadTimer.unref();
+        this.catalogTimer = setInterval(() => {
+            if (this.catalogRefresh) return;
+            this.catalogRefresh = this.catalog.refreshDueAccount(AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(45_000)]))
+                .then(account => { if (account && !this.shutdown.signal.aborted) this.catalogChanged(account); })
+                .catch(() => {}).finally(() => { this.catalogRefresh = undefined; });
+        }, 60_000);
+        this.catalogTimer.unref();
 
 
         return (this.server.address() as { port: number }).port;
@@ -1463,7 +1522,9 @@ export class Application {
         this.acceptingRequests = false;
         clearInterval(this.timer);
         if (this.loadTimer) clearInterval(this.loadTimer);
+        if (this.catalogTimer) clearInterval(this.catalogTimer);
         this.shutdown.abort();
+        await this.catalogRefresh;
         await Promise.allSettled([...this.indexing.values()].map(job=>job.done));
         for (const set of this.streams.values())
             for (const stream of set)

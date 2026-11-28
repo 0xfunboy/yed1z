@@ -74,12 +74,14 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
     const response = await pinnedFetch(url, { headers: headers(connection, secret), signal }); quota = quotaHeaders(response.headers, response.status);
     if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Model discovery returned HTTP ${response.status}.`, response.status, quota); }
     const data = record(await readJSON(response, signal));
-    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
-    for (const item of rows.slice(0, 2000)) {
+    const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : undefined;
+    if (!rows || rows.length > 2000) throw new AdapterError('Incomplete model catalog. The previous catalog is preserved.');
+    for (const item of rows) {
       const row = record(item);
       let id = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === 'gemini') id = id.replace(/^models\//, '');
-      if (!id || models.has(id)) continue;
+      if (!id) throw new AdapterError('A model entry is missing its identifier. The previous catalog is preserved.');
+      if (models.has(id)) continue;
       const advertised = Array.isArray(row.capabilities) ? row.capabilities : [];
       const methods = Array.isArray(row.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
       const capabilities: DiscoveredModel['capabilities'] = [];
@@ -91,8 +93,9 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
       models.set(id, { id, label: cleanLabel(row.displayName ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), capabilities, capabilitySource: advertised.length || methods.length ? 'provider' : 'unknown' });
     }
     pageToken = connection.kind === 'gemini' && typeof data.nextPageToken === 'string' ? data.nextPageToken : undefined;
-    if (!pageToken || cursors.has(pageToken)) break;
-    cursors.add(pageToken); if (page === 19) warnings.push('The model catalog exceeded the 20-page discovery limit.');
+    if (!pageToken) break;
+    if (cursors.has(pageToken) || page === 19) throw new AdapterError('Incomplete paginated model catalog. The previous catalog is preserved.');
+    cursors.add(pageToken);
   }
   const discovered = [...models.values()];
   if (connection.kind === 'ollama' && options.metadata !== false) warnings.push(...await enrichOllamaModels(connection, discovered, secret, signal));

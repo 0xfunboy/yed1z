@@ -11,13 +11,14 @@ test('preserves ordered inline image parts and assistant tool history with the m
         },
     };
     const parts = [{ type: 'text', text: 'First ' }, image, { type: 'text', text: 'second.' }];
+    const outputParts = [{ type: 'text', text: 'blue' }, image];
     const messages = chatMessages([
         { role: 'developer', content: 'Follow the user.' },
         { role: 'user', content: parts },
         { role: 'assistant', reasoning_content: 'Inspect the sample.', tool_calls: [
             { type: 'function', id: 'call_1', function: { name: 'lookup', arguments: '{"sample":1}' } },
         ] },
-        { role: 'tool', tool_call_id: 'call_1', content: [{ type: 'text', text: 'blue' }] },
+        { role: 'tool', tool_call_id: 'call_1', content: outputParts },
     ], 32);
     assert.deepEqual(messages, [
         { role: 'system', content: 'Follow the user.' },
@@ -25,7 +26,7 @@ test('preserves ordered inline image parts and assistant tool history with the m
         { role: 'assistant', content: '', reasoningContent: 'Inspect the sample.', toolCalls: [
             { id: 'call_1', name: 'lookup', arguments: '{"sample":1}' },
         ] },
-        { role: 'tool', toolCallId: 'call_1', content: 'blue' },
+        { role: 'tool', toolCallId: 'call_1', content: 'blue', contentParts: outputParts },
     ]);
 });
 

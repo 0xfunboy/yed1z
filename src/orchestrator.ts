@@ -16,6 +16,7 @@ import { complete, runNativeAgent } from './adapters/index.ts';
 import { serialDeliveryPlan } from './adapters/planner-policy.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from './adapters/types.ts';
+import { assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { acquireWorkspace, execute, executeTool, recipeDigest, toolDefinitions } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
 import { sha256, Workspace, workspaceDigest } from './execution/workspace.ts';
@@ -189,6 +190,16 @@ export class Orchestrator {
         }).finally(() => { this.active.delete(run.id); });
     }
     target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
+    async assertWorkspaceWritable(project: Project, includeRunEffects = true): Promise<void> {
+        const runs = includeRunEffects ? this.store.all<Run>('run') : [];
+        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }
+        catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
+    }
+    async acquireGitGuardedWorkspace(project: Project, signal: AbortSignal, wait = true): Promise<() => void> {
+        const unlock = await acquireWorkspace(this.target(project), project.workspace, signal, wait);
+        try { await this.assertWorkspaceWritable(project, false); return unlock; }
+        catch (error) { unlock(); throw error; }
+    }
     definitionDigest(project: Project): string | undefined {
         const target = this.config.targets.find(t => t.id === project.targetId);
         if (!target) return;
@@ -214,12 +225,13 @@ export class Orchestrator {
     }
     async prepareWorktree(run: Run, project: Project, signal: AbortSignal): Promise<void> {
         const target = this.target(project);
-        const release = await acquireWorkspace(target, project.workspace ?? '.', signal);
+        const release = await this.acquireGitGuardedWorkspace(project, signal);
         try {
             if (!run.worktree) {
                 run.worktree = await identifyWorktree(target, project.workspace, run.id, signal);
                 this.save(run);
             }
+            await this.assertWorkspaceWritable(this.executionProject(project, run), false);
             await ensureWorktree(target, project.workspace, run.worktree, run.id, signal);
             if (run.worktree.state === 'preparing') {
                 run.worktree.state = 'active';
@@ -252,7 +264,7 @@ export class Orchestrator {
                 this.save(run);
                 if (project.workspaceIsolation === 'git-worktree') await this.prepareWorktree(run, project, signal);
                 const execution = this.executionProject(project, run);
-                releaseWorkspace = await acquireWorkspace(this.target(execution), execution.workspace ?? '.', signal);
+                releaseWorkspace = await this.acquireGitGuardedWorkspace(execution, signal);
                 await this.mission(user, execution, run, signal);
             }
             else
@@ -702,6 +714,9 @@ export class Orchestrator {
                         }
                     }
                 } : undefined;
+                // A raw ACP chat can access the workspace despite a read-only prompt.
+                // A mission already owns its workspace for the duration of the run.
+                const unlockChat = run.mode === 'chat' && provider.kind === 'antigravity' ? await this.acquireGitGuardedWorkspace(project, signal, false) : undefined;
                 try {
                     const result = await runNativeAgent({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: a => {
                         if (readOnly && (a.kind === 'write' || a.kind === 'command')) return Promise.resolve(false);
@@ -765,6 +780,7 @@ export class Orchestrator {
                     throw error;
                 }
                 finally {
+                    unlockChat?.();
                     releaseReservation();
                 }
             }
@@ -1237,8 +1253,9 @@ export class Orchestrator {
         const controller = new AbortController();
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
         const promise = (async () => {
-            const unlock = await acquireWorkspace(target, project.workspace ?? '.', signal);
+            const unlock = await this.acquireGitGuardedWorkspace(project, signal);
             try {
+                await this.assertWorkspaceWritable(this.executionProject(project, run), false);
                 if (action === 'promote') {
                     const revision = await this.snapshot(this.executionProject(project, run), signal);
                     assert(revision.digest === receipt.workspaceDigest && revision.gitCommit === receipt.candidateCommit, 409, 'WORKTREE_DRIFT', 'Il worktree è cambiato dopo la verifica. Il branch di origine è intatto.');
@@ -1313,7 +1330,7 @@ export class Orchestrator {
         active.promise = (async () => {
             let unlock: (() => void) | undefined;
             try {
-                unlock = await acquireWorkspace(this.target(project), project.workspace ?? '.', controller.signal);
+                unlock = await this.acquireGitGuardedWorkspace(project, controller.signal);
                 if (run.verification) await this.deploy(user, project, run, controller.signal, { actorId: user.id, digest: verificationDigest });
                 else await this.verifyLegacyRelease(user, project, run, controller.signal);
             } catch (error) {
