@@ -6,8 +6,11 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   const input = value === undefined ? {} : object(value);
   const strategy = input.strategy ?? defaults?.strategy ?? 'auto';
   assert(strategy === 'auto' || strategy === 'pinned', 400, 'ROUTING', 'Strategia di routing non valida.');
+  const accountSelection = input.accountSelection ?? (input.strategy === undefined ? defaults?.accountSelection : undefined);
+  assert(accountSelection === undefined || (accountSelection === 'same-model' && strategy === 'auto'), 400, 'ROUTING', 'La selezione automatica degli account richiede il routing Auto.');
   const explicitAlternatives = input.fallbackRouteIds !== undefined;
-  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : defaults?.fallbackRouteIds ?? [])];
+  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : accountSelection ? [] : defaults?.fallbackRouteIds ?? [])];
+  assert(!accountSelection || !requestedAlternatives.length, 400, 'ROUTING', 'La selezione del modello consente solo account dello stesso modello.');
   const visible = new Set(catalog.models(user).map(route => route.id));
   // A shared project may inherit its owner's private routes. They are not
   // authorized for a member and must not prevent that member's own chat.
@@ -19,7 +22,7 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   const inputTokensEstimate = input.inputTokensEstimate === undefined ? defaults?.inputTokensEstimate : integer(input.inputTokensEstimate, 4096, 0, 10_000_000);
   const outputTokensEstimate = input.outputTokensEstimate === undefined ? defaults?.outputTokensEstimate : integer(input.outputTokensEstimate, 1024, 0, 1_000_000);
   const minimumQualityTier = input.minimumQualityTier === undefined ? defaults?.minimumQualityTier : integer(input.minimumQualityTier, 0, 0, 10);
-  return { strategy, fallbackRouteIds, ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
+  return { strategy, fallbackRouteIds, ...(accountSelection ? {accountSelection} : {}), ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
     ...(optimization === undefined ? {} : { optimization: optimization as RoutingPreferences['optimization'] }),
     ...(inputTokensEstimate === undefined ? {} : { inputTokensEstimate }),
     ...(outputTokensEstimate === undefined ? {} : { outputTokensEstimate }),

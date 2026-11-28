@@ -21,7 +21,7 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
     id: p.id, label: p.label, kind: p.kind, tag: p.tag, nodeIds: p.nodeIds,
     resourceGroupIds: p.resourceGroupIds, enabled: p.enabled, ownerId: 'public', createdAt: p.createdAt
   }));
-  const models = store.all<ModelRoute>('model').filter(m => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map(m => ({ ...m, accountId: 'public' }));
+  const models = store.all<ModelRoute>('model').filter(m => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map(({accountRouting, ...model}) => ({...model, accountId:'public'}));
   return {
     version, workbenchFeatures: { workspaceGit: false, catalogRefresh: false }, user: { ...guestUser }, projects: [], conversations: [], providers, accounts: [], models,
     nodes: config.nodes.map(n => ({ id: n.id, label: n.label, kind: n.kind, capabilities: n.capabilities })),

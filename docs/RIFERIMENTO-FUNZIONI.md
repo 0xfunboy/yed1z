@@ -101,6 +101,7 @@ Un provider rappresenta il protocollo e l’indirizzo. Un account rappresenta un
 | `POST /api/accounts/{id}/login/respond` | Per un login che attende input, invia `operationId` e `code` al processo dell’operazione corrente (202). È il percorso utilizzato per completare il consenso Google richiesto da Antigravity. |
 | `DELETE /api/accounts/{id}/login` | Annulla il tentativo di login in corso del profilo e restituisce lo stato. |
 | `POST /api/models` | Operatore titolare. `providerId`, `accountId`, `model`, eventuali `label`, `contextWindow`, `capabilities`. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409. |
+| `PATCH /api/models/{id}/account-routing` | Il titolare modifica priorità (0–100), riserva percentuale (0–99) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409. |
 | `PATCH /api/models/{id}` | Operatore titolare. Modifica etichetta, finestra di contesto, capacità (`chat`, `tools`, `vision`, `embedding`), gruppi di risorse e stato `enabled`. Una dichiarazione esplicita delle capacità viene conservata. |
 | `DELETE /api/models/{id}` | Archivia la rotta e la disabilita. Le evidenze storiche mantengono l’ID. `PATCH` con `enabled: true` la riattiva. |
 

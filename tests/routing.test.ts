@@ -269,3 +269,44 @@ test('Antigravity readonly roles are unavailable before any account reservation 
     await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'reviewer',signal:signal()}),{code:'READ_ONLY_UNSUPPORTED'});
     const coder=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'coder',signal:signal()});assert.equal(coder.provider.kind,'antigravity');coder.release();
 });
+
+test('model account pools select the greatest comparable observed quota across providers, then priority, without admitting outsiders', async t => {
+    const f = await fixture(t);
+    const base = f.routes.cloud;
+    const original = f.store.require<Account>('account', base.accountId);
+    const provider = f.store.put<Provider>('provider', {...f.store.require<Provider>('provider', base.providerId), id:'second-cloud'});
+    const makeAccount = (key:string, balance:number, priority:number, ownerId = f.owner.id) => {
+        const account = f.store.put<Account>('account',{...original,id:key,providerId:provider.id,ownerId,shared:false});
+        f.catalog.quota(account,{observedAt:now(),source:'provider-headers',state:'known',remainingRequests:balance});
+        return f.store.put<ModelRoute>('model',{...base,id:'route-'+key,providerId:provider.id,accountId:account.id,
+            accountRouting:{priority,reservePercent:0,revision:1,updatedAt:now()}});
+    };
+    f.catalog.quota(original,{observedAt:now(),source:'provider-headers',state:'known',remainingRequests:5});
+    const second = makeAccount('second',60,40);
+    const third = makeAccount('third',60,70);
+    makeAccount('private',9000,100,f.other.id);
+    const otherModel = makeAccount('different',999,100);
+    f.store.put('model',{...otherModel,model:base.model+'-fast',label:base.label});
+    const archived = makeAccount('archived',999,100);
+    f.store.put('model',{...archived,archived:true});
+    const manual = makeAccount('manual',0,100);
+    const manualAccount = f.store.require<Account>('account',manual.accountId);
+    f.store.put('account',{...manualAccount,quota:undefined});
+    f.store.put('model',{...manual,accountRouting:{...manual.accountRouting!,estimate:{remainingPercent:100,validUntil:new Date(Date.now()+3600000).toISOString()}}});
+    const request = {user:f.owner,preferredRouteId:base.id,accountSelection:'same-model' as const,strategy:'auto' as const,purpose:'chat' as const,signal:signal()};
+    const lease = await f.router.reserve(request);
+    assert.equal(lease.chosenRouteId,third.id);
+    const simultaneous = await f.router.reserve(request);
+    assert.equal(simultaneous.chosenRouteId,second.id);
+    simultaneous.release();
+    lease.release();
+    const pinned = await f.router.reserve({...request,accountSelection:undefined,strategy:'pinned'});
+    assert.equal(pinned.chosenRouteId,base.id);
+    pinned.release();
+    await assert.rejects(f.router.reserve({...request,alternativeRouteIds:[f.routes.cuda.id]}),code('ROUTING'));
+    await assert.rejects(f.router.reserve({...request,preferredRouteId:'route-private'}),code('NOT_FOUND'));
+    for (const row of [base,second,third,manual]) {
+        f.catalog.quota(f.store.require<Account>('account',row.accountId), {state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60_000});
+    }
+    await assert.rejects(f.router.reserve(request),code('QUOTA'));
+});

@@ -4,6 +4,7 @@ export type { ConnectionInput, ConnectionResult, ConnectionOptions, ConnectionDe
 export type { ProviderLoadObservation } from './load-types.ts';
 export type RequestedMode = 'auto' | 'chat' | 'mission';
 export interface RoutingPreferences {
+    accountSelection?: 'same-model';
     strategy: 'auto' | 'pinned';
     fallbackRouteIds: string[];
     maxWaitMs?: number;
@@ -145,7 +146,15 @@ export interface Account {
     hasSecret: boolean;
     nativeProfile?: 'isolated' | 'service';
 }
+export interface AccountRoutingPolicy {
+    priority: number;
+    reservePercent: number;
+    estimate?: { remainingPercent: number; validUntil: string };
+    revision: number;
+    updatedAt: string;
+}
 export interface ModelRoute {
+    accountRouting?: AccountRoutingPolicy;
     /** Persisted identity of an operator-configured Project Maya request profile. */
     mayaAbliteration?: { baseModel: string };
     routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
@@ -230,6 +239,7 @@ export interface ChatMessage {
     actions?: ChatMessageAction[];
 }
 export interface Conversation {
+    accountSelection?: 'same-model' | 'pinned';
     branch?: { conversationId: string; messageId: string; createdAt: string };
     id: string;
     projectId: string;
@@ -323,6 +333,7 @@ export interface RunWorktree {
     removedAt?: string;
 }
 export interface AgentTask {
+    accountSelection?: 'same-model' | 'pinned';
     id: string;
     runId: string;
     label: string;
@@ -344,7 +355,7 @@ export interface AgentTask {
     actions?: ChatMessageAction[];
     context?: ContextReport;
     evidenceIds: string[];
-    routing?: { requestedRouteId: string; chosenRouteId: string; switched: boolean; waitMs: number; reason: string };
+    routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
     id: string;
@@ -598,7 +609,7 @@ export interface TargetSummary {
     }>;
 }
 export interface Bootstrap {
-    workbenchFeatures?: { workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean };
+    workbenchFeatures?: { isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

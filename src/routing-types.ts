@@ -24,6 +24,7 @@ export interface RoutingEstimate {
     candidatesCompared: number;
 }
 export interface RouteDecision {
+    accountDecision?: {accountId: string; quota: import('./account-routing-policy.ts').RouteQuotaSignal; priority: number};
     requestedRouteId: string;
     chosenRouteId: string;
     switched: boolean;

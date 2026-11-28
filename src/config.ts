@@ -40,6 +40,7 @@ export interface Config {
     /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
     gitOrigins?: string[];
     defaultEmbeddingProviderId?: string;
+    isolatedAntigravityText?: boolean;
     defaultChatModel?: string;
     inferenceListener?: { port: number; defaultChatModel: string };
     bind: string;
@@ -77,6 +78,7 @@ export function loadConfig(file: string): Config {
             return url.origin;
         });
     }
+    assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     if (cfg.inferenceListener !== undefined) {
         const listener = object(cfg.inferenceListener);
