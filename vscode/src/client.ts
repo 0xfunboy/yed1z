@@ -1,3 +1,4 @@
+import { isConversationTransfer } from '../../web/transport-limits.ts';
 import { isDeliveryDownload } from '../../web/download.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
@@ -16,9 +17,18 @@ export function apiPath(raw:unknown):string{
     const eventPath = url.pathname === '/api/events' || /^\/api\/runs\/[a-zA-Z0-9_-]+\/events$/.test(url.pathname);
     const eventCursor = eventPath && fields.length === 1 && fields[0] === 'after' && /^\d{1,15}$/.test(url.searchParams.get('after') ?? '');
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
-    const sourceHash = sourcePath && /^[a-f0-9]{64}$/i.test(url.searchParams.get('hash') ?? '') && url.searchParams.getAll('hash').length === 1
-      && (fields.length === 1 || fields.length === 2 && /^\d{1,10}$/.test(url.searchParams.get('revision') ?? ''));
-    if (!eventCursor && !sourceHash && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
+    const uniqueKeys = new Set(fields).size === fields.length;
+    const params = url.searchParams;
+    const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get('hash') ?? '')
+      && fields.every(field => field === 'hash' || field === 'historical' && params.get(field) === 'true' ||
+        field === 'revision' && /^\d{1,10}$/.test(params.get(field)!));
+    const history = (url.pathname === '/api/runs' || url.pathname === '/api/evidence') && uniqueKeys && fields.every(field => {
+      const value = params.get(field)!;
+      if (field === 'cursor') return /^[a-zA-Z0-9_-]+$/.test(value);
+      if (field === 'limit') return /^\d{1,4}$/.test(value) && Number(value) > 0 && Number(value) <= (url.pathname === '/api/runs' ? 200 : 1000);
+      return (field === 'projectId' || field === (url.pathname === '/api/runs' ? 'conversationId' : 'runId')) && /^[a-zA-Z0-9_-]+$/.test(value);
+    });
+    if (!eventCursor && !sourceHash && !history && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }
@@ -42,9 +52,14 @@ export class GatewayClient{
   constructor(endpoint:string,token:string){this.endpoint=gatewayUrl(endpoint);this.token=token;}
   async request(method:string,path:string,body:unknown,signal:AbortSignal):Promise<Response>{
     const target = apiPath(path);
-    const delegateUpdate = method === 'PUT' && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/.test(target);
-    if(!delegateUpdate&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
-    const text=method==='GET'?undefined:JSON.stringify(body??{});if(text&&Buffer.byteLength(text)>3_000_000)throw new Error('Richiesta troppo grande.');
+    const scopedPut = method === 'PUT' && [
+      /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
+      /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/,
+      /^\/api\/conversations\/[a-zA-Z0-9_-]+\/checkpoint$/,
+    ].some(pattern => pattern.test(target));
+    if(!scopedPut&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
+    const text=method==='GET'?undefined:JSON.stringify(body??{});const limit=isConversationTransfer(method,target)?7*1024*1024:3_000_000;
+    if(text&&Buffer.byteLength(text)>limit)throw new Error('Richiesta troppo grande.');
     return await fetch(this.endpoint+target,{method,signal,redirect:'error',headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/json','X-Client-App':'yed1z-vscode'},...(text===undefined?{}:{body:text})});
   }
 }

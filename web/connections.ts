@@ -2,6 +2,8 @@ import { translator } from './language.ts';
 import type { Account, Bootstrap, ModelRoute, Provider } from '../src/contracts.ts';
 import type { ConnectionResult as ConnectResult, ConnectionDetection } from '../src/connection-types.ts';
 import type { ClientApi } from './api.ts';
+import { readinessElement } from './readiness.ts';
+import type { RouteReadiness } from '../src/connection-types.ts';
 
 interface WizardOptions {
   body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account;
@@ -170,6 +172,21 @@ export function mountConnectionWizard(options: WizardOptions): void {
         button.addEventListener('click', () => { button.disabled = true; void options.connected(result, model.id).then(() => dialog.close()).catch(reason => { error.textContent = message(reason); error.hidden = false; button.disabled = false; }); }); list.append(button);
       }
       resultPanel.append(list);
+      for (const readiness of (result.readiness ?? []).slice(0, 1)) {
+        const details = readinessElement(document, readiness);
+        const model = result.models.find(model => model.id === readiness.routeId);
+        if (model && !['codex', 'antigravity'].includes(result.provider.kind) && model.enabled && options.canUse(model, result.provider)) {
+          const verify = element('button', 'button small subtle', t`Prova ${model.label}`); verify.type = 'button';
+          verify.title = t('Esegue una breve richiesta: può consumare quota o caricare il modello.');
+          verify.addEventListener('click', () => {
+            verify.disabled = true; verify.textContent = t('Attesa della prova…');
+            void api.request<RouteReadiness>('POST', `/api/models/${encodeURIComponent(model.id)}/verify`, {}).then(checked => {
+              if (dialog.isConnected) { details.replaceWith(readinessElement(document, checked)); verify.textContent = t('Prova completata'); }
+            }).catch(reason => { error.textContent = message(reason); error.hidden = false; verify.textContent = t('Riprova risposta'); }).finally(() => { verify.disabled = false; });
+          });
+          resultPanel.append(details, verify, element('p', 'fine-print', t('La prova è facoltativa e usa la quota di questo account.')));
+        } else resultPanel.append(details);
+      }
       const done = element('button', 'button full', t('Fatto, torna al progetto')); done.type = 'button'; done.addEventListener('click', () => { done.disabled = true; void options.connected(result).then(() => dialog.close()).catch(reason => { error.textContent = message(reason); error.hidden = false; done.disabled = false; }); }); resultPanel.append(done);
     }
     submit.textContent = result.status === 'login-required' ? t('Verifica dopo l’accesso') : result.nextAction?.label ?? t('Verifica di nuovo');

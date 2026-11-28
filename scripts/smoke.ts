@@ -4,11 +4,11 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cp, mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { buildRoot } from './build-root.ts';
 
 // Exercise the shipped entrypoints, without loading source modules, node_modules,
 // external providers, or an existing user's state. Also covers symlink releases.
-const repository = await realpath(fileURLToPath(new URL('..', import.meta.url)));
+const repository = await realpath(buildRoot);
 const temporary = await mkdtemp(path.join(tmpdir(), 'yed1z-release-smoke-'));
 const state = path.join(temporary, 'state');
 const workspace = path.join(temporary, 'projects');

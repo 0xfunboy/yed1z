@@ -1,3 +1,4 @@
+import { gatewayTimeoutMs } from '../../web/transport-limits.ts';
 import * as vscode from 'vscode';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -72,7 +73,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       try{const url=new URL(message.url);if(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&['auth.openai.com','auth0.openai.com','chatgpt.com','accounts.google.com'].includes(url.hostname))await vscode.env.openExternal(vscode.Uri.parse(url.href));}catch{}return;
     }
     if((message.type!=='api' && message.type!=='downloadFile')||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
-    const id=message.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120_000);this.requests.set(id,controller);
+    const id=message.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),gatewayTimeoutMs(message.method, message.path));this.requests.set(id,controller);
     try{
       if(this.requests.size>16)throw new Error('Troppe richieste contemporanee.');
       const endpointPath = apiPath(message.path);
@@ -93,8 +94,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         return;
       }
       const method=typeof message.method==='string'?message.method:'GET';
-      const personalAppearance=method==='PATCH'&&endpointPath==='/api/me/appearance';
-      if(method!=='GET'&&!vscode.workspace.isTrusted&&endpointPath!=='/api/logout'&&!personalAppearance)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
+      const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath);
+      if(method!=='GET'&&!vscode.workspace.isTrusted&&endpointPath!=='/api/logout'&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
       if(method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath)&&body&&typeof body==='object'&&!Array.isArray(body)){
         const account={...body as Record<string,unknown>};

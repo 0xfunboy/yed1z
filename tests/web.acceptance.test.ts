@@ -210,7 +210,7 @@ test('ricerca nel progetto mostra metodo e apre la fonte con revisione e impront
   assert.deepEqual(api.calls.find(call => call.path === '/api/projects/p1/knowledge/search')?.body, { query: 'release' });
   assert.match(root.querySelector('#page-view')!.textContent!, /lexical/); assert.match(root.querySelector('#page-view')!.textContent!, /revisione 1/);
   buttonText('Apri fonte citata').click(); await flush();
-  assert.ok(api.calls.some(call => call.path === `/api/projects/p1/knowledge/sources/mem1?hash=${'a'.repeat(64)}&revision=1`));
+  assert.ok(api.calls.some(call => call.path === `/api/projects/p1/knowledge/sources/mem1?hash=${'a'.repeat(64)}&historical=true&revision=1`));
   assert.match(root.querySelector('dialog')!.textContent!, /Estratto verificabile/);
 });
 
@@ -761,7 +761,7 @@ test('accesso account mantiene scelte esplicite e consumi mostrano valori misura
   assert.deepEqual(api.calls.find(call => call.method === 'PUT')?.body, { userIds: ['u3'], shared: false });
   buttonText('Consumi').click(); await flush();
   const tables = root.querySelectorAll<HTMLTableElement>('dialog table');
-  assert.equal(tables.length, 3);
+  assert.equal(tables.length, 4);
   assert.deepEqual(Array.from(tables[2]!.rows[1]!.cells).slice(-2).map(cell => cell.textContent), ['12', '8']);
   assert.deepEqual(Array.from(tables[0]!.rows[1]!.cells).slice(-2).map(cell => cell.textContent), ['0', '15']);
   assert.deepEqual(Array.from(tables[1]!.rows[1]!.cells).slice(-2).map(cell => cell.textContent), ['—', '—']);
@@ -895,4 +895,19 @@ test('a coordinator delivery plan is recorded as service work in the conversatio
   assert.match(root.querySelector('.task-model')!.textContent!, /Coordinator/);
   assert.match(root.querySelector('#task-detail .detail-meta')!.textContent!, /MotoreCoordinatorAccount—/);
   assert.match(root.querySelector('[data-activity-node="models"]')!.textContent!, /Nessuna inferenza/);
+});
+
+test('a revoked checkpoint cannot reopen its dialog from a late response', async t => {
+  const api = new FixtureApi();
+  const original = api.request.bind(api);
+  let finish!: (value: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  api.request = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
+    path.endsWith('/checkpoint') ? await pending as T : original<T>(method, path, body);
+  const { root, click, flush } = await setup(t, api);
+  click('#context-info');
+  api.emit({ projectId: 'p1', data: { knowledgeChanged: true } });
+  finish({ revision: 1, messageRefs: [], objective: 'withdrawn objective' });
+  await flush();
+  assert.equal(root.querySelector('dialog'), null);
 });

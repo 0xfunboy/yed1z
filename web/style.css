@@ -4658,3 +4658,18 @@ textarea,
 .delivery-file small { color: var(--muted); font-size: 11px; }
 .delivery-files .icon-button { flex: none; }
 .thread-deliveries summary { cursor: pointer; color: var(--cyan); margin-top: 7px; font-size: 12px; }
+
+/* Capability proofs and recovery use the same HUD surfaces as chat and fleet. */
+.connection-readiness { margin: 12px 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.connection-readiness summary { padding: 12px; cursor: pointer; color: var(--cyan); font: 11px/1.6 var(--mono); }
+.readiness-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 11px; }
+.readiness-check > small { grid-column: 1 / -1; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
+.readiness-check > span { color: var(--muted); }
+.readiness-check[data-state=verified] > span { color: var(--lime); }
+.readiness-check[data-state=failed] > span { color: var(--red); }
+.readiness-check[data-state=unavailable] > span { color: var(--amber); }
+.readiness-label { display: block; color: var(--muted); font: 10px/1.6 var(--mono); }
+.context-manifest, .lifecycle-card { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-left: 2px solid var(--cyan); background: var(--panel); overflow-wrap: anywhere; }
+.context-manifest > *, .lifecycle-card > * { margin-bottom: 8px; }
+.context-manifest pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.7 var(--mono); color: var(--muted); }
+@media (max-width: 420px) { .readiness-check { grid-template-columns: minmax(0, 1fr); } .readiness-check > small { grid-column: 1; } }

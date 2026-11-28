@@ -78,7 +78,7 @@ test('guided Antigravity code remains in the host and reaches only the chosen lo
   assert.equal(response.ok,true);assert.deepEqual(body,{operationId:'login-id',code:'fixture-google-code'});assert.doesNotMatch(JSON.stringify(h.posts),/fixture-google-code/);
 });
 
-test('host permits PUT for scoped account delegates only',async t=>{
+test('host scopes account delegate PUT and rejects arbitrary project replacement',async t=>{
   const h=await host(t);let method='',target='',body:Record<string,unknown>={};
   const endpoint=await server(t,(req,res)=>{method=req.method??'';target=req.url??'';let raw='';req.on('data',chunk=>{raw+=chunk;});req.on('end',()=>{body=JSON.parse(raw);res.end('{}');});});
   h.connect(endpoint);
@@ -86,6 +86,23 @@ test('host permits PUT for scoped account delegates only',async t=>{
   assert.equal(permitted.ok,true);assert.equal(method,'PUT');assert.equal(target,'/api/accounts/acc-fixture/delegates');assert.deepEqual(body,{userIds:['u2'],shared:false});
   const denied=await h.send({type:'api',id:'wrong-put',method:'PUT',path:'/api/projects/p1',body:{name:'Denied'}});
   assert.equal(denied.ok,false);assert.equal(target,'/api/accounts/acc-fixture/delegates');
+});
+
+test('host forwards RC2 draft and checkpoint CAS while untrusted workspaces permit navigation only',async t=>{
+  const h=await host(t);const calls:Array<{method:string;path:string;body:unknown}>=[];
+  const endpoint=await server(t,(req,res)=>{let raw='';req.on('data',chunk=>{raw+=chunk;});req.on('end',()=>{assert.equal(req.headers.authorization,'Bearer host-private-key');calls.push({method:req.method!,path:req.url!,body:JSON.parse(raw)});res.setHeader('Content-Type','application/json');res.end('{"revision":2}');});});
+  h.connect(endpoint);
+  const draft={text:'Preserva la RC precedente',attachmentIds:[],routeId:'qwen',expectedRevision:1};
+  const saved=await h.send({type:'api',id:'draft',method:'PUT',path:'/api/projects/p1/drafts/new',body:draft});
+  assert.equal(saved.ok,true);assert.deepEqual(calls.at(-1),{method:'PUT',path:'/api/projects/p1/drafts/new',body:draft});
+  const checkpoint={objective:'Consegna RC2',constraints:['RC1 invariata'],expectedRevision:1};
+  const kept=await h.send({type:'api',id:'checkpoint',method:'PUT',path:'/api/conversations/c1/checkpoint',body:checkpoint});
+  assert.equal(kept.ok,true);assert.deepEqual(calls.at(-1),{method:'PUT',path:'/api/conversations/c1/checkpoint',body:checkpoint});
+  const arbitrary=await h.send({type:'api',id:'wrong-draft-path',method:'PUT',path:'/api/projects/p1/drafts/new/execute',body:{}});assert.equal(arbitrary.ok,false);assert.equal(calls.length,2);
+  h.vscode.workspace.isTrusted=false;
+  const denied=await h.send({type:'api',id:'untrusted-draft',method:'PUT',path:'/api/projects/p1/drafts/new',body:draft});assert.equal(denied.ok,false);assert.equal(calls.length,2);
+  const position=await h.send({type:'api',id:'position',method:'PATCH',path:'/api/me/position',body:{projectId:'p1',view:'journey'}});assert.equal(position.ok,true);assert.equal(calls.length,3);
+  assert.doesNotMatch(JSON.stringify(h.posts),/host-private-key/);
 });
 
 

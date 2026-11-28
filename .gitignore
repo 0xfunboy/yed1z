@@ -9,3 +9,13 @@ data/
 .DS_Store
 coverage/
 
+
+__pycache__/
+*.pyc
+release/evidence/
+release/manifest.json
+release/SHA256SUMS
+release/source.bundle
+release/changes-from-rc1.patch
+.yed1z-build-dir
+release/candidate/

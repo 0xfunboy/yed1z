@@ -1,0 +1,84 @@
+import type { ConversationDraft } from '../src/session-types.ts';
+import type { ClientApi } from './api.ts';
+
+export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId'>;
+const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId });
+const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+
+/** Per-conversation optimistic concurrency. Never replace another client's unsent text silently. */
+export class DraftSync {
+  readonly api: ClientApi;
+  readonly changed: (key: string, draft: DraftContent) => void;
+  readonly conflict: (key: string, remote: ConversationDraft) => void;
+  private values = new Map<string, DraftContent>();
+  private revisions = new Map<string, number>();
+  private dirty = new Set<string>();
+  private conflicts = new Set<string>();
+  private pending = new Map<string, Promise<void>>();
+  private disposed = false;
+  constructor(api: ClientApi, changed: (key: string, draft: DraftContent) => void, conflict: (key: string, remote: ConversationDraft) => void) {
+    this.api = api; this.changed = changed; this.conflict = conflict;
+  }
+  private path(key: string): string { const [project, conversation] = key.split('/'); return `/api/projects/${encodeURIComponent(project!)}/drafts/${encodeURIComponent(conversation!)}`; }
+  async load(key: string): Promise<void> {
+    if (this.revisions.has(key) || this.disposed) return;
+    try {
+      const remote = await this.api.request<ConversationDraft>('GET', this.path(key));
+      if (this.disposed || this.revisions.has(key) || !remote || !Number.isInteger(remote.revision)) return;
+      this.revisions.set(key, remote.revision);
+      const local = this.values.get(key);
+      if (this.dirty.has(key) && local && !same(local, remote)) {
+        if (remote.text || remote.attachmentIds.length) { this.conflicts.add(key); this.conflict(key, remote); }
+        return;
+      }
+      this.values.set(key, content(remote)); this.changed(key, remote);
+    } catch { /* Keep the local draft available while offline. */ }
+  }
+  change(key: string, draft: DraftContent): void {
+    if (!same(this.values.get(key) ?? { text: '', attachmentIds: [], routeId: '' }, draft)) {
+      this.values.set(key, structuredClone(draft)); this.dirty.add(key);
+    }
+  }
+  async save(key: string): Promise<void> {
+    if (this.disposed || this.conflicts.has(key)) return;
+    const previous = this.pending.get(key); if (previous) { await previous; return this.save(key); }
+    if (!this.dirty.has(key)) return;
+    const work = this.write(key); this.pending.set(key, work);
+    try { await work; } finally { this.pending.delete(key); }
+  }
+  private async write(key: string): Promise<void> {
+    await this.load(key);
+    if (this.disposed || this.conflicts.has(key) || !this.revisions.has(key)) return;
+    const sent = this.values.get(key); if (!sent) return;
+    try {
+      const remote = await this.api.request<ConversationDraft>('PUT', this.path(key), { ...sent, expectedRevision: this.revisions.get(key) });
+      if (this.disposed || !remote || !Number.isInteger(remote.revision)) return;
+      this.revisions.set(key, remote.revision);
+      if (same(this.values.get(key)!, sent)) this.dirty.delete(key);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'DRAFT_CONFLICT') {
+        this.conflicts.add(key);
+        try { const remote = await this.api.request<ConversationDraft>('GET', this.path(key)); if (!this.disposed) this.conflict(key, remote); } catch { /* Retry on explicit recovery. */ }
+      }
+    }
+  }
+  async resolve(key: string, remote: ConversationDraft, useLocal: boolean): Promise<void> {
+    this.revisions.set(key, remote.revision); this.conflicts.delete(key);
+    if (useLocal) { this.dirty.add(key); await this.save(key); }
+    else { this.values.set(key, content(remote)); this.dirty.delete(key); this.changed(key, remote); }
+  }
+  /** Consume only the draft actually sent. A newer local edit or remote CAS
+   * conflict survives, even if the user navigated while the request ran. */
+  async consume(key: string, sent: DraftContent): Promise<void> {
+    await this.pending.get(key);
+    if (this.disposed || this.conflicts.has(key)) return;
+    await this.load(key);
+    if (this.disposed || this.conflicts.has(key)) return;
+    const current = this.values.get(key);
+    if (!current || !same(current, sent)) return;
+    const empty = { text: '', attachmentIds: [], routeId: current.routeId };
+    this.values.set(key, empty); this.dirty.add(key); this.changed(key, empty);
+    await this.save(key);
+  }
+  dispose(): void { this.disposed = true; this.values.clear(); this.dirty.clear(); this.conflicts.clear(); this.revisions.clear(); }
+}

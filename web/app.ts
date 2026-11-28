@@ -1,4 +1,4 @@
-import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation, Telemetry } from '../src/contracts.ts';
+import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation, Telemetry } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi } from './api.ts';
 import { renderMarkdown } from './markdown.ts';
 import { downloadFilename } from './download.ts';
@@ -8,6 +8,12 @@ import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Languag
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
+import { DraftSync } from './drafts.ts';
+import { readinessLabel, readinessElement } from './readiness.ts';
+import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
+import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
+import type { RouteReadiness } from '../src/connection-types.ts';
+import type { LifecycleOperation } from '../src/lifecycle-journal.ts';
 import type { RequestedMode, RoutingPreferences } from '../src/contracts.ts';
 
 type View = 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases';
@@ -15,7 +21,7 @@ type ElementTag = keyof HTMLElementTagNameMap;
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
-interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
+interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; connectionChecks?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
 const labels: Record<string, string> = { queued: 'In coda', planning: 'Pianificazione', executing: 'In esecuzione', reviewing: 'Revisione', verifying: 'Verifica', awaiting_release: 'Pronto al rilascio', deploying: 'Rilascio in corso', succeeded: 'Completato', failed: 'Errore', paused: 'In pausa', cancelled: 'Annullato', interrupted: 'Interrotto', blocked: 'Bloccato', running: 'Al lavoro', online: 'Online', offline: 'Offline', stale: 'Dato non recente', unknown: 'Non rilevato', ready: 'Disponibile', cooldown: 'In attesa quota', approved: 'Approvata', candidate: 'Da confermare', retired: 'Archiviata', pending: 'Da approvare', denied: 'Negata', expired: 'Scaduta' };
 const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'Sviluppatore', researcher: 'Ricercatore', reviewer: 'Revisore', tester: 'Verificatore', release: 'Release', admin: 'Amministratore', operator: 'Operatore', member: 'Membro', viewer: 'Osservatore' };
 const paths: Record<string, string> = { grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', activity: 'M2 12h4l3-8 5 16 3-8h5', layers: 'm12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6', plug: 'M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', rocket: 'M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01', plus: 'M12 5v14M5 12h14', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5', moon: 'M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z', close: 'm6 6 12 12M6 18 18 6', menu: 'M4 6h16M4 12h16M4 18h16', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6M12 9v12', arrow: 'M5 12h14m-6-6 6 6-6 6', refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16', server: 'M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6', chip: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', cloud: 'M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8', code: 'm8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', check: 'm5 12 4 4L19 6', checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12', file: 'M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6', upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5', download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5', search: 'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', logout: 'M9 3H3v18h6M9 12h13m-4-4 4 4-4 4', paperclip: 'm8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9', pause: 'M7 4v16M17 4v16', play: 'm6 3 15 9-15 9z', stop: 'M5 5h14v14H5z', edit: 'm15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7', info: 'M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z', terminal: 'm4 5 6 7-6 7M12 19h8', share: 'M6 12h12M12 6v12M6 3h.01M18 3h.01', shield: 'm12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6', appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18' };
@@ -51,6 +57,11 @@ export class ControlRoom {
   private deliveryState?: DeliveryState;
   private deliveriesExpanded = false;
   private drafts = new Map<string, { text: string; attachmentIds: string[]; routeId: string }>();
+  private draftSync?: DraftSync;
+  private draftTimer?: ReturnType<typeof setTimeout>;
+  private draftTimerKey?: string;
+  private draftConflicts = new Map<string, ConversationDraft>();
+  private remotePosition?: WorkspacePosition;
   private disposers: Array<() => void> = [];
   private subscription?: () => void;
   private refreshTimer?: ReturnType<typeof setTimeout>;
@@ -63,6 +74,11 @@ export class ControlRoom {
   private searchResults?: { projectId: string; value: KnowledgeSearchResult };
   private sourceDialog?: HTMLDialogElement;
   private knowledgeEpoch = 0;
+  private historicRuns = new Map<string, Run>();
+  private historicEvidence = new Map<string, Evidence>();
+  private historyCursor?: string | null;
+  private historyLoading = false;
+  private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
   private autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private accountLoginDialog?: HTMLDialogElement;
@@ -206,7 +222,7 @@ export class ControlRoom {
     this.disposers.push(() => this.win.removeEventListener('storage', storage));
     this.q('#composer').addEventListener('submit', event => { event.preventDefault(); void this.send(); });
     this.q<HTMLTextAreaElement>('#message-input').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.q<HTMLFormElement>('#composer').requestSubmit(); } });
-    this.q('#message-input').addEventListener('input', () => this.updateComposer());
+    this.q('#message-input').addEventListener('input', () => { this.updateComposer(); this.saveDraft(); });
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
@@ -216,13 +232,15 @@ export class ControlRoom {
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
     this.q('#mission-settings').addEventListener('click', () => this.autonomyDialog());
-    this.q('#context-info').addEventListener('click', () => { const task = this.currentRun?.tasks.findLast(item => item.context); if (task?.context) this.contextDialog(task.context); else this.toast(this.t('Il contesto sarà visibile dopo la prima chiamata a un agente.')); });
+    this.q('#context-info').addEventListener('click', () => { const task = this.currentRun?.tasks.findLast(item => item.context); if (task?.context) this.contextDialog(task.context); else void this.checkpointDialog().catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#export-conversation').addEventListener('click', () => { if (this.conversation) void this.downloadJson(`${safeFilename(this.conversation.title)}.json`, this.conversation).catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#user-action').addEventListener('click', () => { if (this.api.native) this.api.configure?.(); else if (this.data?.user.id === 'guest') this.showLogin(); else void this.logout(); });
     this.q('#guest-login-btn').addEventListener('click', () => this.showLogin());
     this.q('#mobile-menu').addEventListener('click', () => { this.q('#shell').classList.toggle('sidebar-open'); this.syncNavigation(); if (this.q('#shell').classList.contains('sidebar-open')) this.q<HTMLElement>('.sidebar [aria-current="page"]').focus(); });
     this.q('#sidebar-backdrop').addEventListener('click', () => { this.q('#shell').classList.remove('sidebar-open'); this.syncNavigation(); });
     const resize = () => this.syncNavigation(); this.win.addEventListener('resize', resize); this.disposers.push(() => this.win.removeEventListener('resize', resize));
+    const focused = () => { if (this.data && !this.disposed) void this.refresh(); };
+    this.win.addEventListener('focus', focused); this.disposers.push(() => this.win.removeEventListener('focus', focused));
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open') && !this.root.querySelector('dialog[open]')) { event.preventDefault(); this.q('#shell').classList.remove('sidebar-open'); this.syncNavigation(); } };
     this.document.addEventListener('keydown', escape); this.disposers.push(() => this.document.removeEventListener('keydown', escape));
     this.q('#show-team').addEventListener('click', () => { this.setView('control'); this.q('#shell').classList.toggle('team-open'); });
@@ -249,7 +267,7 @@ export class ControlRoom {
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
   private provider(id?: string): Provider | undefined { return this.data?.providers.find(item => item.id === id); }
-  private usableRoute(route: ModelRoute, _writeRole = false): boolean { const kind = this.provider(route.providerId)?.kind; return route.enabled && !(route.capabilities.includes('embedding') && !route.capabilities.includes('chat')) && (this.operator || !['codex', 'antigravity'].includes(kind ?? '')); }
+  private usableRoute(route: ModelRoute, writeRole = false): boolean { const kind = this.provider(route.providerId)?.kind; return (kind !== 'antigravity' || writeRole) && route.enabled && !(route.capabilities.includes('embedding') && !route.capabilities.includes('chat')) && (this.operator || !['codex', 'antigravity'].includes(kind ?? '')); }
   private routeCompatible(route: ModelRoute): boolean {
     const kind = this.provider(route.providerId)?.kind;
     return !['codex', 'antigravity'].includes(kind ?? '') || this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true;
@@ -397,6 +415,9 @@ export class ControlRoom {
     const strategy = this.select([{ value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Attendi il modello selezionato') }], initial.strategy);
     strategy.setAttribute('aria-label', this.t('Instradamento quando il modello è occupato'));
     wrapper.append(this.field(this.t('Comportamento'), strategy));
+    const optimization = this.select([{ value: 'ordered', label: this.t('Ordine delle alternative') }, { value: 'least-cost', label: this.t('Costo stimato minore') }, { value: 'fastest', label: this.t('Caricamento e generazione più rapidi') }], initial.optimization ?? 'ordered');
+    const quality = this.input('number', initial.minimumQualityTier?.toString() ?? '', this.t('Nessun minimo')); quality.min = '0'; quality.max = '10'; quality.step = '1';
+    wrapper.append(this.field(this.t('Fra le rotte libere'), optimization, this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')), this.field(this.t('Livello minimo del modello, 0–10'), quality, this.t('Livello assegnato dall’operatore. Non viene dedotto dal nome del modello.')));
     const wait = this.input('number', initial.maxWaitMs === undefined ? '' : String(initial.maxWaitMs / 1000), this.t('Automatico'));
     wait.min = '0'; wait.max = '120'; wait.step = '0.001';
     wrapper.append(this.field(this.t('Attesa massima (secondi)'), wait, this.t('Vuoto usa il limite della modalità. Zero prova la disponibilità immediata.')));
@@ -409,10 +430,11 @@ export class ControlRoom {
     wrapper.append(this.el('p', 'field-label', this.t('Alternative autorizzate')), choices, help);
     const update = () => {
       choices.hidden = strategy.value === 'pinned';
-      if (!wait.validity.valid) return;
-      onChange({ strategy: strategy.value as RoutingPreferences['strategy'], fallbackRouteIds: Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), ...(wait.value === '' ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1000) }) });
+      optimization.disabled = strategy.value === 'pinned';
+      if (!wait.validity.valid || !quality.validity.valid) return;
+      onChange({ ...initial, optimization: optimization.value as RoutingPreferences['optimization'], minimumQualityTier: quality.value ? quality.valueAsNumber : undefined, strategy: strategy.value as RoutingPreferences['strategy'], fallbackRouteIds: Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), ...(wait.value === '' ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1000) }) });
     };
-    strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); choices.hidden = strategy.value === 'pinned'; return wrapper;
+    optimization.addEventListener('change', update); quality.addEventListener('input', update); strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); choices.hidden = strategy.value === 'pinned'; return wrapper;
   }
 
   private routingDialog(): void {
@@ -435,12 +457,35 @@ export class ControlRoom {
       try {
         const data = await this.api.request<Bootstrap>('GET', '/api/bootstrap');
         if (this.disposed || epoch !== this.identityEpoch) return;
-        const previousUser = this.data?.user.id; const wasGuest = previousUser === 'guest'; this.data = data;
+        const previousUser = this.data?.user.id; const wasGuest = previousUser === 'guest';
+        if (previousUser && previousUser !== data.user.id) {
+          // Cookie credentials can change in another tab. Invalidate pending
+          // callbacks and all private state before fetching the new identity.
+          this.clearPrivateView();
+          await this.refresh(true);
+          return;
+        }
+        const allowedProjects = new Set(data.projects.map(project => project.id)), allowedConversations = new Set(data.conversations.map(conversation => conversation.id));
+        for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
+        for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
+        data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map(run => [run.id, run])).values()];
+        data.evidence = [...new Map([...this.historicEvidence.values(), ...data.evidence].map(evidence => [evidence.id, evidence])).values()];
+        if (this.historyCursor === undefined) this.historyCursor = data.history?.runs.nextCursor;
+        this.data = data;
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
         if (wasGuest && data.user.id !== 'guest') { this.view = 'control'; this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat'; }
-        if (previousUser !== data.user.id && data.user.id !== 'guest') this.restorePosition();
+        if (previousUser !== data.user.id && data.user.id !== 'guest') {
+          this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat';
+          try { this.remotePosition = await this.api.request<WorkspacePosition | undefined>('GET', '/api/me/position'); } catch { this.remotePosition = undefined; }
+          if (this.disposed || epoch !== this.identityEpoch) return;
+          this.initDraftSync(); this.restorePosition();
+        }
+        if (this.runId && !data.runs.some(run => run.id === this.runId)) {
+          try { const run = await this.api.request<Run>('GET', `/api/runs/${encodeURIComponent(this.runId)}`); if (run?.id && !this.disposed && epoch === this.identityEpoch) { data.runs.push(run); this.historicRuns.set(run.id, run); } } catch { /* Access revoked or old deep link. */ }
+        }
         if (!data.projects.some(item => item.id === this.projectId)) this.projectId = data.projects[0]?.id ?? '';
         this.chooseConversation();
+        if (previousUser !== data.user.id && data.user.id !== 'guest') this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
         if (!this.shortcutProvider && !data.models.some(item => item.id === this.routeId && this.usableRoute(item))) { const suggested = this.conversation?.routeId ?? this.project?.routes.primary; this.routeId = data.models.find(item => item.id === suggested && this.usableRoute(item))?.id ?? data.models.find(item => this.usableRoute(item))?.id ?? ''; }
         this.loginDialog?.close(); this.loginDialog = undefined;
@@ -449,7 +494,7 @@ export class ControlRoom {
         }
         this.render();
         this.loadJournalIfVisible();
-        if (!this.subscription) this.subscription = this.api.subscribe(event => this.onEvent(event), connected => { this.connected = connected; this.renderConnection(); if (!connected) this.scheduleRefresh(); });
+        if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; this.connected = connected; this.renderConnection(); if (!connected) this.scheduleRefresh(); });
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
       } catch (error) {
@@ -474,17 +519,25 @@ export class ControlRoom {
     try {
       this.win.localStorage.setItem(`yed1z.position.${this.host?.endpoint ?? 'web'}.${userId}`, JSON.stringify({ project: this.projectId, conversation: this.conversationId, run: this.runId, view: this.view }));
     } catch { /* Private browsers may deny storage. */ }
+    if (this.projectId) void this.api.request('PATCH', '/api/me/position', {
+      projectId: this.projectId, conversationId: this.conversationId || undefined, runId: this.runId || undefined,
+      taskId: this.runId ? this.taskId || undefined : undefined, view: this.view
+    }).catch(() => { /* Navigation remains available locally while offline. */ });
   }
 
   private restorePosition(): void {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
     let previous: Record<string, unknown> = {};
     try { previous = JSON.parse(this.win.localStorage.getItem(`yed1z.position.${this.host?.endpoint ?? 'web'}.${this.data!.user.id}`) ?? '{}') ?? {}; } catch { /* Ignore stale or inaccessible preferences. */ }
-    const position = hash.has('project') ? Object.fromEntries(hash) : previous;
+    const remote = this.remotePosition;
+    const position = hash.has('project') ? Object.fromEntries(hash) : remote?.projectId ? {
+      project: remote.projectId, conversation: remote.conversationId, run: remote.runId, task: remote.taskId, view: remote.view
+    } : previous;
     if (typeof position.project === 'string' && this.data!.projects.some(project => project.id === position.project)) {
       this.projectId = position.project;
       this.conversationId = typeof position.conversation === 'string' ? position.conversation : '';
       this.runId = typeof position.run === 'string' ? position.run : '';
+      this.taskId = typeof position.task === 'string' ? position.task : '';
       const views: View[] = ['control', 'journey', 'infrastructure', 'knowledge', 'connections', 'releases'];
       if (views.some(view => view === position.view)) this.view = position.view as View;
     }
@@ -510,7 +563,7 @@ export class ControlRoom {
     // A shortcut cannot grant access to the project named in its URL.
     if (this.data?.user.id === 'guest') { this.showLogin(); return; }
     if (hash.has('project') && !this.data?.projects.some(project => project.id === hash.get('project'))) {
-      this.setView('connections');
+      this.setView('connections', false);
       this.showBanner(this.t('Il progetto del collegamento non è disponibile per questo account.'), true);
       return;
     }
@@ -519,13 +572,13 @@ export class ControlRoom {
     }
     for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
     if (view === 'connections' || view === 'usage') {
-      this.setView('connections');
+      this.setView('connections', false);
       if (view === 'usage') void this.usageDialog();
       return;
     }
     this.shortcutProvider = provider;
     this.shortcutModel = hash.get('model') ?? '';
-    this.setView('control');
+    this.setView('control', false);
     const routes = this.shortcutRoutes(provider);
     const specified = hash.get('route');
     const selected = specified ? routes.find(route => route.id === specified) : routes.length === 1 ? routes[0] : undefined;
@@ -570,6 +623,7 @@ export class ControlRoom {
     }
     if (this.runId !== run.id) { this.taskId = ''; this.journeyEventId = undefined; }
     this.runId = run.id;
+    void this.loadEvidence(run.id);
     this.setView(view);
     this.render();
     if (view === 'control') this.q('#shell').classList.add('team-open');
@@ -582,6 +636,7 @@ export class ControlRoom {
       this.knowledgeEpoch++;
       this.searchResults = undefined;
       this.sourceDialog?.close();
+      for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog.context-source[open]')) dialog.close();
       if (this.view === 'knowledge') this.renderPage();
     }
     if ((event.type === 'telemetry' || event.type === 'routing.updated') && this.data && event.data) {
@@ -991,7 +1046,7 @@ export class ControlRoom {
       const choices = this.shortcutRoutes(this.shortcutProvider);
       if (!choices.some(choice => choice.id === this.routeId)) {
         if (choices.length) return {text: this.t('Scegli il modello e l’account per questo collegamento.'), label: this.t('Scegli modello e account'), action: () => this.modelDialog(undefined, undefined, this.shortcutProvider)};
-        return {text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t('Apri Modelli e account'), action: () => this.setView('connections')};
+        return {text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t('Apri Modelli e account'), action: () => this.setView('connections', false)};
       }
     }
     if (intent.kind === 'service' || guide) return;
@@ -1187,10 +1242,10 @@ export class ControlRoom {
   }
 
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
-  private setView(view: View): void {
+  private setView(view: View, savePosition = true): void {
     this.view = view;
     this.q('#shell').classList.remove('sidebar-open');
-    this.syncNavigation(); this.syncView(); this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
+    this.syncNavigation(); this.syncView(); if (savePosition) this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Modelli e account'), releases: this.t('Consegne e rilasci') };
@@ -1277,6 +1332,8 @@ export class ControlRoom {
       }
       index.append(section);
     }
+    if (this.data.history) index.append(this.el('p', 'fine-print', this.t`${this.data.runs.length} attività caricate · ${this.data.history.runs.total} nello storico personale`));
+    if (this.historyCursor) index.append(this.button(this.historyLoading ? this.t('Caricamento…') : this.t('Carica attività precedenti'), () => this.loadHistory(), { className: 'button small full', disabled: this.historyLoading }));
     if (index.childElementCount === 1) index.append(this.el('p', 'empty', query ? this.t('Nessun risultato.') : this.t('Le conversazioni e le missioni del progetto appariranno qui.')));
     const inspect = this.el('section', 'journey-main'); inspect.setAttribute('aria-label', this.t('Dettaglio del percorso'));
     if (activeRun) this.renderJourneyRun(inspect, activeRun);
@@ -1284,10 +1341,75 @@ export class ControlRoom {
     columns.append(index, inspect); page.append(columns);
   }
 
+  private async loadHistory(): Promise<void> {
+    if (!this.historyCursor || this.historyLoading) return;
+    this.historyLoading = true; const epoch = this.identityEpoch;
+    try {
+      const page = await this.api.request<HistoryPage<Run>>('GET', `/api/runs?limit=200&cursor=${encodeURIComponent(this.historyCursor)}`);
+      if (!this.data || epoch !== this.identityEpoch) return;
+      for (const run of page.items) this.historicRuns.set(run.id, run);
+      this.data.runs = [...new Map([...this.data.runs, ...page.items].map(run => [run.id, run])).values()];
+      this.historyCursor = page.nextCursor;
+    } catch (error) { if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true); }
+    finally { if (!this.disposed && epoch === this.identityEpoch) { this.historyLoading = false; this.renderPage(); } }
+  }
+  private async loadEvidence(runId: string, cursor?: string): Promise<void> {
+    const epoch = this.identityEpoch;
+    try {
+      const page = await this.api.request<HistoryPage<Evidence>>('GET', `/api/evidence?runId=${encodeURIComponent(runId)}&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+      if (!this.data || epoch !== this.identityEpoch || !page?.items) return;
+      for (const evidence of page.items) this.historicEvidence.set(evidence.id, evidence);
+      this.data.evidence = [...new Map([...this.data.evidence, ...page.items].map(evidence => [evidence.id, evidence])).values()];
+      this.evidencePages.set(runId, { nextCursor: page.nextCursor, total: page.total });
+      if (this.view === 'journey' && this.currentRun?.id === runId) this.renderPage();
+    } catch (error) { if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true); }
+  }
+  private contextStillVisible(conversationId: string): () => boolean {
+    const identity = this.identityEpoch, knowledge = this.knowledgeEpoch;
+    return () => !this.disposed && this.identityEpoch === identity && this.knowledgeEpoch === knowledge && this.conversationId === conversationId;
+  }
+  private async manifestsDialog(run: Run): Promise<void> {
+    const current = this.contextStillVisible(run.conversationId);
+    const manifests = await this.api.request<ContextManifest[]>('GET', `/api/runs/${encodeURIComponent(run.id)}/context`);
+    if (!current()) return;
+    const { body } = this.modal(this.t('Contesto passato a ogni modello'), this.t('Ogni tentativo conserva la sua versione, la scelta di routing e il digest del prompt.'), 'context-source');
+    if (!manifests?.length) { body.append(this.el('p', 'empty', this.t('Nessun manifest registrato per questa missione precedente.'))); return; }
+    for (const manifest of manifests) {
+      const details = this.el('details', 'context-manifest');
+      details.append(this.el('summary', '', `${this.route(manifest.routeId)?.label ?? manifest.routeId} · ${this.dateTime(manifest.createdAt)}`), this.el('code', 'release-digest', manifest.promptDigest), this.contextElement(manifest.report));
+      if (manifest.routing) details.append(this.el('p', 'fine-print', manifest.routing.reason));
+      body.append(details);
+    }
+    body.append(this.button(this.t('Scarica manifest'), () => this.downloadJson(`contesti-${run.id}.json`, manifests), { className: 'button subtle', icon: 'download' }));
+  }
+
+  private async checkpointDialog(): Promise<void> {
+    if (!this.conversationId) return;
+    const conversationId = this.conversationId;
+    const current = this.contextStillVisible(conversationId);
+    const checkpoint = await this.api.request<ContextCheckpoint | null>('GET', `/api/conversations/${encodeURIComponent(conversationId)}/checkpoint`);
+    if (!current()) return;
+    const { dialog, body } = this.modal(this.t('Stato del lavoro'), this.t('Resta associato a questa conversazione e alle sue fonti quando cambi modello, account o interfaccia.'), 'context-source');
+    if (checkpoint) body.append(this.el('p', 'fine-print', this.t`Revisione ${checkpoint.revision} · ${checkpoint.messageRefs.length} messaggi con provenienza · ${checkpoint.method === 'extractive' ? this.t('Intenti originali, senza sintesi inventate') : this.t('Obiettivo e decisioni confermati')}`));
+    const form = this.el('form'), objective = this.el('textarea'); objective.rows = 3; objective.value = checkpoint?.objective ?? '';
+    const fields = Object.fromEntries((['constraints', 'decisions', 'superseded', 'openWork'] as const).map(key => { const area = this.el('textarea'); area.rows = 3; area.value = checkpoint?.[key].join('\n') ?? ''; return [key, area]; })) as Record<'constraints' | 'decisions' | 'superseded' | 'openWork', HTMLTextAreaElement>;
+    form.append(this.field(this.t('Obiettivo attuale'), objective), this.field(this.t('Vincoli correnti, uno per riga'), fields.constraints), this.field(this.t('Decisioni'), fields.decisions), this.field(this.t('Decisioni superate'), fields.superseded), this.field(this.t('Lavoro aperto'), fields.openWork));
+    if (this.canWrite) {
+      const error = this.el('p', 'form-error'); error.hidden = true;
+      const save = this.el('button', 'button primary', this.t('Salva stato del lavoro')); save.type = 'submit'; form.append(error, save);
+      form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(save, error, async () => {
+        await this.api.request('PUT', `/api/conversations/${encodeURIComponent(conversationId)}/checkpoint`, { objective: objective.value, ...Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.split('\n').map(value => value.trim()).filter(Boolean)])), expectedRevision: checkpoint?.revision ?? 0, sourceRefs: checkpoint?.sourceRefs ?? [] });
+        dialog.close(); this.toast(this.t('Stato del lavoro salvato con provenienza.'));
+      }); });
+    } else { objective.readOnly = true; for (const field of Object.values(fields)) field.readOnly = true; }
+    body.append(form);
+  }
+
   private renderJourneyRun(inspect: HTMLElement, run: Run): void {
     const head = this.el('div', 'journey-run-heading'); head.append(this.el('h3', '', run.goal), this.pill(run.status));
     const buttons = this.el('div', 'row');
     buttons.append(this.button(this.t('Apri conversazione'), () => this.openRun(run, 'control'), { icon: 'arrow', className: 'button small' }), this.button(this.t('Copia collegamento'), () => this.runLink(run), { icon: 'share', className: 'button small subtle' }));
+    buttons.append(this.button(this.t('Dossier consegna'), async () => { const current = this.contextStillVisible(run.conversationId); const dossier = await this.api.request('GET', `/api/runs/${encodeURIComponent(run.id)}/dossier`); if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier); }, { className: 'button small subtle', icon: 'download' }), this.button(this.t('Contesti dei tentativi'), () => this.manifestsDialog(run), { className: 'button small subtle', icon: 'layers' }));
     inspect.append(head, buttons);
     const thread = this.conversation;
     const source = thread?.messages.find(message => message.id === run.sourceMessageId || message.role === 'user' && message.runId === run.id);
@@ -1328,7 +1450,12 @@ export class ControlRoom {
       }
     }
     for (const file of this.data?.artifacts.filter(item => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) inspect.append(this.button(file.name, () => this.openArtifact(file.id), { icon: 'file', className: 'text-button journey-artifact' }));
-    if (!selected) { this.renderWorktree(inspect, run); this.renderRunOperations(inspect, run); }
+    if (!selected) {
+      const page = this.evidencePages.get(run.id);
+      if (!page || page.nextCursor) inspect.append(this.button(page ? this.t('Carica altre prove') : this.t('Carica tutte le prove della missione'), () => this.loadEvidence(run.id, page?.nextCursor ?? undefined), { className: 'button small subtle' }));
+      if (run.verification?.artifactDigest) inspect.append(this.el('p', 'fine-print release-digest', this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
+      this.renderWorktree(inspect, run); this.renderRunOperations(inspect, run);
+    }
   }
 
   private renderWorktree(parent: HTMLElement, run: Run): void {
@@ -1344,16 +1471,15 @@ export class ControlRoom {
       for (const file of worktree.changedFiles) { const item = this.el('li'); item.append(this.el('code', '', file)); files.append(item); }
       details.append(files); box.append(details);
     }
-    const promotion = run.operations?.some(operation => operation.kind === 'promotion' && operation.state === 'uncertain');
-    const cleanup = run.operations?.some(operation => operation.kind === 'cleanup' && operation.state === 'uncertain');
-    if ((worktree.state === 'verified' || promotion && worktree.state === 'promoted') && run.verification && this.operator) {
+    const uncertain = run.operations?.some(operation => operation.state === 'uncertain');
+    if (!uncertain && worktree.state === 'verified' && run.verification && this.operator) {
       const verificationDigest = run.verification.digest;
-      box.append(this.button(promotion ? this.t('Verifica promozione Git') : this.t('Promuovi candidato'), () => this.confirm(this.t('Pubblica il candidato Git?'), this.t('Crea un ramo gestito a partire dal candidato verificato.'), async () => {
+      box.append(this.button(this.t('Promuovi candidato'), () => this.confirm(this.t('Pubblica il candidato Git?'), this.t('Crea un ramo gestito a partire dal candidato verificato.'), async () => {
         await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/promote`, { verificationDigest }); await this.refresh();
       }), { className: 'button small primary', icon: 'check' }));
     }
-    if ((worktree.state === 'promoted' || cleanup && worktree.state === 'removed') && closedRunStatuses.has(run.status) && this.operator) {
-      box.append(this.button(cleanup ? this.t('Verifica pulizia Git') : this.t('Rimuovi checkout temporaneo'), () => this.confirm(this.t('Rimuovi il checkout temporaneo?'), this.t('Il coordinator verifica che il checkout sia pulito prima di rimuoverlo.'), async () => {
+    if (!uncertain && worktree.state === 'promoted' && closedRunStatuses.has(run.status) && this.operator) {
+      box.append(this.button(this.t('Rimuovi checkout temporaneo'), () => this.confirm(this.t('Rimuovi il checkout temporaneo?'), this.t('Il coordinator verifica che il checkout sia pulito prima di rimuoverlo.'), async () => {
         await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/cleanup`, {}); await this.refresh();
       }), { className: 'text-button', icon: 'trash' }));
     }
@@ -1426,10 +1552,7 @@ export class ControlRoom {
         if (evidence) row.append(this.button(this.t('Apri evidenza'), () => this.textDialog(evidence.title, evidence.output), { className: 'text-button' }));
       }
       if (operation.state === 'uncertain' && this.operator) {
-        if (operation.kind === 'promotion' || operation.kind === 'cleanup') {
-          if (uncertainOnly) row.append(this.button(this.t('Apri candidato Git'), () => this.openRun(run, 'journey'), { className: 'button small subtle', icon: 'code' }));
-          else row.append(this.el('p', 'fine-print', this.t('Usa la verifica specifica nella scheda del candidato Git.')));
-        } else row.append(this.button(this.t('Registra esito verificato'), () => this.reconcileDialog(run, operation), { className: 'button small subtle', icon: 'check' }));
+        row.append(this.button(this.t('Registra esito verificato'), () => this.reconcileDialog(run, operation), { className: 'button small subtle', icon: 'check' }));
       }
       section.append(row);
     }
@@ -1442,13 +1565,14 @@ export class ControlRoom {
     const outcome = this.select([{ value: '', label: this.t('Scegli un esito') }, ...(['applied', 'not_applied', 'rolled_back'] as const).map(value => ({ value, label: this.reconciliationLabel(value) }))], '');
     outcome.required = true;
     const note = this.el('textarea'); note.required = true; note.maxLength = 4000; note.rows = 4;
+    const stopped = this.input('checkbox'); stopped.required = true;
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
     const save = this.el('button', 'button primary', this.t('Registra esito')); save.type = 'submit';
-    form.append(this.field(this.t('Esito verificato'), outcome), this.field(this.t('Evidenza osservata'), note, this.t('Indica ciò che hai controllato sul target.')), error, save); body.append(form);
+    form.append(this.field(this.t('Esito verificato'), outcome), this.field(this.t('Evidenza osservata'), note, this.t('Indica ciò che hai controllato sul target.')), this.field(this.t('Ho verificato che il vecchio esecutore sia terminato o non possa più modificare la risorsa'), stopped), error, save); body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
       void this.formAction(save, error, async () => {
-        await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim() });
+        await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
         dialog.close(); await this.refresh();
       });
     });
@@ -1487,7 +1611,7 @@ export class ControlRoom {
   private renderInfrastructure(page: HTMLElement): void {
     page.append(this.pageIntro('Cluster', this.t('Nodi, collegamenti, motori e risorse condivise.'), this.t('INFRASTRUTTURA DISTRIBUITA')));
     const actions = this.el('div', 'row cluster-actions');
-    if (this.operator) actions.append(this.button(this.t('Aggiorna telemetria'), async () => { await this.api.request('POST', '/api/telemetry/refresh', {}); await this.refresh(); }, { icon: 'refresh' }));
+    if (this.operator) actions.append(this.button(this.t('Aggiorna telemetria'), async () => { await this.api.request('POST', '/api/telemetry/refresh', {}); await this.refresh(); }, { icon: 'refresh' }), this.button(this.t('Operazioni sui modelli'), () => this.lifecycleDialog(), { icon: 'layers' }));
     if (this.data?.user.id !== 'guest') actions.append(this.button(this.t('Consumi'), () => this.usageDialog(), { icon: 'activity' }));
     for (const [label, path] of [[this.t('Dashboard hardware'), '/'], ['Fleet monitor', '/cockpit']] as const) {
       if (this.api.native && this.api.openCockpit) actions.append(this.button(label, () => this.api.openCockpit?.(path), { icon: 'activity' }));
@@ -1604,7 +1728,7 @@ export class ControlRoom {
     const input = this.input('search', this.searchQuery, this.t('Cerca una procedura, un file o una decisione…'));
     input.id = 'memory-search'; input.required = true; input.setAttribute('aria-label', this.t('Cerca nella conoscenza del progetto'));
     input.addEventListener('input', () => { this.searchQuery = input.value; });
-    const submit = this.el('button', 'button primary', this.t('Cerca')); submit.type = 'submit'; submit.disabled = !this.canWrite;
+    const submit = this.el('button', 'button primary', this.t('Cerca')); submit.type = 'submit';
     form.append(input, submit); page.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -1642,7 +1766,7 @@ export class ControlRoom {
 
   private async openKnowledgeSource(projectId: string, citation: KnowledgeCitation): Promise<void> {
     const epoch = this.identityEpoch, knowledgeEpoch = this.knowledgeEpoch;
-    const query = new URLSearchParams({ hash: citation.sourceHash });
+    const query = new URLSearchParams({ hash: citation.sourceHash, historical: 'true' });
     if (citation.revision !== undefined) query.set('revision', String(citation.revision));
     const result = await this.api.request<{ source: KnowledgeSource; content: string }>('GET', `/api/projects/${encodeURIComponent(projectId)}/knowledge/sources/${encodeURIComponent(citation.sourceId)}?${query.toString()}`);
     if (this.identityEpoch !== epoch || this.knowledgeEpoch !== knowledgeEpoch || this.projectId !== projectId) return;
@@ -1710,7 +1834,10 @@ export class ControlRoom {
         const accountRow = this.el('div', 'account-row'); accountRow.append(this.el('span', '', `${account.label} · ${scope}`), this.pill(account.status)); card.append(accountRow, this.quotaElement(account));
         if (account.quotaDomain && owned) card.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
         if (native) card.append(this.el('p', 'fine-print', (account.nativeProfile ?? (provider.kind === 'codex' ? 'isolated' : 'service')) === 'isolated' ? this.t('Profilo CLI dedicato sui processi del coordinator.') : this.t('Profilo CLI del servizio.')));
-        const models = this.data!.models.filter(item => item.accountId === account.id); const tags = this.el('div', 'model-tags'); for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', disabled: !this.operator, title: this.operator ? this.t('Configura capacità del modello') : model.model })); card.append(tags);
+        const models = this.data!.models.filter(item => item.accountId === account.id); const tags = this.el('div', 'model-tags'); for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') })); card.append(tags);
+        const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
+        if (readiness.length) card.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
+        if (provider.kind === 'antigravity') card.append(this.el('p', 'fine-print', this.t('Disponibile come sviluppatore con scrittura autorizzata; sola lettura non garantita dalla CLI.')));
         const actions = this.el('div', 'card-actions');
         actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !models.some(model => this.usableRoute(model)) }));
         if (owned && this.canWrite && (!native || this.operator)) {
@@ -1775,7 +1902,7 @@ export class ControlRoom {
     catch (error) { if (dialog.isConnected) { status.className = 'form-error'; status.textContent = this.errorMessage(error); } return; }
     if (!dialog.isConnected) return;
     status.remove();
-    for (const [name, values] of [['Gateway API', report.gateway], [this.t('Conversazioni'), report.conversationTurns], [this.t('Chiamate degli agenti nelle missioni'), report.missionCalls ?? []]] as const) {
+    for (const [name, values] of [['Gateway API', report.gateway], [this.t('Conversazioni'), report.conversationTurns], [this.t('Chiamate degli agenti nelle missioni'), report.missionCalls ?? []], [this.t('Prove dei collegamenti'), report.connectionChecks ?? []]] as const) {
       body.append(this.el('h3', '', name));
       body.append(this.table(['Account', this.t('Modello'), this.t('Richieste'), this.t('Input misurati'), this.t('Input token'), this.t('Output token')], values.map(row => [
         this.account(row.account ?? undefined)?.label ?? row.account ?? '—',
@@ -1862,12 +1989,15 @@ export class ControlRoom {
 
   private clearPrivateView(): void {
     this.identityEpoch++; this.deliveryState = undefined;
+    this.draftSync?.dispose(); this.draftSync = undefined; this.draftConflicts.clear(); this.remotePosition = undefined;
+    if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.loading = undefined; this.data = undefined; this.connected = false; this.sending = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
+    this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = '';
     this.autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
@@ -1984,6 +2114,7 @@ export class ControlRoom {
         if (isDefault) titleRow.append(this.el('span', 'pill ready small', this.t('Predefinito')));
         info.append(titleRow, this.el('p', '', `${provider?.label ?? 'Provider'} · ${account?.label ?? 'Account'}${model.nodeIds.length ? ` · ${model.nodeIds.map(id => this.data?.nodes.find(node => node.id === id)?.label ?? id).join(' + ')}` : ''}`));
         if (availability) info.append(this.el('p', 'route-reason', availability.reason));
+        info.append(this.el('small', 'readiness-label', this.t(readinessLabel(this.data?.connectionHealth?.find(value => value.routeId === model.id)))));
         if (!this.routeCompatible(model)) {
           button.disabled = true;
           info.append(this.el('p', 'route-reason', this.t('La CLI richiede un workspace locale autorizzato.')));
@@ -2050,7 +2181,7 @@ export class ControlRoom {
     if (!this.data || !this.canWrite) return;
     const { dialog, body } = this.modal(existingAccount ? this.t`Verifica ${existingAccount.label}` : this.t('Collega un modello'), this.t('Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.'), 'connection-dialog');
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, existingAccount,
-      canUse: (model, provider) => !(model.capabilities.includes('embedding') && !model.capabilities.includes('chat')) && (!['codex', 'antigravity'].includes(provider.kind) || this.operator && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true),
+      canUse: (model, provider) => !(model.capabilities.includes('embedding') && !model.capabilities.includes('chat')) && (provider.kind !== 'antigravity' && (provider.kind !== 'codex' || this.operator && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {
         await this.refresh();
         const route = this.route(routeId);
@@ -2062,12 +2193,75 @@ export class ControlRoom {
   }
 
   private modelSettingsDialog(model: ModelRoute): void {
+    const { dialog, body } = this.modal(model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
+    const health = this.el('div');
+    const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
+    drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);
+    const provider = this.provider(model.providerId), native = provider && ['codex', 'antigravity'].includes(provider.kind);
+    if (native) body.append(this.info(provider?.kind === 'antigravity' ? this.t('Antigravity è disponibile per attività con scrittura autorizzata. La sola lettura non è garantita: questa rotta non viene usata per chat, planner o reviewer.') : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
+    else if (this.canWrite && model.capabilities.includes('chat')) {
+      const probes = this.el('div', 'row');
+      for (const [tools, label] of [[false, this.t('Prova risposta')], [true, this.t('Prova chiamata tool')]] as const) {
+        const button = this.button(label, async () => {
+          const value = await this.api.request<RouteReadiness>('POST', `/api/models/${encodeURIComponent(model.id)}/verify`, { tools });
+          drawHealth(value); await this.refresh();
+        }, { icon: 'check' }); probes.append(button);
+      }
+      body.append(this.el('p', 'fine-print', this.t('La prova usa il modello e può consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi né modifica file.')), probes);
+    }
     if (!this.operator) return;
-    const { dialog, body } = this.modal(this.t('Capacità del modello'), this.t('Dichiara soltanto limiti e funzionalità verificati sul motore.')); const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindow?.toString() ?? '', this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
-    for (const capability of ['chat', 'tools', 'embedding', 'vision']) { const row = this.el('label', 'row fine-print'); const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability); row.append(check, this.document.createTextNode(capability === 'chat' ? this.t('Conversazione') : capability === 'tools' ? this.t('Chiamata di tool verificata') : capability === 'embedding' ? 'Embedding' : this.t('Visione dichiarata dal provider'))); capabilities.append(row); }
-    form.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context), capabilities);
-    const submit = this.el('button', 'button primary full', this.t('Salva capacità')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { const enabled = Array.from(capabilities.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value); await this.api.request('PATCH', `/api/models/${encodeURIComponent(model.id)}`, { label: label.value.trim(), ...(context.value ? { contextWindow: Number(context.value) } : {}), capabilities: enabled }); dialog.close(); await this.refresh(); }); });
+    const details = this.el('details', 'advanced'); details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
+    const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindow?.toString() ?? '', this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
+    for (const capability of ['chat', 'tools', 'embedding', 'vision']) { const row = this.el('label', 'row fine-print'); const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability); row.append(check, this.document.createTextNode(capability === 'chat' ? this.t('Conversazione') : capability === 'tools' ? this.t('Supporto tool dichiarato') : capability === 'embedding' ? 'Embedding' : this.t('Visione'))); capabilities.append(row); }
+    form.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context), capabilities, this.el('p', 'fine-print', this.t('Dichiarare una capacità non la rende verificata. Le prove restano visibili separatamente.')));
+    const estimate = model.routingEstimate, enabled = this.input('checkbox'); enabled.checked = !!estimate;
+    const switchRow = this.el('label', 'row fine-print'); switchRow.append(enabled, this.document.createTextNode(this.t('Usa stime esplicite di costo e velocità'))); form.append(switchRow);
+    const estimates = this.el('div', 'form-grid');
+    const currency = this.select([{ value: 'EUR', label: 'EUR' }, { value: 'USD', label: 'USD' }, ...(estimate && !['EUR', 'USD'].includes(estimate.currency) ? [{ value: estimate.currency, label: estimate.currency }] : [])], estimate?.currency ?? 'EUR');
+    const numeric = (value?: number, max = 1000000) => { const field = this.input('number', value === undefined ? '' : String(value), this.t('Non dichiarato')); field.min = '0'; field.max = String(max); field.step = 'any'; return field; };
+    const inputPrice = numeric(estimate?.inputPerMillion), outputPrice = numeric(estimate?.outputPerMillion), speed = numeric(estimate?.tokensPerSecond), load = numeric(estimate?.loadMs === undefined ? undefined : estimate.loadMs / 1000, 3600), quality = numeric(estimate?.qualityTier, 10); quality.step = '1';
+    estimates.append(this.field(this.t('Valuta'), currency), this.field(this.t('Costo per milione di token input'), inputPrice), this.field(this.t('Costo per milione di token output'), outputPrice), this.field(this.t('Velocità osservata, token/s'), speed), this.field(this.t('Caricamento a freddo, secondi'), load), this.field(this.t('Livello interno, 0–10'), quality, this.t('Scala del team, usata come soglia minima nelle preferenze.')));
+    estimates.hidden = !enabled.checked; enabled.addEventListener('change', () => { estimates.hidden = !enabled.checked; });
+    form.append(estimates, this.el('p', 'fine-print', estimate ? this.t`Stima ${estimate.source === 'measured' ? this.t('misurata') : this.t('dichiarata')} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t('Senza dati confrontabili il router conserva l’ordine autorizzato. Zero è un costo dichiarato, non una quota gratuita verificata.')));
+    const submit = this.el('button', 'button primary full', this.t('Salva impostazioni')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); details.append(form); body.append(details);
+    form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
+      const declared = Array.from(capabilities.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value);
+      if (enabled.checked && (!inputPrice.value || !outputPrice.value)) throw new Error(this.t('Indica entrambi i costi, anche zero se appropriato.'));
+      const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...(speed.value ? { tokensPerSecond: Number(speed.value) } : {}), ...(load.value ? { loadMs: Number(load.value) * 1000 } : {}), ...(quality.value ? { qualityTier: Number(quality.value) } : {}) } : null;
+      const unchanged = candidate && estimate && ['currency', 'inputPerMillion', 'outputPerMillion', 'tokensPerSecond', 'loadMs', 'qualityTier'].every(key => (candidate as Record<string, unknown>)[key] === (estimate as unknown as Record<string, unknown>)[key]);
+      const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: 'operator', observedAt: new Date().toISOString() } : null;
+      await this.api.request('PATCH', `/api/models/${encodeURIComponent(model.id)}`, { label: label.value.trim(), ...(context.value ? { contextWindow: Number(context.value) } : {}), capabilities: declared, routingEstimate });
+      dialog.close(); await this.refresh();
+    }); });
+  }
+
+  private async lifecycleDialog(): Promise<void> {
+    if (!this.operator) return;
+    const { body } = this.modal(this.t('Operazioni sui modelli'), this.t('Commutazioni registrate dal coordinator. Un esito incerto mantiene le risorse in quarantena.'));
+    const list = await this.api.request<LifecycleOperation[]>('GET', '/api/lifecycle');
+    if (!list.length) { body.append(this.info(this.t('Nessuna commutazione registrata.'))); return; }
+    for (const operation of list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      const card = this.el('article', 'card lifecycle-card');
+      const status = { running: this.t('In corso'), completed: this.t('Completata'), uncertain: this.t('Da riconciliare'), not_applied: this.t('Non applicata'), rolled_back: this.t('Ripristinata') }[operation.state];
+      card.append(this.el('h3', '', `${this.provider(operation.providerId)?.label ?? operation.providerId} · ${status}`), this.el('p', 'fine-print', `${this.dateTime(operation.createdAt)} · ${operation.resources.join(' · ')}`));
+      if (operation.error) card.append(this.el('p', 'fine-print', operation.error));
+      if (operation.state === 'uncertain') card.append(this.button(this.t('Riconcilia esito'), () => this.reconcileLifecycleDialog(operation), { icon: 'shield' }));
+      if (operation.reconciliation) card.append(this.el('p', 'fine-print', operation.reconciliation.note));
+      body.append(card);
+    }
+  }
+
+  private reconcileLifecycleDialog(operation: LifecycleOperation): void {
+    const { dialog, body } = this.modal(this.t('Riconcilia commutazione'), this.t('Verifica il nodo originale e termina il vecchio esecutore prima di riaprire l’ammissione.'));
+    const form = this.el('form'); const outcome = this.select([{ value: 'completed', label: this.t('Operazione completata e verificata') }, { value: 'not_applied', label: this.t('Nessun effetto applicato') }, { value: 'rolled_back', label: this.t('Stato precedente ripristinato') }], '');
+    const note = this.el('textarea'); note.required = true; note.minLength = 8; note.maxLength = 4000; note.rows = 4; note.placeholder = this.t('Ricevuta del nodo, processi terminati e stato effettivo osservato…');
+    const stopped = this.input('checkbox'); stopped.required = true; const confirm = this.el('label', 'row fine-print'); confirm.append(stopped, this.document.createTextNode(this.t('Ho verificato che il vecchio esecutore non può continuare ad agire.')));
+    const submit = this.el('button', 'button primary full', this.t('Verifica ricevuta e riconcilia')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true;
+    form.append(this.field(this.t('Esito osservato'), outcome), this.field(this.t('Evidenza'), note), confirm, error, submit); body.append(form);
+    form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
+      await this.api.request('POST', `/api/lifecycle/${encodeURIComponent(operation.id)}/reconcile`, { outcome: outcome.value, note: note.value, executorStopped: stopped.checked });
+      dialog.close(); await this.refresh(); this.toast(this.t('Ricevuta riconciliata. La disponibilità è stata rivalutata.'));
+    }); });
   }
 
   private memoryDialog(memory?: Memory): void {
@@ -2135,11 +2329,13 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const routeId = this.routeId, routing = this.routing, autonomy = this.autonomy;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
+    const sentDraft = { text: input.value, attachmentIds, routeId };
+    this.saveDraft();
     const branch = this.conversation?.branch;
     const parentId = branch && this.data?.conversations.find(item => item.id === branch.conversationId)?.messages.find(message => message.id === branch.messageId)?.runId;
     const parentRunId = parentId && this.data?.runs.some(item => item.id === parentId) ? parentId : undefined;
     const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
-    const viewing = () => epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
+    const viewing = () => !this.disposed && epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
     let thread = originalThread;
     this.sending = true; this.updateComposer();
     try {
@@ -2159,32 +2355,77 @@ export class ControlRoom {
       const draftKey = `${projectId}/${originalThread || 'new'}`;
       const draft = this.drafts.get(draftKey);
       if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) this.drafts.delete(draftKey);
+      if (viewing() && run && (!mission || intent.mode === 'mission')) { this.runId = run.id; this.taskId = ''; }
+      await this.draftSync?.consume(draftKey, sentDraft);
+      if (this.disposed || epoch !== this.identityEpoch) return;
       if (viewing()) {
-        if (run && (!mission || intent.mode === 'mission')) { this.runId = run.id; this.taskId = ''; }
-        if (input.value === text && this.selectedAttachments.map(item => item.id).join('/') === attachmentIds.join('/')) { input.value = ''; this.selectedAttachments = []; }
+        if (input.value === sentDraft.text && this.routeId === routeId && this.selectedAttachments.map(item => item.id).join('/') === attachmentIds.join('/')) { input.value = ''; this.selectedAttachments = []; }
         this.saveDraft(); this.renderAttachments();
         if (steer) this.toast(this.t('Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare.'));
         this.savePosition();
       }
       await this.refresh();
     } catch (error) { if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true); }
-    finally { if (epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); } }
+    finally { if (!this.disposed && epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); } }
   }
 
   private async runAction(run: Run, action: 'pause' | 'resume' | 'cancel'): Promise<void> { try { await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/${action}`, {}); await this.refresh(); } catch (error) { this.showBanner(this.errorMessage(error), true); } }
   private async taskAction(task: AgentTask, action: 'pause' | 'resume' | 'cancel'): Promise<void> { await this.api.request('POST', `/api/tasks/${encodeURIComponent(task.id)}/${action}`, {}); if (action === 'resume') this.taskProgress.delete(task.id); await this.refresh(); }
   private taskSteerDialog(task: AgentTask): void { const { dialog, body } = this.modal(this.t`Guida ${this.roleLabels[task.role] ?? this.t('l’agente')}`, this.t('L’istruzione riguarda questa attività. Se l’agente è al lavoro viene messo in pausa; gli altri rami indipendenti possono continuare.')); const form = this.el('form'); const text = this.el('textarea'); text.rows = 5; text.required = true; text.maxLength = 12000; text.placeholder = this.t('Indica cosa deve cambiare in questa attività…'); const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', this.t('Invia all’agente')); submit.type = 'submit'; form.append(this.field(task.label, text), error, submit); body.append(form); form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { await this.api.request('POST', `/api/tasks/${encodeURIComponent(task.id)}/steer`, { text: text.value }); await this.refresh(); dialog.close(); }); }); text.focus(); }
-  private saveDraft(): void { if (!this.projectId) return; this.drafts.set(`${this.projectId}/${this.conversationId || 'new'}`, { text: this.q<HTMLTextAreaElement>('#message-input').value, attachmentIds: this.selectedAttachments.map(item => item.id), routeId: this.routeId }); if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value!); }
-  private restoreDraft(): void {
-    const draft = this.drafts.get(`${this.projectId}/${this.conversationId || 'new'}`);
+  private initDraftSync(): void {
+    this.draftSync?.dispose(); this.draftConflicts.clear();
+    const epoch = this.identityEpoch;
+    this.draftSync = new DraftSync(this.api, (key, draft) => {
+      if (epoch !== this.identityEpoch || this.disposed) return;
+      this.drafts.set(key, draft);
+      if (key === `${this.projectId}/${this.conversationId || 'new'}`) { this.restoreDraft(false); this.renderAttachments(); this.updateComposer(); }
+    }, (key, remote) => {
+      if (epoch !== this.identityEpoch || this.disposed) return;
+      this.draftConflicts.set(key, remote); this.renderDraftConflict();
+    });
+    if (!this.root.querySelector('#draft-conflict')) {
+      const button = this.button(this.t('Confronta bozze'), () => this.draftConflictDialog(), { className: 'text-button' });
+      button.id = 'draft-conflict'; button.hidden = true; this.q('.composer-caption').append(button);
+    }
+  }
+  private renderDraftConflict(): void {
+    const button = this.root.querySelector<HTMLButtonElement>('#draft-conflict');
+    if (button) button.hidden = !this.draftConflicts.has(`${this.projectId}/${this.conversationId || 'new'}`);
+  }
+  private draftConflictDialog(): void {
+    const key = `${this.projectId}/${this.conversationId || 'new'}`, remote = this.draftConflicts.get(key);
+    if (!remote) return;
+    const { dialog, body } = this.modal(this.t('Due bozze per questa conversazione'), this.t('Un’altra finestra ha salvato una versione diversa. Entrambe restano disponibili finché scegli.'));
+    const local = this.el('textarea'); local.readOnly = true; local.rows = 7; local.value = this.drafts.get(key)?.text ?? '';
+    const other = this.el('textarea'); other.readOnly = true; other.rows = 7; other.value = remote.text;
+    body.append(this.field(this.t('Questa finestra'), local), this.field(this.t('Bozza sul coordinator'), other));
+    for (const useLocal of [true, false]) body.append(this.button(useLocal ? this.t('Mantieni questa bozza') : this.t('Usa la bozza del coordinator'), async () => {
+      this.draftConflicts.delete(key); await this.draftSync?.resolve(key, remote, useLocal); this.renderDraftConflict(); dialog.close();
+    }, { className: 'button full' }));
+  }
+  private saveDraft(): void {
+    if (!this.projectId || !this.canWrite) return;
+    const key = `${this.projectId}/${this.conversationId || 'new'}`;
+    const draft = { text: this.q<HTMLTextAreaElement>('#message-input').value, attachmentIds: this.selectedAttachments.map(item => item.id), routeId: this.routeId };
+    this.drafts.set(key, draft); this.draftSync?.change(key, draft);
+    if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value!);
+    if (this.draftTimer) { clearTimeout(this.draftTimer); if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey); }
+    this.draftTimerKey = key;
+    // Save each captured conversation even when navigation moves to another RC.
+    this.draftTimer = setTimeout(() => { this.draftTimer = undefined; void this.draftSync?.save(key); }, 500);
+  }
+  private restoreDraft(loadRemote = true): void {
+    const key = `${this.projectId}/${this.conversationId || 'new'}`, draft = this.drafts.get(key);
     this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
     this.selectedAttachments = this.data?.artifacts.filter(item => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
     if (this.shortcutProvider) {
       this.pinShortcutRoute();
       if (!this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
     } else {
-      this.routeId = draft?.routeId ?? this.conversation?.routeId ?? this.project?.routes.primary ?? this.data?.models.find(item => item.enabled)?.id ?? '';
+      this.routeId = draft?.routeId || this.conversation?.routeId || this.project?.routes.primary || this.data?.models.find(item => this.usableRoute(item))?.id || '';
     }
+    this.renderDraftConflict();
+    if (loadRemote && this.projectId && this.canWrite) void this.draftSync?.load(key);
   }
   private steerDialog(run: Run): void { const { dialog, body } = this.modal(this.t('Guida la squadra'), this.t('L’istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro.')); const form = this.el('form'); const text = this.el('textarea'); text.rows = 5; text.required = true; text.maxLength = 12000; const submit = this.el('button', 'button primary full', this.t('Invia istruzione')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(this.field(this.t('Nuova indicazione'), text), error, submit); body.append(form); form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/steer`, { text: text.value }); dialog.close(); await this.refresh(); }); }); text.focus(); }
 
@@ -2258,7 +2499,7 @@ export class ControlRoom {
     summary.append(list, this.el('p', 'fine-print', this.t`Metodo di stima · ${report.estimator}`));
     return summary;
   }
-  private contextDialog(report: ContextReport): void { const { body } = this.modal(this.t('Il contesto dell’agente'), this.t('Fonti incluse, esclusioni e budget della richiesta.')); body.append(this.contextElement(report)); }
+  private contextDialog(report: ContextReport): void { const { body } = this.modal(this.t('Il contesto dell’agente'), this.t('Fonti incluse, esclusioni e budget della richiesta.'), 'context-source'); body.append(this.contextElement(report)); if (this.conversationId) body.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { className: 'button subtle', icon: 'layers' })); }
   private textDialog(title: string, text: string): void { const { body } = this.modal(title); const content = this.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(this.document, text)); body.append(content); }
 
   private async usersDialog(): Promise<void> {
@@ -2381,7 +2622,7 @@ export class ControlRoom {
   private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
 function taskPaused(task: AgentTask): boolean { return 'control' in task && task.control === 'paused'; }

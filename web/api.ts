@@ -1,3 +1,4 @@
+import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { RunEvent } from '../src/contracts.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
@@ -133,7 +134,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
   function hostRequest<T>(message: Record<string, unknown>): Promise<T> {
     const id = `ui-${++sequence}`;
     return new Promise<T>((resolve, reject) => {
-      const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'), 504, 'timeout')); }, 120_000);
+      const timeout = setTimeout(() => { requests.delete(id); reject(new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'), 504, 'timeout')); }, gatewayTimeoutMs(message.method, message.path));
       requests.set(id, { resolve: value => resolve(value as T), reject, timeout });
       host.postMessage({ ...message, id });
     });
