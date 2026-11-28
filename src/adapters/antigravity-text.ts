@@ -1,5 +1,7 @@
 import { access, lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { connect, createServer, type Socket, type Server } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +12,32 @@ import type { AdapterConnection } from './types.ts';
 const endpoints = ['daily-cloudcode-pa.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com', 'jetski-webchannel.googleapis.com'];
 const inside = '/home/agent';
 const dataDir = inside + '/.gemini/antigravity-cli';
+
+export class AntigravitySandboxUnavailable extends Error {
+  readonly code = 'ANTIGRAVITY_SANDBOX_UNAVAILABLE';
+  readonly prerequisite: 'platform' | 'namespaces' | 'channels';
+  constructor(prerequisite: 'platform' | 'namespaces' | 'channels') {
+    super('Sessione testuale Antigravity non avviata: il sandbox Linux richiede Bubblewrap, namespace utente/rete/PID e socket Unix locali utilizzabili dal servizio. Verifica il prerequisito ' + prerequisite + ' sul coordinator oppure seleziona un orchestratore compatibile. Nessuna esecuzione senza isolamento.');
+    this.name = 'AntigravitySandboxUnavailable';
+    this.prerequisite = prerequisite;
+  }
+}
+
+/** Check the actual service permissions, not merely the presence of bwrap.
+ * This never starts the CLI or reads its credential. Failure stays fail-closed. */
+export async function assertAntigravityTextSandbox(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (process.platform !== 'linux') throw new AntigravitySandboxUnavailable('platform');
+  try {
+    await promisify(execFile)('/usr/bin/bwrap', ['--die-with-parent', '--unshare-all', '--new-session', '--clearenv',
+      '--ro-bind', '/usr/lib', '/usr/lib', '--ro-bind', '/usr/lib64', '/usr/lib64', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
+      '--proc', '/proc', '--dev', '/dev', '--ro-bind', process.execPath, '/runtime/node', '--', '/runtime/node', '-e', 'process.exit(0)'],
+    { signal, timeout: 5000, maxBuffer: 8192 });
+  } catch {
+    signal.throwIfAborted();
+    throw new AntigravitySandboxUnavailable('namespaces');
+  }
+}
 const relay = `
 const net = process.getBuiltinModule('net');
 const { spawn } = process.getBuiltinModule('child_process');
@@ -42,7 +70,7 @@ async function executable(command: string): Promise<string> {
 }
 
 export async function withAntigravityText<T>(connection: AdapterConnection, signal: AbortSignal, run: (launch: { command: string; args: string[]; cwd: string }) => Promise<T>): Promise<T> {
-  if (process.platform !== 'linux') throw new Error('Il profilo testuale Antigravity richiede il sandbox Linux.');
+  if (process.platform !== 'linux') throw new AntigravitySandboxUnavailable('platform');
   signal.throwIfAborted();
   const binary = await executable(connection.command ?? 'agy');
   const account = connection.isolatedProfilePath;
@@ -51,6 +79,7 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
   const info = await lstat(token);
   if (!info.isFile() || await realpath(token) !== token || info.uid !== process.getuid?.() || (info.mode & 0o077))
     throw new Error('Credenziale del profilo Antigravity assente o non privata.');
+  await assertAntigravityTextSandbox(signal);
   const temp = await mkdtemp(path.join(tmpdir(), 'yed1z-text-'));
   const channels = path.join(temp, 'channels'), cwd = path.join(temp, 'workspace');
   const servers: Server[] = [], sockets = new Set<Socket>();
@@ -67,7 +96,13 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
       });
       server.maxConnections = 32;
       servers.push(server);
-      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path.join(channels, String(i)), resolve); });
+      try {
+        await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path.join(channels, String(i)), resolve); });
+      } catch (error) {
+        signal.throwIfAborted();
+        if (['EPERM', 'EACCES', 'EAFNOSUPPORT'].includes((error as NodeJS.ErrnoException).code ?? '')) throw new AntigravitySandboxUnavailable('channels');
+        throw error;
+      }
     }
     const args = ['--die-with-parent', '--unshare-all', '--new-session', '--clearenv',
       '--setenv', 'HTTPS_PROXY', 'http://127.0.0.1:18189', '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'HOME', inside, '--setenv', 'PATH', '/runtime', '--setenv', 'XDG_CONFIG_HOME', inside + '/.config',

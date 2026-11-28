@@ -93,8 +93,8 @@ export class RouteRouter {
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
         if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
-        if (options.accountSelection && (route.archived || route.discoveryStatus === 'missing')) return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
-        if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny('QUOTA', 'Quota utilizzabile esaurita per questo account e modello.', 'cooldown');
+        if (route.archived || route.discoveryStatus === 'missing') return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
+        if (routeQuotaSignal(account, route).blocked) return deny('QUOTA', 'Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.', 'cooldown');
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
@@ -319,12 +319,11 @@ export class RouteRouter {
                 const equivalent = new Map<string, Array<{ index: number; budget: number; entry: Candidate }>>();
                 const at = Date.now();
                 for (const [index, entry] of eligible.entries()) {
-                    const q = entry.account.quota;
-                    if (!q || at - Date.parse(q.observedAt) > 300000) continue;
-                    const windows = (q.windows ?? []).filter(w => w.usedPercent !== undefined && (!w.resetAt || Date.parse(w.resetAt) > at));
-                    const budget = windows.length ? Math.min(...windows.map(w => 100 - w.usedPercent!)) : q.remainingRequests;
+                    const quota = routeQuotaSignal(entry.account, entry.route, at);
+                    if (quota.source !== 'observed') continue;
+                    const budget = quota.remaining;
                     if (budget === undefined || !Number.isFinite(budget)) continue;
-                    const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? 'percent' : 'requests', entry.estimate?.cost, entry.estimate?.serviceMs]);
+                    const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
                     const items = equivalent.get(group) ?? [];
                     items.push({ index, budget, entry }); equivalent.set(group, items);
                 }

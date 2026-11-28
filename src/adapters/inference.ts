@@ -3,7 +3,7 @@ import { enrichOllamaModels } from './ollama-info.ts';
 import { createHttpCompleter, HttpProviderError } from './vendor/providers/http.ts';
 import type { Profile } from './vendor/core/types.ts';
 import { completeOllama } from './ollama.ts';
-import { AdapterError, baseURL, checkedJSON, cleanLabel, count, endpoint, headers, integer, pinnedFetch, quotaHeaders, readJSON, record, unknownQuota } from './http-utils.ts';
+import { AdapterError, baseURL, checkedJSON, cleanLabel, count, endpoint, headers, integer, pinnedFetch, quotaHeaders, quotaFromLimits, readJSON, record, unknownQuota } from './http-utils.ts';
 import type { AdapterConnection, DiscoveryResult, DiscoveredModel, EmbedRequest, EmbeddingResult, InferenceMetrics, InferenceRequest, InferenceResult, ModelSelection, QuotaObservation } from './types.ts';
 
 export { AdapterError } from './http-utils.ts';
@@ -49,14 +49,13 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
       if (metrics.prefillMs !== undefined || metrics.prefillTokensPerSecond !== undefined) metrics.sources.prefill = 'engine';
       if (metrics.decodeTokensPerSecond !== undefined) metrics.sources.decode = 'engine';
     }
-    const quota = unknownQuota();
-    if (result.remainingRequests !== undefined) Object.assign(quota, { state: result.remainingRequests === 0 ? 'limited' : 'known', source: 'provider-headers', remainingRequests: result.remainingRequests });
+    const quota = quotaFromLimits(result.limits ?? { remainingRequests: result.remainingRequests });
     return { text: result.text, ...(result.reasoningContent !== undefined ? { reasoningContent: result.reasoningContent } : {}),
       toolCalls: result.toolCalls, usage: result.usage, finishReason: result.finishReason, providerMetadata: result.providerMetadata, metrics, quota };
   } catch (error) {
     request.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {
-      const quota: QuotaObservation = { state: error.status === 429 ? 'limited' : 'unknown', source: error.status === 429 || error.remainingRequests !== undefined ? 'provider-headers' : 'unknown', observedAt: new Date().toISOString(), ...(error.remainingRequests !== undefined ? { remainingRequests: error.remainingRequests } : {}), ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
+      const quota = quotaFromLimits(error.limits, error.status);
       throw new AdapterError(error.message, error.status, quota);
     }
     throw error;

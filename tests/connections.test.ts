@@ -90,6 +90,24 @@ test('manual IDs do not disguise rejected credentials or provider rate limits', 
   assert.ok(second.account.quota?.cooldownUntil); assert.ok(Date.parse(second.account.quota.cooldownUntil) > Date.now());
 });
 
+test('explicit manual re-enrollment clears stale missing discovery without undoing archive decisions', async t => {
+  const url = await endpoint(t, (_req, res) => { res.writeHead(404); res.end(); });
+  const f = await fixture(t);
+  const initial = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url, modelIds: ['retry-model', 'archived-model'] }, signal());
+  const retry = initial.models.find(model => model.model === 'retry-model')!;
+  const archived = initial.models.find(model => model.model === 'archived-model')!;
+  f.store.put<ModelRoute>('model', { ...retry, enabled: false, discoveryStatus: 'missing' });
+  f.store.put<ModelRoute>('model', { ...archived, enabled: false, archived: true, discoveryStatus: 'missing' });
+  const updated = await f.connections.connect(f.owner, { accountId: initial.account.id, modelIds: ['retry-model', 'archived-model'] }, signal());
+  assert.equal(updated.status, 'unverified');
+  assert.equal(updated.models.find(model => model.id === retry.id)?.discoveryStatus, 'unverified');
+  assert.equal(updated.models.find(model => model.id === archived.id)?.archived, true);
+  assert.equal(updated.models.find(model => model.id === archived.id)?.enabled, false);
+  const reservation = await new RouteRouter(f.catalog).reserve({ user: f.owner, preferredRouteId: retry.id, strategy: 'pinned', purpose: 'chat', signal: signal() });
+  assert.equal(reservation.route.id, retry.id);
+  reservation.release();
+});
+
 test('configured endpoints are reused with their resource groups and member credentials stay private', async t => {
   const url = await endpoint(t, (_req, res) => res.end(JSON.stringify(models)));
   const f = await fixture(t, [{ id: 'configured', kind: 'openai-compatible', label: 'Existing cluster', baseUrl: url, enabled: true, nodeIds: ['strix01', 'strix02'], resourceGroupIds: ['strix01-memory', 'strix02-memory'] }]);

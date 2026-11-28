@@ -31,6 +31,11 @@ export interface QuotaObservation {
   observedAt: string;
   source: 'provider-headers' | 'official-runtime' | 'unknown';
   remainingRequests?: number;
+  remainingTokens?: number;
+  remainingProjectTokens?: number;
+  requestResetAt?: string;
+  tokenResetAt?: string;
+  projectTokenResetAt?: string;
   retryAfterMs?: number;
   buckets?: Array<{ id: string; label: string; windows: Array<{ name: string; usedPercent: number; remainingPercent: number; windowMinutes?: number; resetsAt?: number }> }>;
 }

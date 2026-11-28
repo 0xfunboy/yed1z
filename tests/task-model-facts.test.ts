@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { Store } from '../src/store.ts';
+import { Catalog } from '../src/catalog.ts';
+import { defaultConfig } from '../src/config.ts';
+import { Scheduler } from '../src/scheduler.ts';
+import { availableTaskModels, offeredTaskModels } from '../src/task-model-pool.ts';
+import type { Account, ModelRoute, Project, Run } from '../src/contracts.ts';
+import { now } from '../src/util.ts';
+
+test('planner receives useful current model facts without account identifiers, hidden routes or stale cost claims', async t => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-planner-facts-'));
+    const store = new Store(directory);
+    t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+    const user = store.createUser('Owner', 'admin').user, other = store.createUser('Other', 'operator').user;
+    const config = defaultConfig();
+    config.targets = [{ id: 'local', kind: 'local', workspaceRoot: directory, commands: [], deployments: [] }];
+    config.providers = [{ id: 'cloud-private-endpoint', label: 'Provider', kind: 'openai-compatible', tag: 'cloud', enabled: true, baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [],
+        models: [{ model: 'coder', label: 'Coder', capabilities: ['chat', 'tools'], contextWindow: 32768 }] }];
+    const catalog = new Catalog(store, config, new Scheduler(config.resourceGroups));
+    catalog.seed(user);
+    const model = catalog.models(user)[0], account = store.require<Account>('account', model.accountId);
+    store.put('account', { ...account, status: 'ready', quota: { source: 'provider', observedAt: now(), remainingRequests: 17 } });
+    const fresh = { source: 'operator' as const, currency: 'EUR', inputPerMillion: 2, outputPerMillion: 4, qualityTier: 8, observedAt: now() };
+    store.put<ModelRoute>('model', { ...model, routingEstimate: fresh });
+    const twinAccount = store.put<Account>('account', { ...account, id: 'another-authorized-identity', label: 'Secret label', shared: false, status: 'ready', quota: undefined });
+    store.put<ModelRoute>('model', { ...model, id: 'another-route-id', accountId: twinAccount.id, contextWindow: undefined,
+        routingEstimate: { ...fresh, observedAt: new Date(Date.now() - 31 * 86_400_000).toISOString() } });
+    const hidden = store.put<Account>('account', { ...account, id: 'hidden-identity', label: 'Hidden', ownerId: other.id, shared: false, status: 'ready' });
+    store.put('model', { ...model, id: 'hidden-route-id', accountId: hidden.id });
+    const project = store.put<Project>('project', { id: 'project', name: 'Test', description: '', ownerId: user.id, memberIds: [], routes: {}, targetId: 'local', workspace: '.', verifyRecipeIds: [], createdAt: now(), updatedAt: now(), taskModelPool: { coder: [model.id] } });
+    const run = { projectId: project.id, permissions: { write: true, commands: true }, spec: { targetId: 'local', taskModelPool: project.taskModelPool } } as Run;
+    const options = availableTaskModels(catalog, user, run);
+    assert.equal(options.length, 1);
+    const facts = options[0].facts!;
+    assert.equal(facts.profiles.length, 2); assert.equal(facts.omittedProfiles, 0);
+    const observed = facts.profiles.find(profile => profile.routingEstimate)!, unknown = facts.profiles.find(profile => !profile.routingEstimate)!;
+    assert.equal(observed.contextWindow, 32768);
+    assert.deepEqual(observed.capabilities, ['chat', 'tools']);
+    assert.equal(observed.quota.source, 'observed');
+    assert.equal(observed.routingEstimate?.qualityTier, 8);
+    assert.equal(unknown.contextWindow, undefined);
+    assert.equal(unknown.routingEstimate, undefined);
+    assert.equal(unknown.quota.source, 'unknown');
+    const prompt = offeredTaskModels(options);
+    assert.match(prompt, /Missing cost, speed, context or quality is unknown/);
+    for (const secret of [account.id, twinAccount.id, twinAccount.label, hidden.id, model.id, 'another-route-id', 'hidden-route-id', '127.0.0.1', 'requestedRouteId']) assert.ok(!prompt.includes(secret), secret);
+    store.put('project', { ...project, taskModelPool: undefined });
+    assert.deepEqual(availableTaskModels(catalog, user, run), []);
+});

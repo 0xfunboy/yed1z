@@ -274,7 +274,7 @@ export class Store {
         assert(!input.attemptId || task.attempts?.some(attempt => attempt.id === input.attemptId), 404, 'NOT_FOUND', 'Tentativo non trovato.');
         const manifest: ContextManifest = { id: id('ctxm'), ownerId: user.id, projectId: run.projectId, conversationId: run.conversationId,
             runId: run.id, taskId: task.id, attemptId: input.attemptId, routeId: input.routeId, contextWindow: input.contextWindow,
-            createdAt: now(), assemblerVersion: 'context-v2', assembledMessages: structuredClone(input.messages), promptDigest: hash(JSON.stringify(input.messages)), report: structuredClone(input.report), routing: input.routing ? structuredClone(input.routing) : undefined,
+            createdAt: now(), assemblerVersion: 'context-v3', assembledMessages: structuredClone(input.messages), promptDigest: hash(JSON.stringify(input.messages)), report: structuredClone(input.report), routing: input.routing ? structuredClone(input.routing) : undefined,
             messages: input.messages.map(message => ({ role: message.role, sha256: hash(message.content), estimatedTokens: estimateTokens(message.content) })) };
         this.put('context-manifest', manifest);
         return manifest;

@@ -1,6 +1,6 @@
 import { closeSync, openSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Artifact, KnowledgePassage, KnowledgeSearchResult, KnowledgeSource, Memory, Project, User } from './contracts.ts';
+import type { Artifact, ContextReport, KnowledgePassage, KnowledgeSearchResult, KnowledgeSource, Memory, Project, User } from './contracts.ts';
 import { querySlots, readSemanticSlots, selectMemoryPassages, type ReaderPassage, type SemanticSignal, type VectorPassage } from './knowledge-reader.ts';
 import { decodeOutput, MAX_DELIVERY_BYTES, MAX_DELIVERY_FILES, outputMime, type OutputFile } from './output-file.ts';
 import { relativePath } from './execution/workspace.ts';
@@ -50,6 +50,30 @@ export class Knowledge {
     }
     visibleMemory(user: User, projectId: string): Memory[] {
         return this.visibleMemories(user, new Set([projectId]));
+    }
+    /** Retrieval precedes queueing. Recheck authorization and exact revisions at
+     * dispatch so a withdrawal during the wait cannot leave a usable stale copy. */
+    assertCurrentContext(user: User, projectId: string, report: ContextReport): void {
+        this.store.projectFor(user, projectId);
+        for (const source of report.sources) {
+            if (!source.included || !['memory', 'attachment'].includes(source.kind)) continue;
+            const current = source.kind === 'memory'
+                ? this.store.get<Memory>('memory', source.id)
+                : this.store.get<Artifact>('artifact', source.id);
+            const allowed = !!current && current.projectId === projectId && (source.kind === 'memory'
+                ? (current as Memory).status === 'approved' && (current.ownerId === user.id || (current as Memory).scope === 'project')
+                : current.ownerId === user.id);
+            assert(allowed, 409, 'CONTEXT_SOURCE_CHANGED', 'Una fonte del contesto è stata ritirata o non è più accessibile. Riprendi con le fonti correnti.');
+            const digest = source.kind === 'memory' ? hash((current as Memory).content) : (current as Artifact).sha256;
+            const expected = source.citation?.sourceHash ?? source.sha256;
+            assert(expected === digest && (source.kind !== 'memory' || source.revision === (current as Memory).revision),
+                409, 'CONTEXT_SOURCE_CHANGED', 'Una fonte del contesto è cambiata dopo la ricerca. Riprendi con la revisione corrente.');
+            if (source.citation && source.kind === 'memory') {
+                const content = (current as Memory).content, citation = source.citation;
+                assert(citation.end <= content.length && hash(content.slice(citation.start, citation.end)) === citation.excerptHash,
+                    409, 'CONTEXT_SOURCE_CHANGED', 'L’estratto non corrisponde più alla fonte del contesto.');
+            }
+        }
     }
     artifacts(user: User, projectId: string): Artifact[] { this.store.projectFor(user, projectId); return this.store.all<Artifact>('artifact').filter(a => a.projectId === projectId && a.ownerId === user.id); }
     artifactBytes(user: User, key: string): { artifact: Artifact; bytes: Buffer } {

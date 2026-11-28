@@ -181,7 +181,9 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 headers: { 'content-type': 'application/json', ...(secret ? { authorization: 'Bearer ' + secret } : {}) },
                 ...(req.method === 'POST' ? { body: payload.toString('utf8') } : {}) });
             const headers: Record<string,string> = { 'Cache-Control': 'no-store' };
-            for (const name of ['content-type', 'retry-after', 'x-ratelimit-remaining-requests', 'ratelimit-remaining']) {
+            for (const name of ['content-type', 'retry-after', 'x-ratelimit-remaining-requests', 'ratelimit-remaining',
+                'x-ratelimit-remaining-tokens', 'x-ratelimit-remaining-project-tokens',
+                'x-ratelimit-reset-requests', 'x-ratelimit-reset-tokens', 'x-ratelimit-reset-project-tokens']) {
                 const value = response.headers.get(name); if (value !== null) headers[name] = value;
             }
             res.writeHead(response.status, headers);

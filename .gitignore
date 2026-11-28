@@ -1,6 +1,7 @@
 node_modules
 state/
-data/
+data/*
+!data/*.example
 .env
 *.log
 *.sqlite*
@@ -17,5 +18,6 @@ release/manifest.json
 release/SHA256SUMS
 release/source.bundle
 release/changes-from-rc1.patch
+release/changes-from-rc2.patch
 .yed1z-build-dir
 release/candidate/

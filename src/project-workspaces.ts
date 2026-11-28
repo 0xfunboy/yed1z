@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { hostname, networkInterfaces } from 'node:os';
+import { localHostIdentity, normalizeHost, isKnownLocalHost } from './host-identity.ts';
 import type { Project, ProjectWorkspace, User } from './contracts.ts';
 import type { Config } from './config.ts';
 import type { ExecutionTarget } from './execution/types.ts';
@@ -69,15 +69,25 @@ export function bindProjectWorkspace(user: User, project: Project, input: Record
 
 // Node ID, explicit physical ID and local process identity can identify aliases of one machine.
 function physicalTargets(target: ExecutionTarget, config: Config): Set<ExecutionTarget> {
-    const localNames = new Set(['localhost','::1',hostname().toLowerCase(),hostname().split('.')[0].toLowerCase()]);
-    for (const entries of Object.values(networkInterfaces())) for (const entry of entries ?? []) localNames.add(entry.address.toLowerCase());
+    const identity = localHostIdentity();
+    for (const local of config.targets.filter(item => item.kind === 'local')) {
+        const host = config.nodes.find(node => node.id === local.nodeId)?.host;
+        if (host) identity.names.add(normalizeHost(host));
+    }
+    // Without interface observations an arbitrary SSH address may be an alias
+    // of the coordinator. Explicit physical IDs remove that ambiguity; do not
+    // silently treat an unobserved address as a distinct machine.
+    const unresolved = config.targets.some(item => item.kind === 'ssh' && !item.resourceMachineId &&
+        ![item.sshHost, config.nodes.find(node => node.id === item.nodeId)?.host].some(host => host && isKnownLocalHost(identity, host)));
+    assert(identity.interfacesObserved || !config.targets.some(item => item.kind === 'local') || !unresolved,
+        503, 'TOPOLOGY_UNVERIFIED', 'Interfacce di rete non osservabili: configura resourceMachineId sugli alias SSH prima di assegnare un workspace.');
     function identities(item: ExecutionTarget): string[] {
         const keys = ['node:'+item.nodeId];
         if (item.resourceMachineId) keys.push('machine:'+item.resourceMachineId);
         const hosts = [item.sshHost?.split('@').at(-1),config.nodes.find(node=>node.id===item.nodeId)?.host]
-            .filter((host): host is string => !!host).map(host=>host.toLowerCase());
+            .filter((host): host is string => !!host).map(normalizeHost);
         keys.push(...hosts.map(host=>'host:'+host));
-        if (item.kind==='local' || hosts.some(host=>localNames.has(host) || /^127\./u.test(host))) keys.push('local');
+        if (item.kind==='local' || hosts.some(host=>isKnownLocalHost(identity,host))) keys.push('local');
         return keys;
     }
     const family = new Set([target]), known = new Set(identities(target));

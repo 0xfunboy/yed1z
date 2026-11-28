@@ -21,22 +21,24 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
         const liveWindows = (quota.windows ?? []).filter(w => w.usedPercent !== undefined && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&
             (!w.resetAt || Date.parse(w.resetAt) > at));
         if (liveWindows.some(w => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0,'percent','observed');
-        const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
-        if (liveCounts && (fresh || !!quota.resetAt)) {
-            if (quota.remainingRequests === 0) return amount(0,'requests','observed');
-            if (quota.remainingTokens === 0) return amount(0,'tokens','observed');
-        }
+        const counters = [
+            { remaining: quota.remainingRequests, unit: 'requests' as const, reset: quota.requestResetAt ?? quota.resetAt },
+            { remaining: quota.remainingTokens, unit: 'tokens' as const, reset: quota.tokenResetAt ?? quota.resetAt },
+            { remaining: quota.remainingProjectTokens, unit: 'tokens' as const, reset: quota.projectTokenResetAt ?? quota.resetAt }
+        ].filter(counter => counter.remaining !== undefined && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
+        for (const counter of counters)
+            if (counter.remaining === 0 && (fresh || (counter.reset && Date.parse(counter.reset) > at))) return amount(0, counter.unit, 'observed');
         if (fresh) {
             if (liveWindows.length) return amount(Math.min(...liveWindows.map(w => 100 - w.usedPercent!)), 'percent','observed');
-            if (liveCounts && quota.remainingRequests !== undefined && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
-                return amount(quota.remainingRequests,'requests','observed');
-            if (liveCounts && quota.remainingTokens !== undefined && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
-                return amount(quota.remainingTokens,'tokens','observed');
+            const requests = counters.find(counter => counter.unit === 'requests');
+            if (requests) return amount(requests.remaining!, 'requests', 'observed');
+            const tokens = counters.filter(counter => counter.unit === 'tokens');
+            if (tokens.length) return amount(Math.min(...tokens.map(counter => counter.remaining!)), 'tokens', 'observed');
         }
     }
     if (account.status === 'cooldown' && !quota?.cooldownUntil) return {source:'unknown',blocked:true};
     const estimate = route.accountRouting?.estimate;
-    if (estimate && Date.parse(estimate.validUntil) > at)
+    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
         return amount(estimate.remainingPercent,'percent','manual');
     return {source:'unknown',blocked:false};
 }

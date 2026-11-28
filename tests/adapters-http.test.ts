@@ -160,6 +160,42 @@ test('429 is observable with Retry-After; adapter never retries or discloses an 
   } finally { await app.close(); }
 });
 
+test('provider quota headers retain token and project limits with independent resets on success and rejection', async () => {
+  let rejected = false;
+  const app = await server((_req, res) => {
+    res.writeHead(rejected ? 429 : 200, { 'content-type': 'application/json',
+      'x-ratelimit-remaining-requests': '12', 'x-ratelimit-reset-requests': '250ms',
+      'x-ratelimit-remaining-tokens': '400', 'x-ratelimit-reset-tokens': '1m2s',
+      'x-ratelimit-remaining-project-tokens': '0', 'x-ratelimit-reset-project-tokens': '3s', 'retry-after': '2' });
+    res.end(JSON.stringify(rejected ? { error: { message: 'limited' } } : { choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }));
+  });
+  const check = (q: import('../src/adapters/types.ts').QuotaObservation) => {
+    assert.equal(q.state, 'limited'); assert.equal(q.remainingRequests, 12); assert.equal(q.remainingTokens, 400); assert.equal(q.remainingProjectTokens, 0);
+    assert.equal(Date.parse(q.requestResetAt!) - Date.parse(q.observedAt), 250);
+    assert.equal(Date.parse(q.tokenResetAt!) - Date.parse(q.observedAt), 62_000);
+    assert.equal(Date.parse(q.projectTokenResetAt!) - Date.parse(q.observedAt), 3000);
+    assert.equal(q.retryAfterMs, 2000);
+  };
+  const request = { connection: conn(app.url + '/v1'), model: { id: 'qwen' }, messages: [{ role: 'user' as const, content: 'hi' }], signal: signal(), onText: () => {} };
+  try {
+    check((await complete(request)).quota);
+    rejected = true;
+    await assert.rejects(complete(request), (error: unknown) => { assert(error instanceof AdapterError); assert.equal(error.status, 429); assert(error.quota); check(error.quota); return true; });
+  } finally { await app.close(); }
+});
+
+test('invalid quota header values stay unknown instead of becoming numeric capacity or infinite cooldown', async () => {
+  const { quotaHeaders } = await import('../src/adapters/http-utils.ts');
+  const quota = quotaHeaders(new Headers({
+    'x-ratelimit-remaining-requests': '99999999999999999999999999999999999999',
+    'x-ratelimit-remaining-tokens': '-1', 'x-ratelimit-remaining-project-tokens': 'NaN',
+    'x-ratelimit-reset-requests': '1s1s', 'x-ratelimit-reset-tokens': '2026-11-28',
+    'x-ratelimit-reset-project-tokens': '99999999999999999999999d', 'retry-after': '1e300'
+  }));
+  assert.equal(quota.state, 'unknown');
+  for (const key of ['remainingRequests','remainingTokens','remainingProjectTokens','requestResetAt','tokenResetAt','projectTokenResetAt','retryAfterMs'] as const) assert.equal(quota[key], undefined);
+});
+
 test('Ollama NDJSON handles multibyte text, tools, cached prefill and exact engine counts', async () => {
   const app = await server(async (req, res) => {
     assert.equal(req.url, '/api/chat'); const payload = await body(req); assert.equal(payload.options.num_predict, 50); assert.equal(payload.tools[0].function.name, 'read_file');

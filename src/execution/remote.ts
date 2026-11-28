@@ -57,7 +57,13 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         const approval=value.approval as ExecutionApproval;
         if(!approval||!['write','command','deployment'].includes(approval.kind)||typeof approval.detail!=='string'||approval.detail.length>1_200_000||approval.targetId!==request.target.id||approval.workspace!==(request.workspace??'.'))throw new Error('Invalid remote approval request.');
         pending.add(value.id);let allowed=false;
-        try{allowed=await request.approve(approval)===true&&!request.signal.aborted;}finally{pending.delete(value.id);}
+        try{
+          allowed=await request.approve(approval)===true&&!request.signal.aborted;
+          // Approval can wait while another run quarantines the workspace or
+          // a source/permission is withdrawn. Revalidate at the effect boundary.
+          if(allowed)await request.assertWritable?.();
+          request.signal.throwIfAborted();
+        }finally{pending.delete(value.id);}
         if(!settled)child.stdin.write(JSON.stringify({type:'approval',id:value.id,approved:allowed})+'\n');
       }else if(value.type==='event'){
         const event=value.event as {type:'execution';targetId:string;kind:string;message:string};

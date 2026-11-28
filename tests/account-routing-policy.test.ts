@@ -34,3 +34,10 @@ test('a manual edit cannot inject observations, retain expired invented capacity
     const cleared=updateAccountRoutingPolicy(saved,{...body,estimate:null,expectedRevision:1},at+1);
     assert.equal(cleared.estimate,undefined);assert.equal(cleared.revision,2);
 });
+
+test('quota counters expire independently and project token exhaustion cannot be hidden by a request balance', () => {
+    const q = quota({ remainingRequests: 0, requestResetAt: iso(-1), remainingTokens: 10, tokenResetAt: iso(20_000), remainingProjectTokens: 0, projectTokenResetAt: iso(10_000) });
+    assert.deepEqual(signal(q), { source: 'observed', unit: 'tokens', remaining: 0, blocked: true });
+    assert.deepEqual(signal({ ...q, projectTokenResetAt: iso(-1) }), { source: 'observed', unit: 'tokens', remaining: 10, blocked: false });
+    assert.deepEqual(signal({ ...q, projectTokenResetAt: iso(-1), tokenResetAt: iso(-1) }), signal());
+});

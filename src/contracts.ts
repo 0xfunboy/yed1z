@@ -13,6 +13,16 @@ export interface RoutingPreferences {
     outputTokensEstimate?: number;
     minimumQualityTier?: number;
 }
+/** Wire-only overrides. Null clears a previously saved optional preference;
+ * runtime state stores only the normalized RoutingPreferences. */
+export type RoutingPreferencesInput = Partial<Omit<RoutingPreferences,
+    'maxWaitMs' | 'inputTokensEstimate' | 'outputTokensEstimate' | 'minimumQualityTier' | 'optimization'>> & {
+    maxWaitMs?: number | null;
+    inputTokensEstimate?: number | null;
+    outputTokensEstimate?: number | null;
+    minimumQualityTier?: number | null;
+    optimization?: RoutingPreferences['optimization'] | null;
+};
 export type Role = 'admin' | 'operator' | 'member' | 'viewer';
 export interface Appearance {
     theme?: 'dark' | 'light' | 'system';
@@ -116,6 +126,11 @@ export interface Quota {
     observedAt: string;
     remainingRequests?: number;
     remainingTokens?: number;
+    remainingProjectTokens?: number;
+    /** Independent provider counter resets. resetAt remains the legacy fallback. */
+    requestResetAt?: string;
+    tokenResetAt?: string;
+    projectTokenResetAt?: string;
     resetAt?: string;
     cooldownUntil?: string;
     windows?: Array<{
@@ -179,6 +194,19 @@ export interface PlannedModel {
     key: string;
     label: string;
     requestedRouteId: string;
+    /** Snapshot for the planner; identities and credentials stay in the coordinator. */
+    facts?: {
+        observedAt: string;
+        profiles: Array<{
+            availability: 'available' | 'busy' | 'unknown';
+            capabilities: string[];
+            capabilitySource: 'provider' | 'operator' | 'unknown';
+            contextWindow?: number;
+            quota: import('./account-routing-policy.ts').RouteQuotaSignal;
+            routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
+        }>;
+        omittedProfiles: number;
+    };
 }
 export type ProjectDeveloper = Pick<User,'id'|'name'|'role'>;
 export interface ProjectDevelopers {
@@ -580,6 +608,7 @@ export interface ContextReport {
     budgetTokens: number;
     estimatedTokens: number;
     reservedOutputTokens: number;
+    reservedToolTokens?: number;
     estimator: string;
     sources: ContextSource[];
     truncated: boolean;
@@ -625,7 +654,7 @@ export interface ContextManifest {
     report: ContextReport;
     routing?: AgentTask['routing'];
     contextWindow?: number;
-    assemblerVersion: 'context-v2';
+    assemblerVersion: 'context-v2' | 'context-v3';
     /** Private exact prompt snapshot; removed when a referenced source is withdrawn/changed. */
     assembledMessages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     unavailableReason?: string;

@@ -1,4 +1,4 @@
-import type { ModelRoute, User } from './contracts.ts';
+import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { CapabilityCheck, ReadinessCapability, RouteReadiness } from './connection-types.ts';
 import { Catalog } from './catalog.ts';
 import { hash, now } from './util.ts';
@@ -15,9 +15,12 @@ export class ConnectionHealth {
   constructor(catalog: Catalog) { this.catalog = catalog; }
 
   private fingerprint(route: ModelRoute): string {
-    const provider = this.catalog.store.require<{ kind: string; baseUrl?: string; command?: string; args?: string[] }>('provider', route.providerId);
+    const provider = this.catalog.store.require<Provider>('provider', route.providerId);
+    const account = this.catalog.store.require<Account>('account', route.accountId);
     const secret = this.catalog.store.secret(route.accountId);
-    return hash(JSON.stringify([route.providerId, route.accountId, route.model, provider.kind, provider.baseUrl, provider.command, provider.args, secret ? hash(secret) : null]));
+    return hash(JSON.stringify([route.providerId, route.accountId, route.model, provider.kind, provider.baseUrl, provider.command, provider.args, provider.env,
+      route.mayaAbliteration, route.capabilities, route.capabilitySource, route.contextWindow, route.maxOutputTokens,
+      provider.nodeIds, provider.resourceGroupIds, route.nodeIds, route.resourceGroupIds, account.nativeProfile, secret ? hash(secret) : null]));
   }
 
   record(route: ModelRoute, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId: string): void {
@@ -50,13 +53,13 @@ export class ConnectionHealth {
     const saved = this.catalog.store.get<Observation>('route-health', 'route-health_' + route.id);
     let checkedAt: string | undefined;
     if (saved?.fingerprint === this.fingerprint(route)) {
-      for (const [key, value] of Object.entries(saved.checks)) if (value.observedAt && Date.now() - Date.parse(value.observedAt) <= MAX_AGE) {
+      for (const [key, value] of Object.entries(saved.checks)) if (value.observedAt && Date.now() >= Date.parse(value.observedAt) && Date.now() - Date.parse(value.observedAt) <= MAX_AGE) {
         checks[key as ReadinessCapability] = value;
         if (!checkedAt || value.observedAt > checkedAt) checkedAt = value.observedAt;
       }
     }
     // Unsupported runtime contracts cannot be promoted by a successful text response.
-    if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Sola lettura non garantita dal runtime', source: 'runtime' };
+    if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio', source: 'runtime' };
     if (account.status === 'error') checks.identity = { state: 'failed', detail: 'Ripara l’accesso di questo account', source: 'runtime' };
     const stage = !provider.enabled || !route.enabled || account.status === 'error' ? 'unavailable'
       : checks.chat.state === 'verified' ? checks.tools.state === 'verified' ? 'tools' : 'chat'

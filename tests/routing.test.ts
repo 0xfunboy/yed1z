@@ -229,6 +229,53 @@ test('auto prefers a fresher larger budget among equivalent authorized accounts 
     }
 });
 
+test('every routing strategy respects exhausted balances and the configured account reserve', async t => {
+    const f = await fixture(t), route = f.routes.dual;
+    const account = f.store.require<Account>('account', route.accountId);
+    f.store.put('account', { ...account, quota: { source: 'provider', observedAt: now(), remainingTokens: 0 } });
+    await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: route.id, purpose: 'chat', strategy: 'pinned', signal: signal(), maxWaitMs: 0 }), code('QUOTA'));
+    const fallback = await f.router.reserve({ user: f.owner, preferredRouteId: route.id, alternativeRouteIds: [f.routes.cuda.id], purpose: 'chat', strategy: 'auto', signal: signal(), maxWaitMs: 0 });
+    assert.equal(fallback.chosenRouteId, f.routes.cuda.id); fallback.release();
+    f.store.put('account', { ...account, quota: { source: 'provider', observedAt: now(), windows: [{ label: 'session', usedPercent: 94 }] } });
+    f.store.put('model', { ...route, accountRouting: { priority: 50, reservePercent: 10, revision: 1, updatedAt: now() } });
+    assert.equal(f.router.availability(f.owner).find(item => item.routeId === route.id)?.status, 'cooldown');
+    await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: route.id, purpose: 'chat', strategy: 'pinned', signal: signal(), maxWaitMs: 0 }), code('QUOTA'));
+});
+
+test('explicit Auto never promotes invalid or future quota timestamps over a fresh account', async t => {
+    const f = await fixture(t), selected = f.routes.cloud, base = f.store.require<Account>('account', selected.accountId);
+    const second = f.store.put<Account>('account', { ...base, id: 'future-account', label: 'Second' });
+    const alternate = f.store.put<ModelRoute>('model', { ...selected, id: 'future-route', accountId: second.id });
+    f.store.put('account', { ...base, quota: { source: 'provider', observedAt: now(), remainingRequests: 3 } });
+    for (const observedAt of ['invalid-time', new Date(Date.now() + 60_000).toISOString()]) {
+        f.store.put('account', { ...second, quota: { source: 'provider', observedAt, remainingRequests: 999 } });
+        const lease = await f.router.reserve({ user: f.owner, preferredRouteId: selected.id, alternativeRouteIds: [alternate.id], purpose: 'chat', strategy: 'auto', signal: signal(), maxWaitMs: 0 });
+        assert.equal(lease.chosenRouteId, selected.id); lease.release();
+    }
+});
+
+test('a late successful response cannot clear a live provider cooldown', async t => {
+    const f = await fixture(t), account = f.store.require<Account>('account', f.routes.cloud.accountId);
+    f.catalog.quota(account, { source: 'provider-headers', state: 'limited', observedAt: now(), retryAfterMs: 60_000 });
+    const until = f.store.require<Account>('account', account.id).quota!.cooldownUntil;
+    f.catalog.quota(account, { source: 'provider-headers', state: 'known', observedAt: now(), remainingRequests: 99 });
+    assert.equal(f.store.require<Account>('account', account.id).quota?.cooldownUntil, until);
+    await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: f.routes.cloud.id, purpose: 'chat', signal: signal(), maxWaitMs: 0 }), code('QUOTA'));
+});
+
+test('catalog preserves independent quota reset times and never replaces a newer balance with an old response', async t => {
+    const f = await fixture(t), account = f.store.require<Account>('account', f.routes.cloud.accountId);
+    const at = Date.now(), stamp = new Date(at).toISOString();
+    f.catalog.quota(account, { source: 'provider-headers', state: 'known', observedAt: stamp, remainingRequests: 2, remainingTokens: 900, remainingProjectTokens: 500,
+        requestResetAt: new Date(at + 1000).toISOString(), tokenResetAt: new Date(at + 60_000).toISOString(), projectTokenResetAt: new Date(at + 5000).toISOString() });
+    f.catalog.quota(account, { source: 'provider-headers', state: 'known', observedAt: new Date(at - 1000).toISOString(), remainingRequests: 99 });
+    const quota = f.store.require<Account>('account', account.id).quota!;
+    assert.equal(quota.remainingRequests, 2); assert.equal(quota.remainingTokens, 900); assert.equal(quota.remainingProjectTokens, 500);
+    assert.equal(quota.tokenResetAt, new Date(at + 60_000).toISOString());
+    f.catalog.quota(account, { source: 'provider-headers', state: 'limited', observedAt: stamp, remainingRequests: 0, requestResetAt: new Date(at + 1000).toISOString(), remainingTokens: 0, tokenResetAt: new Date(at + 60_000).toISOString() });
+    assert.equal(f.store.require<Account>('account', account.id).quota?.cooldownUntil, new Date(at + 60_000).toISOString());
+});
+
 test('least-cost compares fresh declared prices without bypassing occupied resources or pinned selection', async t => {
     const f=await fixture(t);
     const estimate=(inputPerMillion:number,outputPerMillion:number)=>({currency:'EUR',inputPerMillion,outputPerMillion,observedAt:now(),source:'operator' as const});

@@ -14,6 +14,7 @@ export interface ContextInput {
     instructions: string;
     contextWindow?: number;
     maxOutputTokens?: number;
+    reservedToolTokens?: number;
     checkpoint?: ContextCheckpoint;
     attachmentText?: Array<{ kind?: 'project-note'; id: string; name: string; content: string; sha256?: string }>;
 }
@@ -33,7 +34,9 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     const window = input.contextWindow ?? 16384;
     if (!Number.isFinite(window) || window < 128) throw new AppError(400, 'CONTEXT', 'Finestra di contesto non valida.');
     const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
-    const budget = Math.max(1, Math.floor(window * 0.85) - reserved);
+    const reservedTools = input.reservedToolTokens ?? 0;
+    if (!Number.isSafeInteger(reservedTools) || reservedTools < 0) throw new AppError(400, 'CONTEXT', 'Budget degli strumenti non valido.');
+    const budget = Math.max(1, Math.floor(window * 0.85) - reserved - reservedTools);
     const sources: ContextSource[] = [], messages: ContextMessage[] = [];
     let used = 0;
     const add = (id: string, kind: ContextSource['kind'], title: string, text: string, role: ContextMessage['role'], mandatory = false, identity?: Pick<ContextSource, 'revision' | 'sha256' | 'citation'>) => {
@@ -132,9 +135,13 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
         if (used + tokens <= budget) { used += tokens; for (const message of group) included.add(message.id); }
         else for (const message of group) excluded.set(message.id, 'Turno completo escluso per budget; originale conservato');
     }
-    for (const item of compacted) messages.push({ role: 'user', content: item.text });
-    // Preserve original chronological order even when runs are interleaved.
+    const compactedById = new Map(compacted.map(item => [item.id, item.text]));
+    // Full turns and extracted intents must share the original timeline. Putting
+    // the entire ledger first could move an old full instruction after its newer
+    // correction, reversing the apparent precedence seen by the next model.
     for (const message of input.history) {
+        const intent = compactedById.get(message.id);
+        if (intent !== undefined) messages.push({ role: 'user', content: intent });
         if (included.has(message.id)) messages.push({ role: message.role === 'system' ? 'user' : message.role, content: message.text });
         const full = included.has(message.id), viaCheckpoint = represented.has(message.id);
         sources.push({ id: message.id, kind: 'history', title: 'Cronologia', estimatedTokens: full ? estimateTokens(message.text) : viaCheckpoint ? estimateTokens(compacted.find(item => item.id === message.id)!.text) : estimateTokens(message.text), included: full || viaCheckpoint,
@@ -144,7 +151,7 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     messages.push({ role: 'user', content: input.goal });
     sources.push({ id: 'goal', kind: 'instruction', title: 'Richiesta attuale', estimatedTokens: goalTokens, included: true, reason: 'Sempre preservata' });
     const omittedMessageIds = input.history.filter(message => !included.has(message.id) && !represented.has(message.id)).map(message => message.id);
-    return { messages, report: { budgetTokens: budget, estimatedTokens: used, reservedOutputTokens: reserved,
+    return { messages, report: { budgetTokens: budget, estimatedTokens: used, reservedOutputTokens: reserved, ...(reservedTools ? { reservedToolTokens: reservedTools } : {}),
         estimator: 'UTF-8 bytes / 3 + overhead; stima con margine, non tokenizer del modello', sources, truncated: sources.some(source => !source.included),
         coverage: { totalMessages: input.history.length, includedMessages: included.size, checkpointMessages: represented.size, omittedMessages: omittedMessageIds.length, omittedMessageIds },
         ...(checkpoint ? { checkpoint: { id: checkpoint.id, revision: checkpoint.revision, method: checkpoint.method, valid: checkpointValid,

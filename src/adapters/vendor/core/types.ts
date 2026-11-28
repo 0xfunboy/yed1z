@@ -78,6 +78,8 @@ export interface CompletionResult {
   finishReason?: string;
   providerMetadata?: ProviderMetadata;
   remainingRequests?: number;
+  /** Complete observed header state, with independent counter expiries. */
+  limits?: import('../providers/limits.ts').ObservedLimits;
   engineTiming?: { prefillMs?: number; prefillTokensPerSecond?: number; decodeTokensPerSecond?: number };
 }
 export interface HttpCompleter { complete(request: CompletionRequest): Promise<CompletionResult>; }

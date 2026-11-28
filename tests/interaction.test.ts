@@ -36,7 +36,7 @@ async function fixture(t: test.TestContext, options: { complete?: Completion; mo
             ...(options.embeddingUrl ? [{ id: 'embedding-provider', label: 'Embedding engine', kind: 'openai-compatible' as const, enabled: true, baseUrl: options.embeddingUrl, nodeIds: ['embedding'], resourceGroupIds: ['embedding'], models: [{ model: 'embedding-model', label: 'Embedding', capabilities: ['embedding'], contextWindow: 8192 }] }] : [])
         ],
         targets: [{ id: 'target', kind: 'local', nodeId: 'primary', workspaceRoot: workspace, commands: [
-            { id: 'verify', label: 'Verification marker', verification: true, argv: [process.execPath, '-e', 'require("node:fs").appendFileSync("verification-ran.txt", "verified\\n")'] },
+            { id: 'verify', label: 'Verification marker', verification: true, argv: [process.execPath, '-e', 'const fs=require("node:fs");fs.mkdirSync("dist",{recursive:true});fs.appendFileSync("dist/verification-ran.txt", "verified\\n")'] },
             { id: 'append', label: 'Append once', argv: [process.execPath, '-e', 'require("node:fs").appendFileSync("side-effect.txt", "executed\\n")'] }
         ] }]
     };
@@ -1032,7 +1032,9 @@ test('a planner delegates two serial writers to authorized models and the receip
         roles.push(role);
         if(role==='primary'){
             const menu=taskMenu(request);
-            assert.ok(menu.every(m=>Object.keys(m).sort().join(',')==='label,modelKey,role'));
+            assert.ok(menu.every(m=>Object.keys(m).sort().join(',')==='facts,label,modelKey,role'));
+            assert.ok(!JSON.stringify(menu).includes('accountId'));
+            assert.ok(!JSON.stringify(menu).includes('requestedRouteId'));
             assert.deepEqual(menu.map(m=>m.label),['primary-model','alternate-model']);
             return answer(JSON.stringify({tasks:menu.map((m,i)=>({id:'part'+i,title:m.label,role:'coder',instruction:'Create '+m.label+'.txt',modelKey:m.modelKey,dependsOn:[]}))}));
         }

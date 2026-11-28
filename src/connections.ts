@@ -307,7 +307,7 @@ export class Connections {
   private manualModels(provider: Provider, account: Account, models: string[]): void {
     const store = this.catalog.store, known = store.all<ModelRoute>('model').filter(m => m.accountId === account.id);
     store.transaction(() => {
-      for (const model of models) { const previous = known.find(m => m.model === model); store.put<ModelRoute>('model', { ...previous, id: previous?.id ?? id('mdl'), providerId: provider.id, accountId: account.id, model, label: previous?.label ?? model, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: previous?.contextWindow, capabilities: previous?.capabilities ?? ['chat'], capabilitySource: previous?.capabilitySource ?? 'operator', enabled: provider.enabled && !previous?.archived }); }
+      for (const model of models) { const previous = known.find(m => m.model === model); store.put<ModelRoute>('model', { ...previous, id: previous?.id ?? id('mdl'), providerId: provider.id, accountId: account.id, model, label: previous?.label ?? model, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: previous?.contextWindow, capabilities: previous?.capabilities ?? ['chat'], capabilitySource: previous?.capabilitySource ?? 'operator', discoveryStatus: 'unverified', enabled: provider.enabled && !previous?.archived }); }
       const current = store.require<Account>('account', account.id); current.status = 'unknown'; store.put('account', current);
     });
   }

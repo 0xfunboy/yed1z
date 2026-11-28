@@ -1,4 +1,5 @@
 import { pinnedFetch } from './vendor/providers/transport.ts';
+import { observedLimits, type ObservedLimits } from './vendor/providers/limits.ts';
 import type { AdapterConnection, QuotaObservation } from './types.ts';
 
 export { pinnedFetch };
@@ -29,17 +30,13 @@ export function headers(connection: AdapterConnection, secret?: string): Headers
 }
 export function unknownQuota(): QuotaObservation { return { state: 'unknown', observedAt: new Date().toISOString(), source: 'unknown' }; }
 export function quotaHeaders(headers: Headers, status?: number): QuotaObservation {
-  const result = unknownQuota();
-  const remaining = headers.get('x-ratelimit-remaining-requests') ?? headers.get('ratelimit-remaining');
-  if (remaining !== null && /^\d+(?:\.\d+)?$/.test(remaining.trim()) && Number.isFinite(Number(remaining))) {
-    result.remainingRequests = Number(remaining); result.state = result.remainingRequests === 0 ? 'limited' : 'known'; result.source = 'provider-headers';
-  }
-  const retry = headers.get('retry-after');
-  if (retry !== null) {
-    const numeric = retry.trim() ? Number(retry) : NaN;
-    const ms = Number.isFinite(numeric) && numeric >= 0 ? numeric * 1000 : Date.parse(retry) - Date.now();
-    if (Number.isFinite(ms)) { result.retryAfterMs = Math.max(0, ms); result.source = 'provider-headers'; }
-  }
+  return quotaFromLimits(observedLimits(headers), status);
+}
+export function quotaFromLimits(limits: ObservedLimits | undefined, status?: number): QuotaObservation {
+  const result: QuotaObservation = { ...unknownQuota(), ...limits };
+  const counts = [result.remainingRequests, result.remainingTokens, result.remainingProjectTokens];
+  if (counts.some(value => value !== undefined)) { result.state = counts.includes(0) ? 'limited' : 'known'; result.source = 'provider-headers'; }
+  if (result.retryAfterMs !== undefined) result.source = 'provider-headers';
   if (status === 429) { result.state = 'limited'; result.source = 'provider-headers'; }
   return result;
 }

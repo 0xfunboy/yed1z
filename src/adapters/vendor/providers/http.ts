@@ -5,9 +5,10 @@ import type {
 } from '../core/types.ts';
 import { parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
+import { observedLimits, type ObservedLimits } from './limits.ts';
 
 type JsonObject = Record<string, unknown>;
-type ErrorDetails = { status?: number; retryAfterMs?: number; remainingRequests?: number; code?: string };
+type ErrorDetails = ObservedLimits & { status?: number; code?: string };
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_TEXT_CHARS = 4 * 1024 * 1024;
@@ -20,6 +21,7 @@ export class HttpProviderError extends Error {
   readonly retryAfterMs?: number;
   readonly remainingRequests?: number;
   readonly code?: string;
+  readonly limits: ObservedLimits;
 
   constructor(message: string, details: ErrorDetails = {}) {
     super(message);
@@ -28,6 +30,8 @@ export class HttpProviderError extends Error {
     this.retryAfterMs = details.retryAfterMs;
     this.remainingRequests = details.remainingRequests;
     this.code = details.code;
+    const { status, code, ...limits } = details;
+    this.limits = limits;
   }
 }
 
@@ -79,6 +83,8 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         }
         signal.throwIfAborted();
         if (details.remainingRequests !== undefined) result.remainingRequests = details.remainingRequests;
+        const { status, code, ...limits } = details;
+        result.limits = limits;
         return result;
       } catch (error) {
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException('Cancelled.', 'AbortError');
@@ -87,7 +93,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         const message = error instanceof Error ? error.message : 'The model request failed.';
         throw new HttpProviderError(safeError(message, request), {
           ...details,
-          ...(known ? { status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError(known.code, request).slice(0, 256) : undefined } : {}),
+          ...(known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError(known.code, request).slice(0, 256) : undefined } : {}),
         });
       } finally { clearTimeout(timeout); }
     },
@@ -134,21 +140,6 @@ function errorText(raw: string): string {
     // Never dump an HTML proxy page into a conversation or output channel.
     return raw.trimStart().startsWith('<') ? 'The endpoint returned an HTML error page.' : raw.trim() || 'Request rejected.';
   }
-}
-function observedLimits(headers: Headers): ErrorDetails {
-  const result: ErrorDetails = {};
-  const remaining = headers.get('x-ratelimit-remaining-requests') ?? headers.get('ratelimit-remaining');
-  if (remaining !== null && /^\d+(?:\.\d+)?$/.test(remaining.trim())) result.remainingRequests = Number(remaining);
-  const retryAfter = headers.get('retry-after');
-  if (retryAfter !== null) {
-    const numeric = Number(retryAfter);
-    if (retryAfter.trim() && Number.isFinite(numeric) && numeric >= 0) result.retryAfterMs = numeric * 1000;
-    else {
-      const date = Date.parse(retryAfter);
-      if (Number.isFinite(date)) result.retryAfterMs = Math.max(0, date - Date.now());
-    }
-  }
-  return result;
 }
 async function readBody(response: Response, signal: AbortSignal, limit: number, truncate = false): Promise<string> {
   if (!response.body) return '';

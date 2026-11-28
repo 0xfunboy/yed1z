@@ -58,7 +58,7 @@ test('accepts a full 128-function editor registry, preserves schema and checks r
     assert.throws(() => generationOptions({ parallel_tool_calls: 1 }), { code: 'TOOLS' });
 });
 
-test('trims the oldest exchanges of an oversized agent thread instead of rejecting it', () => {
+test('the stateless facade refuses oversized history instead of silently deleting user intent', () => {
     const toolRound = (index: number) => [
         { role: 'assistant', content: null, tool_calls: [
             { type: 'function', id: `call_${index}`, function: { name: 'lookup', arguments: '{}' } },
@@ -72,17 +72,21 @@ test('trims the oldest exchanges of an oversized agent thread instead of rejecti
         { role: 'user', content: 'Latest request.' },
     ];
     assert.ok(thread.length > 200);
-    const messages = chatMessages(thread, 2000);
-    assert.ok(messages.length <= 200);
+    const long = chatMessages(thread, 2000);
+    assert.equal(long.length, thread.length);
+    assert.equal(long[1].content, 'Original request.');
+    assert.equal(long.at(-1)?.content, 'Latest request.');
+    const exact = [thread[0], thread[1], ...Array.from({length:1023}, (_,i) => toolRound(i)).flat()];
+    const messages = chatMessages(exact, 2000);
+    assert.equal(messages.length, 2048);
     assert.deepEqual(messages[0], { role: 'system', content: 'Stay helpful.' });
-    assert.deepEqual(messages[messages.length - 1], { role: 'user', content: 'Latest request.' });
+    assert.deepEqual(messages[1], { role: 'user', content: 'Original request.' });
     const kept = new Set(messages.filter(message => message.role === 'tool').map(message => message.toolCallId));
     for (const callId of kept) {
         const parent = messages.find(message => message.toolCalls?.some(toolCall => toolCall.id === callId));
         assert.ok(parent, `tool result ${callId} kept without its assistant tool call`);
     }
-    // A thread whose trailing block alone cannot fit keeps every message and fails validation instead.
-    const oversized = chatMessages([...Array.from({ length: 260 }, (_, i) => ({ role: 'user', content: `m${i}` }))], 2000);
-    assert.equal(oversized.length, 200);
-    assert.equal(oversized[0].content, 'm60');
+    for (const role of ['user','system','developer']) {
+        assert.throws(() => chatMessages(Array.from({length:2049}, (_, i) => ({role,content:`m${i}`})), 2000), {code:'MESSAGES_LIMIT',status:413});
+    }
 });

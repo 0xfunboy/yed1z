@@ -6,11 +6,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { createServer } from 'node:net';
-import { withAntigravityText } from '../src/adapters/antigravity-text.ts';
+import { AntigravitySandboxUnavailable, assertAntigravityTextSandbox, withAntigravityText } from '../src/adapters/antigravity-text.ts';
 
 // Exercise the same launcher used by the official CLI, without credentials or a provider call.
 test('Antigravity text namespace hides the project, protects the working directory and isolates host loopback', async t => {
-    try { await access('/usr/bin/bwrap'); } catch { t.skip('bwrap is unavailable'); return; }
+    try { await assertAntigravityTextSandbox(new AbortController().signal); }
+    catch (error) {
+        if (!(error instanceof AntigravitySandboxUnavailable)) throw error;
+        t.skip('Sandbox prerequisite unavailable in this host: ' + error.prerequisite + '. The namespace isolation gate is NOT executed; no unisolated fallback.');
+        return;
+    }
     const temp = await mkdtemp(path.join(tmpdir(), 'yed1z-text-case-'));
     t.after(() => rm(temp, {recursive:true, force:true}));
     const profile = path.join(temp, 'profile');
@@ -24,7 +29,7 @@ test('Antigravity text namespace hides the project, protects the working directo
     const address = host.address(); assert.ok(address && typeof address !== 'string');
     const connection = {kind:'antigravity' as const,id:'test',label:'test',command:cli,isolatedProfilePath:profile};
     let workspace = '';
-    await withAntigravityText(connection, new AbortController().signal, async launch => {
+    try { await withAntigravityText(connection, new AbortController().signal, async launch => {
         workspace = launch.cwd;
         const script = `const fs = require('fs'); const {connect} = require('net');
             if (fs.existsSync(process.argv[1])) process.exit(1);
@@ -32,9 +37,24 @@ test('Antigravity text namespace hides the project, protects the working directo
             const socket = connect(Number(process.argv[2]), '127.0.0.1');
             socket.once('connect', () => process.exit(3)); socket.once('error', error => { if(error.code !== 'ECONNREFUSED') throw error; });`;
         await promisify(execFile)(launch.command, [...launch.args.slice(0,launch.args.indexOf('--')+1), '/runtime/node', '-e',script,marker,String(address.port)], {cwd:launch.cwd, timeout:8000});
-    });
+    }); } catch (error) {
+        if (!(error instanceof AntigravitySandboxUnavailable) || error.prerequisite !== 'channels') throw error;
+        t.skip('Host denies local Unix channels. The namespace isolation gate is NOT executed; no unisolated fallback.');
+        return;
+    }
     assert.equal(await readFile(marker,'utf8'), 'intact');
     await assert.rejects(access(workspace));
     await chmod(token,0o644);
     await assert.rejects(withAntigravityText(connection,new AbortController().signal,async()=>{throw new Error('launched');}),/privata/);
+});
+
+test('Antigravity text sandbox preflight aborts promptly and never starts a CLI without its verified boundary', async () => {
+    const abort = new AbortController(); abort.abort();
+    await assert.rejects(assertAntigravityTextSandbox(abort.signal), { name: 'AbortError' });
+    try { await assertAntigravityTextSandbox(new AbortController().signal); }
+    catch (error) {
+        assert(error instanceof AntigravitySandboxUnavailable);
+        assert.equal(error.code, 'ANTIGRAVITY_SANDBOX_UNAVAILABLE');
+        assert.match(error.message, /Nessuna esecuzione senza isolamento/);
+    }
 });

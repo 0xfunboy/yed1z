@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { hostname, networkInterfaces, tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
+import { localHostIdentity, normalizeHost, isKnownLocalHost } from './host-identity.ts';
 import type { Writable } from 'node:stream';
 import type { ExecutionTarget } from './execution/types.ts';
 import { GATED_PROCESS } from './execution/process.ts';
@@ -107,16 +108,16 @@ async function inspect(root: string, origins: string[], signal: AbortSignal): Pr
  * share an exclusion domain safely with a coordinator-driven Git checkout. */
 function ambiguousTarget(target: ExecutionTarget, config:Config) {
     const machine = target.resourceMachineId ?? 'local:'+hostname();
-    const localNames = new Set(['localhost','127.0.0.1','::1',hostname().toLowerCase(),hostname().split('.')[0].toLowerCase()]);
+    const identity = localHostIdentity();
     const localNode=config.nodes.find(node=>node.id===target.nodeId);
-    if(localNode?.host)localNames.add(localNode.host.toLowerCase());
-    for (const entries of Object.values(networkInterfaces())) for(const entry of entries ?? []) localNames.add(entry.address.toLowerCase());
+    if(localNode?.host)identity.names.add(normalizeHost(localNode.host));
     return config.targets.some(other => {
         if (other.id===target.id) return false;
         if (other.kind==='local') return (other.resourceMachineId ?? 'local:'+hostname())!==machine;
         const node=config.nodes.find(n=>n.id===other.nodeId);
-        const names=[other.sshHost,node?.host].filter((s):s is string=>!!s).map(s=>s.toLowerCase().split('@').at(-1)!.replace(/^\[(.*)\]$/u,'$1'));
-        return other.nodeId===target.nodeId || other.resourceMachineId===machine || names.some(name=>localNames.has(name)||/^127\./u.test(name));
+        const names=[other.sshHost,node?.host].filter((s):s is string=>!!s);
+        return other.nodeId===target.nodeId || other.resourceMachineId===machine || names.some(name=>isKnownLocalHost(identity,name)) ||
+            (!identity.interfacesObserved && !other.resourceMachineId);
     });
 }
 export class WorkspaceGit {

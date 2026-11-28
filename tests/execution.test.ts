@@ -129,6 +129,31 @@ test('protocol 2 transports a verified binary delivery larger than the default S
   assert.equal(data.sha256, sha256(bytes));
   assert.deepEqual(Buffer.from(data.content, 'base64'), bytes);
 });
+test('SSH rechecks writable authority after approval before releasing a remote write', async t => {
+  const f = await fixture(t), config = path.join(f.root, 'node.json');
+  await writeFile(config, JSON.stringify({ targets: [f.target] }));
+  const runner = path.resolve(import.meta.dirname, '../src/execution/runner-entry.ts');
+  await writeFile(path.join(f.root, 'ssh'), '#!/bin/sh\nexec ' + [process.execPath, runner, '--config', config, '--target', f.target.id].map(quoteRemote).join(' ') + '\n', { mode: 0o700 });
+  const previous = process.env.PATH;
+  process.env.PATH = f.root + path.delimiter + (previous ?? '');
+  t.after(() => { process.env.PATH = previous; });
+  const target = { ...f.target, kind: 'ssh' as const, sshHost: 'fixture-host' };
+  let revoked = false, approvalSeen = false, checksAfterApproval = 0;
+  const base = { target, signal: AbortSignal.timeout(10_000), assertWritable: async () => {
+    if (approvalSeen) checksAfterApproval++;
+    if (revoked) throw new Error('Workspace authority changed during approval.');
+  } };
+  const allowed = await execute({ ...base, operation: { kind: 'write', path: 'allowed.md', content: 'approved' }, approve: async () => { approvalSeen = true; return true; } });
+  assert.equal(allowed.ok, true);
+  assert.equal(await readFile(path.join(f.root, 'allowed.md'), 'utf8'), 'approved');
+  assert.ok(checksAfterApproval > 0);
+  approvalSeen = false; checksAfterApproval = 0;
+  await assert.rejects(execute({ ...base, operation: { kind: 'write', path: 'revoked.md', content: 'must not be written' },
+    approve: async () => { approvalSeen = true; revoked = true; return true; }
+  }), (error: unknown) => (error as { code?: string }).code === 'REMOTE_UNCERTAIN');
+  assert.ok(checksAfterApproval > 0);
+  await assert.rejects(readFile(path.join(f.root, 'revoked.md')), { code: 'ENOENT' });
+});
 test('deployment has fresh verification, a concrete approval and observed HTTP health',async t=>{
   const f=await fixture(t),server=createServer(async(_request,response)=>{response.setHeader('X-Yed1z-Artifact',await readFile(path.join(f.releaseRoot,'identity'),'utf8').catch(()=>'0'.repeat(64)));response.end('healthy');});
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));

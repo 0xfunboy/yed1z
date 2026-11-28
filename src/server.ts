@@ -20,7 +20,7 @@ import { Connections } from './connections.ts';
 import { SessionState } from './session-state.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import type { ConnectionInput } from './connection-types.ts';
-import { routingPreferences } from './request-policy.ts';
+import { routingInput, routingPreferences } from './request-policy.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from './chat-wire.ts';
 import { accountUsage } from './usage.ts';
@@ -42,7 +42,7 @@ import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { acquireWorkspace, execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
 
-const VERSION = '1.0.0-rc.2';
+const VERSION = '1.0.0-rc.3';
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
@@ -878,7 +878,7 @@ export class Application {
                 text: b.text,
                 routeId: b.routeId ? str(b.routeId, 'Modello') : undefined,
                 mode: (b.mode ?? 'auto') as RequestedMode,
-                routing: b.routing === undefined ? undefined : routingPreferences(user, this.catalog, b.routing),
+                routing: b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing),
                 attachmentIds: b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12),
                 permissions: p,
                 maxIterations: integer(b.maxIterations, 3, 1, 6),
