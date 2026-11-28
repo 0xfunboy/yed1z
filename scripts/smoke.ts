@@ -124,7 +124,12 @@ try {
   assert.ok(cookie);
   const bootstrap = await fetch(url + '/api/bootstrap', { headers: { Cookie: cookie } });
   assert.equal(bootstrap.status, 200);
-  assert.equal((await bootstrap.json()).user.name, 'Release smoke');
+  const initial = await bootstrap.json();
+  assert.equal(initial.user.name, 'Release smoke');
+  const folder = initial.projects[0].workspace;
+  assert.ok(folder.startsWith('yed1z-lab/workspaces/'+initial.user.id+'/'));
+  assert.equal((await stat(path.join(workspace,folder))).isDirectory(),true);
+  assert.equal(initial.workspaces[0].ownerId,initial.user.id);
   const project = await fetch(url + '/api/projects', {
     method: 'POST', headers: { Cookie: cookie, Origin: url, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Prepared through bundled server', targetId: 'coordinator', workspace: 'smoke-project' })

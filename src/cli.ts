@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Store } from './store.ts';
+import { bindProjectWorkspace } from './project-workspaces.ts';
+import { executeLocal } from './execution/local.ts';
 import { Catalog } from './catalog.ts';
 import { defaultConfig, loadConfig, type Config } from './config.ts';
 import { Scheduler } from './scheduler.ts';
@@ -65,9 +67,13 @@ async function main(): Promise<void> {
             catalog.seed(owner);
             if (!store.all<Project>('project').length) {
                 const p: Project = { id: id('prj'), ownerId: owner.id, memberIds: [], name: 'Il mio progetto', description: 'Definisci obiettivo, criteri di verifica e destinazione del rilascio.', routes: catalog.initialProjectRoutes(owner), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
-                if (config.targets[0]) {
-                    p.targetId = config.targets[0].id;
-                    p.workspace = '.';
+                const target = config.targets.find(t => t.kind === 'local' && existsSync(t.workspaceRoot));
+                if (target) p.targetId = target.id;
+                bindProjectWorkspace(owner,p,{});
+                if (target) {
+                    const prepared = await executeLocal({target,workspace:p.workspace,operation:{kind:'prepare'},
+                        signal:AbortSignal.timeout(10000),approve:async () => true});
+                    assert(prepared.ok,409,'WORKSPACE','Impossibile preparare il workspace iniziale.');
                 }
                 store.put('project', p);
             }
