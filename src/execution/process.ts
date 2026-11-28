@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Writable } from 'node:stream';
 
 const MAX_OUTPUT = 96_000;
-const GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
+export const GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 export interface ProcessResult {
   ok: boolean; output: string; exitCode: number | null; signal: string | null;
   timedOut: boolean; cancelled: boolean; truncated: boolean; outputSha256: string;

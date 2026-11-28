@@ -4,7 +4,7 @@ export interface WorkspacePosition {
   conversationId?: string;
   runId?: string;
   taskId?: string;
-  view: 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases';
+  view: 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases' | 'models' | 'agents' | 'workspace' | 'manual';
   updatedAt?: string;
 }
 export interface ConversationDraft {

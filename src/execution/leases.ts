@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
+import { canonicalWorkspaceResource, workspaceResourcesOverlap } from '../resource-quarantine.ts';
 import type { ExecutionTarget } from './types.ts';
 interface Lease { machine:string; workspace:string; }
 interface Waiter extends Lease { resolve:(release:()=>void)=>void; reject:(reason:unknown)=>void; signal:AbortSignal; onAbort:()=>void; }
 const active=new Set<Lease>(),waiters:Waiter[]=[];
-const overlaps=(a:Lease,b:Lease)=>a.machine===b.machine&&(a.workspace===b.workspace||a.workspace.startsWith(b.workspace+path.sep)||b.workspace.startsWith(a.workspace+path.sep));
+const overlaps=(a:Lease,b:Lease)=>workspaceResourcesOverlap({machineId:a.machine,path:a.workspace},{machineId:b.machine,path:b.workspace});
 const available=(lease:Lease)=>![...active].some(other=>overlaps(lease,other));
 function releaseFor(lease:Lease):()=>void{let released=false;return()=>{if(released)return;released=true;active.delete(lease);pump();};}
 function pump():void{

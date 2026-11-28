@@ -136,6 +136,9 @@ export interface Account {
     label: string;
     shared: boolean;
     status: 'unknown' | 'ready' | 'cooldown' | 'error';
+    /** Most recent catalog inspection and last complete, authoritative listing for this account. */
+    catalogAttemptedAt?: string;
+    catalogObservedAt?: string;
     quota?: Quota;
     /** Explicit operator mapping. A label only groups accounts under the same owner. */
     quotaDomain?: string;
@@ -588,6 +591,7 @@ export interface TargetSummary {
     }>;
 }
 export interface Bootstrap {
+    workbenchFeatures?: { workspaceGit: boolean; catalogRefresh: boolean };
     version: string;
     user: User;
     projects: Project[];
@@ -611,6 +615,7 @@ export interface Bootstrap {
     connectionHealth?: import('./connection-types.ts').RouteReadiness[];
     providerLoads?: import('./load-types.ts').ProviderLoadObservation[];
     demo: boolean;
+    teamControlUrl?: string;
 }
 export interface ApiError {
     error: string;
@@ -635,3 +640,5 @@ export interface ConversationDeliveries {
     files: ConversationDeliveryFile[];
     unavailableCount: number;
 }
+
+export type { GitCheckout, GitProfile, GitSyncReceipt, WorkspaceGitState } from './git-contracts.ts';

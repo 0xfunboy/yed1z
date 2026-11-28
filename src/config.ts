@@ -37,12 +37,15 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     maxEmbeddingChars?: number;
 }
 export interface Config {
+    /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
+    gitOrigins?: string[];
     defaultEmbeddingProviderId?: string;
     defaultChatModel?: string;
     inferenceListener?: { port: number; defaultChatModel: string };
     bind: string;
     port: number;
     publicOrigin?: string;
+    teamControlUrl?: string;
     secureCookies: boolean;
     demo: boolean;
     publicDashboard?: boolean;
@@ -65,6 +68,15 @@ export function loadConfig(file: string): Config {
     const cfg = { ...base, ...raw } as Config;
     str(cfg.bind, 'Bind', 200);
     cfg.port = integer(cfg.port, 8081, 0, 65535);
+    if (cfg.gitOrigins !== undefined) {
+        cfg.gitOrigins = textList(cfg.gitOrigins, 32).map(raw => {
+            const url = new URL(raw);
+            assert(url.origin === raw && !url.username && !url.password && (url.protocol === 'https:' ||
+                (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))),
+                400, 'GIT_ORIGIN', 'Origine Git HTTPS richiesta; HTTP consentito solo su loopback.');
+            return url.origin;
+        });
+    }
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     if (cfg.inferenceListener !== undefined) {
         const listener = object(cfg.inferenceListener);
@@ -76,6 +88,7 @@ export function loadConfig(file: string): Config {
     cfg.telemetryIntervalMs = integer(cfg.telemetryIntervalMs, 10000, 1000, 300000);
     assert(typeof cfg.secureCookies === 'boolean' && typeof cfg.demo === 'boolean', 400, 'CONFIG', 'Flag configurazione non validi.');
     assert(cfg.publicDashboard === undefined || typeof cfg.publicDashboard === 'boolean', 400, 'CONFIG', 'publicDashboard deve essere booleano.');
+    if (cfg.teamControlUrl !== undefined) cfg.teamControlUrl = endpoint(cfg.teamControlUrl);
     if (cfg.publicOrigin) {
         const url = new URL(endpoint(cfg.publicOrigin));
         assert(url.pathname === '/', 400, 'CONFIG', 'publicOrigin deve essere solo origine.');

@@ -652,3 +652,22 @@ test('disconnect during a controller-only launch holds the reservation until the
     await writeFile(release, 'release');
   }
 });
+
+test('one HTTP route resolves a raw model ID also advertised by multiple ACP accounts', async t => {
+  const calls: InferenceRequest[] = [];
+  const f = await fixture(t, { completion: async request => { calls.push(request); return result('HTTP route reached'); } });
+  const http = f.app.store.require<Provider>('provider', f.route.providerId);
+  const native = f.app.store.put<Provider>('provider', { ...http, id: 'acp', kind: 'antigravity', label: 'CLI' });
+  for (const key of ['first', 'second']) {
+    const account = f.app.store.put<Account>('account', { ...f.account, id: key, providerId: native.id });
+    f.app.store.put<ModelRoute>('model', { ...f.route, id: 'mdl_' + key, providerId: native.id, accountId: account.id });
+  }
+  const payload = { model: f.route.model, messages: [{ role: 'user', content: 'Which account handles HTTP?' }] };
+  assert.equal((await f.request('/v1/chat/completions', payload)).status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].connection.kind, http.kind);
+  const explicitNative = await f.request('/v1/chat/completions', { ...payload, model: 'mdl_first' });
+  assert.equal(explicitNative.status, 409);
+  assert.equal((await explicitNative.json()).code, 'NATIVE_TARGET');
+  assert.equal(calls.length, 1);
+});

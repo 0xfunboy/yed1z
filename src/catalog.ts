@@ -1,3 +1,4 @@
+import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import path from 'node:path';
 import type { Project, Account, Metrics, ModelRoute, NetworkLink, Provider, Quota, Telemetry, User } from './contracts.ts';
 import { routeResources, type Config } from './config.ts';
@@ -11,6 +12,7 @@ import { normalizeTelemetry } from './adapters/telemetry.ts';
 import { observedSubnet, sampleLink, type LinkMeasurement } from './adapters/link-telemetry.ts';
 import { combineObservation } from './hardware-observations.ts';
 import type { AdapterConnection, InferenceResult, QuotaObservation } from './adapters/types.ts';
+import { nativeAccountBusy } from './adapters/native.ts';
 import { bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { execute, assertWorkspaceNotQuarantined } from './execution/index.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
@@ -27,6 +29,7 @@ export class Catalog {
     loadObservations = new Map<string, ProviderLoadObservation>();
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
+    private readonly inspectingAccounts = new Set<string>();
     constructor(store: Store, config: Config, scheduler: Scheduler) {
         this.store = store; this.config = config; this.scheduler = scheduler;
         // Scope last-known readings to the configured source, including changes
@@ -227,6 +230,52 @@ export class Catalog {
         const account = this.store.own<Account>(user, 'account', accountId), provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
         if (['codex', 'antigravity'].includes(provider.kind))
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'CLI riservate a operatori fidati.');
+        assert(!this.inspectingAccounts.has(accountId), 409, 'CATALOG_BUSY', 'È già in corso la verifica del catalogo di questo account.');
+        this.inspectingAccounts.add(accountId);
+        try {
+            this.store.put<Account>('account', { ...account, catalogAttemptedAt: now() });
+            return await this.discoverAccount(account, provider, connection, signal);
+        } finally {
+            this.inspectingAccounts.delete(accountId);
+        }
+    }
+
+    catalogBusy(accountId: string): boolean { return this.inspectingAccounts.has(accountId); }
+
+    /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
+    async refreshDueAccount(signal: AbortSignal): Promise<Account | undefined> {
+        const at = Date.now();
+        const eligible = this.store.all<Account>('account').filter(account =>
+            (account.status === 'ready' || account.status === 'cooldown') && !this.inspectingAccounts.has(account.id) &&
+            (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 3_600_000) &&
+            (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 60_000))
+            .sort((a, b) => (a.catalogAttemptedAt ?? '').localeCompare(b.catalogAttemptedAt ?? ''));
+        for (const account of eligible) {
+            signal.throwIfAborted();
+            const provider = this.store.get<Provider>('provider', account.providerId);
+            if (!provider?.enabled || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
+            const native = provider.kind === 'codex' || provider.kind === 'antigravity';
+            if (!native && provider.tag !== 'cloud' && provider.tag !== 'gemrouter') continue;
+            const owner = this.store.get<User>('user', account.ownerId);
+            if (!owner || owner.role === 'viewer' || (native && !['admin', 'operator'].includes(owner.role))) continue;
+            const quota = this.effectiveQuota(account);
+            if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+            try {
+                if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+                return (await this.discover(owner, account.id, signal)).account;
+            } catch (error) {
+                signal.throwIfAborted();
+                if (error instanceof AppError && error.code === 'CATALOG_BUSY') return;
+                // The last successful models stay visible. The timestamp keeps failed probes bounded.
+                const latest = this.store.get<Account>('account', account.id);
+                if (latest) this.store.put<Account>('account', { ...latest, catalogAttemptedAt: now() });
+                return latest;
+            }
+        }
+    }
+
+    private async discoverAccount(account: Account, provider: Provider, connection: AdapterConnection, signal: AbortSignal) {
+        const accountId = account.id;
         const seed = this.config.providers.find(p => p.id === provider.id);
         let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean }) | undefined;
         try {
@@ -330,6 +379,7 @@ export class Catalog {
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
         });
         const current = this.store.require<Account>('account', accountId);
+        if (isAuthenticated) current.catalogObservedAt = now();
         current.status = result.quota.state === 'limited' ? 'cooldown' : ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
         this.store.put('account', current);
         return { models, account: current, warnings: result.warnings };
@@ -379,20 +429,27 @@ export class Catalog {
         const target = spec.targetId ? this.config.targets.find(t => t.id === spec.targetId) : undefined;
         if (!spec.switchUrl) assert(target, 409, 'CONFIG', 'Target attivazione non trovato.');
         signal.throwIfAborted();
-        const operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
+        const releaseFence = !spec.switchUrl && target ? await acquireGitLifecycleFence(target, '.', 'lifecycle') : undefined;
+        let operation: ReturnType<typeof journal.begin> | undefined;
         try {
+            if (releaseFence) {
+                await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation'));
+            }
+            operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
+            const operationId = operation.id;
             if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
             else {
                 // The controller owns the cold launch until readiness, even after the HTTP client disconnects.
                 const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
                 onStatus('Attivazione del modello configurato');
                 const result = await execute({ target: target!, operation: { kind: 'command', recipeId: spec.recipeId! }, operationId: operation.id, signal: launch,
-                    assertWritable: async () => { journal.assertAvailable(resources, operation.id); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id)); }, approve: async () => true });
+                    assertWritable: async () => { journal.assertAvailable(resources, operationId); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }, approve: async () => true });
                 assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
                 await waitEngineReady(spec, launch, onStatus);
             }
             journal.complete(operation.id);
-        } catch (error) { journal.uncertain(operation.id); throw error; }
+        } catch (error) { if (operation) journal.uncertain(operation.id); throw error; }
+        finally { releaseFence?.(); }
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {
         if (this.refreshing)

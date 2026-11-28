@@ -277,6 +277,9 @@ export class Store {
         let count = 0;
         const recovered: Run[] = [];
         this.transaction(() => {
+            for (const op of this.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')) {
+                if (op.status === 'running') this.put('git-operation', { ...op, status: 'uncertain' });
+            }
             for (const run of this.all<Run>('run')) {
                 let stepsRecovered = false;
                 for (const operation of run.operations ?? []) for (const step of operation.steps ?? []) {

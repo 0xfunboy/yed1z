@@ -193,7 +193,7 @@ export class Orchestrator {
     target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
     async assertWorkspaceWritable(project: Project): Promise<void> {
         const runs = this.store.all<Run>('run');
-        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id)); }
+        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }
         catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
     }
     async captureResource(project: Project, run: Run): Promise<void> {

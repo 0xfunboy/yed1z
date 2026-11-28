@@ -23,7 +23,7 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
   }));
   const models = store.all<ModelRoute>('model').filter(m => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map(m => ({ ...m, accountId: 'public' }));
   return {
-    version, user: { ...guestUser }, projects: [], conversations: [], providers, accounts: [], models,
+    version, workbenchFeatures: { workspaceGit: false, catalogRefresh: false }, user: { ...guestUser }, projects: [], conversations: [], providers, accounts: [], models,
     nodes: config.nodes.map(n => ({ id: n.id, label: n.label, kind: n.kind, capabilities: n.capabilities })),
     links: catalog.measuredLinks().map(l => ({
       id: l.id, from: l.from, to: l.to, label: l.label, status: l.status,
@@ -32,6 +32,6 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
     })),
     resourceGroups: config.resourceGroups,
     telemetry: publicTelemetry([...catalog.telemetry.values()]), runs: [], approvals: [], memories: [], artifacts: [], evidence: [], targets: [],
-    resourceUsage: catalog.scheduler.snapshot(), routeAvailability: [], demo: config.demo
+    resourceUsage: catalog.scheduler.snapshot(), routeAvailability: [], demo: config.demo, ...(config.demo && config.teamControlUrl ? { teamControlUrl: config.teamControlUrl } : {})
   };
 }

@@ -32,14 +32,14 @@ export class ConnectionHealth {
   list(user: User): RouteReadiness[] { return this.catalog.models(user).map(route => this.route(route)); }
 
   route(route: ModelRoute): RouteReadiness {
-    const account = this.catalog.store.require<{ status: string }>('account', route.accountId);
+    const account = this.catalog.store.require<{ status: string; catalogObservedAt?: string }>('account', route.accountId);
     const provider = this.catalog.store.require<{ kind: string; enabled: boolean }>('provider', route.providerId);
     const unknown = (): CapabilityCheck => ({ state: 'unknown', detail: 'Non ancora verificato' });
     const checks: RouteReadiness['checks'] = {
       reachability: unknown(), identity: unknown(), catalog: unknown(), chat: unknown(), tools: unknown(), cancellation: unknown(), metrics: unknown(), readOnly: unknown()
     };
     if (route.discoveryStatus === 'present') {
-      checks.catalog = { state: 'verified', detail: 'Modello restituito dall’ultima discovery', source: 'discovery' };
+      checks.catalog = { state: 'verified', detail: 'Modello restituito dall’ultima discovery', source: 'discovery', observedAt: account.catalogObservedAt };
       // A catalog may be public even when generation requires a valid credential.
       checks.reachability = { state: 'declared', detail: 'Raggiunto durante la discovery; disponibilità corrente nel router', source: 'discovery' };
     }
