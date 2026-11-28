@@ -3,6 +3,7 @@ import { accountsForModel, personalModelId, personalProjectModels, validateModel
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { saveRunWithNotice } from './delivery-notices.ts';
+import { assertCurrentJourneyInputs, journeyContext } from './project-journey.ts';
 import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
 import type { Config } from './config.ts';
 import { routeResources } from './config.ts';
@@ -754,10 +755,10 @@ export class Orchestrator {
                     history: conversation.messages.filter(m => m.runId !== run.id), memories: this.knowledge.visibleMemory(user, project.id), retrieved,
                     dependencies: [...run.tasks.filter(t => task.dependencies.includes(t.id)), ...(previousEvidence ? [{ ...task, id: task.id + '_checkpoint', label: 'Evidenze precedenti del task', output: previousEvidence }] : [])],
                     instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
-                    attachmentText: attachmentIds.map(key => {
+                    attachmentText: [...attachmentIds.map(key => {
                         const { artifact, content } = this.knowledge.artifact(user, key);
                         return { id: key, name: artifact.name, content, sha256: artifact.sha256 };
-                    })
+                    }), ...journeyContext(this.store,user,conversation)]
                 });
                 if (run.mode === 'chat') {
                     const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && context.report.estimatedTokens >= 32_768;
@@ -787,11 +788,13 @@ export class Orchestrator {
                 const before = new Map<string, string>();
                 if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before);
                 checkAssignment(route.id);
+                assertCurrentJourneyInputs(this.store, user, conversation, compiled.report);
                 const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
                 const workspaceTools = run.mode === 'mission' && provider.kind === 'codex' ? {
                     definitions: toolDefinitions(target, true),
                     execute: async (tool: string, args: Record<string, unknown>, toolSignal: AbortSignal) => {
                         try {
+                            assertCurrentJourneyInputs(this.store, user, conversation, compiled.report);
                             const result = await executeTool({ name: tool, arguments: args }, {
                                 target, workspace: project.workspace, signal: toolSignal, approve: async () => false
                             }, true);
@@ -894,6 +897,7 @@ export class Orchestrator {
                 try {
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task);
+                    assertCurrentJourneyInputs(this.store, user, conversation, task.context!);
                     loadMs += Date.now() - activationStarted;
                     checkAssignment(route.id);
                     this.reserveCall(run);
@@ -979,6 +983,7 @@ export class Orchestrator {
                 task.actions = task.actions ?? [];
                 for (const call of result.toolCalls) {
                     signal.throwIfAborted();
+                    assertCurrentJourneyInputs(this.store, user, conversation, task.context!);
                     const effect = call.name === 'write_file' ? 'write' : call.name === 'run_command' ? 'command' : undefined;
                     const args = canonicalToolArguments(call.arguments);
                     const digest = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args])) : undefined;

@@ -3,6 +3,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rm
 import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { purgeJourneyThread } from './project-journey.ts';
 import type { Approval, Conversation, Evidence, Project, Run, RunEvent, User } from './contracts.ts';
 import { AppError, assert, hash, id, now } from './util.ts';
 type Entity = {
@@ -53,6 +54,8 @@ export class Store {
         chmodSync(dbPath, 0o600);
         this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY,kind TEXT NOT NULL,owner TEXT,project TEXT,data TEXT NOT NULL,updated TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS entities_project_thread_time ON entities(kind,project,json_extract(data,'$.conversationId'),json_extract(data,'$.createdAt'),id);
+      CREATE INDEX IF NOT EXISTS entities_project_time ON entities(kind,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
@@ -88,6 +91,7 @@ export class Store {
                                   WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
                 LIMIT 1`).get(...scope);
             assert(!open, 409, 'ACTIVE_RUN', 'Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.');
+            purgeJourneyThread(this,conversation.projectId,conversationId);
             this.remove('conversation', conversationId);
         });
     }

@@ -164,6 +164,9 @@ contesto non sono misure di memoria GPU.
 | --- | --- |
 | `POST /api/projects` | `{name,description?,memberIds?,routes?,routing?,targetId?,workspace?,workspaceIsolation?,verifyRecipeIds?,deploymentRecipeId?}` → `201 Project`. `workspaceIsolation` accetta `shared` e `git-worktree`. |
 | `PATCH /api/projects/:id` | Stessi campi modificabili → `200 Project`; proprietario del progetto o admin. |
+| `GET /api/projects/developer-candidates` | Utente autenticato abilitato a creare progetti. Restituisce `{candidates:[{id,name,role}]}` per la creazione con `memberIds`. |
+| `GET /api/projects/:id/developers` | `{projectId,owner,members,candidates,canManage}`. Ogni persona contiene solo `id`, `name` e `role`. I candidati sono visibili al titolare e agli amministratori. |
+| `PATCH /api/projects/:id/developers` | Titolare o amministratore. Una sola azione tra `{"add":["usr_…"]}`, `{"remove":["usr_…"]}` e `{"addAll":true}`. Aggiornamento atomico del solo progetto, anche durante il lavoro degli altri membri. Una revoca con lavoro attivo o effetti incerti del developer restituisce 409. |
 | `POST /api/projects/:id/reindex` | `{}` → `{indexed,skipped}`; utente non viewer autorizzato, route embedding configurata. |
 
 `routes` accetta `primary`, `researcher`, `coder`, `reviewer`, `embedding`, ciascuno
@@ -712,6 +715,30 @@ La riconciliazione delle operazioni run richiede executorStopped:true. I nuovi r
 
 Il dossier indica se contiene soltanto la prima pagina delle evidenze. Per un export completo seguire nextCursor usando lo stesso utente e gli stessi filtri. I cursori non sono autorizzazioni e non vanno riutilizzati con filtri o identità diversi.
 
+Per una selezione confermata a schermo, invia in `add` gli ID visualizzati. La squadra usa le identità esistenti del gateway. I candidati hanno ruolo `admin`, `operator` o `member`. I lettori già presenti conservano la sola lettura. I ruoli globali e le credenziali degli account continuano a essere gestiti separatamente.
+
+I client precedenti possono inviare `memberIds` con `PATCH /api/projects/:id`. Dopo una modifica dal pannello developer, per sostituire l’intero elenco con uno differente invia anche `expectedMemberIds` con gli ID della squadra osservata. Se la squadra è cambiata viene restituito HTTP 409 `MEMBERSHIP_CHANGED`. L’endpoint delta accetta modifiche in parallelo a developer diversi.
+
 ## Avvisi di consegna
 
 Il bootstrap autenticato include `pendingDeliveries`, fino a cinque avvisi personali alla volta. Il coordinator li registra quando una missione termina con file verificati. Alla riapertura del Web o dell’editor gli avvisi pendenti ricompaiono. Per contrassegnare una consegna come letta, invia il suo `digest` con `POST /api/me/deliveries/:runId/read`. Una revisione cambiata restituisce HTTP 409. La lettura si propaga agli altri client della stessa identità.
+
+### Journey del progetto
+
+Il Journey si apre nel progetto selezionato e comprende anche le conversazioni iniziate prima dell’aggiunta di un developer. I membri vedono autore, date, stato delle esecuzioni, ruoli e stato dei task, esito della verifica e numero dei file verificati. L’autore sceglie se pubblicare un titolo, un passaggio di consegne o un estratto in forma di nota. Il titolo originale, i messaggi, gli allegati, i prompt assemblati, i diff e le credenziali seguono i permessi personali. Il viewer può consultare percorso e contributi. Il bootstrap autenticato annuncia questa superficie con `workbenchFeatures.projectJourney`.
+
+I percorsi seguenti sono relativi a `/api/projects/:projectId/journey`. Le pagine usano `?limit=30&cursor=…` con limite da 1 a 100. Il primo caricamento omette il cursore. Il server restituisce `nextCursor: null` quando lo storico è esaurito. Il cursore appartiene al lettore, al progetto, alla conversazione e al tipo di elenco che l'ha prodotto.
+
+| Metodo e percorso | Risultato e autorizzazione |
+| --- | --- |
+| `GET /` | Elenco delle conversazioni del progetto dalle più recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione. |
+| `GET /:threadId` | Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali. |
+| `PUT /:threadId/share` | L’autore pubblica o aggiorna `{"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}`. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione. |
+| `GET /:threadId/notes` | Pagina delle note condivise, dalle più recenti, con identità dell’autore e data. |
+| `POST /:threadId/notes` | Un developer pubblica `{"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}`. Il testo ammette 8.000 caratteri. Con lo stesso `clientId` e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410. |
+| `DELETE /:threadId/notes/:noteId` | Ritira una nota. Possono ritirarla l’autore, il proprietario del progetto o un amministratore abilitato. |
+| `POST /:threadId/continue` | Con il corpo `{}` apre o ritrova il ramo personale del developer e restituisce `{"conversation": …}`. L'operatore sceglie quando inviare il prossimo prompt. |
+
+Al successivo invio il coordinator rilegge il passaggio pubblicato e le 20 note più recenti del thread di origine. Li presenta al modello come documenti del progetto, secondo il budget, con ID e digest nel rendiconto del contesto. L’esecuzione usa l’identità del developer e le sue route autorizzate. Il ritiro di una fonte la esclude dalle nuove compilazioni. I riscontri e le risposte già recapitati restano nelle conversazioni personali che li hanno ricevuti.
+
+Lo stream `GET /api/events` avvisa i colleghi con un evento `project.journey.updated` contenente il progetto interessato e la data. Il client ricarica la relativa pagina. L’autorizzazione viene verificata anche sulle connessioni già aperte. Il ricaricamento HTTP recupera lo stato corrente dopo una disconnessione.

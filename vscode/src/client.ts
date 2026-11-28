@@ -18,7 +18,13 @@ export function apiPath(raw:unknown):string{
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
     const sourceHash = sourcePath && /^[a-f0-9]{64}$/i.test(url.searchParams.get('hash') ?? '') && url.searchParams.getAll('hash').length === 1
       && (fields.length === 1 || fields.length === 2 && /^\d{1,10}$/.test(url.searchParams.get('revision') ?? ''));
-    if (!eventCursor && !sourceHash && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
+    const params=url.searchParams; const uniqueKeys=new Set(fields).size===fields.length;
+    const journey = /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey(?:\/[a-zA-Z0-9_-]+(?:\/notes)?)?$/.test(url.pathname) && uniqueKeys && fields.every(field => {
+      const value = params.get(field)!;
+      return field === 'limit' && /^\d{1,3}$/.test(value) && Number(value)>0 && Number(value)<=100 ||
+        field === 'cursor' && /^[a-zA-Z0-9_-]{1,1600}$/.test(value);
+    });
+    if (!eventCursor && !sourceHash && !journey && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }
@@ -42,7 +48,7 @@ export class GatewayClient{
   constructor(endpoint:string,token:string){this.endpoint=gatewayUrl(endpoint);this.token=token;}
   async request(method:string,path:string,body:unknown,signal:AbortSignal):Promise<Response>{
     const target = apiPath(path);
-    const delegateUpdate = method === 'PUT' && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/.test(target);
+    const delegateUpdate = method === 'PUT' && (/^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/.test(target) || /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/.test(target));
     if(!delegateUpdate&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
     const text=method==='GET'?undefined:JSON.stringify(body??{});if(text&&Buffer.byteLength(text)>3_000_000)throw new Error('Richiesta troppo grande.');
     return await fetch(this.endpoint+target,{method,signal,redirect:'error',headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/json','X-Client-App':'yed1z-vscode'},...(text===undefined?{}:{body:text})});
