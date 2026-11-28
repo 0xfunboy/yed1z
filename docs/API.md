@@ -677,3 +677,36 @@ La configurazione di progetto, le operazioni di promozione dei worktree e la ric
 
 
 Nel rapporto personale `/api/usage`, `missionCalls` aggrega per rotta e account le invocazioni completate dagli agenti in una missione. Ogni giro di un task con strumenti conta separatamente. I contatori `inputTokens` e `outputTokens` includono solo i valori dichiarati dal provider. I vecchi eventi privi di token possono contribuire al conteggio delle richieste. La vista `conversationTurns` conta i messaggi con metriche e la vista `gateway` le richieste alla facciata HTTP.
+
+
+## Nuove API RC2
+
+Tutti i percorsi applicano sessione/chiave personale, proprietà e accesso al progetto. Le mutazioni con cookie richiedono origine autorizzata. I nuovi endpoint non rendono pubbliche conversazioni, prompt o profili.
+
+| Metodo/percorso | Risultato o payload |
+|---|---|
+| GET /api/runs?projectId=&conversationId=&limit=&cursor= | Pagina con items, total, hasMore, nextCursor; massimo 200. |
+| GET /api/runs/:id | Dettaglio del proprio run con accesso corrente al progetto. |
+| GET /api/evidence?projectId=&runId=&limit=&cursor= | Pagina autorizzata, massimo 1.000. |
+| GET /api/evidence/:id | Evidenza autorizzata per ID. |
+| GET /api/runs/:id/dossier | Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica. |
+| GET /api/runs/:id/context | Metadati e digest dei prompt per tentativo/cambio rotta. |
+| GET /api/runs/:id/context?includeMessages=true | Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilità. |
+| GET /api/conversations/:id/checkpoint?revision= | Checkpoint corrente o revisione storica privata. |
+| PUT /api/conversations/:id/checkpoint | objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria. |
+| GET /api/me/position | Ultima posizione autorizzata oppure null. |
+| PATCH /api/me/position | projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi. |
+| GET /api/projects/:id/drafts/:conversation_or_new | Bozza privata con revision. |
+| PUT /api/projects/:id/drafts/:conversation_or_new | text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente. |
+| POST /api/models/:id/verify | tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato. |
+| PATCH /api/models/:id | Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato. |
+| GET /api/lifecycle | Operatore: ricevute centrali delle commutazioni, incluse quelle incerte. |
+| POST /api/lifecycle/:id/reconcile | Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale. |
+
+Le citazioni storiche usano GET /api/projects/:id/knowledge/sources/:sourceId?hash=…&revision=…&historical=true. Senza opt-in resta la verifica della fonte corrente. Una revoca non viene aggirata usando una vecchia revisione.
+
+Bootstrap aggiunge history e connectionHealth. /api/usage aggiunge connectionChecks, separato da gateway, conversationTurns e missionCalls. Le preferenze routing aggiungono optimization, inputTokensEstimate, outputTokensEstimate e minimumQualityTier; le regole di ACL, rotta fissa e alternative autorizzate restano prioritarie.
+
+La riconciliazione delle operazioni run richiede executorStopped:true. I nuovi run su workspace sovrapposti possono ricevere RESOURCE_QUARANTINED; vecchi runner ricevono un errore di protocollo prima delle mutazioni; una ricetta priva del contratto artefatto/versione è rifiutata prima del deploy. Questi errori sono intenzionali e richiedono migrazione, non retry ciechi.
+
+Il dossier indica se contiene soltanto la prima pagina delle evidenze. Per un export completo seguire nextCursor usando lo stesso utente e gli stessi filtri. I cursori non sono autorizzazioni e non vanno riutilizzati con filtri o identità diversi.

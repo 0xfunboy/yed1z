@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.2 · 28 novembre 2026
+
+- Corretto il taglio silenzioso della conversazione; checkpoint privati versionati, copertura esplicita e manifest per tentativo/rotta.
+- Quarantena persistente dei workspace con identità canonica e blocco dei nuovi run sovrapposti.
+- Artefatti con digest distinto dai sorgenti, copia congelata, health/rollback della versione e ricevute dei passi.
+- Runner SSH protocollo 2 con journal, ammissione, ricevute, processi figli e generazioni; nessun replay cieco.
+- Bridge con ammissione di inferenza/lifecycle, gestione durabile degli esiti incerti e riconciliazione coordinata.
+- Antigravity read-only rifiutato prima dello spawn; legacy CUDA con token e bind loopback predefinito.
+- Routing con attesa delle richieste esterne e confronto di stime esplicite costo/tempo/qualità.
+- Storico paginato, citazioni storiche autorizzate, ricerca viewer corretta, dossier e readiness condivisa.
+- Posizione/bozze Web–VS Code persistenti con CAS, consumo corretto al primo invio e reset privato al cambio identità.
+- Prove locali, browser reale, aggiornamento/rollback, VSIX e manifest di release inclusi; gate live separati.
+
 ## 1.0.0-rc.1 · 18 novembre 2026
 
 Il progetto collega chat, percorso degli agenti ed evidenze verificabili sul Web e in VS Code. Il router gestisce profili, quote, motori locali e remoti e la facciata Responses. La Knowledge accetta un encoder locale per la ricerca con citazioni. L’handoff descrive la migrazione sulla porta 8081, il collaudo sui diversi provider e i limiti osservati. [Consegna RC1](docs/CONSEGNA-1.0-RC1.md)

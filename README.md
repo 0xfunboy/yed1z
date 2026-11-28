@@ -4,7 +4,12 @@
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
-**Versione 1.0.0-rc.1** · [Dashboard hardware dal vivo](https://yed1z.ai/) · [Apri la Control Room](https://yed1z.ai/control) · [Indice della documentazione](docs/README.md)
+**Versione 1.0.0-rc.2** · [Dashboard hardware dal vivo](https://yed1z.ai/) · [Apri la Control Room](https://yed1z.ai/control) · [Indice della documentazione](docs/README.md)
+
+
+**Consegna RC2 — 28 novembre 2026.** [Prova la RC2 integrata sul Gateway](docs/INTEGRAZIONE-GATEWAY-RC2.md). Vedi [handoff e aggiornamento](docs/HANDOFF-RC2.md), [matrice requisiti](docs/REQUISITI-RC2.md) e [prove ripetibili](release/README.md). Questo candidato corregge continuità del contesto, quarantena dei workspace, identità degli artefatti e ammissione sui nodi. Aggiunge stato verificabile dei collegamenti, bozze condivise fra i propri client con protezione dai conflitti, dossier e storico paginato. Il collaudo di questa consegna è locale: l’attivazione sui vostri nodi richiede i gate descritti nell’handoff.
+
+**Compatibilità operativa:** aggiornare i runner SSH al protocollo 2; conservare i journal; migrare le ricette al contratto artefatto + health con versione. Antigravity senza barriera verificata non viene impiegato nei ruoli di sola lettura. Le note e le misure del 18 novembre riportate più avanti provengono dalla consegna RC1 ricevuta: non sono collaudi reali ripetuti nella RC2.
 
 ![Dashboard hardware yed1z con topologia Dual Strix, stato del gateway e pannelli di telemetria](docs/media/dashboard-hardware.png)
 
@@ -120,7 +125,7 @@ Le prove seguenti sono del **18 novembre 2026**. La prima tabella riporta singol
 
 ### Avvio locale dai bundle
 
-Servono Linux, **Node 24.15 o successivo della serie 24** e una porta 8081 libera. Il collaudo della RC usa Node 24.18.0. Il checkout contiene i bundle eseguibili. Per una nuova installazione, dalla radice del repository:
+Servono Linux, **Node 24.15 o successivo della serie 24** e una porta 8081 libera. Il collaudo locale della RC2 usa Node 24.22.3. Il checkout contiene i bundle eseguibili. Per una nuova installazione, dalla radice del repository:
 
 ```bash
 mkdir -p "$HOME/yed1z-workspaces"
@@ -144,7 +149,7 @@ Il primo `init` stampa una volta la chiave dell’amministratore. Apri `http://1
 Installa il VSIX con **Extensions → Install from VSIX…**. Da un clone del repository puoi costruirlo con i comandi di sviluppo riportati sotto. Da terminale, per il pacchetto appena generato:
 
 ```bash
-code --install-extension artifacts/yed1z-control-room-1.0.0-rc.1.vsix --force
+code --install-extension artifacts/yed1z-control-room-1.0.0-rc.2.vsix --force
 ```
 
 Esegui **yed1z: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)

@@ -1,3 +1,5 @@
+> Documento storico. Per aggiornare RC1 → RC2 seguire il [nuovo handoff](HANDOFF-RC2.md). Non applicare le vecchie istruzioni di migrazione a uno stato RC1.
+
 # Migrazione e aggiornamento a yed1z Control Room 0.4
 
 ## Aggiornamento dalla tua 0.3 modificata

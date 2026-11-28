@@ -1,6 +1,20 @@
 # Documentazione di yed1z
 
-La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.1**, il client Web, l’estensione VS Code e i componenti di nodo.
+## Consegna corrente — RC2
+
+- [Accessi, prove e installazione su questo Gateway](INTEGRAZIONE-GATEWAY-RC2.md)
+- [Handoff, installazione e gate cluster](HANDOFF-RC2.md)
+- [Matrice requisiti e finding](REQUISITI-RC2.md)
+- [Continuità, storico e fonti](RC2-CONTINUITY.md)
+- [Esecuzione, quarantena e artefatti](RC2-EXECUTION.md)
+- [Ammissione nodi e routing](RC2-NODES.md)
+- [Browser QA](BROWSER-QA.md)
+- [Evidenze della release](../release/README.md)
+
+Le pagine di consegna RC1 restano storiche; i nuovi contratti e risultati sono nelle pagine RC2.
+
+
+La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.2**, il client Web, l’estensione VS Code e i componenti di nodo.
 
 | Se stai cercando… | Parti da qui |
 |---|---|

@@ -1,3 +1,5 @@
+> Documento storico. Per aggiornare RC1 → RC2 seguire il [nuovo handoff](docs/HANDOFF-RC2.md). Non applicare le vecchie istruzioni di migrazione a uno stato RC1.
+
 # Handoff · yed1z Control Room 0.4.0
 
 **Data:** 17 novembre 2026 · **Destinatario:** funboy / team yed1z.
