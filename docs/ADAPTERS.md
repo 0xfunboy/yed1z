@@ -112,7 +112,7 @@ ordinario. Il round trip del tool locale è stato provato con Codex CLI 0.153.4.
 
 **Accedi con Google** avvia `agy acp --login` sul coordinator. Il titolare concede l’accesso nella pagina ufficiale. Se il processo attende un codice, la UI invia il codice o l’URL di ritorno all’operazione di login aperta, quindi viene eseguita la discovery. La guida del profilo può anche fornire il comando di terminale con gli stessi parametri di isolamento. La discovery legge i modelli o il corrente dichiarati da ACP. Quando la sessione è autenticata ma non espone un selettore, `current` indica il modello corrente della CLI.
 
-Il router ammette le rotte native per operatori e amministratori su workspace locali autorizzati secondo le capacità richieste. Nelle attività di sola lettura il coordinator rifiuta le richieste di autorizzazione a scritture e comandi. Il client ACP dichiara disabilitati filesystem e terminale lato client. La CLI applica il proprio sandbox ai suoi strumenti. Il consenso Google reale è stato verificato fino all’attesa della risposta del titolare. Il ciclo con due profili separati è stato collaudato con una CLI di prova. La generazione autenticata Antigravity su due identità reali resta da confermare e la discovery ACP lascia la quota numerica sconosciuta. [Profili](../src/adapters/antigravity-profile.ts) · [Discovery ACP](../src/adapters/antigravity-inspect.ts) · [Collaudo dei provider](CONSEGNA-1.0-RC1.md)
+Il router ammette le rotte native per operatori e amministratori su workspace locali autorizzati secondo le capacità richieste. Per Antigravity, disabilitare filesystem e terminale lato client ACP o negare `request_permission` non garantisce il blocco degli strumenti interni della CLI. Il percorso ordinario rifiuta quindi `readOnly` prima dello spawn; il coder conserva la scrittura autorizzata. Chat/pianificazione testuale richiedono il confine separato descritto sotto. La generazione autenticata con due identità reali e la versione della CLI installata restano prove operative da ripetere; la discovery ACP lascia la quota numerica sconosciuta. [Profili](../src/adapters/antigravity-profile.ts) · [Discovery ACP](../src/adapters/antigravity-inspect.ts) · [Collaudo storico dei provider](CONSEGNA-1.0-RC1.md)
 
 Gli adapter delegano il sandbox alla CLI e inoltrano le richieste di approvazione
 supportate. Non promettono controllo completo di ogni effetto di MCP o plugin
@@ -133,6 +133,14 @@ Goose o DeepSeek Harness.
 Il flag opzionale `isolatedAntigravityText` abilita la chat e la pianificazione testuale per operatori con un target locale. Il coordinator passa il prompt e gli allegati selezionati a una sessione ACP nuova. La CLI usa la credenziale ufficiale del profilo scelto. Un namespace Bubblewrap le assegna un workspace vuoto montato in sola lettura, una home temporanea e una rete privata. Un proxy collega esclusivamente le destinazioni TLS dei servizi ufficiali configurate nell’adapter. Il coordinator rifiuta le richieste di strumenti in questa sessione. Una configurazione o una credenziale incompatibile causa un errore esplicito.
 
 Il coder Antigravity conserva il percorso di scrittura autorizzato nel worktree. Per revisione e lettura diretta dei sorgenti assegna un modello con gli strumenti workspace appropriati. La prova ripetibile del confine è in `tests/antigravity-text.test.ts`.
+
+Prima di ogni sessione testuale viene eseguito un preflight reale del sandbox:
+la presenza del binario `bwrap` da sola non basta. Namespace utente/rete/PID,
+mount e socket Unix devono essere consentiti al processo del servizio. Se
+manca un prerequisito, l'adapter restituisce
+`ANTIGRAVITY_SANDBOX_UNAVAILABLE` e non avvia la CLI senza isolamento.
+Il test del confine segnala esplicitamente il gate non eseguito quando l'host
+di collaudo vieta questi primitivi; non viene trasformato in una prova riuscita.
 
 ## Telemetria multi-macchina
 

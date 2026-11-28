@@ -156,6 +156,9 @@ function pinnedFetch(input, init = {}, transport = {}) {
   });
 }
 
+// src/adapters/vendor/providers/limits.ts
+var MAX_DELAY = 366 * 864e5;
+
 // src/adapters/http-utils.ts
 var record = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var AdapterError = class extends Error {
@@ -950,7 +953,17 @@ function createNodeBridge(options) {
         ...req.method === "POST" ? { body: payload.toString("utf8") } : {}
       });
       const headers = { "Cache-Control": "no-store" };
-      for (const name of ["content-type", "retry-after", "x-ratelimit-remaining-requests", "ratelimit-remaining"]) {
+      for (const name of [
+        "content-type",
+        "retry-after",
+        "x-ratelimit-remaining-requests",
+        "ratelimit-remaining",
+        "x-ratelimit-remaining-tokens",
+        "x-ratelimit-remaining-project-tokens",
+        "x-ratelimit-reset-requests",
+        "x-ratelimit-reset-tokens",
+        "x-ratelimit-reset-project-tokens"
+      ]) {
         const value2 = response.headers.get(name);
         if (value2 !== null) headers[name] = value2;
       }

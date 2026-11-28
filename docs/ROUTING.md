@@ -1,6 +1,6 @@
 # Routing, code e carico dei motori
 
-Nella Control Room 1.0 RC1 il coordinator sceglie e prenota un modello accessibile all'utente, tenendo conto di account,
+Nella Control Room il coordinator sceglie e prenota un modello accessibile all'utente, tenendo conto di account,
 quote osservate, risorse delle macchine e, quando configurati, contatori di
 carico del motore. Web e VS Code usano lo stesso servizio e la stessa
 cronologia. Il routing non sposta la conversazione fra archivi diversi.
@@ -17,6 +17,16 @@ Ogni route identifica una combinazione di **modello, provider e account**.
 Due account dello stesso provider sono quindi scelte distinte, anche quando
 espongono lo stesso modello. Usare gli ID restituiti dal catalogo: il nome
 pubblico del modello non sostituisce l'ID della route.
+
+Con `strategy:auto` e `accountSelection:same-model`, la scelta autorizza la
+rotazione fra gli account **accessibili all'utente per quel modello esatto**.
+Non ammette altri modelli. Due engine locali con lo stesso nome restano distinti
+per provider/deployment; i profili Maya conservano la modalità richiesta.
+La selezione manuale di un account usa `pinned`. Il pool esplicito di modelli
+diversi usa `auto` con `fallbackRouteIds`, senza `accountSelection`.
+
+Le correzioni di quote, prove delle connessioni e dati offerti al planner sono
+descritte in [RC3 · routing e decisioni del planner](RC3-ROUTING.md).
 
 | Strategia | Comportamento |
 | --- | --- |
@@ -93,6 +103,16 @@ residue, percentuali e finestre restano assenti quando non disponibili. Un
 429 può registrare `Retry-After`; un limite senza scadenza utilizzabile imposta
 un cooldown prudenziale di 60 secondi. Non è una misura della quota residua.
 Il budget locale del run è separato dal saldo commerciale dell'account.
+
+Gli header compatibili preservano anche i token residui e i token del progetto.
+`requestResetAt`, `tokenResetAt` e `projectTokenResetAt` sono scadenze distinte:
+il reset delle richieste non libera una finestra token ancora esaurita.
+`resetAt` resta il fallback per dati precedenti. Date invalide/future non
+promuovono un saldo positivo a quota fresca. Una risposta riuscita arrivata
+durante un cooldown non lo cancella; una risposta vecchia non sovrascrive un
+saldo osservato più recentemente. La riserva percentuale configurata e i
+saldi esauriti sono rispettati da ogni strategia, anche `pinned` e Auto con
+alternative esplicite. Fissare l'account non scavalca il budget configurato.
 
 Il confronto fra quote in Auto avviene soltanto fra candidati con uguale classe di disponibilità, stesso provider e stesso modello a monte. L’osservazione deve risalire agli ultimi cinque minuti. Fra finestre percentuali ancora valide il router usa il minimo del residuo delle finestre. In loro assenza usa le richieste residue. Ordina i valori in senso decrescente fra account con la stessa unità, lasciando le quote sconosciute nella loro posizione. Un `quotaDomain` esplicitamente uguale fra account dello stesso proprietario condivide le osservazioni, dando precedenza al cooldown futuro con scadenza più lunga. [Quota effettiva](../src/catalog.ts) · [Ordinamento delle alternative](../src/routing.ts)
 
@@ -309,18 +329,22 @@ di `/slots`; va verificato sull'engine installato.
 | URL | Obbligatorio | HTTP/HTTPS, senza credenziali incorporate, query o fragment |
 | Corpo della risposta | — | Massimo 512 KiB |
 
-I probe non inviano chiavi di inferenza, cookie o header di autenticazione
-personalizzati. Un endpoint che richiede autenticazione e risponde 401 non è
-compatibile con il probe anonimo configurato: viene mostrato come non
-verificabile. Usare un endpoint di sola lettura predisposto dall'operatore
-nel perimetro di rete appropriato; il monitor non modifica l'autenticazione
-dell'engine. I redirect non vengono seguiti.
+I probe non riusano implicitamente chiavi di inferenza o cookie. Un endpoint
+autenticato può usare `loadProbe.secretEnv`, risolto soltanto dal processo del
+coordinator e inviato come bearer all'URL configurato. Se la variabile manca
+o l'endpoint rifiuta la credenziale, il carico resta non verificabile.
+Usare un endpoint di sola lettura nel perimetro appropriato; i redirect non
+vengono seguiti e il monitor non modifica l'autenticazione dell'engine.
 
 **Un probe configurato è un requisito autorevole.** Se manca un campione,
 fallisce una lettura o il dato è scaduto, la route diventa `unavailable` con
 `LOAD_UNAVAILABLE`. Se il probe segnala occupazione, diventa `busy` con
 `EXTERNAL_BUSY`. Quando non rimane un'alternativa eleggibile, entrambi i casi
-terminano rapidamente: il router non aspetta una coda esterna che non governa.
+terminano rapidamente se non è stata richiesta attesa. Con `waitForExternal:true`
+il chiamante può attendere l'occupazione osservata entro `maxWaitMs`, senza
+trattenere risorse locali parziali; questo è il percorso usato dal prodotto.
+L'attesa è cancellabile e non inventa una posizione nella coda dell'engine.
+Un carico non verificabile o una quarantena restano errori espliciti.
 La modalità `pinned` non aspetta indefinitamente che il probe torni libero.
 
 Il vincolo si estende agli altri provider che condividono quei gruppi hardware.

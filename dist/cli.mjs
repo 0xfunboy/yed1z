@@ -885,7 +885,7 @@ var Store = class {
       routeId: input.routeId,
       contextWindow: input.contextWindow,
       createdAt: now(),
-      assemblerVersion: "context-v2",
+      assemblerVersion: "context-v3",
       assembledMessages: structuredClone(input.messages),
       promptDigest: hash(JSON.stringify(input.messages)),
       report: structuredClone(input.report),
@@ -922,7 +922,7 @@ var Store = class {
     });
   }
   recover() {
-    let count5 = 0;
+    let count6 = 0;
     const recovered = [];
     this.transaction(() => {
       for (const op of this.all("git-operation")) {
@@ -954,7 +954,7 @@ var Store = class {
           run.updatedAt = now();
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
           continue;
         }
         if (["queued", "planning", "executing", "reviewing", "verifying", "deploying"].includes(run.status)) {
@@ -1021,7 +1021,7 @@ var Store = class {
           }
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
           const c = this.get("conversation", run.conversationId);
           if (c) {
             for (const m of c.messages)
@@ -1033,7 +1033,7 @@ var Store = class {
           run.updatedAt = now();
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
         }
       }
       for (const a of this.all("approval"))
@@ -1044,7 +1044,7 @@ var Store = class {
         }
     });
     for (const run of recovered) this.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, type: "run.recovered", text: run.phase, data: { status: run.status, uncertainOperationIds: run.operations?.filter((operation) => operation.state === "uncertain").map((operation) => operation.id) ?? [] } });
-    return count5;
+    return count6;
   }
   async backup(destination) {
     await backup(this.db, destination);
@@ -1853,22 +1853,24 @@ function routeQuotaSignal(account, route, at = Date.now()) {
     if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
     const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
     if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
-    const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
-    if (liveCounts && (fresh || !!quota.resetAt)) {
-      if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
-      if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
-    }
+    const counters2 = [
+      { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
+      { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
+      { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
+    ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
+    for (const counter of counters2)
+      if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
     if (fresh) {
       if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
-      if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
-        return amount(quota.remainingRequests, "requests", "observed");
-      if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
-        return amount(quota.remainingTokens, "tokens", "observed");
+      const requests = counters2.find((counter) => counter.unit === "requests");
+      if (requests) return amount(requests.remaining, "requests", "observed");
+      const tokens = counters2.filter((counter) => counter.unit === "tokens");
+      if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
     }
   }
   if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
   const estimate = route.accountRouting?.estimate;
-  if (estimate && Date.parse(estimate.validUntil) > at)
+  if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
     return amount(estimate.remainingPercent, "percent", "manual");
   return { source: "unknown", blocked: false };
 }
@@ -2066,9 +2068,45 @@ function pinnedFetch(input, init = {}, transport = {}) {
   });
 }
 
+// src/adapters/vendor/providers/limits.ts
+var MAX_DELAY = 366 * 864e5;
+function count(raw) {
+  if (raw === null || !/^\d+$/.test(raw.trim())) return;
+  const value2 = Number(raw);
+  return Number.isSafeInteger(value2) && value2 >= 0 ? value2 : void 0;
+}
+function duration(raw) {
+  if (!raw || raw.length > 80 || !/^(?:\d+(?:\.\d+)?(?:ms|s|m|h|d))+$/.test(raw.trim())) return;
+  const units = { ms: 1, s: 1e3, m: 6e4, h: 36e5, d: 864e5 };
+  const parts = [...raw.trim().matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)];
+  if (new Set(parts.map((part) => part[2])).size !== parts.length) return;
+  const value2 = parts.reduce((sum, part) => sum + Number(part[1]) * units[part[2]], 0);
+  return Number.isFinite(value2) && value2 >= 0 && value2 <= MAX_DELAY ? value2 : void 0;
+}
+function observedLimits(headers2, at = Date.now()) {
+  const result2 = { observedAt: new Date(at).toISOString() };
+  for (const [suffix, remainingKey, resetKey] of [
+    ["requests", "remainingRequests", "requestResetAt"],
+    ["tokens", "remainingTokens", "tokenResetAt"],
+    ["project-tokens", "remainingProjectTokens", "projectTokenResetAt"]
+  ]) {
+    const remaining = count(headers2.get("x-ratelimit-remaining-" + suffix) ?? (suffix === "requests" ? headers2.get("ratelimit-remaining") : null));
+    if (remaining !== void 0) result2[remainingKey] = remaining;
+    const reset = duration(headers2.get("x-ratelimit-reset-" + suffix));
+    if (reset !== void 0) result2[resetKey] = new Date(at + reset).toISOString();
+  }
+  const retry = headers2.get("retry-after");
+  if (retry?.trim()) {
+    const seconds = Number(retry);
+    const ms = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1e3 : Date.parse(retry) - at;
+    if (Number.isFinite(ms) && ms >= 0 && ms <= MAX_DELAY) result2.retryAfterMs = ms;
+  }
+  return result2;
+}
+
 // src/adapters/http-utils.ts
 var record = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
-var count = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
+var count2 = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
 var integer2 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 var cleanLabel = (value2, fallback = "") => typeof value2 === "string" ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 300) : fallback;
 function baseURL(connection) {
@@ -2099,22 +2137,16 @@ function unknownQuota() {
   return { state: "unknown", observedAt: (/* @__PURE__ */ new Date()).toISOString(), source: "unknown" };
 }
 function quotaHeaders(headers2, status2) {
-  const result2 = unknownQuota();
-  const remaining = headers2.get("x-ratelimit-remaining-requests") ?? headers2.get("ratelimit-remaining");
-  if (remaining !== null && /^\d+(?:\.\d+)?$/.test(remaining.trim()) && Number.isFinite(Number(remaining))) {
-    result2.remainingRequests = Number(remaining);
-    result2.state = result2.remainingRequests === 0 ? "limited" : "known";
+  return quotaFromLimits(observedLimits(headers2), status2);
+}
+function quotaFromLimits(limits, status2) {
+  const result2 = { ...unknownQuota(), ...limits };
+  const counts2 = [result2.remainingRequests, result2.remainingTokens, result2.remainingProjectTokens];
+  if (counts2.some((value2) => value2 !== void 0)) {
+    result2.state = counts2.includes(0) ? "limited" : "known";
     result2.source = "provider-headers";
   }
-  const retry = headers2.get("retry-after");
-  if (retry !== null) {
-    const numeric2 = retry.trim() ? Number(retry) : NaN;
-    const ms = Number.isFinite(numeric2) && numeric2 >= 0 ? numeric2 * 1e3 : Date.parse(retry) - Date.now();
-    if (Number.isFinite(ms)) {
-      result2.retryAfterMs = Math.max(0, ms);
-      result2.source = "provider-headers";
-    }
-  }
+  if (result2.retryAfterMs !== void 0) result2.source = "provider-headers";
   if (status2 === 429) {
     result2.state = "limited";
     result2.source = "provider-headers";
@@ -2947,6 +2979,8 @@ async function executeRemote(request) {
         let allowed = false;
         try {
           allowed = await request.approve(approval2) === true && !request.signal.aborted;
+          if (allowed) await request.assertWritable?.();
+          request.signal.throwIfAborted();
         } finally {
           pending.delete(value2.id);
         }
@@ -3092,8 +3126,8 @@ var RouteRouter = class {
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
-    if (options.accountSelection && (route.archived || route.discoveryStatus === "missing")) return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
-    if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita per questo account e modello.", "cooldown");
+    if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
+    if (routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
@@ -3316,12 +3350,11 @@ var RouteRouter = class {
         const equivalent = /* @__PURE__ */ new Map();
         const at = Date.now();
         for (const [index, entry] of eligible.entries()) {
-          const q = entry.account.quota;
-          if (!q || at - Date.parse(q.observedAt) > 3e5) continue;
-          const windows = (q.windows ?? []).filter((w) => w.usedPercent !== void 0 && (!w.resetAt || Date.parse(w.resetAt) > at));
-          const budget = windows.length ? Math.min(...windows.map((w) => 100 - w.usedPercent)) : q.remainingRequests;
+          const quota = routeQuotaSignal(entry.account, entry.route, at);
+          if (quota.source !== "observed") continue;
+          const budget = quota.remaining;
           if (budget === void 0 || !Number.isFinite(budget)) continue;
-          const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, windows.length ? "percent" : "requests", entry.estimate?.cost, entry.estimate?.serviceMs]);
+          const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
           const items = equivalent.get(group) ?? [];
           items.push({ index, budget, entry });
           equivalent.set(group, items);
@@ -3521,6 +3554,7 @@ var HttpProviderError = class extends Error {
   retryAfterMs;
   remainingRequests;
   code;
+  limits;
   constructor(message, details = {}) {
     super(message);
     this.name = "HttpProviderError";
@@ -3528,6 +3562,8 @@ var HttpProviderError = class extends Error {
     this.retryAfterMs = details.retryAfterMs;
     this.remainingRequests = details.remainingRequests;
     this.code = details.code;
+    const { status: status2, code, ...limits } = details;
+    this.limits = limits;
   }
 };
 function createHttpCompleter(options = {}) {
@@ -3575,6 +3611,8 @@ function createHttpCompleter(options = {}) {
         }
         signal.throwIfAborted();
         if (details.remainingRequests !== void 0) result2.remainingRequests = details.remainingRequests;
+        const { status: status2, code, ...limits } = details;
+        result2.limits = limits;
         return result2;
       } catch (error) {
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException("Cancelled.", "AbortError");
@@ -3583,7 +3621,7 @@ function createHttpCompleter(options = {}) {
         const message = error instanceof Error ? error.message : "The model request failed.";
         throw new HttpProviderError(safeError2(message, request), {
           ...details,
-          ...known ? { status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError2(known.code, request).slice(0, 256) : void 0 } : {}
+          ...known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError2(known.code, request).slice(0, 256) : void 0 } : {}
         });
       } finally {
         clearTimeout(timeout2);
@@ -3600,7 +3638,7 @@ function array(value2) {
 function string(value2) {
   return typeof value2 === "string" ? value2 : "";
 }
-function count2(value2) {
+function count3(value2) {
   return typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
 }
 function parseJson(value2) {
@@ -3642,21 +3680,6 @@ function errorText(raw) {
   } catch {
     return raw.trimStart().startsWith("<") ? "The endpoint returned an HTML error page." : raw.trim() || "Request rejected.";
   }
-}
-function observedLimits(headers2) {
-  const result2 = {};
-  const remaining = headers2.get("x-ratelimit-remaining-requests") ?? headers2.get("ratelimit-remaining");
-  if (remaining !== null && /^\d+(?:\.\d+)?$/.test(remaining.trim())) result2.remainingRequests = Number(remaining);
-  const retryAfter = headers2.get("retry-after");
-  if (retryAfter !== null) {
-    const numeric2 = Number(retryAfter);
-    if (retryAfter.trim() && Number.isFinite(numeric2) && numeric2 >= 0) result2.retryAfterMs = numeric2 * 1e3;
-    else {
-      const date2 = Date.parse(retryAfter);
-      if (Number.isFinite(date2)) result2.retryAfterMs = Math.max(0, date2 - Date.now());
-    }
-  }
-  return result2;
 }
 async function readBody(response, signal, limit, truncate = false) {
   if (!response.body) return "";
@@ -3896,27 +3919,27 @@ function checkedCalls(calls, finishReason) {
 }
 function chatUsage(value2) {
   const usage2 = object2(value2);
-  const inputTokens = count2(usage2.prompt_tokens), outputTokens = count2(usage2.completion_tokens);
+  const inputTokens = count3(usage2.prompt_tokens), outputTokens = count3(usage2.completion_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  const reasoningTokens = count2(object2(usage2.completion_tokens_details).reasoning_tokens);
+  const reasoningTokens = count3(object2(usage2.completion_tokens_details).reasoning_tokens);
   return {
     inputTokens,
     outputTokens,
-    cachedInputTokens: count2(object2(usage2.prompt_tokens_details).cached_tokens),
+    cachedInputTokens: count3(object2(usage2.prompt_tokens_details).cached_tokens),
     ...reasoningTokens !== void 0 ? { reasoningTokens } : {}
   };
 }
 function responsesUsage(value2) {
   const usage2 = object2(value2);
-  const inputTokens = count2(usage2.input_tokens), outputTokens = count2(usage2.output_tokens);
+  const inputTokens = count3(usage2.input_tokens), outputTokens = count3(usage2.output_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count2(object2(usage2.input_tokens_details).cached_tokens) };
+  return { inputTokens, outputTokens, cachedInputTokens: count3(object2(usage2.input_tokens_details).cached_tokens) };
 }
 function geminiUsage(value2) {
   const usage2 = object2(value2);
-  const inputTokens = count2(usage2.promptTokenCount), candidates = count2(usage2.candidatesTokenCount), total = count2(usage2.totalTokenCount);
+  const inputTokens = count3(usage2.promptTokenCount), candidates = count3(usage2.candidatesTokenCount), total = count3(usage2.totalTokenCount);
   if (inputTokens === void 0 || candidates === void 0 && total === void 0) return;
-  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count2(usage2.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count2(usage2.cachedContentTokenCount) };
+  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count3(usage2.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count3(usage2.cachedContentTokenCount) };
 }
 function contentText(value2) {
   if (typeof value2 === "string") return value2;
@@ -3926,7 +3949,7 @@ function inlineError(value2) {
   if (value2.error) {
     const error = object2(value2.error);
     const code = string(error.code);
-    const status2 = count2(error.status) ?? count2(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
+    const status2 = count3(error.status) ?? count3(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
     throw new HttpProviderError(string(error.message) || string(value2.error) || "The provider reported a stream error.", {
       code: code || void 0,
       status: status2 !== void 0 && Number.isInteger(status2) && status2 >= 400 && status2 <= 599 ? status2 : void 0
@@ -3936,9 +3959,9 @@ function inlineError(value2) {
 function engineTiming(value2) {
   const timings = object2(value2.timings), strix = object2(value2.strix);
   const result2 = {};
-  const prefillMs = count2(timings.prompt_ms ?? strix.prefill_ms);
-  const prefillTokensPerSecond = count2(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
-  const decodeTokensPerSecond = count2(timings.predicted_per_second ?? strix.decode_tokens_per_second);
+  const prefillMs = count3(timings.prompt_ms ?? strix.prefill_ms);
+  const prefillTokensPerSecond = count3(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
+  const decodeTokensPerSecond = count3(timings.predicted_per_second ?? strix.decode_tokens_per_second);
   if (prefillMs !== void 0) result2.prefillMs = prefillMs;
   if (prefillTokensPerSecond !== void 0) result2.prefillTokensPerSecond = prefillTokensPerSecond;
   if (decodeTokensPerSecond !== void 0) result2.decodeTokensPerSecond = decodeTokensPerSecond;
@@ -3974,7 +3997,7 @@ async function chatStream(events, request) {
       request.onText(added);
     }
     for (const raw of array(delta.tool_calls)) {
-      const part = object2(raw), fn = object2(part.function), index = count2(part.index);
+      const part = object2(raw), fn = object2(part.function), index = count3(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
       const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
@@ -4074,16 +4097,16 @@ async function responsesStream(events, request, url2) {
       text2 = append(text2, delta);
       if (delta) request.onText(delta);
     } else if (type === "response.output_item.added" || type === "response.output_item.done") {
-      const index = count2(chunk.output_index);
+      const index = count3(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
       items.set(index, object2(chunk.item));
     } else if (type === "response.function_call_arguments.delta") {
-      const index = count2(chunk.output_index);
+      const index = count3(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
       if (!item || item.type !== "function_call") throw new HttpProviderError("The Responses stream sent function arguments before their call.");
       item.arguments = append(string(item.arguments), string(chunk.delta), MAX_ARGUMENT_CHARS);
     } else if (type === "response.function_call_arguments.done") {
-      const index = count2(chunk.output_index);
+      const index = count3(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
       if (item && typeof chunk.arguments === "string") item.arguments = chunk.arguments;
     } else if (type === "response.completed" || type === "response.incomplete") {
@@ -4293,7 +4316,7 @@ async function completeOllama(request) {
   const usage2 = inputTokens !== void 0 && outputTokens !== void 0 ? { inputTokens, outputTokens, ...cachedInputTokens !== void 0 ? { cachedInputTokens } : {} } : void 0;
   if (usage2) metrics.sources.usage = "engine";
   addUsageMetrics(metrics, usage2);
-  const prefill = count(terminal.prompt_eval_duration), decode = count(terminal.eval_duration);
+  const prefill = count2(terminal.prompt_eval_duration), decode = count2(terminal.eval_duration);
   if (prefill !== void 0) {
     metrics.prefillMs = prefill / 1e6;
     metrics.sources.prefill = "engine";
@@ -4375,8 +4398,7 @@ async function complete(request) {
       if (metrics.prefillMs !== void 0 || metrics.prefillTokensPerSecond !== void 0) metrics.sources.prefill = "engine";
       if (metrics.decodeTokensPerSecond !== void 0) metrics.sources.decode = "engine";
     }
-    const quota = unknownQuota();
-    if (result2.remainingRequests !== void 0) Object.assign(quota, { state: result2.remainingRequests === 0 ? "limited" : "known", source: "provider-headers", remainingRequests: result2.remainingRequests });
+    const quota = quotaFromLimits(result2.limits ?? { remainingRequests: result2.remainingRequests });
     return {
       text: result2.text,
       ...result2.reasoningContent !== void 0 ? { reasoningContent: result2.reasoningContent } : {},
@@ -4390,7 +4412,7 @@ async function complete(request) {
   } catch (error) {
     request.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {
-      const quota = { state: error.status === 429 ? "limited" : "unknown", source: error.status === 429 || error.remainingRequests !== void 0 ? "provider-headers" : "unknown", observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...error.remainingRequests !== void 0 ? { remainingRequests: error.remainingRequests } : {}, ...error.retryAfterMs !== void 0 ? { retryAfterMs: error.retryAfterMs } : {} };
+      const quota = quotaFromLimits(error.limits, error.status);
       throw new AdapterError(error.message, error.status, quota);
     }
     throw error;
@@ -5273,9 +5295,9 @@ function normalizeNativeQuota(value2) {
   result2.buckets = buckets.slice(0, 32).flatMap((value3) => {
     const row = record(value3);
     const windows = (Array.isArray(row.windows) ? row.windows : []).slice(0, 8).flatMap((value4) => {
-      const window = record(value4), usedPercent = count(window.used_percent);
+      const window = record(value4), usedPercent = count2(window.used_percent);
       if (usedPercent === void 0) return [];
-      const windowMinutes = count(window.window_minutes), resetsAt = count(window.resets_at);
+      const windowMinutes = count2(window.window_minutes), resetsAt = count2(window.resets_at);
       return [{ name: cleanLabel(window.name, "window"), usedPercent, remainingPercent: Math.max(0, 100 - usedPercent), ...windowMinutes !== void 0 ? { windowMinutes } : {}, ...resetsAt !== void 0 ? { resetsAt } : {} }];
     });
     return windows.length ? [{ id: cleanLabel(row.id, "codex"), label: cleanLabel(row.label, "Codex"), windows }] : [];
@@ -5290,7 +5312,7 @@ async function inspectNative(options) {
     const result2 = await inspectCodex(profile(options.connection, { id: "" }), options.cwd, options.signal, options.timeoutMs ?? 3e4);
     const models = (Array.isArray(result2.models) ? result2.models : []).map((value2) => {
       const row = record(value2);
-      const contextWindow = count(row.context_window);
+      const contextWindow = count2(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
     }).filter((row) => row.id);
     return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities) };
@@ -5329,7 +5351,7 @@ import { isIP as isIP2 } from "node:net";
 function finiteFields(raw, names) {
   const source = record(raw), result2 = {};
   for (const key of names) {
-    const n = count(source[key]);
+    const n = count2(source[key]);
     if (n !== void 0) result2[key] = n;
   }
   return result2;
@@ -5369,10 +5391,10 @@ function normalizeTelemetry(payload, target, now2 = Date.now()) {
       const parts = address.split("/"), family = isIP2(parts[0]);
       return family > 0 && (parts.length === 1 || parts.length === 2 && /^\d{1,3}$/.test(parts[1]) && Number(parts[1]) <= (family === 4 ? 32 : 128));
     }).slice(0, 32);
-    const speed = count(row.speedMbps);
+    const speed = count2(row.speedMbps);
     if (speed !== void 0) item.speedMbps = speed;
     for (const key of ["rxBytes", "txBytes", "rxErrors", "txErrors"]) {
-      const n = count(row[key]);
+      const n = count2(row[key]);
       if (n !== void 0 && Number.isSafeInteger(n)) item[key] = n;
     }
     return [item];
@@ -5743,26 +5765,45 @@ var Catalog = class {
   quota(account, observation) {
     if (observation.state === "unknown")
       return;
-    const q = { observedAt: observation.observedAt, source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source, remainingRequests: observation.remainingRequests };
-    if (observation.retryAfterMs !== void 0)
-      q.cooldownUntil = new Date(Date.now() + observation.retryAfterMs).toISOString();
+    const at = Date.now(), observed = Date.parse(observation.observedAt);
+    if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
+    const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
+    let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
+    for (const key of ["remainingRequests", "remainingTokens", "remainingProjectTokens"]) {
+      const value2 = observation[key];
+      if (value2 !== void 0 && Number.isSafeInteger(value2) && value2 >= 0) q[key] = value2;
+    }
+    for (const key of ["requestResetAt", "tokenResetAt", "projectTokenResetAt"]) {
+      const value2 = observation[key];
+      if (value2 && Number.isFinite(Date.parse(value2))) q[key] = new Date(value2).toISOString();
+    }
+    const retry = observation.retryAfterMs;
+    if (retry !== void 0 && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 864e5)
+      q.cooldownUntil = new Date(observedAt + retry).toISOString();
     if (observation.buckets?.length)
       q.windows = observation.buckets.flatMap((bucket) => bucket.windows.map((window) => ({
         label: `${bucket.label} \xB7 ${window.name}`,
         bucketId: bucket.id,
         windowName: window.name,
         windowMinutes: window.windowMinutes,
-        usedPercent: window.usedPercent,
+        usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
         ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
       })));
     const exhausted = q.windows?.filter((w) => (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
+    for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]])
+      if (amount === 0 && reset) exhausted.push(Date.parse(reset));
+    if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
     if (exhausted.length)
       q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
     if (observation.state === "limited" && !q.cooldownUntil)
-      q.cooldownUntil = new Date(Date.now() + 6e4).toISOString();
+      q.cooldownUntil = new Date(observedAt + 6e4).toISOString();
     const current = this.store.require("account", account.id);
+    const previous = current.quota;
+    const activeCooldown = Math.max(Date.parse(previous?.cooldownUntil ?? "") || 0, Date.parse(q.cooldownUntil ?? "") || 0);
+    if (previous && Date.parse(previous.observedAt) > observedAt && Date.parse(previous.observedAt) <= at + 1e3) q = { ...previous };
+    if (activeCooldown > at) q.cooldownUntil = new Date(activeCooldown).toISOString();
     current.quota = q;
-    current.status = observation.state === "limited" ? "cooldown" : "ready";
+    current.status = activeCooldown > at ? "cooldown" : "ready";
     this.store.put("account", current);
   }
   async discover(user, accountId, signal) {
@@ -5907,7 +5948,7 @@ var Catalog = class {
     });
     const current = this.store.require("account", accountId);
     if (isAuthenticated) current.catalogObservedAt = now();
-    current.status = result2.quota.state === "limited" ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
+    current.status = Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
   }
@@ -5925,6 +5966,7 @@ var Catalog = class {
     const current = this.store.require("account", accountId);
     current.status = "unknown";
     delete current.quota;
+    for (const route of this.store.all("model").filter((route2) => route2.accountId === accountId)) this.store.remove("route-health", "route-health_" + route.id);
     this.store.put("account", current);
   }
   succeeded(account, observation) {
@@ -6085,7 +6127,7 @@ var MAX_CONVERSATIONS = 512;
 var EPOCH = "1970-01-01T00:00:00.000Z";
 var object3 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var finite = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
-var count4 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
+var count5 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 function date(value2, fallback) {
   return typeof value2 === "string" && value2.length <= 100 && /^\d{4}-\d{2}-\d{2}T/.test(value2) && Number.isFinite(Date.parse(value2)) ? value2 : fallback;
 }
@@ -6096,7 +6138,7 @@ function legacyMetrics(value2) {
   const data = object3(value2), usage2 = object3(data.usage), timing = object3(data.timing), context = object3(data.context), sources = object3(data.sources);
   const result2 = { source: "legacy-reported" };
   const copy = (key, value3, integer3 = false) => {
-    const n = integer3 ? count4(value3) : finite(value3);
+    const n = integer3 ? count5(value3) : finite(value3);
     if (n !== void 0) result2[key] = n;
   };
   copy("inputTokens", usage2.input_tokens ?? data.inputTokens, true);
@@ -6406,7 +6448,7 @@ async function main() {
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
   const directory = path14.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
-    process.stdout.write(`yed1z Control Room 1.0.0-rc.2
+    process.stdout.write(`yed1z Control Room 1.0.0-rc.3
 
 node dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]
 node dist/cli.mjs user-add --name cooper --role operator

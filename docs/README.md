@@ -5,7 +5,18 @@
 
 Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
 
-## Consegna corrente — RC2
+## Consegna corrente — RC3
+
+- [Audit completo, requisiti e priorità](AUDIT-RC3.md)
+- [Aggiornamento, rollback e gate cluster](HANDOFF-RC3.md)
+- [Risultati esatti delle verifiche](VERIFICA-RC3.md)
+- [Quote, account e scelta dei modelli](RC3-ROUTING.md)
+- [Intento, contesto e verifica](RC3-ORCHESTRATION.md)
+- [Correzioni UX e confini](UX-RC3.md)
+- [Mandato del prossimo incremento](PROSSIMO-CICLO-RC4.md)
+- [Contenuti ed evidenze della confezione](../release/README.md)
+
+## Contratti e consegne precedenti
 
 - [Accessi, prove e installazione su questo Gateway](INTEGRAZIONE-GATEWAY-RC2.md)
 - [Handoff, installazione e gate cluster](HANDOFF-RC2.md)
@@ -16,10 +27,12 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Browser QA](BROWSER-QA.md)
 - [Evidenze della release](../release/README.md)
 
-Le pagine di consegna RC1 restano storiche; i nuovi contratti e risultati sono nelle pagine RC2.
+Le consegne RC1/RC2 restano storiche. I contratti introdotti in RC2 restano validi
+salvo gli aggiornamenti descritti dalla RC3; i risultati attuali sono nella
+pagina di verifica della RC3.
 
 
-La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.2**, il client Web, l’estensione VS Code e i componenti di nodo.
+La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.3**, il client Web, l’estensione VS Code e i componenti di nodo. I collegamenti pubblici non attestano che il candidato sia già installato.
 
 | Se stai cercando… | Parti da qui |
 |---|---|

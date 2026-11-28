@@ -1,4 +1,4 @@
-# API di yed1z Control Room 1.0 RC1
+# API di yed1z Control Room 1.0 RC3
 
 Web e VS Code usano la stessa API del coordinator. I tipi pubblici sono in
 [`src/contracts.ts`](../src/contracts.ts); il comportamento HTTP è in
@@ -176,7 +176,9 @@ creare un progetto per chat senza campi esecutivi. Massimo 100 progetti possedut
 per utente.
 
 `targetId` sceglie un target operatore preconfigurato. `workspace` è relativo
-alla sua radice; vuoto o `.` indicano la radice stessa. Percorsi assoluti,
+alla sua radice. Alla creazione un valore vuoto genera una cartella personale
+dedicata al progetto; `.` indica esplicitamente la radice e ne richiede i permessi.
+I percorsi condivisi sono soggetti alle verifiche di proprietà e sovrapposizione. Percorsi assoluti,
 traversal e accessi tramite symlink controllati dal runner sono rifiutati.
 
 Alla creazione con target, e al PATCH di target/workspace, il server esegue
@@ -217,6 +219,11 @@ prenotazione è 8 secondi per chat e 30 secondi per gli altri ruoli; zero richie
 disponibilità immediata. Il tempo trascorso è osservato, non una previsione.
 Scaduta l'attesa, il risultato è `QUEUE_TIMEOUT`; una scelta diversa è possibile
 prima dell'inferenza, senza spostare silenziosamente una risposta già iniziata.
+
+Per `maxWaitMs`, `minimumQualityTier`, `inputTokensEstimate`,
+`outputTokensEstimate` e `optimization`, un campo omesso eredita il valore del
+progetto; un `null` esplicito lo rimuove per quella richiesta. Il valore `0`
+resta distinto da `null`. Il formato persistito usa campi opzionali, senza null.
 
 Ogni elemento di `Bootstrap.routeAvailability` comprende:
 
@@ -310,8 +317,14 @@ inferenza riceve `409 MODEL_REQUIRED`; il percorso servizio resta utilizzabile.
 La chat HTTP non esegue tool. Le missioni richiedono operator/admin, target e
 almeno una ricetta di verifica eseguibile. Anche le CLI native fuori dalle
 missioni richiedono operator/admin e mantengono i limiti dell'adapter:
-Su un target locale le rotte native possono essere selezionate anche nei ruoli di sola lettura. Le richieste di scrittura o comando dei runtime in tali ruoli vengono negate dal coordinator. Una richiesta
-accettata può poi fallire nel controllo delle capacità; la causa appare nel run.
+Codex usa la modalità di sola lettura prevista dal suo adapter sul target locale.
+Antigravity con workspace nativo non garantisce questo contratto e viene rifiutato
+nei ruoli di sola lettura. Con `isolatedAntigravityText:true`, solo chat e planner
+possono usare il percorso testuale isolato Linux, dopo il controllo effettivo dei
+prerequisiti. Se il sandbox non è disponibile si riceve
+`ANTIGRAVITY_SANDBOX_UNAVAILABLE`, senza ripiegare sul workspace reale.
+Ricerca e revisione devono usare una rotta compatibile con i propri strumenti.
+Una richiesta accettata può fallire nel controllo delle capacità; la causa appare nel run.
 
 Una conversazione può avere una chat e una missione aperte contemporaneamente. Un secondo run non terminale della stessa modalità restituisce `ACTIVE_RUN`. Una risposta di servizio riconosciuta rimane disponibile. Il coordinator limita le attività attive a quattro per utente e 32 totali, escludendo da questi slot le risposte immediate del servizio.
 
@@ -336,7 +349,7 @@ propria chat HTTP; le missioni sono riservate agli operatori fidati.
 | `/api/runs/:id/resume` | `{}` | Da `paused`/`interrupted` con budget residuo. Riparte dal checkpoint conservando piano, task conclusi ed evidenze. Richiede la riconciliazione delle operazioni incerte. |
 | `/api/runs/:id/cancel` | `{}` | Annulla un run non terminale, interrompendone l'attività se presente. |
 | `/api/runs/:id/steer` | `{text,attachmentIds?}` | Persiste l'istruzione nella conversazione e nell'obiettivo, e richiede la pausa. Serve poi una ripresa esplicita. |
-| `/api/runs/:id/reconcile` | `{operationId,outcome,note}` | Operator/admin proprietario. Registra l'esito osservato di un'operazione incerta. `outcome` accetta `applied`, `not_applied` o `rolled_back`. |
+| `/api/runs/:id/reconcile` | `{operationId,outcome,note,executorStopped:true}` | Operator/admin proprietario. Registra l'esito osservato e la conferma che il vecchio esecutore non possa continuare. `outcome` accetta `applied`, `not_applied` o `rolled_back`. |
 | `/api/runs/:id/promote` | `{verificationDigest}` | Su un worktree verificato pubblica un nuovo branch Git riferito al candidato. Rifiuta conflitto e drift della base → `200 Run`. |
 | `/api/runs/:id/cleanup` | `{}` | Su un run concluso con worktree promosso, rimuove un checkout pulito mantenendo il commit e il branch → `200 Run`. |
 | `/api/runs/:id/release` | `{verificationDigest?}` | Operator/admin, run `awaiting_release`, verifiche superate, nessun task attivo. In modalità worktree richiede la promozione → `202 Run`. |
@@ -572,7 +585,7 @@ La richiesta può omettere `ablate`. Un valore esplicito incompatibile con il mo
 #### Parametri di `POST /v1/chat/completions`
 
 - `model`: ID route, alias o nome sottostante univoco;
-- Fino a 200 messaggi con ruolo `system`, `developer`, `user`, `assistant` o `tool`. Il coordinator tratta `developer` come istruzione di sistema.
+- Fino a 2.048 messaggi con ruolo `system`, `developer`, `user`, `assistant` o `tool`, conservati nell'ordine ricevuto. Oltre questo limite: HTTP 413 `MESSAGES_LIMIT`, prima dell'inferenza. Non viene tagliato lo storico automaticamente. Il coordinator tratta `developer` come istruzione di sistema; restano validi i limiti di byte e contesto.
 - Il contenuto accetta testo, `null` e liste ordinate di parti. Nei messaggi utente delle rotte Chat Completions con capacità `vision`, si possono alternare parti `text` e parti `image_url`. Invia i byte dell’immagine in `image_url.url` come data URL base64 PNG, JPEG, WebP o GIF. Il motore deve supportare il formato scelto. Il dettaglio facoltativo è `auto`, `low` o `high`.
 - Il client può inviare fino a 128 definizioni di funzione con nome, descrizione facoltativa, schema JSON dei parametri e flag `strict`. Per scegliere lo strumento può usare `tool_choice` con `auto`, `none`, `required` o una funzione nominata. Il flag `parallel_tool_calls` viene inoltrato al motore compatibile.
 - Per proseguire dopo uno strumento, invia il messaggio `assistant` con `tool_calls` seguito dal messaggio `tool` con il risultato e lo stesso `tool_call_id`. L’esecuzione dello strumento spetta al client.
@@ -626,9 +639,12 @@ Gli errori upstream conservano uno stato valido e, quando disponibile,
 è `{error:{message,type:'upstream_error',code}}`, seguito da `[DONE]`: lo stato
 HTTP già inviato non può cambiare.
 
-`tool_choice`, `parallel_tool_calls`, `temperature`, `response_format` e altri
-parametri non sono interpretati/inoltrati. Non sono implementati contenuti
-multimodali, embedding e gestione file sulla facciata API. `/v1/responses` supporta turni testuali stateless, function tools, namespace, risultato dello strumento e streaming.
+`tool_choice`, `parallel_tool_calls`, `temperature` e le altre opzioni elencate
+sopra sono validate e inoltrate secondo l'adapter. `response_format`, embedding
+e gestione dei file non fanno parte di questo contratto di facciata.
+Le immagini sono disponibili solo nel percorso Chat Completions compatibile
+descritto sopra. `/v1/responses` supporta turni testuali stateless, function tools,
+namespace, risultato dello strumento e streaming.
 Tool interni e missioni usano le API di prodotto.
 
 ## Bridge webview VS Code

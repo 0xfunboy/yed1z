@@ -152,10 +152,12 @@ Una ricetta di deploy contiene:
   "label": "Pubblica staging",
   "verify": ["test", "build"],
   "steps": ["publish-staging"],
+  "artifact": { "mode": "snapshot" },
   "health": {
     "url": "https://staging.example.invalid/health",
     "expectedStatus": 200,
     "expectedText": "healthy",
+    "version": { "header": "X-Yed1z-Artifact" },
     "attempts": 3,
     "timeoutMs": 5000
   },
@@ -165,6 +167,11 @@ Una ricetta di deploy contiene:
 
 I nomi in `steps` e `rollback` devono esistere nelle ricette comando del target.
 L'indirizzo sopra è un segnaposto e non viene configurato automaticamente.
+La pubblicazione legge dalla copia immutabile ricevuta in
+`YED1Z_ARTIFACT_ROOT`, conserva `YED1Z_ARTIFACT_DIGEST` nella release e lo espone
+nell'header di salute. Un HTTP 200 con digest diverso non attesta la consegna.
+Il rollback deve ripristinare anche il digest precedente. Contratto completo,
+ricevute e variabili d'ambiente in [RC2-EXECUTION](RC2-EXECUTION.md).
 La verifica HTTP avviene dal nodo di esecuzione, con redirect vietati e risposta
 limitata. Non dimostra da sola che tutti i percorsi pubblici, DNS, CDN o flussi
 utente siano funzionanti: le verifiche della ricetta devono coprire gli aspetti

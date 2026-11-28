@@ -1,6 +1,6 @@
 # Manuale d’uso di yed1z Control Room
 
-Versione di riferimento **1.0.0-rc.1**. Per verificare un lavoro parti dal progetto. Per controllare se una macchina è accesa, quanto sta consumando o quale motore è pronto, parti dalla dashboard hardware.
+Versione di riferimento **1.0.0-rc.3**. Le misure sul cluster citate nel testo conservano data e provenienza originali: non sono un nuovo collaudo di questa release. Per verificare un lavoro parti dal progetto. Per controllare se una macchina è accesa, quanto sta consumando o quale motore è pronto, parti dalla dashboard hardware.
 
 | Voglio… | Dove andare |
 |---|---|
@@ -123,14 +123,29 @@ Nel composer apri il selettore del modello. Cerca il modello per nome, controlla
 | Strategia | Decisione del coordinator |
 |---|---|
 | **Fisso** | Prova la rotta selezionata. Attende le risorse entro il limite previsto, oppure segnala perché la scelta è incompatibile o indisponibile. |
+| **Stesso modello, account automatico** | Conserva l’identità del modello e seleziona uno degli account autorizzati che lo espongono, rispettando quote, riserve e occupazione. Non abilita modelli diversi. |
 | **Auto** | Considera la preferita e le alternative autorizzate. Valuta accesso, capacità, contesto, quota osservata, carico e disponibilità dei gruppi di risorse. Un motore distribuito riserva insieme tutti i gruppi richiesti. |
+
+Il selettore mostra la strategia attiva e conserva le tue regole quando cambi
+modello. Apri **Se il modello è occupato** per modificare strategia, alternative,
+attesa e soglia di qualità. **Applica regole al modello attuale** cambia i prossimi
+turni di questa finestra; la selezione di un altro modello applica le stesse
+regole alla nuova scelta. Le impostazioni del progetto restano il punto in cui
+salvare una politica condivisa. **Collega un account** è disponibile direttamente
+nel selettore, anche quando il catalogo è vuoto.
+
+Con Auto puoi preferire il costo stimato minore o il tempo stimato di caricamento
+e generazione. Servono dati espliciti e confrontabili: il nome o il badge del
+modello non costituisce una misura. Nel dettaglio del task compare la stima
+registrata al momento della scelta, con token previsti, valuta, data e numero di
+rotte confrontate. Non è un importo fatturato e il tempo non comprende coda e tool.
 
 In **Se il modello è occupato** scegli **Attendi il modello selezionato** o **Usa un’alternativa autorizzata disponibile**. In **Attesa massima (secondi)** il campo vuoto usa il limite della modalità e zero richiede la disponibilità immediata. La politica del progetto può essere sostituita per la richiesta. Se il contenuto deve restare sul cluster, autorizza esclusivamente rotte locali. Un fallback cloud autorizza l’invio del contesto a quel servizio. Su HTTP una 429 prima dell’emissione di contenuto o di effetti può consentire una nuova selezione fra le alternative. Nel dettaglio del task puoi confrontare la rotta richiesta e quella effettivamente scelta e leggere la motivazione disponibile. [Routing, code e sonde](ROUTING.md)
 
 <a id="chat"></a>
 ## Chat, contesto e allegati
 
-In **Chat e squadra** scegli una conversazione dalla cronologia oppure usa **+** accanto a **Conversazioni**. La ricerca laterale filtra le tue conversazioni del progetto. Il composer conserva localmente la bozza durante il cambio di conversazione nella stessa sessione. Usa **Invio** per inviare e **Maiusc+Invio** per andare a capo.
+In **Chat e squadra** scegli una conversazione dalla cronologia oppure usa **+** accanto a **Conversazioni**. La ricerca laterale filtra le tue conversazioni del progetto. La bozza viene salvata per la tua identità sul coordinator e può riaprirsi da Web o VS Code. Modifiche concorrenti vengono presentate come conflitto, senza sostituire silenziosamente il testo. Durante lo streaming i messaggi precedenti rimangono montati: dettagli aperti, focus e selezione del testo non vengono ricreati a ogni delta. Usa **Invio** per inviare e **Maiusc+Invio** per andare a capo.
 
 | Modalità | Quando usarla | Cosa succede |
 |---|---|---|
@@ -186,6 +201,12 @@ Apri **Squadra** nella vista chat. Nei pannelli stretti puoi aprire e chiudere q
 | **Approva** o **Nega** | Leggi operazione proposta, motivazione e relativo task. La decisione vale per quella richiesta correlata. In seguito apri l’evidenza che documenta cosa ha eseguito il runner. |
 
 Il coordinator può riprendere il lavoro dai checkpoint e distinguere più tentativi di uno stesso task. Per un effetto dal risultato incerto segui la [procedura di riconciliazione](#ripresa).
+
+Il dettaglio di ciascun task operativo riporta l’ID della missione. Se lavora in
+un checkout isolato mostra il percorso effettivo del worktree, la base Git e il
+commit candidato quando disponibile. Questi riferimenti distinguono le RC in
+parallelo; un candidato presente non significa che tutte le integrazioni fra
+moduli siano state provate.
 
 <a id="percorso"></a>
 ## Leggere graficamente il percorso di un progetto

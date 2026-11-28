@@ -1,4 +1,4 @@
-> Documento storico. Per aggiornare RC1 → RC2 seguire il [nuovo handoff](docs/HANDOFF-RC2.md). Non applicare le vecchie istruzioni di migrazione a uno stato RC1.
+> Documento storico 0.4. Per il candidato attuale seguire [Handoff RC3](docs/HANDOFF-RC3.md); per il passaggio precedente resta [Handoff RC2](docs/HANDOFF-RC2.md). Non applicare queste vecchie istruzioni a uno stato 1.0.
 
 # Handoff · yed1z Control Room 0.4.0
 

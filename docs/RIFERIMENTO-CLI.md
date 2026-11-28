@@ -2,6 +2,13 @@
 
 Il coordinator conserva identità, dati, progetti e approvazioni. Il bridge rende raggiungibile il motore di inferenza di una macchina. Il runner opera sui file e sulle ricette del target di esecuzione. È possibile usare tre macchine differenti per queste tre funzioni. I comandi seguenti partono dalla radice del monorepo o della distribuzione estratta e richiedono Node 24.15 o successivo della serie 24.
 
+**Contratti correnti RC3:** il runner SSH usa il protocollo 2 e un journal
+persistente; il bridge può imporre ammissione e riconciliazione persistenti sul
+nodo. Le variabili essenziali sotto non sostituiscono la configurazione completa
+in [RC2-NODES](RC2-NODES.md) e [RC2-EXECUTION](RC2-EXECUTION.md). Conservare questi
+journal durante un aggiornamento. La chiusura di HTTP/SSH non dimostra da sola
+che un calcolo o un effetto remoto sia terminato.
+
 - [Eseguibili e comandi](#eseguibili-e-comandi)
 - [Configurazione del coordinator](#configurazione-del-coordinator)
 - [Provider, capacità e quote](#provider-capacità-e-quote)

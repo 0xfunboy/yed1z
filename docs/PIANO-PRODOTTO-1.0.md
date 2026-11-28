@@ -13,7 +13,11 @@ Quando chiedo di costruire qualcosa, vedo la squadra formarsi. Vedo due agenti i
 
 ## 2. Da dove viene ciascun requisito
 
-I riferimenti di riga puntano all’[esportazione locale della conversazione con Astra](../../ChatGPT_Capire-Gli-Agent-Harness_20261118-0136.md). Le richieste sono nei sette interventi dell’utente. I resoconti di versione nelle risposte di Astra servono a ricostruire la successione delle consegne.
+I riferimenti di riga del piano originale rimandano all'esportazione
+`ChatGPT_Capire-Gli-Agent-Harness_20261118-0136.md`, non inclusa nello ZIP ricevuto.
+Le richieste erano nei sette interventi dell'utente; i resoconti delle risposte
+ricostruivano le consegne. La revisione corrente confronta il piano e la
+conversazione fornita con il codice: [matrice aggiornata](AUDIT-RC3.md).
 
 | Richiesta dell’utente | Conseguenza per il prodotto | Prova finale |
 |---|---|---|

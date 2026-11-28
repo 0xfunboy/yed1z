@@ -1,5 +1,10 @@
 # UX 0.4 — un solo yed1z per dashboard, chat e squadra
 
+> Documento storico della 0.4. Per gli interventi correnti leggi
+> [UX RC3](UX-RC3.md), [manuale aggiornato](GUIDA-PRODOTTO.md) e
+> [collaudo browser](BROWSER-QA.md). Conteggi e impedimenti del browser riportati
+> qui descrivono esclusivamente la sessione originaria della 0.4.
+
 ## Obiettivo e provenienza
 
 La 0.4 parte dall'archivio installato fornito il 17 novembre 2026, conservando la

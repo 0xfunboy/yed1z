@@ -1,35 +1,60 @@
-# Consegna integrata nel Gateway, 28 novembre 2026
+# Confezione yed1z 1.0.0-rc.3
 
-La versione è 1.0.0-rc.2. Il manifest dentro lo ZIP identifica il commit usato per costruire server, CLI, runner SSH, bridge, HUD, client Web e VSIX. La directory che contiene lo ZIP include un secondo SHA256SUMS per verificare l'archivio prima di estrarlo.
+La base è `StrixHaloCluGateway-main_4.zip`, SHA-256
+`902f28fb9f160a5fc9de5ee1b19c2bf9b579e47ab7c4b45775e3f7864e5565ac`.
+Il manifest identifica commit candidato, build, ambiente e verifiche. Le
+credenziali e lo stato dell'installazione non sono inclusi.
 
-Dalla radice del pacchetto estratto:
+Dalla radice estratta:
 
-    sha256sum --check release/SHA256SUMS
+```bash
+sha256sum -c release/SHA256SUMS
+```
 
-## Prove della revisione integrata
+## Materiali
 
-| File in `release/evidence/` | Cosa verifica |
+| Percorso | Contenuto |
 |---|---|
-| `check.txt`, `smoke.txt`, `vsix.txt` | Typecheck, suite completa, build, avvio dei bundle senza dipendenze e confezione dell'estensione. |
-| `browser-smoke.json` | Chromium reale, dimensioni e hash degli asset, layout, tastiera, movimento ridotto e flussi della Control Room. |
-| `upgrade.json`, `upgrade-gateway.json` | Creazione di dati sintetici in due basi RC1, aggiornamento e ripristino offline con verifica di accesso, progetti, memoria, allegati e profili. |
-| `benchmark.json` | Tempi di servizio e di coda misurati localmente, con numerosità e condizioni. |
-| `cluster-readonly.json`, `ssh-inventory.json` | Letture sul servizio preesistente, catalogo e negoziazione dei due runner installati. |
-| `vscode-live.json`, `preview.json` | Installazione del VSIX e apertura del pannello nel workbench ufficiale. Chat HTTP sul simulatore dedicato e dossier persistente della preview. |
-| `validation.json` | Indice delle verifiche eseguite e dei gate aperti. |
+| `manifest.json` | Identità sorgenti, base, versione e risultati del candidato. |
+| `SHA256SUMS` | Hash di tutti i file della confezione escluso il file checksum stesso. |
+| `source.bundle` | Storia Git ricostruibile della base e dei commit RC3. |
+| `changes-from-rc2.patch` | Diff completo dei file tracciati rispetto all'input, inclusi bundle. |
+| `evidence/check.txt` | Typecheck, test completi e build definitivi. |
+| `evidence/smoke.txt` | Avvio dei bundle isolati senza sorgenti/dependency runtime. |
+| `evidence/vsix.txt` | Packaging dell'estensione RC3. |
+| `evidence/browser-smoke.json` | Scenari Chromium con hash degli asset realmente esercitati. |
+| `evidence/browser-smoke.accessibility.json` | Risultati axe e controlli incompleti da verificare manualmente. |
+| `evidence/upgrade.json` | Upgrade/restart/rollback su stato sintetico creato dai moduli RC2 originali. |
+| `evidence/benchmark.json` | Saluto HTTP locale e code controllate, con numerosità e condizioni. |
+| `evidence/baseline-check.txt` | Risultato della suite sull'input prima delle modifiche, inclusi limiti host. |
+| `evidence/routing-baseline-probes.txt`, `orchestration-baseline-probes.txt` | Difetti riprodotti sul codice originale; i fallimenti sono attesi. |
+| `evidence/probes/` | Sorgenti delle riproduzioni, da copiare in `tests/` di un'estrazione originale. |
+| `evidence/documentation-inventory.json` | Inventario e hash dei documenti ricevuti/aggiornati. |
+| `evidence/validation.json` | Indice dei gate e limiti della verifica. |
 
-I risultati del candidato proposto con commit `6b3c0d7` sono storici. La prova della build integrata si trova nei file elencati sopra. Il pacchetto include una fotografia Git esportabile della revisione distribuita e di quella precedente all'integrazione, con il relativo diff sorgente.
+Il pacchetto contiene l'unico VSIX RC3 in `artifacts/`; non include screenshot
+interni di QA, `node_modules`, database, profili OAuth o chiavi private.
 
-## Riproduzione
+## Riprodurre
 
-Usare Node 24.15 o successivo della serie 24. In un checkout isolato:
+```bash
+npm ci
+npm run check
+npm run smoke
+npm run package:vsix
+node scripts/verify-upgrade.ts --baseline /percorso/RC2-originale --output /percorso/upgrade.json
+node scripts/benchmark-control-room.ts --output /percorso/benchmark.json
+```
 
-    npm ci --ignore-scripts --no-audit --no-fund
-    npm run check
-    npm run smoke
-    npm run package:vsix
-    node scripts/benchmark-control-room.ts --output release/evidence/benchmark.json
+Per il browser seguire [BROWSER-QA](../docs/BROWSER-QA.md). Playwright, Chromium
+e axe sono strumenti QA esterni; non diventano dipendenze runtime. Si può
+separare la compilazione con `YED1Z_BUILD_DIR`; il pacchetto estratto usa i bundle
+nella propria radice. Il gate Antigravity richiede le primitive Linux effettive:
+un test saltato per prerequisiti non equivale a un isolamento verificato.
 
-Per separare la compilazione dai file letti da un servizio in esecuzione, impostare `YED1Z_BUILD_DIR` oppure scrivere il percorso in `.yed1z-build-dir` nella radice del checkout. Build, smoke, test Chromium e packaging VSIX usano quella directory. Un pacchetto estratto senza questa impostazione usa `dist/`, `vscode/` e `artifacts/` nella propria radice.
+La [nota della confezione RC2](README-RC2-STORICO.md) è conservata come fonte
+storica. Le evidenze live che citava non erano presenti nell'input e non sono
+state ricreate o attribuite alla RC3.
 
-[Guida alla prova su questo Gateway](../docs/INTEGRAZIONE-GATEWAY-RC2.md) · [Verifiche browser](../docs/BROWSER-QA.md) · [Procedura di aggiornamento e rollback](../docs/HANDOFF-RC2.md)
+[Audit](../docs/AUDIT-RC3.md) · [Verifica](../docs/VERIFICA-RC3.md) ·
+[Aggiornamento e rollback](../docs/HANDOFF-RC3.md).

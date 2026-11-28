@@ -9,6 +9,13 @@ Apri **Workspace** nel menu della Control Room e scegli il progetto. Lo stesso p
 3. In una cartella vuota inserisci l’URL HTTPS del repository e il nome di un ramo già pubblicato. **Clona nella cartella vuota** crea la copia di lavoro. Una cartella contenente file propri va conservata: scegli un checkout esistente o una nuova cartella vuota.
 4. Per un checkout già presente premi **Verifica remoto**. Il coordinator legge la ref del ramo dall’`origin` con il profilo scelto. Il risultato mostra il commit remoto osservato. Un profilo salvato diventa verificato per quell’operazione soltanto dopo una risposta valida dell’host.
 
+In VS Code il token viene richiesto dal campo protetto dell’extension host: non
+transita nel webview. Sul Web il campo viene svuotato appena parte l’invio, anche
+se il salvataggio fallisce. **Credenziale Git** permette di conservare il token,
+impostarne uno nuovo o rimuoverlo; per un nuovo profilo si può scegliere
+esplicitamente l’accesso senza token ai repository pubblici. Annullare il prompt
+nativo lascia il profilo invariato.
+
 ## Ricevere e pubblicare
 
 **Ricevi · fast-forward** aggiorna il ramo e i file quando il commit remoto discende dal commit locale. **Pubblica commit…** mostra account, repository, ramo, commit remoto atteso e commit locale. **Conferma push** pubblica i commit già presenti nel checkout. Il coordinator controlla la discendenza tra i commit e applica un controllo atomico sul valore del ramo remoto. Se il ramo remoto cambia nel frattempo serve una nuova osservazione. Puoi anche pubblicare un ramo locale ancora assente sul servizio. La conferma indica **Nuovo ramo remoto** e la pubblicazione richiede che il ramo sia ancora assente.

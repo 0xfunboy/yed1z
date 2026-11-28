@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0-rc.2",
-  "node": "v24.18.0",
+  "version": "1.0.0-rc.3",
+  "node": "v24.22.3",
   "language": "TypeScript",
   "entrypoints": [
     "server.mjs",

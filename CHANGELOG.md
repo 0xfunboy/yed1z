@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0-rc.3 · 28 novembre 2026
+
+Revisione dell'archivio `StrixHaloCluGateway-main_4.zip`, preservando le modifiche
+integrate dal team. [Audit](docs/AUDIT-RC3.md) · [Handoff](docs/HANDOFF-RC3.md).
+
+- Quote e riserve rispettate in ogni strategia, contatori e reset distinti,
+  cooldown concorrenti conservati e dati futuri/scaduti esclusi dal ranking.
+- Planner informato da capacità, contesto, disponibilità e stime autorizzate;
+  invalidazione delle prove di connessione dopo cambi di contratto o login.
+- Ordine delle correzioni preservato, fonti riconfermate al dispatch e dopo
+  approvazione, budget per tool/output ed estratti dei log con provenienza.
+- Storico della facciata preservato fino a 2.048 messaggi; niente taglio nascosto.
+- Verifica dei sorgenti anche in workspace condivisi e ricontrollo SSH prima
+  di trasmettere l'approvazione. Identità host robuste con topologia ambigua negata.
+- Picker con regole conservate e reset espliciti, cronologia stabile durante
+  SSE, PAT Git nell'host VS Code, cartella/commit reali del task e focus/accessibilità.
+- Preflight dell'isolamento Antigravity senza fallback non isolato. Il gate Linux
+  non eseguibile nell'ambiente è dichiarato separatamente dai test superati.
+- Prova di upgrade dalla RC2 effettiva, conservazione di profili Git, checkpoint,
+  manifest v2, bozze e stato del team; rollback tramite backup completo.
+
+Nessuna dipendenza runtime aggiunta, modifica ai servizi di produzione o
+autenticazione commerciale effettuata. Risultati consolidati in
+[VERIFICA-RC3](docs/VERIFICA-RC3.md).
+
 ## 1.0.0-rc.2 · 28 novembre 2026
 
 - Corretto il taglio silenzioso della conversazione; checkpoint privati versionati, copertura esplicita e manifest per tentativo/rotta.
