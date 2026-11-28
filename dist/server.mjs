@@ -1198,6 +1198,20 @@ var Store = class {
   remove(kind, key) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key);
   }
+  deleteConversation(user, conversationId) {
+    this.transaction(() => {
+      const conversation = this.own(user, "conversation", conversationId);
+      const scope = [user.id, conversation.projectId, conversationId];
+      const open2 = this.db.prepare(`SELECT 1 FROM entities
+                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+                LIMIT 1`).get(...scope);
+      assert(!open2, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
+      this.remove("conversation", conversationId);
+    });
+  }
   transaction(fn) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -7528,6 +7542,50 @@ function publicBootstrap(version, config2, catalog, store) {
   };
 }
 
+// src/ssh-inspection.ts
+function failureKind(error) {
+  const text = error instanceof Error ? error.message : String(error);
+  if (/host key verification|host identification has changed/i.test(text)) return "host-key";
+  if (/permission denied|authentication failed/i.test(text)) return "authentication";
+  if (/protocol|generation|capabilities/i.test(text)) return "protocol";
+  if (/timed? ?out|deadline|interrupted|aborted/i.test(text)) return "timeout";
+  if (/could not resolve|connection refused|no route to host|network is unreachable/i.test(text)) return "connection";
+  return "runner";
+}
+var SshInspector = class {
+  pending = /* @__PURE__ */ new Map();
+  observations = /* @__PURE__ */ new Map();
+  run;
+  constructor(run = execute) {
+    this.run = run;
+  }
+  last(id2) {
+    return this.observations.get(id2);
+  }
+  inspect(target, shutdown) {
+    const pending = this.pending.get(target.id);
+    if (pending) return pending;
+    const request = this.sample(target, shutdown).then((observation) => {
+      this.observations.set(target.id, observation);
+      return observation;
+    }).finally(() => this.pending.delete(target.id));
+    this.pending.set(target.id, request);
+    return request;
+  }
+  async sample(target, shutdown) {
+    const start = performance.now();
+    let issue;
+    try {
+      const result2 = await this.run({ target, operation: { kind: "telemetry" }, signal: AbortSignal.any([shutdown, AbortSignal.timeout(22e3)]), approve: async () => false });
+      const data = result2.data;
+      if (!result2.ok || data?.schema !== "yed1z.telemetry.v1" || !data.observedAt || !Number.isFinite(Date.parse(data.observedAt))) issue = "runner";
+    } catch (error) {
+      issue = failureKind(error);
+    }
+    return { targetId: target.id, checkedAt: (/* @__PURE__ */ new Date()).toISOString(), durationMs: Math.round(performance.now() - start), ...issue ? { issue } : {} };
+  }
+};
+
 // src/workspace-git.ts
 import { spawn as spawn5 } from "node:child_process";
 import { lstat as lstat5, mkdtemp as mkdtemp2, readdir as readdir3, rm as rm2 } from "node:fs/promises";
@@ -8490,7 +8548,9 @@ var Orchestrator = class {
     };
     if (routeId && intent.kind !== "service") conversation.routeId = routeId;
     conversation.updatedAt = now();
-    if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") conversation.title = text.slice(0, 70);
+    if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") {
+      conversation.title = text.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
+    }
     conversation.messages.push({ id: sourceMessageId, role: "user", text, createdAt: now(), ...routeId ? { routeId } : {}, runId: run.id, attachmentIds: input.attachmentIds, status: "complete" });
     if (intent.service) {
       const reply = intent.service === "delivery" ? deliveryAnswer(this.store, this.knowledge, user, conversation, text) : { text: this.serviceAnswer(user, project, intent.service), attachmentIds: void 0 };
@@ -10114,6 +10174,7 @@ var Application = class {
   shutdown = new AbortController();
   timer;
   loadTimer;
+  sshInspector = new SshInspector();
   catalogTimer;
   catalogRefresh;
   streams = /* @__PURE__ */ new Map();
@@ -10232,7 +10293,7 @@ var Application = class {
     const models = this.catalog.models(user);
     return {
       version: VERSION,
-      workbenchFeatures: { workspaceGit: true, catalogRefresh: user.role !== "viewer" },
+      workbenchFeatures: { workspaceGit: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
       user,
       projects,
       conversations: this.store.all("conversation").filter((c) => c.ownerId === user.id && ids.has(c.projectId)),
@@ -10256,6 +10317,7 @@ var Application = class {
         label: t.id,
         nodeId: t.nodeId,
         kind: t.kind,
+        ...["admin", "operator"].includes(user.role) && t.kind === "ssh" ? { sshInspection: this.sshInspector.last(t.id) } : {},
         commands: t.commands.filter((c) => c.verification === true).map((c) => ({ id: c.id, label: c.label })),
         deployments: (t.deployments ?? []).map((d) => ({ id: d.id, label: d.label }))
       })),
@@ -10457,6 +10519,14 @@ var Application = class {
     const segments = pathname.split("/").filter(Boolean), key = segments[2];
     const knowledgeSearch = method === "POST" && segments[1] === "projects" && segments.length === 5 && segments[3] === "knowledge" && segments[4] === "search";
     assert(method === "GET" || knowledgeSearch || user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 modificare dati.");
+    if (method === "POST" && segments.length === 4 && segments[1] === "targets" && segments[3] === "inspect-ssh") {
+      assert(["admin", "operator"].includes(user.role), 403, "FORBIDDEN", "La verifica SSH richiede un operatore.");
+      const target = this.config.targets.find((item) => item.id === key && item.kind === "ssh");
+      assert(target, 404, "TARGET", "Target SSH non configurato.");
+      assert(Object.keys(await body(req)).length === 0, 400, "INVALID", "La verifica accetta solo la destinazione registrata.");
+      json(res, 200, await this.sshInspector.inspect(target, this.shutdown.signal));
+      return;
+    }
     if (segments[1] === "git-profiles" || segments[1] === "projects" && segments[3] === "git") {
       const git3 = new WorkspaceGit(this.store, this.config, (project) => this.orchestrator.assertWorkspaceWritable(project));
       const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(9e4)]);
@@ -10591,9 +10661,8 @@ var Application = class {
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "branch" && method === "POST") {
-      const parent = this.store.own(user, "conversation", key);
-      this.store.projectFor(user, parent.projectId);
       const input = await body(req);
+      const parent = this.store.own(user, "conversation", key);
       const messageId = str(input.messageId, "Messaggio");
       const index = parent.messages.findIndex((message) => message.id === messageId);
       assert(index >= 0, 404, "MESSAGE", "Messaggio non trovato in questa conversazione.");
@@ -10626,14 +10695,36 @@ var Application = class {
       return;
     }
     if (segments[1] === "conversations" && segments.length === 3) {
+      const input = method === "PATCH" ? await body(req) : void 0;
       const c = this.store.own(user, "conversation", key);
+      if (input) {
+        assert(Object.keys(input).every((k) => k === "title" || k === "expectedTitle"), 400, "INVALID", "Puoi modificare solo il titolo.");
+        const title = str(input.title, "Titolo", 200).trim();
+        if (input.expectedTitle !== void 0) {
+          const expected2 = str(input.expectedTitle, "Titolo precedente", 200, true);
+          assert(c.title === expected2 || c.title === title, 409, "TITLE_CONFLICT", "Il titolo \xE8 cambiato in un\u2019altra finestra. Aggiorna la conversazione.");
+        }
+        if (title !== c.title) {
+          c.title = title;
+          c.updatedAt = now();
+          this.store.put("conversation", c);
+          this.changed(user, c.projectId);
+        }
+        json(res, 200, c);
+        return;
+      }
       if (method === "GET") {
         json(res, 200, c);
         return;
       }
       if (method === "DELETE") {
-        assert(!this.store.all("run").some((r) => r.conversationId === key && !closed.has(r.status)), 409, "ACTIVE_RUN", "Conversazione con task aperto.");
-        this.store.remove("conversation", key);
+        assert(
+          !Array.from(this.orchestrator.active.values()).some((activity) => activity.run.conversationId === key),
+          409,
+          "ACTIVE_RUN",
+          "Una missione sta ancora usando la conversazione."
+        );
+        this.store.deleteConversation(user, key);
         this.changed(user, c.projectId);
         json(res, 200, { ok: true });
         return;

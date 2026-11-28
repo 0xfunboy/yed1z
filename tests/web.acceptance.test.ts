@@ -53,6 +53,12 @@ class FixtureApi implements ClientApi {
     this.calls.push({ method, path, body });
     const fault = this.fault?.(method, path, body); if (fault) throw fault;
     if (path === '/api/bootstrap') return structuredClone(this.state) as T;
+    const threadPath = /^\/api\/conversations\/([^/]+)$/.exec(path);
+    if (threadPath && (method==='DELETE' || method==='PATCH')) {
+      const c = this.state.conversations.find(item=>item.id===threadPath[1])!;
+      if (method==='PATCH') { c.title=body.title;return structuredClone(c) as T; }
+      this.state.conversations=this.state.conversations.filter(item=>item!==c);return {ok:true} as T;
+    }
     const deliveries = /^\/api\/conversations\/([^/]+)\/deliveries$/.exec(path);
     if (deliveries && method === 'GET') return (await this.deliveries.get(deliveries[1]!) ?? {conversationId: deliveries[1], revision:'0'.repeat(64), files:[], unavailableCount:0}) as T;
     if (path === '/api/me/appearance' && method === 'PATCH') {
@@ -631,6 +637,16 @@ test('la navigazione stretta esclude i controlli nascosti e ripristina il focus 
   click('#mobile-menu'); assert.equal(sidebar.inert, false); assert.equal(menu.getAttribute('aria-expanded'), 'true'); assert.ok(sidebar.contains(dom.window.document.activeElement));
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, menu);
+  const area = root.querySelector<HTMLElement>('.workspace')!, team = root.querySelector<HTMLElement>('#agent-drawer')!;
+  click('#mobile-menu'); assert.equal(area.inert,true); assert.equal(sidebar.getAttribute('aria-modal'),'true');
+  click('#close-navigation'); assert.equal(area.inert,false); assert.equal(dom.window.document.activeElement,menu);
+  click('#show-team'); assert.equal(team.inert,false); assert.equal(team.getAttribute('aria-modal'),'true');
+  assert.equal(root.querySelector<HTMLElement>('.conversation')!.inert,true);
+  assert.equal(dom.window.document.activeElement?.id,'close-team');
+  dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(team.inert,true); assert.equal(root.querySelector<HTMLElement>('.conversation')!.inert,false);
+  assert.equal(dom.window.document.activeElement?.id,'show-team');
+
   for (const selector of ['#quick-connect', '#project-settings', '#show-team']) assert.ok(root.querySelector(selector)!.getAttribute('aria-label'));
   Object.defineProperty(dom.window, 'innerWidth', { value: 1280, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
   assert.equal(sidebar.inert, false); assert.equal(sidebar.getAttribute('aria-hidden'), 'false');
@@ -895,4 +911,61 @@ test('a coordinator delivery plan is recorded as service work in the conversatio
   assert.match(root.querySelector('.task-model')!.textContent!, /Coordinator/);
   assert.match(root.querySelector('#task-detail .detail-meta')!.textContent!, /MotoreCoordinatorAccount—/);
   assert.match(root.querySelector('[data-activity-node="models"]')!.textContent!, /Nessuna inferenza/);
+});
+
+test('conversation list exposes whole titles, persistent keyboard focus, and per-thread actions without switching selection', async t => {
+  const api = new FixtureApi(); api.state.workbenchFeatures = {workspaceGit:true, catalogRefresh:true, conversationRename:true};
+  const second = {...api.state.conversations[0]!, id:'other', title:'Un titolo lungo con mercati, infrastruttura, consegne e <elementi> da presentare al comitato', updatedAt:'2025-10-02'};
+  const originalTitle = second.title; api.state.conversations.push(second);
+  const {root, app, dom, click, buttonText, flush} = await setup(t, api);
+  const other = root.querySelector<HTMLButtonElement>('[data-conversation-id="other"]')!;
+  other.focus();
+  const hint = root.querySelector<HTMLElement>('[role=tooltip]')!;
+  assert.equal(hint.hidden, false); assert.equal(hint.textContent, second.title); assert.equal(hint.querySelector('*'), null);
+  await app.refresh(); assert.equal(dom.window.document.activeElement, other);
+  other.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert.equal(hint.hidden,true);
+  click('[data-conversation-options="other"]');
+  assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, second.title);
+  assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'c1');
+  buttonText('Rinomina').click(); const field = root.querySelector<HTMLInputElement>('.conversation-options-dialog input')!;
+  field.value = 'Scelte del comitato'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true})); buttonText('Salva titolo').click(); await flush();
+  assert.equal(root.querySelector('[data-conversation-id="other"]')?.getAttribute('aria-label'),field.value);
+  assert.deepEqual(api.calls.find(c=>c.method==='PATCH' && c.path==='/api/conversations/other')?.body,{title:field.value,expectedTitle:originalTitle});
+  click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
+  assert.equal(api.calls.some(c=>c.method==='DELETE'),false);
+  click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#conversation-subtitle')?.textContent,'Portale distribuito');
+});
+
+test('deleting the selected thread restores the next draft, clears a stale deep link, and preserves historic missions', async t => {
+  const api = new FixtureApi(), first = api.state.conversations[0]!;
+  const second = {...first,id:'other',title:'Secondo thread', updatedAt:'2025-10-02'};
+  api.state.runs = [runFixture('succeeded')]; api.state.conversations.push(second);
+  const {root,dom,click,buttonText,flush} = await setup(t,api,w=>w.history.replaceState(null,'','#project=p1&conversation=c1&view=control'));
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const edit = (value:string) => { input.value=value;input.dispatchEvent(new dom.window.Event('input',{bubbles:true})); };
+  click('[data-conversation-id="other"]'); edit('Bozza del secondo thread');
+  click('[data-conversation-id="c1"]'); edit('Testo da cancellare');
+  click('[data-conversation-options="c1"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  assert.equal(input.value,'Bozza del secondo thread'); assert.equal(root.querySelector('#conversation-subtitle')?.textContent,second.title);
+  assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('conversation'),'other');
+  assert.equal(dom.window.document.activeElement?.getAttribute('data-conversation-id'),'other');
+  click('[data-view="agents"]');buttonText('Apri missione').click();
+  assert.match(root.querySelector('dialog')!.textContent!,/Missione archiviata/);
+  assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
+  assert.equal(api.calls.some(c=>c.method==='POST' && c.path==='/api/conversations'),false);
+});
+
+test('conversation options handle active missions, viewers, and deletion in another client', async t => {
+  const api = new FixtureApi(), first = api.state.conversations[0]!;
+  api.state.runs = [runFixture('executing')];api.state.conversations.push({...first,id:'other',title:'Secondo thread',updatedAt:'2025-10-02'});
+  const {root,app,dom,click,buttonText} = await setup(t,api);
+  click('[data-conversation-options="c1"]'); assert.equal(buttonText('Elimina conversazione').disabled,true);
+  assert.match(root.querySelector('dialog')!.textContent!,/Concludi le attività/);root.querySelector('dialog')!.close();
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Privato nel primo thread';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  api.state.conversations.splice(0,1);api.state.runs=[];await app.refresh();
+  assert.equal(input.value,''); assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
+  api.state.user.role='viewer';await app.refresh();click('[data-conversation-options="other"]');
+  assert.ok(buttonText('Esporta conversazione')); assert.doesNotMatch(root.querySelector('dialog')!.textContent!,/Rinomina|Elimina conversazione/);
 });

@@ -366,6 +366,20 @@ var Store = class {
   remove(kind, key) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key);
   }
+  deleteConversation(user, conversationId) {
+    this.transaction(() => {
+      const conversation = this.own(user, "conversation", conversationId);
+      const scope = [user.id, conversation.projectId, conversationId];
+      const open2 = this.db.prepare(`SELECT 1 FROM entities
+                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+                LIMIT 1`).get(...scope);
+      assert(!open2, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
+      this.remove("conversation", conversationId);
+    });
+  }
   transaction(fn) {
     this.db.exec("BEGIN IMMEDIATE");
     try {

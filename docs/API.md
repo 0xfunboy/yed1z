@@ -244,7 +244,8 @@ delle sonde sono configurazione operatore, non campi accettati dal messaggio.
 | --- | --- |
 | `POST /api/conversations` | `{projectId,title?,routeId?}` → `201 Conversation`, privata del richiedente; massimo 250 per utente. |
 | `GET /api/conversations/:id` | `Conversation`, solo proprietario. |
-| `DELETE /api/conversations/:id` | `{ok:true}`, solo proprietario; bloccato se la conversazione ha run non terminali. |
+| `PATCH /api/conversations/:id` | Rinomina con `title` (1–200 caratteri). `expectedTitle` facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto. |
+| `DELETE /api/conversations/:id` | Elimina il thread personale. Restituisce `{ok:true}` oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami già creati, missioni, prove e file del progetto. |
 | `POST /api/conversations/:id/messages` | Body seguente → `202 Run`, solo proprietario autorizzato. |
 
 ```json

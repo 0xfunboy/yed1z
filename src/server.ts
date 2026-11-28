@@ -23,6 +23,7 @@ import { fromResponses, ResponsesOutput } from './responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
 import type { RoutingPreferences, RequestedMode } from './contracts.ts';
+import { SshInspector } from './ssh-inspection.ts';
 import { WorkspaceGit } from './workspace-git.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
 import { lifecycleSecret, stopStrataEngine } from './adapters/lifecycle.ts';
@@ -130,6 +131,7 @@ export class Application {
     shutdown = new AbortController();
     timer?: NodeJS.Timeout;
     loadTimer?: NodeJS.Timeout;
+    private readonly sshInspector = new SshInspector();
     private catalogTimer?: NodeJS.Timeout;
     private catalogRefresh?: Promise<void>;
     streams = new Map<string, Set<ServerResponse>>();
@@ -254,7 +256,7 @@ export class Application {
         const models = this.catalog.models(user);
         return {
             version: VERSION,
-            workbenchFeatures: { workspaceGit: true, catalogRefresh: user.role !== 'viewer' },
+            workbenchFeatures: { workspaceGit: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             projects,
             conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId)),
@@ -275,6 +277,7 @@ export class Application {
                 label: t.id,
                 nodeId: t.nodeId,
                 kind: t.kind,
+                ...(['admin', 'operator'].includes(user.role) && t.kind === 'ssh' ? {sshInspection: this.sshInspector.last(t.id)} : {}),
                 commands: t.commands.filter(c => c.verification === true).map(c => ({ id: c.id, label: c.label })),
                 deployments: (t.deployments ?? []).map(d => ({ id: d.id, label: d.label }))
             })),
@@ -481,6 +484,14 @@ export class Application {
         const knowledgeSearch = method === 'POST' && segments[1] === 'projects' && segments.length === 5 && segments[3] === 'knowledge' && segments[4] === 'search';
         assert(method === 'GET' || knowledgeSearch || user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può modificare dati.');
 
+        if (method === 'POST' && segments.length === 4 && segments[1] === 'targets' && segments[3] === 'inspect-ssh') {
+            assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'La verifica SSH richiede un operatore.');
+            const target = this.config.targets.find(item => item.id === key && item.kind === 'ssh');
+            assert(target, 404, 'TARGET', 'Target SSH non configurato.');
+            assert(Object.keys(await body(req)).length === 0, 400, 'INVALID', 'La verifica accetta solo la destinazione registrata.');
+            json(res, 200, await this.sshInspector.inspect(target, this.shutdown.signal));
+            return;
+        }
         if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {
             const git = new WorkspaceGit(this.store, this.config, project => this.orchestrator.assertWorkspaceWritable(project));
             const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(90000)]);
@@ -607,9 +618,8 @@ export class Application {
         }
 
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'branch' && method === 'POST') {
-            const parent = this.store.own<Conversation>(user, 'conversation', key);
-            this.store.projectFor(user, parent.projectId);
             const input = await body(req);
+            const parent = this.store.own<Conversation>(user, 'conversation', key);
             const messageId = str(input.messageId, 'Messaggio');
             const index = parent.messages.findIndex(message => message.id === messageId);
             assert(index >= 0, 404, 'MESSAGE', 'Messaggio non trovato in questa conversazione.');
@@ -638,14 +648,32 @@ export class Application {
         }
 
         if (segments[1] === 'conversations' && segments.length === 3) {
+            const input = method === 'PATCH' ? await body(req) : undefined;
             const c = this.store.own<Conversation>(user, 'conversation', key);
+            if (input) {
+                assert(Object.keys(input).every(k => k === 'title' || k === 'expectedTitle'), 400, 'INVALID', 'Puoi modificare solo il titolo.');
+                const title = str(input.title, 'Titolo', 200).trim();
+                if (input.expectedTitle !== undefined) {
+                    const expected = str(input.expectedTitle, 'Titolo precedente', 200, true);
+                    assert(c.title === expected || c.title === title, 409, 'TITLE_CONFLICT', 'Il titolo è cambiato in un’altra finestra. Aggiorna la conversazione.');
+                }
+                if (title !== c.title) {
+                    c.title = title;
+                    c.updatedAt = now();
+                    this.store.put('conversation', c);
+                    this.changed(user, c.projectId);
+                }
+                json(res, 200, c);
+                return;
+            }
             if (method === 'GET') {
                 json(res, 200, c);
                 return;
             }
             if (method === 'DELETE') {
-                assert(!this.store.all<Run>('run').some(r => r.conversationId === key && !closed.has(r.status)), 409, 'ACTIVE_RUN', 'Conversazione con task aperto.');
-                this.store.remove('conversation', key);
+                assert(!Array.from(this.orchestrator.active.values()).some(activity => activity.run.conversationId === key),
+                    409, 'ACTIVE_RUN', 'Una missione sta ancora usando la conversazione.');
+                this.store.deleteConversation(user, key);
                 this.changed(user, c.projectId);
                 json(res, 200, { ok: true });
                 return;

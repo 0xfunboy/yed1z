@@ -4714,6 +4714,36 @@ textarea,
 .login-guide { width: min(940px, 96vw); }
 .login-guide-link { margin-block: 8px; }
 
+/* Compact navigation and team panels are modal while they cover the workspace. */
+#close-navigation, .team-backdrop { display: none; }
+@media (max-width: 720px) {
+  #close-navigation { display: inline-flex; margin-inline-start: auto; flex-shrink: 0; }
+}
+@media (max-width: 1020px) {
+  .shell.team-open .team-backdrop { display: block; position: absolute; inset: 0; z-index: 14; background: #0008; }
+}
+
+.ssh-panel { display: grid; gap: 1rem; }
+.ssh-panel .page-intro { display: grid; align-items: start; justify-items: start; gap: .5rem; }
+.ssh-target .ssh-status { margin: .7rem 0; overflow-wrap: anywhere; }
+.ssh-actions { flex-wrap: wrap; gap: .5rem; }
+
+.history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; margin-block-end: 3px; }
+.history-row .history-item { min-width: 0; margin: 0; }
+.history-row .history-item strong { display: block; }
+.history-options { align-self: center; width: 32px; min-height: 32px; color: var(--muted); font: 700 20px/1 var(--mono); border-radius: 4px; }
+.history-options:hover, .history-options:focus-visible { background: var(--raised); color: var(--cyan); }
+.history-title-tooltip { position: fixed; z-index: 99; max-width: min(30rem, calc(100vw - 16px)); padding: 8px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 18px #0005; font: 500 .8rem/1.45 var(--sans, sans-serif); white-space: normal; overflow-wrap: anywhere; }
+.history-title-tooltip[hidden] { display: none; }
+.history-command-list { display: grid; gap: 8px; }
+.history-command-list > .button { justify-content: flex-start; }
+.conversation-options-dialog { max-width: min(30rem, calc(100vw - 20px)); }
+.conversation-options-dialog .dialog-header p { white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+
+.history-first-message { margin-bottom: 12px; }
+.history-first-message summary { cursor: pointer; color: var(--cyan); }
+.history-first-message p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+
 .product-manual { color:var(--text); padding-block:2px 28px; margin-inline:auto; width:100%; max-width:1280px; }
 .guide-header { display:flex; align-items:end; flex-wrap:wrap; justify-content:space-between; gap:16px 24px; border-bottom:1px solid var(--line); padding:0 0 18px; }
 .guide-header h2,.guide-article h3 { margin:0; letter-spacing:-.025em; line-height:1.1; }

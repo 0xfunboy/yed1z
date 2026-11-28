@@ -1,5 +1,8 @@
 # Documentazione di yed1z
 
+[Gestire le conversazioni](https://yed1z.ai/control#view=manual&topic=conversations) · [Verificare e usare un server SSH](https://yed1z.ai/control#view=manual&topic=ssh) · [Proposta di app mobile](APP-MOBILE.md) · [Audit dell’esperienza Web e VS Code](AUDIT-UX-CONVERSAZIONI.md)
+
+
 La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.1**, il client Web, l’estensione VS Code e i componenti di nodo.
 
 | Se stai cercando… | Parti da qui |

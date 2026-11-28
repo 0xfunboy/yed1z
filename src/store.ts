@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Approval, Conversation, Evidence, Project, Run, RunEvent, User } from './contracts.ts';
-import { AppError, hash, id, now } from './util.ts';
+import { AppError, assert, hash, id, now } from './util.ts';
 type Entity = {
     id: string;
     ownerId?: string;
@@ -77,6 +77,20 @@ export class Store {
         throw new AppError(404, 'NOT_FOUND', 'Elemento non trovato.'); return value; }
     all<T>(kind: string): T[] { return this.db.prepare('SELECT data FROM entities WHERE kind=? ORDER BY updated DESC').all(kind).map(r => JSON.parse(String(r.data)) as T); }
     remove(kind: string, key: string): void { this.db.prepare('DELETE FROM entities WHERE kind=? AND id=?').run(kind, key); }
+    deleteConversation(user: User, conversationId: string): void {
+        this.transaction(() => {
+            const conversation = this.own<Conversation>(user, 'conversation', conversationId);
+            const scope = [user.id, conversation.projectId, conversationId] as const;
+            const open = this.db.prepare(`SELECT 1 FROM entities
+                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+                LIMIT 1`).get(...scope);
+            assert(!open, 409, 'ACTIVE_RUN', 'Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.');
+            this.remove('conversation', conversationId);
+        });
+    }
     transaction<T>(fn: () => T): T { this.db.exec('BEGIN IMMEDIATE'); try {
         const out = fn();
         this.db.exec('COMMIT');

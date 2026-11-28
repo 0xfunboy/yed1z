@@ -547,3 +547,13 @@ test('thread delivery ZIP contains every output revision with original bytes, sk
   assert.equal((await f.api(download)).status,409);
   const revised=(await f.api(url)).data;assert.equal(revised.unavailableCount,1);assert.equal(revised.files.length,3);
 });
+
+test('SSH diagnostics accept only a configured SSH target and a trusted operator', async t => {
+  const {app,api,bob,viewer} = await fixture(t);
+  app.config.targets.push({id:'probe-only',nodeId:'strix02',kind:'ssh',workspaceRoot:'/projects',sshHost:'fixture',commands:[]});
+  const endpoint = '/api/targets/probe-only/inspect-ssh';
+  for (const token of [bob.token,viewer.token]) assert.equal((await api(endpoint,{body:{},token})).status,403);
+  assert.equal((await api('/api/targets/fixture-target/inspect-ssh',{body:{}})).status,404);
+  assert.equal((await api('/api/targets/absent/inspect-ssh',{body:{}})).status,404);
+  assert.equal((await api(endpoint,{body:{host:'arbitrary'}})).status,400);
+});

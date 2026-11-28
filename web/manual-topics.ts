@@ -1,5 +1,5 @@
 // Each instruction has an Italian and an English edition. Stable IDs link related tasks.
-export type ManualDestination = 'models' | 'connections' | 'workspace' | 'agents' | 'control' | 'journey' | 'knowledge' | 'infrastructure' | 'releases' | 'usage';
+export type ManualDestination = 'models' | 'connections' | 'workspace' | 'agents' | 'control' | 'journey' | 'knowledge' | 'infrastructure' | 'releases' | 'servers' | 'usage';
 export type GuideImage = 'connections' | 'models' | 'workspace' | 'agents' | 'journey';
 export type Copy = readonly [string, string];
 const c = (it: string, en: string): Copy => [it, en];
@@ -62,6 +62,13 @@ export const topics: Topic[] = [
       c('Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.', 'Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.')
     ], check: c('Se mancano conversazioni attese, verifica origine, identità, progetto e proprietario del thread. Un altro utente dello stesso progetto può avere conversazioni personali diverse.', 'If conversations appear to be missing, verify the origin, identity, project and thread owner. Another user in the same project can have different personal conversations.')
   }, {
+    id: 'ssh', group: 'workspace', title: c('Verificare e usare un server SSH', 'Check and use an SSH server'), destination: 'servers', action: c('Apri Server SSH', 'Open SSH servers'), keywords: 'target host runner remote console terminal shell server ssh remoto server connessione',
+    summary: c('Il coordinator si collega ai target configurati. Browser e VS Code usano la stessa identità del gateway.', 'The coordinator connects to configured targets. The browser and VS Code use the same gateway identity.'),
+    steps: [c('Da Server SSH scegli il nodo. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria.', 'Choose a node under SSH servers. As an operator, choose Check SSH. The timestamp and elapsed time identify the runner telemetry request.'),
+      c('Premi Usa nel progetto. Controlla cartella relativa e verifiche autorizzate, poi salva. Il salvataggio prepara il workspace sul target selezionato.', 'Choose Use in project. Review the relative directory and approved checks, then save. Saving prepares the workspace on that target.'),
+      c('Dalla chat avvia una missione, controlla task e approvazioni in Agenti e apri le prove nel percorso del progetto. Per un terminale interattivo usa il tuo client SSH con un account abilitato sul server.', 'Start a mission in chat, inspect tasks and approvals under Agents and open evidence from the project journey. For an interactive terminal, use your SSH client with an account authorized on the server.')],
+    check: c('Il controllo prova la connessione dal coordinator e la risposta del runner. Le ricette e i permessi di scrittura richiedono una verifica separata.', 'The check tests the coordinator connection and a runner response. Recipes and write access need separate verification.')
+  }, {
     id: 'project', group: 'workspace', title: c('Definire il workspace', 'Define a workspace'), image: 'workspace', destination: 'workspace', action: c('Apri Workspace', 'Open Workspace'), keywords: 'target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot',
     summary: c('Il workspace è la cartella in cui operano gli agenti. Può trovarsi su una macchina diversa da quella del modello.', 'The workspace is the directory where agents work. It can be on a different machine from the model.'),
     steps: [
@@ -86,6 +93,12 @@ export const topics: Topic[] = [
       c('Usa la sincronizzazione in ingresso per avanzare il ramo con un fast-forward. Se la storia diverge o il checkout contiene modifiche bloccanti, esamina i file e integra i commit nel workspace prima di riprovare.', 'Use incoming sync to advance the branch by fast-forward. If history diverges or blocking changes exist, review the files and integrate commits in the workspace before trying again.'),
       c('Per pubblicare commit, verifica remote e ramo di destinazione e conferma il push. Rileggi lo stato dopo il trasferimento. Un task aperto o un effetto incerto può richiedere attesa o riconciliazione.', 'To publish commits, verify the remote and destination branch and confirm the push. Refresh status after the transfer. An active task or uncertain effect may require waiting or reconciliation.')
     ], check: c('Il push aggiorna il repository remoto. La distribuzione dell’applicazione passa dalle verifiche, dall’approvazione del digest e dalla ricetta di rilascio.', 'A push updates the remote repository. Deploying the application uses verification, digest approval and the release recipe.')
+  }, {
+    id: 'conversations', group: 'start', title: c('Rinominare o eliminare una conversazione', 'Rename or delete a conversation'), destination:'control', action:c('Apri le conversazioni','Open conversations'), keywords:'thread titolo tooltip cronologia elenco cancellare menu delete rename touch history',
+    summary:c('Le azioni sono nel menu ⋯ di ciascuna conversazione del progetto.', 'Use the ⋯ menu on each conversation in the project history.'),
+    steps:[c('Passa sul titolo con il mouse o raggiungilo con Tab per leggerlo per intero. Sul telefono apri ⋯.', 'Hover over a title or focus it with Tab to read the full title. On a phone open ⋯.'),
+      c('Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.', 'From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.')],
+    check:c('Il coordinator protegge le missioni o gli effetti ancora aperti. Lo storico delle prove della missione resta disponibile nel progetto.', 'The coordinator protects open missions or effects. Mission evidence remains available in the project.')
   }, {
     id: 'conversation', group: 'start', title: c('Parlare con l’orchestratore', 'Talk to the orchestrator'), destination: 'control', action: c('Apri la conversazione', 'Open the conversation'), keywords: 'chat modello thread composer greeting chat Auto mission attachments allegati branch ramo',
     summary: c('Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.', 'The thread keeps requests, replies, attachments and completed work when you switch models.'),
