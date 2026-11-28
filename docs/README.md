@@ -1,5 +1,8 @@
 # Documentazione di yed1z
 
+[Gestire le conversazioni](https://yed1z.ai/control#view=manual&topic=conversations) · [Verificare e usare un server SSH](https://yed1z.ai/control#view=manual&topic=ssh) · [Proposta di app mobile](APP-MOBILE.md) · [Audit dell’esperienza Web e VS Code](AUDIT-UX-CONVERSAZIONI.md)
+
+
 Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
 
 ## Consegna corrente — RC2

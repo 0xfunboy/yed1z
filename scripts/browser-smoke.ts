@@ -104,7 +104,7 @@ async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'of
 try {
     await stat(path.join(buildRoot, 'dist/web/app.js'));
     application = new Application({ directory: path.join(directory, 'state'), staticDir: path.join(buildRoot, 'dist/web'), config: {
-        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [], defaultEmbeddingProviderId: undefined,
+        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
         providers: [{ id: 'browser-fixture-provider', label: 'Fixture · Strix, CUDA e cloud', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', enabled: true,
             nodeIds: ['strix01', 'strix02'], resourceGroupIds: [], models: [{ model: 'fixture-only', label: 'Fixture · modello dichiarato, nessuna inferenza reale', contextWindow: 65536, capabilities: ['chat', 'tools'] }] }]
     }, complete: async () => { modelCalls++; throw new Error('Browser smoke must never call inference.'); } });
@@ -195,8 +195,16 @@ try {
             if (width <= 720) {
                 await page.locator('#mobile-menu').click();
                 assert.equal(await page.locator('#mobile-menu').getAttribute('aria-expanded'), 'true');
+                assert.equal(await page.locator('.workspace').evaluate((area: HTMLElement) => area.inert), true);
+                await page.locator('#user-action').focus(); await page.keyboard.press('Tab');
+                assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.sidebar')), true);
                 await page.keyboard.press('Escape');
                 assert.equal(await page.locator('#mobile-menu').getAttribute('aria-expanded'), 'false');
+                assert.equal(await page.evaluate(() => document.activeElement?.id), 'mobile-menu');
+                await page.locator('#show-team').click();
+                assert.equal(await page.evaluate(() => document.activeElement?.id), 'close-team');
+                await page.keyboard.press('Escape');
+                assert.equal(await page.evaluate(() => document.activeElement?.id), 'show-team');
             }
             return result;
         });
@@ -228,7 +236,56 @@ try {
             await layout(page, `guide-${width}`);
             return { visibleRoles: 4, searchableCatalog: true, searchableManual: true };
         });
+        await check(`ssh-and-project-surfaces-${width}`, async () => {
+            for (const view of ['servers','knowledge','releases','journey']) {
+                await navigate(page, view);
+                assert.ok(await page.locator('#page-title').innerText());
+                await layout(page, view + '-' + width);
+            }
+            await navigate(page,'servers');
+            await page.getByRole('button',{name:'Usa nel progetto'}).click();
+            const dialog = page.getByRole('dialog');
+            assert.equal(await dialog.getByLabel('Macchina di esecuzione').inputValue(),'qa-ssh');
+            await page.keyboard.press('Escape');
+            return {views:4, targetSelectedBeforeSave:true};
+        });
         await check(`infrastructure-${width}`, async () => { await navigate(page, 'infrastructure'); return layout(page, `infrastructure-${width}`); });
+    }
+    await check('cluster-network-reading-survives-live-telemetry',async () => {
+        await navigate(page,'infrastructure');
+        const summary = page.locator('.network-details summary').first();
+        await summary.click();
+        const previous = await summary.elementHandle();
+        application!.broadcastTelemetry();
+        await page.waitForFunction((old:HTMLElement) => !old.isConnected,previous);
+        assert.equal(await summary.evaluate((node:HTMLElement) => node.parentElement?.hasAttribute('open') && node.ownerDocument.activeElement === node),true);
+        const table = page.locator('#route-availability .table-wrap').first();
+        await table.focus();
+        const oldTable = await table.elementHandle();
+        application!.broadcastTelemetry();
+        await page.waitForFunction((old:HTMLElement) => !old.isConnected,oldTable);
+        assert.equal(await table.evaluate((node:HTMLElement) => node.ownerDocument.activeElement === node),true);
+        return {expandedNetworkPreserved:true,keyboardFocusOnScrollableTable:true};
+    });
+    if (process.env.YED1Z_AXE_SCRIPT) {
+        // Optional developer audit against synthetic data. Distribute a report without adding an accessibility scanner to the app.
+        await page.evaluate(await readFile(process.env.YED1Z_AXE_SCRIPT,'utf8'));
+        const audit = [];
+        for (const [width,theme] of [[1366,'light'],[390,'dark']] as const) {
+            await page.setViewportSize({width,height:900});
+            await appearance(page,theme);
+            for (const view of ['control','agents','journey','knowledge','releases','models','connections','workspace','servers','infrastructure','manual']) {
+                await navigate(page,view);
+                const result = await page.evaluate(async () => {
+                    const axe = (window as any).axe;
+                    const report = await axe.run(document, {runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa'], resultTypes:['violations']});
+                    return {engine:axe.version,passed:report.passes.length,manual:report.incomplete.map((v:any)=>v.id),
+                        issues:report.violations.map((v:any)=>({rule:v.id,impact:v.impact,help:v.help,nodes:v.nodes.map((n:any)=>({target:n.target,summary:n.failureSummary}))}))};
+                });
+                audit.push({view,width,theme,...result});
+            }
+        }
+        await writeFile(reportFile.replace(/\.json$/,'.accessibility.json'),JSON.stringify(audit,null,2));
     }
     await check('reduced-motion-overrides-animation-preference', async () => {
         await appearance(page, 'dark', 'on');

@@ -51,7 +51,8 @@ I metodi di lettura di una lista di progetti, conversazioni, modelli, approvazio
 | `PATCH /api/projects/{id}` | Titolare o admin. Aggiorna nome, descrizione, rotte per `primary`, `coder`, `reviewer`, `researcher`, `embedding` e strategia di routing. Per le rotte un valore vuoto cancella l’associazione. Impostare `memberIds`, `targetId`, `workspace`, `workspaceIsolation`, `verifyRecipeIds` o `deploymentRecipeId` richiede inoltre un operatore. Il workspace è relativo al target. Un run aperto impedisce il cambio di configurazione. |
 | `POST /api/conversations` | `projectId`, opzionali `title` e `routeId`. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID. |
 | `GET /api/conversations/{id}` | Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili. |
-| `DELETE /api/conversations/{id}` | Elimina la conversazione propria. Un run ancora aperto restituisce 409. |
+| `PATCH /api/conversations/{id}` | Rinomina con `title` (1–200 caratteri). `expectedTitle` facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto. |
+| `DELETE /api/conversations/{id}` | Elimina il thread personale. Restituisce `{ok:true}` oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami già creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato. |
 | `POST /api/conversations/{id}/branch` | `messageId` ed eventuale `title`. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia. |
 | `POST /api/conversations/{id}/messages` | `text`, eventualmente `mode` (`auto`, `chat`, `mission`), `routeId`, `routing`, fino a 12 `attachmentIds`, `permissions` (`write`, `commands`, `deploy`), `maxIterations` e `maxParallel` da 1 a 6, `parentRunId` e `workspaceIsolation`. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato. |
 
@@ -128,6 +129,7 @@ La nota tecnica spiega come l’encoder locale, il recupero lessicale e la costr
 | Metodo e percorso | Dati, risultato e accesso |
 |---|---|
 | `GET /api/usage` | Per l’utente corrente, aggrega richieste alla facciata (`gateway`), turni di conversazione (`conversationTurns`), chiamate nelle missioni (`missionCalls`) e storico importato (`legacy`). Ogni giro di un task può produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura. |
+| `POST /api/targets/:id/inspect-ssh` | Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell’eventuale errore. |
 | `POST /api/telemetry/refresh` | Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce `{telemetry}`. |
 | `POST /api/switch` | Operatore. Indica `providerId` oppure `target` e `model`, per esempio `{"target":"strix","model":"qwen"}`. `aireward` è un alias di `cuda`. `action:"stop"` o `model:"stop"` richiede una ricetta di arresto configurata. L’operazione acquisisce le risorse della rotta e restituisce `ok`, `providerId`, `model`, `stopped`. |
 | `GET /api/users` | Admin. Elenca gli utenti locali con ID e ruolo. |
