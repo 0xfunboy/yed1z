@@ -693,3 +693,27 @@ test('account routing policy is owned, scoped to one account/model, CAS protecte
   const guest=await api('/api/bootstrap',{token:null});
   if(guest.status===200) assert.ok(guest.data.models.every((m:ModelRoute)=>!m.accountRouting));
 });
+
+test('the delivery inbox survives a disconnected client, checks ownership and consumes only the verified revision', async t => {
+  const f = await fixture(t), c = f.conversation();
+  const stamp = now();
+  const run: Run = { id:id('run'), ownerId:f.alice.user.id, projectId:f.project.id, conversationId:c.id,
+    goal:'Deliver the checked file', mode:'mission',status:'succeeded',phase:'Delivered',routeId:f.project.routes.primary!, tasks:[], iteration:0,maxIterations:1,maxParallel:1,
+    budget:{maxModelCalls:4,maxOutputTokens:1000,callsUsed:0,outputTokensUsed:0}, permissions:{write:true,commands:false,deploy:false},createdAt:stamp,updatedAt:stamp,
+    verificationPassed:true, verification:{digest:'a'.repeat(64),workspaceDigest:'b'.repeat(64),definitionDigest:'c'.repeat(64),verifiedAt:stamp,evidenceIds:[]} };
+  f.app.orchestrator.save(run);
+  const inbox = async(token = f.alice.token) => (await f.api('/api/bootstrap',{token})).data.pendingDeliveries;
+  assert.deepEqual(await inbox(),[]);
+  run.verification!.outputFiles=[{path:'finished.csv',artifactId:'file-1',sha256:'d'.repeat(64)}];
+  f.app.orchestrator.save(run);
+  const [notice]=await inbox(); assert.equal(notice.runId,run.id);assert.equal(notice.digest,run.verification!.digest);
+  assert.deepEqual(await inbox(f.bob.token),[]);
+  const url='/api/me/deliveries/'+run.id+'/read';
+  assert.equal((await f.api(url,{token:f.bob.token,body:{digest:notice.digest}})).status,404);
+  assert.equal((await f.api(url,{body:{digest:'other'}})).status,409);
+  assert.equal((await f.api(url,{body:{digest:notice.digest}})).status,200);
+  assert.equal((await f.api(url,{body:{digest:notice.digest}})).status,200);
+  f.app.orchestrator.save(run); assert.deepEqual(await inbox(),[]);
+  run.verification!.digest='f'.repeat(64); f.app.orchestrator.save(run); assert.equal((await inbox()).length,1);
+  run.verificationPassed=false; f.app.orchestrator.save(run); assert.deepEqual(await inbox(),[]);
+});

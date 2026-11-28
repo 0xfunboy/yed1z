@@ -4,6 +4,7 @@ export type { ManualDestination } from './manual-topics.ts';
 
 type Callout = readonly [x: number, y: number, label: Copy];
 const callouts: Record<GuideImage, Callout[]> = {
+  'task-models': [[10,44,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [9,80,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [81,93,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
   picker: [[86,25,['Cerca il modello o uno dei tag.','Search for a model or tag.']], [48,43,['Controlla quanti account hanno quota verificata, stimata o ignota.','Check how many accounts have observed, estimated or unknown quota.']], [6,96,['Salva il modello anche per le prossime conversazioni del progetto.','Save the model for future conversations in this project.']]],
   quota: [[25,24,['Scegli il modello da configurare.','Choose the model to configure.']], [70,33,['Controlla unità e orario della misura del provider.','Check the units and time of the provider reading.']], [78,59,['Configura priorità, riserva e scadenza della stima.','Set priority, reserve and estimate expiry.']]],
   models: [[24,24,['Cerca per nome, ID, account o capacità.','Search by name, ID, account or capability.']], [84,43,['Aggiorna il catalogo del singolo account.','Refresh this specific account’s catalog.']], [84,85,['Scegli l’azione supportata dalla rotta.','Choose the action supported by this route.']]],

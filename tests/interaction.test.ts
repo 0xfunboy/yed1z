@@ -1016,3 +1016,155 @@ test('legacy project roles and an archived family representative reopen on the v
     assert.equal(reopened.routeId,another.id);
     assert.equal(reopened.messages[0].routeId,original.id);
 });
+
+function taskMenu(request: InferenceRequest): Array<{role:'coder'|'researcher';modelKey:string;label:string}> {
+    const prompt = request.messages.map(message=>message.content).join('\n');
+    const menu = prompt.match(/Authorized task models \(data\):\n([^\n]+)/u);
+    assert.ok(menu,'Planner receives currently admitted models');
+    return JSON.parse(menu[1]);
+}
+
+test('a planner delegates two serial writers to authorized models and the receipts identify both actual writes',async t=>{
+    const roles:string[]=[];
+    const f=await fixture(t,{complete:async request=>{
+        const role=request.messages.find(m=>m.role==='system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
+        assert.ok(role);
+        roles.push(role);
+        if(role==='primary'){
+            const menu=taskMenu(request);
+            assert.ok(menu.every(m=>Object.keys(m).sort().join(',')==='label,modelKey,role'));
+            assert.deepEqual(menu.map(m=>m.label),['primary-model','alternate-model']);
+            return answer(JSON.stringify({tasks:menu.map((m,i)=>({id:'part'+i,title:m.label,role:'coder',instruction:'Create '+m.label+'.txt',modelKey:m.modelKey,dependsOn:[]}))}));
+        }
+        if(role==='reviewer')return answer(JSON.stringify({approved:true,issues:[],summary:'Both files match their assignments.'}));
+        assert.equal(role,'coder');
+        if(!request.messages.some(m=>m.role==='tool'))
+            return answer('',[{id:'write-'+request.model.id,name:'write_file',arguments:JSON.stringify({path:request.model.id+'.txt',content:request.model.id})}]);
+        return answer('File created.');
+    }});
+    const old=f.routes['primary-provider'], other=f.routes['alternate-provider'];
+    const account=f.app.catalog.addAccount(f.owner.user,other.providerId,'Other quota');
+    f.app.store.put('account',{...account,status:'ready'});
+    const twin=f.app.store.put<ModelRoute>('model',{...other,id:id('mdl'),accountId:account.id});
+    f.app.catalog.quota(account,{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:90});
+    const update=await f.api('/api/projects/'+f.project.id,{taskModelPool:{coder:[old.id,other.id,twin.id]}},f.owner.token,'PATCH');
+    assert.equal(update.status,200);
+    assert.deepEqual(update.data.taskModelPool,{coder:[old.id,other.id]});
+    const submitted=await f.send(await f.conversation(),{mode:'mission',text:'Implementa due file nel progetto',routeId:old.id,routing:{strategy:'pinned',fallbackRouteIds:[]},permissions:{write:true,commands:true},maxIterations:1});
+    assert.equal(submitted.status,202);
+    const run=await f.done(submitted.data);
+    assert.equal(run.status,'succeeded',run.error);
+    const writers=run.tasks.filter(task=>task.role==='coder');
+    assert.equal(writers.length,2);
+    assert.deepEqual(writers.map(task=>task.plannerModel?.label),[old.model,other.model]);
+    assert.deepEqual(writers.map(task=>task.routing?.chosenRouteId),[old.id,twin.id]);
+    assert.equal(writers[1].routing?.accountDecision?.accountId,account.id);
+    assert.deepEqual(roles,['primary','coder','coder','coder','coder','reviewer']);
+    for(const model of [old,other])assert.equal(await readFile(path.join(f.workspace,model.model+'.txt'),'utf8'),model.model);
+    assert.deepEqual(run.spec?.taskModelPool,{coder:[old.id,other.id]});
+    assert.equal(f.app.store.replay(f.owner.user.id).filter(e=>e.type==='plan.created')[0].data?.assignments instanceof Array,true);
+});
+
+for(const scenario of ['forged','wrong-role','revoked-during-planning','revoked-between-workers','revoked-during-activation','partial-429'] as const){
+    test('delegated model authorization rejects '+scenario+' without a cross-model retry',async t=>{
+        let workerCalls=0;
+        let revoke=()=>{};
+        const f=await fixture(t,{complete:async request=>{
+            const role=request.messages.find(m=>m.role==='system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
+            if(role==='primary'){
+                const menu=taskMenu(request);
+                const m=menu.find(m=>m.label==='alternate-model' && m.role===(scenario==='wrong-role'?'researcher':'coder'))!;
+                if(scenario==='revoked-during-planning')revoke();
+                const first={id:'first',title:'First',role:'coder',instruction:'Analyze the worker output.',dependsOn:[],modelKey:scenario==='forged'?'m_'+'1'.repeat(24):m.modelKey};
+                const second={...first,id:'second',title:'Second',dependsOn:['first']};
+                return answer(JSON.stringify({tasks:scenario==='revoked-between-workers'?[first,second]:[first]}));
+            }
+            workerCalls++;
+            assert.equal(request.model.id,'alternate-model','Cross-model worker prohibited');
+            if(scenario==='revoked-between-workers')revoke();
+            if(scenario==='partial-429'){ request.onText('Retained partial output'); throw Object.assign(new Error('limited'),{status:429}); }
+            return answer('No changes.');
+        }});
+        const other=f.routes['alternate-provider'];
+        if(scenario==='revoked-during-activation') {
+            const peer=f.app.store.createUser('Private account owner','operator');
+            const account=f.app.store.put<Account>('account',{...f.app.store.require<Account>('account',other.accountId),ownerId:peer.user.id,shared:false,grantedUserIds:[f.owner.user.id]});
+            const second=f.app.catalog.addAccount(f.owner.user,other.providerId,'Another authorized account');
+            f.app.store.put('account',{...second,status:'ready'});
+            f.app.store.put('model',{...other,id:id('mdl'),accountId:second.id});
+            f.app.catalog.quota(account,{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:99});
+            const activate=f.app.orchestrator.activate.bind(f.app.orchestrator);
+            f.app.orchestrator.activate=async(...args)=>{
+                await activate(...args);
+                if(args[3].role==='coder') {
+                    assert.equal(args[3].routeId,other.id);
+                    f.app.store.put('account',{...account,grantedUserIds:[]});
+                }
+            };
+        }
+        const pool={coder:[other.id],researcher:[other.id]};
+        assert.equal((await f.api('/api/projects/'+f.project.id,{taskModelPool:pool},f.owner.token,'PATCH')).status,200);
+        revoke=()=>f.app.store.put('project',{...f.project,taskModelPool:{}});
+        const submitted=await f.send(await f.conversation(),{mode:'mission',text:'Analizza la struttura del codice',permissions:{write:true,commands:true},maxIterations:3,routing:{strategy:'auto',fallbackRouteIds:[f.routes['primary-provider'].id]}});
+        const run=await f.done(submitted.data);
+        assert.ok(['failed','interrupted'].includes(run.status),run.status);
+        assert.equal(workerCalls,['revoked-between-workers','partial-429'].includes(scenario)?1:0);
+        assert.equal(run.tasks.filter(task=>task.role==='primary').length,1,'No silent replan on explicit assignment rejection');
+        assert.ok(!run.tasks.some(task=>task.role==='reviewer'));
+    });
+}
+
+test('task model pool bounds and project visibility reject guessed routes, private profiles and invalid roles',async t=>{
+    const f=await fixture(t);
+    const model=f.routes['primary-provider'];
+    const peer=f.app.store.createUser('Peer','operator');
+    const owner=f.app.store.require<Account>('account',model.accountId);
+    f.app.store.put('account',{...owner,shared:false});
+    const own=f.app.catalog.addAccount(peer.user,model.providerId,'Peer private');
+    const visible=f.app.store.put<ModelRoute>('model',{...model,id:id('mdl'),accountId:own.id});
+    f.app.store.put('project',{...f.project,memberIds:[peer.user.id]});
+    const url='/api/projects/'+f.project.id;
+    assert.equal((await f.api(url,{taskModelPool:{coder:[visible.id]}},f.owner.token,'PATCH')).status,404);
+    assert.equal((await f.api(url,{taskModelPool:{reviewer:[model.id]}},f.owner.token,'PATCH')).status,400);
+    assert.equal((await f.api(url,{taskModelPool:{coder:Array(17).fill(model.id)}},f.owner.token,'PATCH')).status,400);
+    assert.equal((await f.api(url,{taskModelPool:{coder:[model.id]}},f.owner.token,'PATCH')).status,200);
+    const projected=(await f.api('/api/bootstrap',undefined,peer.token)).data as Bootstrap;
+    assert.deepEqual(projected.projects[0].taskModelPool,{coder:[visible.id]});
+    assert.equal((await f.api(url,{taskModelPool:{researcher:[visible.id]}},peer.token,'PATCH')).status,403);
+    const administrator=f.app.store.createUser('Other admin','admin');
+    const changed=await f.api(url,{description:'Update shared project'},administrator.token,'PATCH');
+    assert.equal(changed.status,200);
+    assert.deepEqual(changed.data.taskModelPool,{coder:[]});
+    assert.deepEqual(f.app.store.require<Project>('project',f.project.id).taskModelPool,{coder:[model.id]});
+});
+
+test('text-only Antigravity without an authorized workspace reviewer stops before dispatch, while an approved HTTP sibling preserves the mission',async t=>{
+    const f=await fixture(t,{complete:async req=>{
+        const role=req.messages.find(m=>m.role==='system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
+        return role==='primary' ? answer(JSON.stringify({tasks:[{id:'read',title:'Read',role:'researcher',instruction:'Assess the supplied text',dependsOn:[]}]}))
+            : role==='reviewer' ? answer(JSON.stringify({approved:true,summary:'Reviewed',issues:[]})) : answer('Read complete.');
+    }});
+    f.config.isolatedAntigravityText=true;
+    const base=f.routes['alternate-provider'];
+    const p=f.app.store.require<Provider>('provider',base.providerId);
+    const acp=f.app.store.put<Provider>('provider',{...p,id:'acp',kind:'antigravity',command:'missing-test-binary',tag:'cloud'});
+    const account=f.app.store.put<Account>('account',{...f.app.store.require<Account>('account',base.accountId),id:'acp-a',providerId:acp.id,status:'ready'});
+    const route=f.app.store.put<ModelRoute>('model',{...base,id:'acp-m',accountId:account.id,providerId:acp.id,model:'sonnet'});
+    f.app.store.put('project',{...f.project,routes:{primary:route.id,researcher:base.id}});
+    const c=await f.conversation();
+    for(const routing of [{strategy:'pinned'},{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]}]){
+        const declined=await f.send(c,{mode:'mission',text:'Analizza i documenti',routing});
+        assert.equal(declined.status,409);
+        assert.match(JSON.stringify(declined.data),/Agenti → Revisore/);
+    }
+    assert.deepEqual(f.app.store.require<Conversation>('conversation',c.id).messages,[]);
+    assert.equal(f.app.store.all<Run>('run').length,0);
+    assert.equal(f.calls.length,0);
+    const twin=f.app.store.put<ModelRoute>('model',{...base,id:'http-sonnet',model:route.model});
+    f.app.catalog.quota(f.app.store.require<Account>('account',base.accountId),{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:90});
+    const accepted=await f.send(c,{mode:'mission',text:'Analizza i documenti',routing:{strategy:'auto',accountSelection:'same-model'},maxIterations:1});
+    assert.equal(accepted.status,202);
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.tasks.find(t=>t.role==='reviewer')?.routeId,twin.id);
+});

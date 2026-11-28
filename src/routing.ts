@@ -15,6 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 
 export interface RouteRequirements {
+    plannedWorker?: {antigravityWriter: boolean};
     accountSelection?: 'same-model';
     purpose?: RoutePurpose;
     requiredCapabilities?: string[];
@@ -96,6 +97,8 @@ export class RouteRouter {
         if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny('QUOTA', 'Quota utilizzabile esaurita per questo account e modello.', 'cooldown');
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
+        if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
+            return deny('READ_ONLY_UNSUPPORTED','Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.');
         if (native && options.nativeAllowed === false) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
         const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
         if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder' && !isolatedText) return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');

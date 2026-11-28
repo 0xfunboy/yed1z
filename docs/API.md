@@ -711,3 +711,7 @@ Bootstrap aggiunge history e connectionHealth. /api/usage aggiunge connectionChe
 La riconciliazione delle operazioni run richiede executorStopped:true. I nuovi run su workspace sovrapposti possono ricevere RESOURCE_QUARANTINED; vecchi runner ricevono un errore di protocollo prima delle mutazioni; una ricetta priva del contratto artefatto/versione è rifiutata prima del deploy. Questi errori sono intenzionali e richiedono migrazione, non retry ciechi.
 
 Il dossier indica se contiene soltanto la prima pagina delle evidenze. Per un export completo seguire nextCursor usando lo stesso utente e gli stessi filtri. I cursori non sono autorizzazioni e non vanno riutilizzati con filtri o identità diversi.
+
+## Avvisi di consegna
+
+Il bootstrap autenticato include `pendingDeliveries`, fino a cinque avvisi personali alla volta. Il coordinator li registra quando una missione termina con file verificati. Alla riapertura del Web o dell’editor gli avvisi pendenti ricompaiono. Per contrassegnare una consegna come letta, invia il suo `digest` con `POST /api/me/deliveries/:runId/read`. Una revisione cambiata restituisce HTTP 409. La lettura si propaga agli altri client della stessa identità.

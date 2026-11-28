@@ -94,7 +94,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         return;
       }
       const method=typeof message.method==='string'?message.method:'GET';
-      const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath);
+      const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath) || method==='POST' && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
       if(method!=='GET'&&!vscode.workspace.isTrusted&&endpointPath!=='/api/logout'&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
       if(method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath)&&body&&typeof body==='object'&&!Array.isArray(body)){

@@ -29,8 +29,16 @@ export function personalConversationModel(catalog: Catalog, conversation: Conver
 }
 
 export function personalProjectModels(catalog: Catalog, user: User, project: Project, visible?: ModelRoute[], selection = project.routing): Project {
-    if (selection && selection.accountSelection !== 'same-model' && (selection.strategy === 'pinned' || selection.fallbackRouteIds.length)) return project;
     visible ??= catalog.models(user);
+    if (project.taskModelPool) {
+        const pool: NonNullable<Project['taskModelPool']> = {};
+        const allowed = new Set(visible.map(route => route.id));
+        for (const role of ['coder','researcher'] as const) {
+            if (project.taskModelPool[role]) pool[role] = [...new Set(project.taskModelPool[role]!.map(id => personalModelId(catalog,id,visible!)).filter(id => allowed.has(id)))];
+        }
+        project = {...project,taskModelPool:pool};
+    }
+    if (selection && selection.accountSelection !== 'same-model' && (selection.strategy === 'pinned' || selection.fallbackRouteIds.length)) return project;
     const routes = {...project.routes};
     for (const role of ['primary','coder','reviewer','researcher'] as const) {
         const routeId = routes[role];

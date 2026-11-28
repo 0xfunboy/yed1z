@@ -40,6 +40,7 @@ I metodi di lettura di una lista di progetti, conversazioni, modelli, approvazio
 | `POST /api/logout` | Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login. |
 | `GET /api/bootstrap` | Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilità delle rotte, target e telemetria ammessi. |
 | `GET /api/events` | Stream SSE personale o pubblico. Ripresa con `?after=ID` oppure `Last-Event-ID`. Fino a 500 eventi arretrati, segnale `replayTruncated` per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti. |
+| `POST /api/me/deliveries/{runId}/read` | Il proprietario segna come letto l’avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire. |
 | `GET /api/me/appearance` | Preferenze del titolare, oggetto vuoto alla prima visita. |
 | `PATCH /api/me/appearance` | Accetta una o entrambe le proprietà `theme` (`system`, `light`, `dark`) e `motion` (`on`, `off`). Unisce i campi indicati e restituisce l’oggetto aggiornato, anche per un lettore autenticato. |
 

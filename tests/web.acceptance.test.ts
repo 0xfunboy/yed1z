@@ -1093,3 +1093,118 @@ test('un pin rimane nella conversazione originaria, anche dopo un cambio di conv
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
   assert.match(root.querySelector('#composer-next')!.textContent!, /modello selezionato non è disponibile/);
 });
+
+test('il planner riceve modelli logici autorizzati per ruolo e conserva i predefiniti del progetto', async t => {
+  const api = new FixtureApi();
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,taskModelPool:true};
+  const http = api.state.models[1]!, account = api.state.accounts[1]!, provider = api.state.providers[1]!;
+  api.state.accounts.push({...account,id:'another'}, {...account,id:'native',providerId:'acp'});
+  api.state.providers.push({...provider,id:'acp',tag:undefined,kind:'antigravity'});
+  api.state.targets.push({...api.state.targets[0]!,id:'ssh',kind:'ssh'});
+  api.state.models.push({...http,id:'duplicate',accountId:'another'},
+    {...http,id:'sonnet',providerId:'acp',accountId:'native',model:'claude-sonnet-4-6'},
+    {...http,id:'placeholder',providerId:'acp',accountId:'native',model:'current'},
+    {...http,id:'text',model:'text-only',capabilities:['chat']},
+    {...http,id:'revoked',model:'revoked',accountId:'absent'});
+  api.state.projects[0]!.taskModelPool={researcher:['text']};
+  const {root,click,buttonText,dom,flush}=await setup(t,api);
+  click('[data-view="agents"]');buttonText('Modelli per task').click();
+  const pool=root.querySelector<HTMLDetailsElement>('dialog .task-model-pool')!;
+  assert(pool.open);assert.equal(dom.window.document.activeElement,pool.querySelector('input:enabled'));
+  const coder=pool.querySelector('[data-task-pool-role=coder]')!,researcher=pool.querySelector('[data-task-pool-role=researcher]')!;
+  const ids=(el:Element)=>[...el.querySelectorAll('input')].map(i=>i.value).sort();
+  assert.deepEqual(ids(coder),['qwen','remote','sonnet']);assert.deepEqual(ids(researcher),['qwen','remote','text']);
+  assert.equal(researcher.querySelector<HTMLInputElement>('input[value=text]')!.checked,true);
+  coder.querySelector<HTMLInputElement>('input[value=remote]')!.click();
+  buttonText('Salva progetto').click();await flush();
+  const patch=api.calls.find(c=>c.method==='PATCH'&&c.path==='/api/projects/p1')!;
+  assert.deepEqual(patch.body,{taskModelPool:{coder:['remote']}});assert.equal(api.state.projects[0]!.routes.primary,'qwen');
+  click('#project-settings');
+  const formPool=root.querySelector<HTMLDetailsElement>('dialog .task-model-pool')!; formPool.open=true;
+  assert.ok(formPool.querySelector('[data-task-pool-role=coder] input[value=sonnet]'));
+  const target=[...root.querySelectorAll<HTMLSelectElement>('dialog select')].find(s=>s.querySelector('option[value=ssh]'))!;
+  target.value='ssh';target.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(formPool.querySelector('[data-task-pool-role=coder] input[value=sonnet]'),null);
+  assert.equal(formPool.querySelector<HTMLInputElement>('[data-task-pool-role=coder] input[value=remote]')!.checked,true);
+
+  assert.equal(api.calls.some(c=>c.path==='/api/accounts' || c.path.endsWith('/messages')),false);
+});
+
+test('la configurazione dei modelli per task riflette permessi, limite per ruolo e supporto del coordinator', async t => {
+  const api = new FixtureApi();
+  api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,taskModelPool:true};
+  const route=api.state.models[1]!;
+  for(let i=0;i<17;i++)api.state.models.push({...route,id:'pool-'+i,model:'variant-'+i,label:'Variant '+i});
+  const {root,click,app,buttonText}=await setup(t,api);
+  click('#new-project');
+  const pool=root.querySelector<HTMLDetailsElement>('dialog .task-model-pool')!;
+  assert.equal(pool.open,false);pool.open=true;
+  const boxes=[...pool.querySelectorAll<HTMLInputElement>('[data-task-pool-role=coder] input')];
+  for(const box of boxes.slice(0,16)) box.click();
+  assert.equal(boxes[16]!.disabled,true);boxes[0]!.click();assert.equal(boxes[16]!.disabled,false);
+  (root.querySelector('dialog') as HTMLDialogElement).close();api.state.workbenchFeatures.taskModelPool=false;await app.refresh();
+  click('[data-view="agents"]');assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Modelli per task/);
+  api.state.workbenchFeatures.taskModelPool=true;api.state.user.role='viewer';await app.refresh();
+  assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Modelli per task/);
+  assert.ok(buttonText('Guida alla squadra'));
+});
+
+test('opening a second client shows the persistent delivery and acknowledges it with the exact digest', async t => {
+  const api = new FixtureApi();
+  const run = runFixture('succeeded'); api.state.runs=[run];
+  api.state.pendingDeliveries=[{runId:run.id,projectId:run.projectId,goal:run.goal,digest:'b'.repeat(64)}];
+  const {root, click,flush}=await setup(t,api);
+  const row=root.querySelector('[data-delivery-notice]');assert.ok(row);
+  click('[data-delivery-notice] button:last-child');await flush();
+  const call=api.calls.find(c=>c.path==='/api/me/deliveries/'+run.id+'/read');assert.ok(call);
+  assert.deepEqual(call.body,{digest:'b'.repeat(64)});assert.equal(root.querySelector('[data-delivery-notice]'),null);
+});
+
+test('il composer verifica il revisore della missione prima dell’invio e conserva chat, bozza e alternative autorizzate', async t => {
+  const api=new FixtureApi(), cloud=api.state.providers[1]!, http=api.state.models[1]!, account=api.state.accounts[1]!;
+  api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,isolatedAntigravityText:true};
+  api.state.providers.push({...cloud,id:'acp',kind:'antigravity'}, {...cloud,id:'native-codex',kind:'codex'});
+  api.state.accounts.push({...account,id:'acp-prof',providerId:'acp'}, {...account,id:'codex-prof',providerId:'native-codex'});
+  const native={...http,id:'opus-acp',providerId:'acp',accountId:'acp-prof',model:'claude-opus-4-6-thinking'};
+  api.state.models.push(native);
+  const project=api.state.projects[0]!;
+  project.routes.reviewer=native.id;
+  const {root,click,app,dom,flush,buttonText}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!, mode=root.querySelector<HTMLSelectElement>('#mode-select')!;
+  const send=root.querySelector<HTMLButtonElement>('#send')!;
+  const changeMode=(value:string)=>{mode.value=value;mode.dispatchEvent(new dom.window.Event('change'));};
+  input.value='Implementa il parser CSV nel workspace e salva i file.';input.dispatchEvent(new dom.window.Event('input'));
+  for(const kind of ['mission','auto']) {
+    changeMode(kind);assert.equal(send.disabled,true);
+    assert.match(root.querySelector('#composer-next')!.textContent!,/revisore che possa leggere/);
+    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+  }
+  assert.equal(api.calls.some(c=>c.path.endsWith('/messages')),false);
+  buttonText('Imposta il revisore in Agenti').click();
+  assert.equal(dom.window.document.activeElement?.id,'agent-pick-reviewer');
+  click('[data-view=control]');assert.match(input.value,/parser CSV/);
+  changeMode('chat');assert.equal(send.disabled,false);changeMode('mission');
+  api.state.models.push({...native,id:'codex-sibling',providerId:'native-codex',accountId:'codex-prof'});
+  await app.refresh();assert.equal(send.disabled,false);
+  api.state.targets[0]!.kind='ssh';await app.refresh();assert.equal(send.disabled,true);
+  // Same-model scope cannot use the unrelated HTTP model until explicitly authorized.
+  project.routing={strategy:'auto',fallbackRouteIds:[http.id]};await app.refresh();assert.equal(send.disabled,false);
+  project.routing={strategy:'pinned',fallbackRouteIds:[http.id]};await app.refresh();assert.equal(send.disabled,true);
+  api.state.models.push({...http,id:'opus-http',model:native.model});
+  project.routing={strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};await app.refresh();assert.equal(send.disabled,false);
+});
+
+test('quando il revisore eredita il modello della chat il controllo considera la selezione del turno', async t => {
+  const api=new FixtureApi();
+  api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,isolatedAntigravityText:true};
+  api.state.providers[1]!.kind='antigravity';
+  delete api.state.projects[0]!.routes.reviewer;
+  const {root,click,dom,flush}=await setup(t,api);
+  click('#model-picker');click('dialog [data-route-id=remote]');await flush();
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Scrivi il modulo di integrazione nel workspace.';input.dispatchEvent(new dom.window.Event('input'));
+  const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change'));
+  assert.match(root.querySelector('#composer-next')!.textContent!,/revisore/);assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+  click('#model-picker');click('dialog [data-route-id=qwen]');await flush();
+  assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+});

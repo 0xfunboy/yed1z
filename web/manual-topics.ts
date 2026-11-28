@@ -1,6 +1,6 @@
 // Each instruction has an Italian and an English edition. Stable IDs link related tasks.
 export type ManualDestination = 'models' | 'connections' | 'workspace' | 'agents' | 'control' | 'journey' | 'knowledge' | 'infrastructure' | 'releases' | 'servers' | 'usage';
-export type GuideImage = 'picker' | 'quota' | 'connections' | 'models' | 'workspace' | 'agents' | 'journey';
+export type GuideImage = 'task-models' | 'picker' | 'quota' | 'connections' | 'models' | 'workspace' | 'agents' | 'journey';
 export type Copy = readonly [string, string];
 const c = (it: string, en: string): Copy => [it, en];
 export const groups = {
@@ -109,10 +109,19 @@ export const topics: Topic[] = [
       c('Apri la cronologia per ritrovare un turno. Per esplorare un’alternativa crea un ramo dal messaggio desiderato e scegli in quale conversazione proseguire.', 'Open history to find a turn. To explore an alternative, branch from the desired message and choose the conversation to continue.')
     ], check: c('Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.', 'For a document or program, find the files in the thread delivery and review the mission evidence.')
   }, {
+    id:'task-models', group:'mission', image:'task-models', title:c('Scegliere i modelli per task','Choose models for each task'), destination:'agents', action:c('Apri Agenti','Open Agents'), keywords:'pool planner autorizzati sviluppatore ricercatore modelli per task',
+    summary:c('Il progetto definisce quali modelli il planner può assegnare agli incarichi di sviluppo e ricerca.', 'The project controls which models its planner may assign to development and research tasks.'),
+    steps:[c('In Agenti apri Modelli per task. Spunta i modelli consentiti per ogni ruolo e salva il progetto.', 'Open Task models in Agents. Select the models allowed for each role and save the project.'),
+      c('Allega il piano alla missione. Se due incarichi richiedono modelli diversi, descrivi nel piano i requisiti di ciascuno.', 'Attach the plan to the mission. If two tasks call for different models, describe their requirements in the plan.'),
+      c('Apri il dettaglio del task per vedere il modello assegnato e il tentativo eseguito. Le scritture sullo stesso workspace avvengono in sequenza.', 'Open a task to see its assigned model and actual attempt. Writes to the same workspace run in sequence.')],
+    caption:c('Le scelte valgono per questo progetto. Ogni ruolo conserva il suo modello predefinito.', 'These choices apply to this project. Each role keeps its default model.'),
+    check:c('L’assegnazione rimane consultabile nel piano della missione. Il coordinator verifica accesso, target e capacità prima dell’esecuzione.', 'The mission plan retains the assignment. The coordinator checks access, target and capabilities before execution.')
+  }, {
     id: 'agents', group: 'mission', title: c('Assegnare e seguire gli agenti', 'Assign and follow agents'), image: 'agents', destination: 'agents', action: c('Apri Agenti', 'Open Agents'), keywords: 'orchestrazione squadra team planner coder reviewer researcher tester model switch role agente task strumenti',
     summary: c('I ruoli stabiliscono chi pianifica, scrive e revisiona. Ogni task conserva la rotta effettivamente usata e i propri eventi.', 'Roles determine who plans, writes and reviews. Each task records the route actually used and its own events.'),
     steps: [
       c('Nelle impostazioni del progetto assegna orchestratore, coder e reviewer compatibili. In Agenti controlla la configurazione del progetto e scegli la missione che vuoi seguire.', 'Assign compatible orchestrator, coder and reviewer routes in project settings. In Agents review the project team and select the mission to follow.'),
+      c('In Agenti → Modelli per task autorizza i modelli di Sviluppatore e Ricercatore. Per esempio, abilita Qwen per scrivere il codice e Flash per analizzare la documentazione se entrambi sono disponibili nei rispettivi ruoli. Salva il progetto. Il planner sceglie per ogni task oppure usa il modello predefinito del ruolo.', 'In Agents → Task models, authorize models for Developer and Researcher. For example, allow Qwen to write code and Flash to analyze documentation if available for those roles. Save the project. The planner chooses per task or uses the role default.'),
       c('Apri un task per leggere obiettivo, dipendenze, modello, account e stato. Le deleghe rispecchiano il piano deciso per la missione. Una chat semplice può terminare con una sola risposta diretta.', 'Open a task to see its objective, dependencies, model, account and state. Delegation follows the mission plan. A simple chat may complete with one direct answer.'),
       c('Usa i controlli disponibili sul task per inviare istruzioni, sospendere o scegliere una rotta compatibile; usa i controlli di missione per guidare l’intera squadra. Controlla il nuovo stato nel registro.', 'Use the task controls to send instructions, pause or choose a compatible route. Use mission controls to steer the whole team. Check the new state in the journal.')
     ], caption: c('Nella vista Agenti, passa dalla configurazione dei ruoli alla squadra della missione selezionata.', 'In Agents, move from project role assignments to the tasks of the selected mission.'),

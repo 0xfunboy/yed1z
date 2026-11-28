@@ -1,6 +1,8 @@
+import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
+import { saveRunWithNotice } from './delivery-notices.ts';
 import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferences } from './contracts.ts';
 import type { Config } from './config.ts';
 import { routeResources } from './config.ts';
@@ -66,7 +68,7 @@ export class Orchestrator {
     }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.completion = options.complete ?? complete; }
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
-    save(run: Run): void { run.updatedAt = now(); this.store.put('run', run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
+    save(run: Run): void { run.updatedAt = now(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
     start(user: User, conversationId: string, input: {
         text: unknown;
         routeId?: string;
@@ -115,6 +117,20 @@ export class Orchestrator {
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');
             assert(project.verifyRecipeIds.length > 0, 409, 'VERIFICATION', 'Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.');
+            if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
+                const reviewer = models.find(model => model.id === (project.routes.reviewer ?? routeId));
+                const candidates = !reviewer ? [] : routing?.accountSelection === 'same-model'
+                    ? accountsForModel(this.catalog,reviewer,models)
+                    : routing?.strategy === 'auto' ? models.filter(model => routing.fallbackRouteIds.includes(model.id)) : [];
+                const localTarget = this.config.targets.some(target => target.id === project.targetId && target.kind === 'local');
+                const compatible = candidates.some(model => {
+                    const provider = this.store.get<Provider>('provider',model.providerId);
+                    return reviewer && compatibleModelProfile(reviewer,model) && model.enabled && !model.archived && model.discoveryStatus !== 'missing' &&
+                        provider?.enabled && provider.kind !== 'antigravity' && (provider.kind !== 'codex' || localTarget) &&
+                        (model.capabilities.includes('chat') || (!model.capabilities.length && (!model.capabilitySource || model.capabilitySource === 'unknown')));
+                });
+                assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
+            }
             if ((input.workspaceIsolation ?? project.workspaceIsolation) === 'git-worktree') {
                 assert(this.target(project).kind === 'local', 409, 'WORKTREE_TARGET', 'I worktree gestiti richiedono un target Git locale.');
             }
@@ -226,14 +242,14 @@ export class Orchestrator {
         return {
             capturedAt: now(), targetId: project.targetId, workspace: project.workspace,
             workspaceIsolation: project.workspaceIsolation,
-            routes: structuredClone(project.routes), verifyRecipeIds: [...project.verifyRecipeIds],
+            routes: structuredClone(project.routes), taskModelPool: structuredClone(project.taskModelPool), verifyRecipeIds: [...project.verifyRecipeIds],
             deploymentRecipeId: project.deploymentRecipeId, definitionDigest: this.definitionDigest(project)
         };
     }
     effectiveProject(user: User, run: Run): Project {
         const project = this.store.projectFor(user, run.projectId);
         const spec = run.spec ??= this.runSpec(project);
-        const effective = { ...project, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
+        const effective = { ...project, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
         if (run.mode === 'mission') assert(spec.definitionDigest === this.definitionDigest(effective), 409, 'CONFIG_CHANGED', 'La configurazione del target è cambiata. Avvia un nuovo run con la configurazione attuale.');
         return effective;
     }
@@ -366,7 +382,9 @@ export class Orchestrator {
                     this.emit(run, 'plan.coordinator', 'Il coordinator ha predisposto il piano di consegna a un writer. Nessuna chiamata al modello per la pianificazione.', { selectedRouteId: run.routeId, planningSource: 'coordinator' }, planner.id);
                 }
                 if (!planner) {
-                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most 8 tasks. Use researcher for read-only inspection, coder for changes. Capture dependencies; avoid overlapping edits. No release task.`, run.routeId, []);
+                    const offered = availableTaskModels(this.catalog,user,run);
+                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most 8 tasks. Use researcher for read-only inspection, coder for changes. Capture dependencies; avoid overlapping edits. No release task.${offeredTaskModels(offered)}`, run.routeId, []);
+                    if (offered.length) planner.offeredModels = offered;
                     run.tasks.push(planner);
                     checkpoint.plannerTaskId = planner.id;
                 }
@@ -375,18 +393,30 @@ export class Orchestrator {
                 let planned: ReturnType<typeof parsePlan>;
                 try {
                     planned = parsePlan(planResult);
+                    const current = planned.some(row => row.modelKey) ? availableTaskModels(this.catalog,user,run) : [];
+                    for (const row of planned) {
+                        if (row.modelKey) row.assignedModel = resolveTaskModel(row.modelKey,row.role,planner.offeredModels ?? [],current);
+                    }
                 } catch (error) {
                     planner.status = 'failed';
                     planner.error = safeError(error);
+                    this.emit(run,'plan.rejected',planner.error,{plannerTaskId:planner.id},planner.id);
+                    if (String((error as {code?:string}).code).startsWith('PLAN_MODEL')) throw error;
                     feedback = 'Repair the structured plan JSON: ' + safeError(error);
                     if (run.iteration + 1 < run.maxIterations) continue;
                     throw error;
                 }
                 const mapping = new Map(planned.map(t => [t.id, id('task')]));
-                tasks = planned.map(p => ({ ...this.task(run, p.title, p.role, p.instruction, p.role === 'coder' ? (project.routes.coder ?? run.routeId) : (project.routes.researcher ?? run.routeId), p.dependsOn.map(d => mapping.get(d)!)), id: mapping.get(p.id)! }));
+                tasks = planned.map(p => {
+                    const routeId = p.assignedModel?.requestedRouteId ?? project.routes[p.role] ?? run.routeId;
+                    const task = this.task(run,p.title,p.role,p.instruction,routeId,p.dependsOn.map(d=>mapping.get(d)!));
+                    task.id = mapping.get(p.id)!;
+                    if (p.assignedModel) {task.plannerModel = p.assignedModel; task.accountSelection = 'same-model';}
+                    return task;
+                });
                 run.tasks.push(...tasks);
                 checkpoint.taskIds = tasks.map(t => t.id);
-                this.emit(run, 'plan.created', 'Piano e dipendenze registrati', { planningSource: planner.routeId === 'service' ? 'coordinator' : 'model', iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds });
+                this.emit(run, 'plan.created', 'Piano e dipendenze registrati', { planningSource: planner.routeId === 'service' ? 'coordinator' : 'model', iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds, assignments:tasks.filter(t=>t.plannerModel).map(t=>({taskId:t.id,...t.plannerModel})) });
             }
             run.status = 'executing';
             run.phase = 'Squadra al lavoro';
@@ -415,6 +445,8 @@ export class Orchestrator {
                 const cancelled = failures.find(f => f.reason?.code === 'TASK_CANCELLED');
                 if (cancelled)
                     throw cancelled.reason;
+                const assignedFailure = results.find((result,index): result is PromiseRejectedResult => result.status === 'rejected' && !!batch[index].plannerModel && result.reason?.code !== 'TASK_PAUSED');
+                if (assignedFailure) throw assignedFailure.reason;
                 if (failures.length) {
                     feedback = 'A task failed. Inspect and repair without blindly repeating side effects.\n' + failures.map(f => safeError(f.reason)).join('\n');
                     break;
@@ -640,8 +672,19 @@ export class Orchestrator {
             let initialRouteId = task.routeId;
             let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
             const exhaustedAccounts = new Set<string>();
+            const checkAssignment = (concreteRouteId?: string) => {
+                const choice = task.operatorModel ?? task.plannerModel;
+                if (choice) return resolveTaskModel(choice.key,choice.role,[choice],availableTaskModels(this.catalog,user,run,concreteRouteId));
+            };
             const selectRoute = async (preferredRouteId: string, allowFallback: boolean, httpAlternatives?: string[], admissionSignal = signal) => {
+                const assigned = task.operatorModel ?? task.plannerModel;
+                const allowedModel = checkAssignment();
+                if (allowFallback && allowedModel && !this.catalog.models(user).some(r=>r.id===initialRouteId)) {
+                    initialRouteId = allowedModel.requestedRouteId;
+                    preferredRouteId = initialRouteId;
+                }
                 const result = await router.reserve({
+                    ...(assigned ? plannedTaskRequirements(run) : {}),
                     user, preferredRouteId, waitForExternal: true, originalRouteId:initialRouteId,
                     accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
                     alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
@@ -661,9 +704,12 @@ export class Orchestrator {
                         this.emit(run, 'route.queued', run.phase, { ...wait }, task.id);
                     }
                 });
-                if (admissionSignal.aborted) {
-                    result.release();
+                try {
                     admissionSignal.throwIfAborted();
+                    checkAssignment(result.route.id);
+                } catch (error) {
+                    result.release();
+                    throw error;
                 }
                 queueMs += result.waitMs;
                 task.status = 'running';
@@ -757,6 +803,7 @@ export class Orchestrator {
                 const nativeWorkspace = !readOnly && !run.worktree ? new Workspace(cwd, signal) : undefined;
                 const before = new Map<string, string>();
                 if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before);
+                checkAssignment(route.id);
                 const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
                 const workspaceTools = run.mode === 'mission' && provider.kind === 'codex' ? {
                     definitions: toolDefinitions(target, true),
@@ -862,6 +909,7 @@ export class Orchestrator {
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task);
                     loadMs += Date.now() - activationStarted;
+                    checkAssignment(route.id);
                     this.reserveCall(run);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                     const maximum = this.reserveOutput(run, run.mode === 'chat' ? Math.min(route.maxOutputTokens ?? 4096, 4096) : route.maxOutputTokens ?? 4096);
@@ -1181,7 +1229,7 @@ export class Orchestrator {
     deliveryReport(user:User,project:Project,run:Run,stage:'verifica'|'rilascio'):string | undefined {
         const evidence=this.store.all<Evidence>('evidence').filter(e=>e.runId===run.id);
         const cell=(value:string)=>value.replaceAll('|','\\|').replace(/[\r\n]+/g,' ');
-        const text=[`# ${project.name} · ${stage}`,`\nMissione: ${run.id}\nMessaggio di origine: ${run.sourceMessageId??'non registrato'}\nData: ${now()}`,`\n## Obiettivo\n\n${run.goal}`,`\n## Risultato\n\n${run.summary??''}`,`\nDistribuzione verificata: ${run.releasedAt??'non eseguita'}\nTarget: ${project.targetId??'non configurato'}\nVerifica SHA256: ${run.verification?.digest??'non registrata'}\nWorkspace SHA256: ${run.verification?.workspaceDigest??'non registrato'}\nCommit di base: ${run.verification?.gitCommit??'non rilevato'}`,`\n## Squadra\n\n| Agente | Ruolo | Modello/account | Stato |\n|---|---|---|---|`,...run.tasks.map(t=>`| ${cell(t.label)} | ${t.role} | ${cell(t.routeId)} | ${t.status} |`),`\n## Evidenze osservate\n`,...evidence.filter(e=>['test','review','deployment'].includes(e.kind)).map(e=>`### ${e.title}\n\nID: ${e.id}\nEsito: ${e.ok?'positivo':'negativo'}\nData: ${e.createdAt}\n\n\`\`\`text\n${e.output.slice(0,6000).replaceAll('```','~~~')}\n\`\`\``),`\n## Limite della verifica\n\nIl risultato attesta le ricette e il controllo health configurati, dalla macchina di esecuzione. Non certifica ogni possibile comportamento o la raggiungibilità da qualsiasi rete.`].join('\n');
+        const text=[`# ${project.name} · ${stage}`,`\nMissione: ${run.id}\nMessaggio di origine: ${run.sourceMessageId??'non registrato'}\nData: ${now()}`,`\n## Obiettivo\n\n${run.goal}`,`\n## Risultato\n\n${run.summary??''}`,`\nDistribuzione verificata: ${run.releasedAt??'non eseguita'}\nTarget: ${project.targetId??'non configurato'}\nVerifica SHA256: ${run.verification?.digest??'non registrata'}\nWorkspace SHA256: ${run.verification?.workspaceDigest??'non registrato'}\nCommit di base: ${run.verification?.gitCommit??'non rilevato'}`,`\n## Squadra\n\n| Agente | Ruolo | Modello richiesto dal planner | Rotta richiesta | Rotta effettiva | Stato |\n|---|---|---|---|---|---|`,...run.tasks.map(t=>`| ${cell(t.label)} | ${t.role} | ${cell(t.plannerModel?.label ?? 'Default')} | ${cell(t.routing?.requestedRouteId ?? t.plannerModel?.requestedRouteId ?? t.routeId)} | ${cell(t.routing?.chosenRouteId ?? '—')} | ${t.status} |`),`\n## Evidenze osservate\n`,...evidence.filter(e=>['test','review','deployment'].includes(e.kind)).map(e=>`### ${e.title}\n\nID: ${e.id}\nEsito: ${e.ok?'positivo':'negativo'}\nData: ${e.createdAt}\n\n\`\`\`text\n${e.output.slice(0,6000).replaceAll('```','~~~')}\n\`\`\``),`\n## Limite della verifica\n\nIl risultato attesta le ricette e il controllo health configurati, dalla macchina di esecuzione. Non certifica ogni possibile comportamento o la raggiungibilità da qualsiasi rete.`].join('\n');
         try { const artifact=this.knowledge.addArtifact(user,project.id,`${stage}-${run.id}.md`,text.slice(0,250000),'deliverable',run.id);this.emit(run,'artifact.created',artifact.name,{artifactId:artifact.id, verificationDigest: run.verification?.digest}); return artifact.id; }
         catch(error){this.emit(run,'artifact.warning','Report non salvato; evidenze conservate nel registro.',{error:safeError(error)});}
     }
@@ -1347,6 +1395,13 @@ export class Orchestrator {
         const control = this.taskControls.get(key);
         assert((task.status === 'queued' || task.control === 'paused') && (!control || control.initialAdmission), 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.');
         validateModelSelection(this.catalog, user, routeId, accountSelection);
+        if (task.plannerModel) {
+            const wanted = this.catalog.models(user).find(route=>route.id===routeId)!;
+            const allowed = availableTaskModels(this.catalog,user,run);
+            const model = allowed.find(option=>option.role===task.plannerModel!.role && accountsForModel(this.catalog,wanted,[this.store.require<ModelRoute>('model',option.requestedRouteId)]).length);
+            assert(model,409,'PLAN_MODEL_DENIED','Il modello selezionato non è ammesso dal progetto per questo ruolo.');
+            task.operatorModel = {...model,requestedRouteId:routeId};
+        }
         task.routeId = routeId;
         task.accountSelection = accountSelection ?? 'pinned';
         if (run.mode === 'chat' && run.budget.callsUsed === 0) {
@@ -1579,6 +1634,8 @@ catch {
     throw new AppError(502, 'FORMAT', 'L’agente non ha restituito JSON valido.');
 } }
 export function parsePlan(text: string): Array<{
+    modelKey?: string;
+    assignedModel?: import('./contracts.ts').PlannedModel;
     id: string;
     title: string;
     role: 'researcher' | 'coder';
@@ -1587,7 +1644,14 @@ export function parsePlan(text: string): Array<{
 }> {
     const parsed = jsonObject(text);
     assert(Array.isArray(parsed.tasks) && parsed.tasks.length > 0 && parsed.tasks.length <= 8, 502, 'PLAN', 'Piano con 1–8 task richiesto.');
-    const tasks = parsed.tasks.map(raw => { const t = raw as Record<string, unknown>; assert(t && typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(t.id) && typeof t.title === 'string' && t.title.length <= 200 && typeof t.instruction === 'string' && t.instruction.length > 0 && t.instruction.length <= 12000 && ['researcher', 'coder'].includes(String(t.role)) && Array.isArray(t.dependsOn) && t.dependsOn.every(x => typeof x === 'string'), 502, 'PLAN', 'Task del piano non valido.'); return { id: t.id, title: t.title, role: t.role as 'researcher' | 'coder', instruction: t.instruction, dependsOn: t.dependsOn as string[] }; });
+    const tasks = parsed.tasks.map(raw => {
+        const t = raw as Record<string,unknown>;
+        assert(t && typeof t === 'object' && typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(t.id) && typeof t.title === 'string' && t.title.length <= 200 && typeof t.instruction === 'string' && t.instruction.length > 0 && t.instruction.length <= 12000 && (t.role === 'researcher' || t.role === 'coder') && Array.isArray(t.dependsOn) && t.dependsOn.every(d=>typeof d === 'string'),502,'PLAN','Task del piano non valido.');
+        assert(!['routeId','accountId','model','providerId','assignedModel','plannerModel'].some(k=>Object.hasOwn(t,k)) &&
+            (t.modelKey === undefined || (typeof t.modelKey === 'string' && /^m_[a-f0-9]{24}$/.test(t.modelKey))),
+            409,'PLAN_MODEL_DENIED','Il piano può scegliere solo la chiave modello offerta per il ruolo.');
+        return {id:t.id,title:t.title,role:t.role as 'researcher'|'coder',instruction:t.instruction,dependsOn:t.dependsOn as string[],...(t.modelKey ? {modelKey:t.modelKey as string} : {})};
+    });
     const ids = new Set(tasks.map(t => t.id));
     assert(ids.size === tasks.length && tasks.every(t => t.dependsOn.every(d => ids.has(d) && d !== t.id)), 502, 'PLAN', 'Dipendenze o ID non validi.');
     const done = new Set<string>();
