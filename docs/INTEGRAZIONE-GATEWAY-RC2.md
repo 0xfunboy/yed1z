@@ -1,5 +1,14 @@
 # Provare la RC2 integrata sul Gateway
 
+## Revisione del codice
+
+Per lavorare sul Gateway usa `main`. Gli aggiornamenti del repository e l'attivazione di un nuovo runtime sul cluster sono due operazioni distinte.
+
+| Installazione verificata il 28 novembre 2026 | Revisione distribuita |
+|---|---|
+| Control Room del team, porta 8081 · VSIX `1.0.0-rc.1.4` | [4359b30](https://github.com/0xfunboy/StrixHaloCluGateway/commit/4359b302b613268083188d05f2b82943a10ca79b) |
+| Anteprima RC2, porta 18095 · VSIX `1.0.0-rc.2.4` | [86f5264](https://github.com/0xfunboy/StrixHaloCluGateway/commit/86f5264b816cb8f705587e9ff11adae76254eef7) |
+
 ## Accessi
 
 | Dove | Cosa trovi |

@@ -39,7 +39,7 @@ import { Orchestrator, type Completion } from './orchestrator.ts';
 import { lifecycleJournal, reconcileLifecycleOperation, stopLifecycleOperation } from './lifecycle-journal.ts';
 import { isEngineReady } from './adapters/index.ts';
 import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
-import { execute } from './execution/index.ts';
+import { acquireWorkspace, execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
 
 const VERSION = '1.0.0-rc.2';
@@ -1324,8 +1324,14 @@ export class Application {
         if (!project.targetId) return;
         const target = this.config.targets.find(t => t.id === project.targetId);
         assert(target, 400, 'TARGET', 'Target sconosciuto.');
-        const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal: AbortSignal.timeout(30000), approve: async () => true });
-        assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
+        const signal = AbortSignal.timeout(30_000);
+        const release = await acquireWorkspace(target, project.workspace, signal);
+        try {
+            const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal, approve: async () => true });
+            assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
+        } finally {
+            release();
+        }
     }
 
     events(req: IncomingMessage, res: ServerResponse, user: User, after: number): void {
@@ -1431,9 +1437,11 @@ export class Application {
     async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
         if (pathname === '/v1/models' && (req.method === 'GET' || req.method === 'HEAD')) {
             const models = this.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(this.config,models);
+            const health = new ConnectionHealth(this.catalog);
             const data = models.map(m => {
                 const provider = this.store.require<Provider>('provider', m.providerId);
                 return { id: m.id, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
+                    readiness: health.route(m),
                     owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
                     ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
                     aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),

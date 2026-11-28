@@ -1267,7 +1267,7 @@ test('il team si gestisce per nome o per tutti, anche da un progetto già avviat
 });
 
 test('journey mostra il progetto, il dossier del collega e la continuazione personale dal client condiviso',async t=>{
-  const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom}=await setup(t,api);
+  const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom,app}=await setup(t,api);
   dom.window.location.hash='view=journey';await flush();assert.match(dom.window.location.hash,/project=p1/);
   assert.match(root.querySelector('.project-journey')!.textContent!,/Portale distribuito.*Handoff Cooper/);
   assert.equal(root.querySelector('.project-journey [data-project-run]'),null);
@@ -1283,6 +1283,12 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
   buttonText('Torna al Journey del progetto').click();await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
+  click('[data-project-run="r1"]');await flush();
+  api.state.runs = [];
+  api.fault = (_method, path) => path === '/api/runs/r1' ? new ApiError('Run non disponibile', 404) : undefined;
+  await app.refresh();await flush();
+  assert.ok(api.calls.some(call => call.path === '/api/runs/r1'));
+  assert.ok(root.querySelector('.project-journey [data-project-thread=c1][aria-current]'));
 });
 
 test('dati del thread e bozze personali restano separati al cambio progetto e nei collegamenti negati',async t=>{

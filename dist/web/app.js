@@ -5090,13 +5090,14 @@
             this.restorePosition();
           }
           if (this.runId && !data.runs.some((run) => run.id === this.runId)) {
-            try {
-              const run = await this.api.request("GET", `/api/runs/${encodeURIComponent(this.runId)}`);
-              if (run?.id && !this.disposed && epoch === this.identityEpoch) {
-                data.runs.push(run);
-                this.historicRuns.set(run.id, run);
-              }
-            } catch {
+            const id = this.runId;
+            const run = await this.api.request("GET", `/api/runs/${encodeURIComponent(id)}`).catch(() => void 0);
+            if (this.disposed || epoch !== this.identityEpoch) return;
+            if (run?.id === id && (this.teamRun !== id || run.projectId === this.projectId && run.conversationId === this.conversationId)) {
+              data.runs.push(run);
+              this.historicRuns.set(id, run);
+            } else if (this.teamRun === id) {
+              this.teamRun = "";
             }
           }
           for (const dialog of this.root.querySelectorAll("dialog[data-team-project][open]")) {

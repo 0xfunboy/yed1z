@@ -13624,8 +13624,14 @@ var Application = class {
     if (!project.targetId) return;
     const target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 400, "TARGET", "Target sconosciuto.");
-    const result2 = await execute({ target, workspace: project.workspace, operation: { kind: "prepare" }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal: AbortSignal.timeout(3e4), approve: async () => true });
-    assert(result2.ok, 409, "WORKSPACE", "Impossibile preparare il workspace: " + result2.output);
+    const signal = AbortSignal.timeout(3e4);
+    const release = await acquireWorkspace(target, project.workspace, signal);
+    try {
+      const result2 = await execute({ target, workspace: project.workspace, operation: { kind: "prepare" }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal, approve: async () => true });
+      assert(result2.ok, 409, "WORKSPACE", "Impossibile preparare il workspace: " + result2.output);
+    } finally {
+      release();
+    }
   }
   events(req, res, user, after) {
     assert(Number.isSafeInteger(after) && after >= 0, 400, "CURSOR", "Cursore non valido.");
@@ -13734,12 +13740,14 @@ var Application = class {
   async apiFacade(req, res, user, pathname, defaultChatModel) {
     if (pathname === "/v1/models" && (req.method === "GET" || req.method === "HEAD")) {
       const models = this.catalog.models(user).filter((m) => m.enabled), aliases = aliasRoutes(this.config, models);
+      const health = new ConnectionHealth(this.catalog);
       const data = models.map((m) => {
         const provider = this.store.require("provider", m.providerId);
         return {
           id: m.id,
           object: "model",
           created: Math.floor(Date.parse(provider.createdAt) / 1e3),
+          readiness: health.route(m),
           owned_by: m.providerId,
           name: m.label,
           underlying_model: m.mayaAbliteration?.baseModel ?? m.model,

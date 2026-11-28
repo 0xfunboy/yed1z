@@ -605,7 +605,14 @@ export class ControlRoom {
           this.initDraftSync(); this.restorePosition();
         }
         if (this.runId && !data.runs.some(run => run.id === this.runId)) {
-          try { const run = await this.api.request<Run>('GET', `/api/runs/${encodeURIComponent(this.runId)}`); if (run?.id && !this.disposed && epoch === this.identityEpoch) { data.runs.push(run); this.historicRuns.set(run.id, run); } } catch { /* Access revoked or old deep link. */ }
+          const id = this.runId;
+          const run = await this.api.request<Run>('GET', `/api/runs/${encodeURIComponent(id)}`).catch(() => undefined);
+          if (this.disposed || epoch !== this.identityEpoch) return;
+          if (run?.id === id && (this.teamRun !== id || (run.projectId === this.projectId && run.conversationId === this.conversationId))) {
+            data.runs.push(run); this.historicRuns.set(id, run);
+          } else if (this.teamRun === id) {
+            this.teamRun = '';
+          }
         }
         for(const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-team-project][open]')) {
           if(!data.projects.some(item=>item.id===dialog.dataset.teamProject))dialog.close();

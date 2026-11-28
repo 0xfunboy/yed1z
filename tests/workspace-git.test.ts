@@ -153,6 +153,11 @@ test('two private Git profiles clone, fast-forward and explicitly push via authe
     git(workspace,'config','--unset','remote.origin.pushurl');
     losePushReply=true;
     const gitActive=sync('push',second.data.id,{...pushArgs,confirm:true});
+    const nestedProject = { ...project, id: 'alias-prj', workspace: 'demo/subdirectory' };
+    let preparationFinished = false;
+    const preparation = pushAccepted.promise.then(() => app.prepareProject(nestedProject))
+        .then(() => 'prepared', (error: {code?: string}) => error.code)
+        .finally(() => { preparationFinished = true; });
     try {
         await pushAccepted.promise;
         const count=app.store.all('lifecycle-operation').length;
@@ -161,8 +166,13 @@ test('two private Git profiles clone, fast-forward and explicitly push via authe
         assert.equal(existsSync(path.join(root,'overlap.started')),false);
         await launch('separate');
         assert.equal(existsSync(path.join(root,'separate.started')),true);
+        await app.prepareProject({ ...project, workspace: 'independent' });
+        assert.equal(existsSync(path.join(projects, 'independent')), true);
+        assert.equal(preparationFinished, false, 'Overlapping preparation must wait for the active Git writer');
     } finally {endPush.resolve();}
     const push=await gitActive;assert.equal(push.data.code,'GIT_UNCERTAIN');
+    assert.equal(await preparation, 'RESOURCE_QUARANTINED');
+    assert.equal(existsSync(path.join(projects, nestedProject.workspace)), false);
     const uncertain=(await state()).operations.find((op:{status:string})=>op.status==='uncertain');assert.ok(uncertain);
     assert.ok(app.store.require<GitSyncReceipt>('git-operation',uncertain.id).pid);
     assert.equal((await sync('push',second.data.id,{...pushArgs,confirm:true})).data.code,'RESOURCE_QUARANTINED');
@@ -195,6 +205,8 @@ test('two private Git profiles clone, fast-forward and explicitly push via authe
     await app.orchestrator.assertWorkspaceWritable({...project,workspace:'disjoint'});
     assert.equal((await sync('push',second.data.id,divergent)).data.code,'RESOURCE_QUARANTINED');
     assert.equal((await sync('inspect',second.data.id)).status,200);
+    await assert.rejects(app.prepareProject(project), { code: 'RESOURCE_QUARANTINED' });
+    await assert.rejects(app.prepareProject(nestedProject), { code: 'RESOURCE_QUARANTINED' });
     assert.equal((await request('DELETE','/api/git-profiles/'+second.data.id)).status,409);
     assert.equal((await sync('reconcile',second.data.id,{operationId:op.id,executorStopped:false,note:'Observed remote commit'})).status,409);
     assert.equal((await sync('reconcile',second.data.id,{operationId:op.id,executorStopped:true,note:'Observed remote commit'})).status,200);
