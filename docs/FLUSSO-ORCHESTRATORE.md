@@ -6,6 +6,7 @@ Apri il monitor, entra in **Control Room** e accedi con la tua identità. Se lav
 |---|---|
 | Scegliere dove lavorare | Selettore del progetto e impostazioni **Progetto** |
 | Scegliere chi orchestra il turno | Selettore del modello nel composer |
+| Autorizzare i modelli che il planner può assegnare a ogni task | **Agenti → Modelli per task** |
 | Impostare le regole per gli account | **Account e connessioni → Quote e priorità** |
 | Chiedere una spiegazione | **Chat** |
 | Ottenere file modificati e verificati | **Missione**, allegato facoltativo, autorizzazioni e ricetta di verifica |
@@ -22,6 +23,8 @@ Cerca per nome nel selettore della chat. I profili cloud autorizzati che espongo
 
 Il coordinator verifica capacità, risorse e limiti prima di assegnare l’account. Fra saldi recenti confrontabili preferisce quello maggiore. **Account e connessioni → Quote e priorità** mostra il saldo del provider, una eventuale stima manuale a scadenza, la priorità e la riserva minima. L’uso di un modello differente richiede un’alternativa autorizzata. Nel percorso puoi leggere quale account ha servito il tentativo. [Regole di routing](GUIDA-PRODOTTO.md#routing)
 
+In **Agenti → Modelli per task** autorizza i modelli che il planner può assegnare a un singolo task da sviluppatore o ricercatore. Salva il progetto. Durante una missione il planner può usare un modello per il primo file e un altro per quello successivo, rispettando le dipendenze. Se omette la scelta si applica il modello predefinito del ruolo. Due task che scrivono nello stesso workspace procedono uno alla volta. Nel dettaglio confronta il modello richiesto dal planner con la rotta effettiva registrata dal coordinator.
+
 ## 3. Scrivi in chat o consegna un piano
 
 Per una domanda usa **Chat**. Per esempio, chiedi «Spiegami le opzioni del formato CSV e confronta due convenzioni per le date». La risposta compare nella conversazione.
@@ -29,6 +32,14 @@ Per una domanda usa **Chat**. Per esempio, chiedi «Spiegami le opzioni del form
 Per un deliverable scegli **Missione**. Specifica il percorso del file, il contenuto atteso e come verificarlo. Usa la graffetta per aggiungere un piano Markdown. In **Autonomia della prossima missione** scegli i permessi di scrittura, comandi e rilascio necessari e imposta il limite di iterazioni. Nel progetto assegna modelli compatibili per sviluppo e review e scegli una ricetta di verifica eseguibile. [Prima missione](GUIDA-PRODOTTO.md#autonomia)
 
 > Crea `docs/esempio.csv` nel workspace seguendo il piano allegato. Il CSV deve avere intestazione `id,data` e due righe con date ISO. Usa un solo task coder. Il revisore controlla il contenuto e il controller esegue la verifica configurata. Fermati dopo la consegna.
+
+### Autorizza i modelli che il planner può assegnare
+
+Apri **Agenti → Modelli per task**. Le impostazioni del progetto contengono la stessa sezione. In **Sviluppatore** seleziona i modelli che il planner può assegnare a un task di codice. In **Ricercatore** autorizza quelli che possono analizzare il progetto. Puoi selezionare fino a 16 modelli per ruolo e salvare con **Salva progetto**. Le opzioni si aggiornano quando cambi il target del workspace. Le istanze Web e VS Code leggono la configurazione dallo stesso coordinator.
+
+Per esempio, se il catalogo del progetto offre Sonnet con strumenti e Gemini Flash, abilita Sonnet per **Sviluppatore** e Flash per **Ricercatore**. Nella missione chiedi una ricerca sulle convenzioni delle date seguita dalla modifica del parser. Il planner può assegnare Flash alla ricerca e Sonnet al codice. Se omette la scelta o l’elenco è vuoto, il task usa il modello predefinito del ruolo. **Assegnato dal planner** nel dettaglio del task registra la scelta esplicita. **Account** e la decisione di routing mostrano chi ha servito il tentativo. I modelli aggiunti saranno disponibili per le missioni successive. Il coordinator ricontrolla le autorizzazioni prima delle assegnazioni.
+
+![Progetto di esempio con Sonnet autorizzato per i task di sviluppo e Gemini Flash per i task di ricerca](immagini/modelli-per-task.png)
 
 ## 4. Segui piano, esecuzione e verifiche
 
@@ -49,4 +60,4 @@ Per cambiare direzione usa **Guida** sulla missione o **Istruzione** sul singolo
 
 ## 5. Ricevi il risultato e provalo
 
-L’esito arriva nella conversazione e nel percorso del run. L’invio su Telegram è una proposta per una futura integrazione. Apri **File consegnati**, scarica un singolo file o **Scarica tutto (.zip)** e confronta percorso e digest con la revisione indicata. Puoi chiedere «Mostrami tutti i documenti della conversazione» anche dopo un cambio modello. Per chiedere una nuova versione, descrivi il problema nello stesso thread e allega la prova riproducibile. Per promuovere il candidato o pubblicarlo segui le azioni di approvazione previste dal progetto. [Consegne, verifiche e rilascio](GUIDA-PRODOTTO.md)
+Quando una missione ha file verificati, il client mostra **Consegna verificata**. **Apri consegna** porta ai file nel thread. Puoi chiudere Web o VS Code e ritrovare l’avviso al prossimo accesso. **Apri consegna** e **Chiudi** segnano come letta quella revisione per la tua identità, su entrambi i client. Puoi ritrovare i risultati nel percorso del run anche dopo aver chiuso l’avviso. L’invio su Telegram è una proposta per una futura integrazione. Apri **File consegnati**, scarica un singolo file o **Scarica tutto (.zip)** e confronta percorso e digest con la revisione indicata. Puoi chiedere «Mostrami tutti i documenti della conversazione» anche dopo un cambio modello. Per chiedere una nuova versione, descrivi il problema nello stesso thread e allega la prova riproducibile. Per promuovere il candidato o pubblicarlo segui le azioni di approvazione previste dal progetto. [Consegne, verifiche e rilascio](GUIDA-PRODOTTO.md)

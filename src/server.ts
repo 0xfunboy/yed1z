@@ -1,3 +1,4 @@
+import { configureTaskModelPool } from './task-model-pool.ts';
 import { accountsForModel, personalConversationModel, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { Readable } from 'node:stream';
 import { deliveryZip, threadDeliveries } from './thread-deliveries.ts';
@@ -5,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pendingDeliveries, acknowledgeDelivery } from './delivery-notices.ts';
 import type { Account, Artifact, Bootstrap, ChatMessage, Conversation, Evidence, Memory, ModelRoute, Project, Provider, Role, Run, RunEvent, User } from './contracts.ts';
 import { defaultConfig, loadConfig, type Config, routeResources } from './config.ts';
 import { Store } from './store.ts';
@@ -258,7 +260,8 @@ export class Application {
         const models = this.catalog.models(user);
         return {
             version: VERSION,
-            workbenchFeatures: { isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            pendingDeliveries: pendingDeliveries(this.store,user,ids),
+            workbenchFeatures: { taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             projects: projects.map(project => personalProjectModels(this.catalog, user, project, models)),
             conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId))
@@ -464,6 +467,11 @@ export class Application {
         }
 
         assert(!isGuest, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale per modificare o accedere a queste risorse.');
+        const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
+        if (deliveryRead && method === 'POST') {
+            acknowledgeDelivery(this.store,user,deliveryRead[1],(await body(req)).digest);
+            json(res,200,{ok:true}); return;
+        }
         if (pathname === '/api/me/appearance' && method === 'GET') {
             json(res, 200, user.appearance ?? {});
             return;
@@ -552,7 +560,7 @@ export class Application {
             await this.prepareProject(project);
             this.store.put('project', project);
             this.changed(user, project.id);
-            json(res, 201, project);
+            json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog,user,project) : project);
             return;
         }
 
@@ -567,7 +575,7 @@ export class Application {
             p.updatedAt = now();
             this.store.put('project', p);
             this.changed(user, p.id);
-            json(res, 200, p);
+            json(res, 200, p.taskModelPool ? personalProjectModels(this.catalog,user,p) : p);
             return;
         }
 
@@ -1139,6 +1147,10 @@ export class Application {
                 assert(!p.deploymentRecipeId || target?.deployments?.some(d => d.id === p.deploymentRecipeId), 400, 'DEPLOY', 'Ricetta rilascio sconosciuta.');
             }
         }
+        if (b.taskModelPool !== undefined) {
+            operator(user);
+            p.taskModelPool = configureTaskModelPool(this.catalog,user,p,b.taskModelPool);
+        }
     }
 
     async prepareProject(project: Project): Promise<void> {
@@ -1221,6 +1233,7 @@ export class Application {
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
             '/assets/style.css': ['style.css', 'text/css; charset=utf-8'],
             '/assets/guide-quota.webp': ['guide-quota.webp', 'image/webp'],
+            '/assets/guide-task-models.webp': ['guide-task-models.webp','image/webp'],
             '/assets/guide-picker.webp': ['guide-picker.webp', 'image/webp'],
             '/assets/guide-models.webp': ['guide-models.webp', 'image/webp'],
             '/assets/guide-connections.webp': ['guide-connections.webp', 'image/webp'],

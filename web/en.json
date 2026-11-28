@@ -1060,5 +1060,10 @@
   "Modello selezionato · Account {0}": "Selected model · Account {0}",
   "Il modello selezionato non è disponibile in questa conversazione.": "The selected model is unavailable in this conversation.",
   "1 modello": "1 model",
-  "1 account abilitato": "1 eligible account"
+  "1 account abilitato": "1 eligible account",
+  "Modelli per task": "Task models",
+  "Assegnato dal planner": "Assigned by planner",
+  "Modelli per task · {0}": "Task models · {0}",
+  "La missione richiede un revisore che possa leggere il workspace. Antigravity è configurato per la chat o lo sviluppo.": "This mission requires a reviewer that can read the workspace. Antigravity is configured for chat or development.",
+  "Imposta il revisore in Agenti": "Set the reviewer in Agents"
 }

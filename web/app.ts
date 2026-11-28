@@ -17,6 +17,7 @@ import { renderAccountRoutingSettings } from './account-routing-settings.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { ConversationHistory } from './conversation-history.ts';
 import { modelChoices } from './model-choices.ts';
+import { taskModelPoolEditor } from './task-model-pool.ts';
 import { modelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { catalogSource } from './catalog-source.ts';
 
@@ -552,7 +553,7 @@ export class ControlRoom {
         for (const c of removed) this.forgetConversation(c);
         const previousRuns = previousUser === data.user.id ? this.data?.runs : undefined;
         this.data = data;
-        if (previousRuns) this.updateDeliveryNotices(previousRuns, data.runs);
+        if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
         if (wasGuest && data.user.id !== 'guest') { this.view = 'control'; this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat'; }
         if (previousUser !== data.user.id && data.user.id !== 'guest') this.restorePosition();
@@ -1236,6 +1237,23 @@ export class ControlRoom {
     return classifyRequest(this.q<HTMLTextAreaElement>('#message-input').value, { mode: selected === 'steer' ? 'auto' : selected as RequestedMode, attachmentCount: this.selectedAttachments.length });
   }
 
+  private needsControlledReviewer(primary: ModelRoute): boolean {
+    if (!this.data?.workbenchFeatures?.isolatedAntigravityText) return false;
+    const reviewer = this.route(this.project?.routes.reviewer || primary.id);
+    const source = this.provider(reviewer?.providerId);
+    if (!reviewer || source?.kind !== 'antigravity') return false;
+    const policy = this.routing;
+    if (policy.strategy === 'pinned') return true;
+    return !this.data.models.some(route => {
+      const provider = this.provider(route.providerId);
+      const account = this.account(route.accountId);
+      if (!provider?.enabled || !account || account.providerId !== provider.id || account.status === 'error') return false;
+      if (!this.usableRoute(route,false,false) || !this.routeCompatible(route)) return false;
+      if (route.capabilities.length && !route.capabilities.includes('chat')) return false;
+      return policy.accountSelection === 'same-model' ? modelIdentity(route,provider) === modelIdentity(reviewer,source) : policy.fallbackRouteIds.includes(route.id);
+    });
+  }
+
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean): { text: string; label: string; action?: () => void } | undefined {
     if (!this.project) return { text: this.t('Crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
     const route = this.route(this.routeId);
@@ -1254,6 +1272,12 @@ export class ControlRoom {
     if (!route || !this.usableRoute(route)) return { text: this.t('Collega un modello per la prima chat. Saluti, aiuto e stato sono già disponibili.'), label: this.t('Collega modello'), action: this.canWrite ? () => this.connectionDialog() : undefined };
     if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
     if (intent.mode === 'mission' && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
+    if (intent.mode === 'mission' && this.needsControlledReviewer(route)) {
+      return {text:this.t('La missione richiede un revisore che possa leggere il workspace. Antigravity è configurato per la chat o lo sviluppo.'),label:this.t('Imposta il revisore in Agenti'),action:() => {
+        this.setView('agents');
+        this.root.querySelector<HTMLSelectElement>('#agent-pick-reviewer')?.focus();
+      }};
+    }
     if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
     const currentProvider = this.provider(route.providerId);
     const familyIsCompatible = this.routing.accountSelection === 'same-model' && currentProvider && this.data?.models.some(other => {
@@ -1318,6 +1342,7 @@ export class ControlRoom {
     const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = this.data?.targets.find(item => item.id === (run.spec?.targetId ?? this.project?.targetId));
     const nodeNames = route?.nodeIds.map(id => this.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
     for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
+    if (task.plannerModel) meta.append(this.el('dt','',this.t('Assegnato dal planner')),this.el('dd','',task.plannerModel.label));
     target.append(meta);
     if (task.routing) {
       const decision = task.routing;
@@ -2110,11 +2135,52 @@ export class ControlRoom {
     }
   }
 
+  private taskPoolChoices(role: 'coder'|'researcher', targetId?: string) {
+    if (!this.data) return [];
+    const local = this.data.targets.some(target => target.id === targetId && target.kind === 'local');
+    const routes = this.data.models.filter(route => {
+      if (!this.usableRoute(route,role === 'coder',false) || this.account(route.accountId)?.status === 'error') return false;
+      const kind = this.provider(route.providerId)?.kind;
+      const native = kind === 'codex' || kind === 'antigravity';
+      if (native) return local && !['','current','default'].includes(route.model.toLowerCase());
+      return route.capabilities.includes('chat') || role === 'researcher' && !route.capabilities.length;
+    });
+    return modelChoices(this.data,routes,()=>true);
+  }
+
+  private editTaskModelPool(project: Project): void {
+    if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
+    const {dialog,body} = this.modal(this.t('Modelli per task'),project.name);
+    const pool = taskModelPoolEditor(this.document,project.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,project.targetId));
+    pool.root.open = true;
+    pool.root.querySelector('summary')!.hidden = true;
+    const form = this.el('form');
+    const save = this.el('button','button primary full',this.t('Salva progetto'));
+    save.type = 'submit';
+    const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
+    form.append(pool.root,error,save); body.append(form);
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      void this.formAction(save,error,async () => {
+        const taskModelPool = pool.changes();
+        if (taskModelPool) {
+          await this.api.request('PATCH',`/api/projects/${encodeURIComponent(project.id)}`,{taskModelPool});
+          await this.refresh();
+        }
+        dialog.close();
+      });
+    });
+    (pool.root.querySelector<HTMLInputElement>('input:enabled') ?? save).focus();
+  }
+
   private renderAgents(page: HTMLElement): void {
     const project = this.project;
     if (!project) { this.projectRequired(page); return; }
     page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), project.name,
       this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book'})));
+    if (this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool) {
+      page.append(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {className:'button small subtle',icon:'settings'}));
+    }
     const grid = this.el('div','agent-roster');
     for (const [role, icon, description] of [
       ['primary','layers','Pianifica il lavoro e coordina la squadra.'],['coder','code','Modifica i file nel workspace autorizzato.'],
@@ -2126,6 +2192,11 @@ export class ControlRoom {
       const model = this.route(project.routes[role]);
       if (model) card.append(this.el('strong','agent-model',model.label));
       else card.append(this.el('span','agent-unassigned',this.t('Nessun modello assegnato')));
+      if (role === 'coder' || role === 'researcher') {
+        const authorized = new Set(project.taskModelPool?.[role]);
+        const listed = this.taskPoolChoices(role,project.targetId).filter(choice => choice.ids.some(id => authorized.has(id))).map(choice => choice.label);
+        if (listed.length) card.append(this.el('p','fine-print',this.t`Modelli per task · ${listed.join(', ')}`));
+      }
       if (this.canConfigureTeam()) {
         const choices = this.data!.models.filter(m => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== 'error' && !m.archived && m.discoveryStatus !== 'missing' && this.usableRoute(m, role === 'coder', role === 'primary') && this.routeCompatible(m) && (role !== 'coder' || ['codex','antigravity'].includes(this.provider(m.providerId)?.kind ?? '') || m.capabilities.includes('tools')));
         const editKey = project.id + ':' + role;
@@ -2440,11 +2511,18 @@ export class ControlRoom {
     if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) { advanced.append(this.el('p', 'field-label', this.t('Verifiche obbligatorie')), recipes, this.field(this.t('Ricetta di rilascio'), deployments)); }
     const members = this.input('text', project?.memberIds.join(', ') ?? '', this.t('ID utenti separati da virgola'));
     if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === 'admin')) advanced.append(this.field(this.t('Membri del progetto'), members, this.t('I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.')));
+    const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ?
+      taskModelPoolEditor(this.document,project?.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,target.value)) : undefined;
+    if (pool) {
+      form.append(pool.root);
+      target.addEventListener('change',pool.refresh);
+    }
     form.append(advanced);
     const submit = this.el('button', 'button primary full', project ? this.t('Salva progetto') : this.t('Crea progetto')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       const routes: Project['routes'] = { primary: primary.value }; for (const [role, input] of Object.entries(roleInputs)) routes[role as keyof Project['routes']] = input.value;
       const value: Record<string, unknown> = { name: name.value.trim(), description: description.value.trim(), routes, routing };
+      const poolChange = pool?.changes(); if (poolChange) value.taskModelPool = poolChange;
       if (this.operator) { value.targetId = target.value; value.workspace = workspace.value.trim(); value.verifyRecipeIds = Array.from(recipes.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value); value.deploymentRecipeId = deployments.value; if (project?.workspaceIsolation !== undefined || isolation.value !== 'shared') value.workspaceIsolation = isolation.value; }
       if (project && this.operator && (project.ownerId === this.data!.user.id || this.data!.user.role === 'admin')) value.memberIds = members.value.split(',').map(item => item.trim()).filter(Boolean);
       const saved = await this.api.request<Project>(project ? 'PATCH' : 'POST', project ? `/api/projects/${encodeURIComponent(project.id)}` : '/api/projects', value);
@@ -2901,25 +2979,42 @@ export class ControlRoom {
     const verified = (run: Run) => run.mode === 'mission' && run.verificationPassed === true &&
       (run.status === 'succeeded' || run.status === 'awaiting_release') && !!run.verification?.outputFiles?.length;
     const notices = this.q('#toasts');
-    for (const notice of notices.querySelectorAll<HTMLElement>('[data-delivery-notice]')) {
-      if (!current.some(run => run.id === notice.dataset.deliveryNotice && verified(run))) notice.remove();
-    }
     const before = new Map(previous.map(run => [run.id, run]));
-    for (const run of current) {
-      if (!verified(run)) continue;
+    const durable = this.data?.pendingDeliveries;
+    const rows = durable ?? current.filter(run => {
+      if (!verified(run)) return false;
       const last = before.get(run.id);
-      if (last ? verified(last) : !this.events.some(event => event.runId === run.id && event.type === 'verification.recorded')) continue;
-      if (Array.from(notices.children).some(notice => (notice as HTMLElement).dataset.deliveryNotice === run.id)) continue;
-      const notice = this.el('div', 'toast delivery-notice');
-      notice.dataset.deliveryNotice = run.id;
-      const project = this.data?.projects.find(project => project.id === run.projectId);
-      notice.append(this.el('strong', '', this.t('Consegna verificata')), this.el('span', '', [project?.name, run.goal].filter(Boolean).join(' · ')));
-      const actions = this.el('div', 'row');
-      actions.append(this.button(this.t('Apri consegna'), () => { notice.remove(); this.openRun(run, 'control'); this.setTeamDrawer(false); this.root.querySelector('.thread-deliveries')?.scrollIntoView?.({block:'nearest'}); }, {className:'button small'}),
-        this.button(this.t('Chiudi'), () => notice.remove(), {className:'text-button small'}));
+      return last ? !verified(last) : this.events.some(event => event.runId === run.id && event.type === 'verification.recorded');
+    }).map(run => ({runId:run.id,projectId:run.projectId,goal:run.goal,digest:run.verification!.digest}));
+    for (const notice of notices.querySelectorAll<HTMLElement>('[data-delivery-notice]')) {
+      const keep = durable ? durable.some(row => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest)
+        : current.some(run => run.id === notice.dataset.deliveryNotice && verified(run));
+      if (!keep) notice.remove();
+    }
+    const epoch = this.identityEpoch;
+    for (const row of rows) {
+      if (Array.from(notices.children).some(el => (el as HTMLElement).dataset.deliveryNotice === row.runId)) continue;
+      const notice = this.el('div','toast delivery-notice');
+      notice.dataset.deliveryNotice = row.runId; notice.dataset.digest = row.digest;
+      const project = this.data?.projects.find(project => project.id === row.projectId);
+      notice.append(this.el('strong','',this.t('Consegna verificata')), this.el('span','',[project?.name,row.goal].filter(Boolean).join(' · ')));
+      const finish = async (open: boolean) => {
+        const run = open && (this.data?.runs.find(run => run.id === row.runId) ??
+          await this.api.request<Run>('GET','/api/runs/' + encodeURIComponent(row.runId)));
+        if (epoch !== this.identityEpoch || this.disposed) return;
+        if (durable) await this.api.request('POST','/api/me/deliveries/' + encodeURIComponent(row.runId) + '/read',{digest:row.digest});
+        if (epoch !== this.identityEpoch || this.disposed) return;
+        notice.remove();
+        if (run) { this.openRun(run,'control'); this.setTeamDrawer(false); this.root.querySelector('.thread-deliveries')?.scrollIntoView?.({ block:'nearest' }); }
+        if (durable) this.scheduleRefresh();
+      };
+      const actions = this.el('div','row');
+      actions.append(this.button(this.t('Apri consegna'), () => finish(true), {className:'button small'}),
+        this.button(this.t('Chiudi'), () => finish(false), {className:'text-button small'}));
       notice.append(actions); notices.append(notice);
     }
   }
+
   private toast(text: string, error = false): void { const toast = this.el('div', `toast ${error ? 'error' : ''}`, text); this.q('#toasts').append(toast); setTimeout(() => toast.remove(), 5500); }
   private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }

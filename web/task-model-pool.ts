@@ -1,0 +1,81 @@
+import type { Project } from '../src/contracts.ts';
+import type { ModelChoice } from './model-choices.ts';
+
+type Pool = NonNullable<Project['taskModelPool']>;
+type Role = 'coder' | 'researcher';
+
+export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, english: boolean, choicesFor: (role: Role) => ModelChoice[]) {
+    const say = (it: string, en: string) => english ? en : it;
+    const root = doc.createElement('details');
+    root.className = 'advanced task-model-pool';
+    const summary = doc.createElement('summary');
+    summary.textContent = say('Modelli per task', 'Task models');
+    const help = doc.createElement('p');
+    help.className = 'fine-print';
+    help.textContent = say(
+        'Per ogni task il planner può scegliere uno dei modelli autorizzati per quel ruolo. Se omette la scelta, viene usato il modello predefinito del ruolo.',
+        'For each task the planner can choose one of the models authorized for that role. If it omits the choice, the role default is used.'
+    );
+    const groups = doc.createElement('div');
+    groups.className = 'task-model-pool-groups';
+    root.append(summary,help,groups);
+    const selected = {coder:new Set(initial?.coder),researcher:new Set(initial?.researcher)};
+    const dirty = new Set<Role>();
+
+    function refresh() {
+        groups.replaceChildren();
+        for (const role of ['coder','researcher'] as const) {
+            const field = doc.createElement('fieldset');
+            field.dataset.taskPoolRole = role;
+            const legend = doc.createElement('legend');
+            legend.textContent = role === 'coder' ? say('Sviluppatore','Developer') : say('Ricercatore','Researcher');
+            const count = doc.createElement('output');
+            count.setAttribute('aria-live','polite');
+            const list = doc.createElement('div');
+            list.className = 'task-model-pool-list';
+            field.append(legend,count,list);
+            const ids = selected[role], represented = new Set<string>();
+            const choices = choicesFor(role);
+            const sync = () => {
+                count.textContent = ids.size + ' / 16';
+                for (const input of list.querySelectorAll('input')) input.disabled = !input.checked && (ids.size >= 16 || input.dataset.withdrawn === 'true');
+            };
+            const add = (title: string, id: string, aliases: string[], withdrawn = false) => {
+                const input = doc.createElement('input');
+                input.type = 'checkbox';
+                input.value = id;
+                input.checked = aliases.some(alias => ids.has(alias));
+                if (withdrawn) input.dataset.withdrawn = 'true';
+                const label = doc.createElement('label');
+                label.append(input,doc.createTextNode(title));
+                list.append(label);
+                input.addEventListener('change', () => {
+                    dirty.add(role);
+                    for (const alias of aliases) ids.delete(alias);
+                    if (input.checked) ids.add(id);
+                    sync();
+                });
+            };
+            for (const choice of choices) {
+                for (const id of choice.ids) represented.add(id);
+                add(choice.label,choice.model.id,choice.ids);
+            }
+            for (const saved of ids) {
+                if (!represented.has(saved)) add(say('Modello precedentemente autorizzato, ora non disponibile','Previously authorized model, now unavailable'),saved,[saved],true);
+            }
+            if (!list.childElementCount) list.textContent = say('Nessun modello compatibile con il target selezionato.','No compatible model for the selected target.');
+            groups.append(field);
+            sync();
+        }
+    }
+    refresh();
+    return {
+        root, refresh,
+        changes(): Pool | undefined {
+            if (!dirty.size) return;
+            const patch: Pool = {};
+            for (const role of dirty) patch[role] = Array.from(selected[role]);
+            return patch;
+        }
+    };
+}

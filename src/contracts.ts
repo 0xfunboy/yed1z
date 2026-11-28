@@ -169,7 +169,14 @@ export interface ModelRoute {
     discoveryStatus?: 'present' | 'missing' | 'unverified';
     enabled: boolean;
 }
+export interface PlannedModel {
+    role: 'coder' | 'researcher';
+    key: string;
+    label: string;
+    requestedRouteId: string;
+}
 export interface Project {
+    taskModelPool?: {coder?: string[]; researcher?: string[]};
     id: string;
     ownerId: string;
     memberIds: string[];
@@ -275,6 +282,7 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string };
 }
 export interface RunSpec {
+    taskModelPool?: Project['taskModelPool'];
     resource?: { machineId: string; path: string };
     capturedAt: string;
     targetId?: string;
@@ -323,6 +331,9 @@ export interface RunWorktree {
     removedAt?: string;
 }
 export interface AgentTask {
+    offeredModels?: PlannedModel[];
+    plannerModel?: PlannedModel;
+    operatorModel?: PlannedModel;
     accountSelection?: 'same-model' | 'pinned';
     id: string;
     runId: string;
@@ -547,8 +558,10 @@ export interface TargetSummary {
         label: string;
     }>;
 }
+export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
-    workbenchFeatures?: { isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    pendingDeliveries?: DeliveryNotice[];
+    workbenchFeatures?: { taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];
