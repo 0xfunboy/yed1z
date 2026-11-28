@@ -134,6 +134,9 @@ node dist/cli.mjs init --name operatore --workspace "$HOME/yed1z-workspaces"
 node dist/server.mjs
 ```
 
+In una nuova installazione la CLI prepara il primo progetto in una sottocartella personale della radice locale. Un’installazione con soli target SSH apre il primo progetto in modalità chat e consente di scegliere il server dalla Control Room. Il comando ripetuto conserva i progetti esistenti. Per invitare i colleghi e condividere un passaggio di lavoro consulta la [guida ai progetti in team](docs/FLUSSO-ORCHESTRATORE.md#lavorare-con-un-collega).
+
+
 Il primo `init` stampa una volta la chiave dell’amministratore. Apri `http://127.0.0.1:8081/` per il monitor o `http://127.0.0.1:8081/control` per entrare nel progetto. La configurazione iniziale usa loopback. Per un’installazione HTTPS configura origine pubblica, cookie e reverse proxy nell’ambiente di destinazione. Le operazioni CLI che aprono lo stato richiedono il coordinator fermo. [Comandi, configurazione e variabili](docs/RIFERIMENTO-CLI.md)
 
 ### Prima chat e prima missione
