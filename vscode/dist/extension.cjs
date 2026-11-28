@@ -376,6 +376,18 @@ var CommandView = class {
         delete account.requestSecret;
         body = account;
       }
+      if ((method === "POST" && endpointPath === "/api/git-profiles" || method === "PATCH" && /^\/api\/git-profiles\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
+        const profile = { ...body };
+        if (profile.requestSecret === true) {
+          const token = await vscode.window.showInputBox({ title: "yed1z \xB7 Token Git", prompt: "La credenziale viene inviata al gateway configurato e non entra nel webview.", password: true, ignoreFocusOut: true, validateInput: (value) => value.length > 16e3 ? "Token troppo lungo." : !value.trim() ? "Inserisci il token o annulla." : null });
+          if (!token?.trim()) throw new Error("Inserimento del token Git annullato.");
+          profile.token = token;
+        } else if (typeof profile.token === "string" && profile.token !== "") {
+          throw new Error("Inserisci il token Git nel campo protetto di VS Code.");
+        }
+        delete profile.requestSecret;
+        body = profile;
+      }
       if (method === "POST" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const response2 = { ...body };
         if (response2.requestCode === true) {

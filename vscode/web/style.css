@@ -4780,6 +4780,11 @@ textarea,
 .model-choice-tag.tag-sota { color:var(--lime); }
 .model-choice-tag.tag-fast { color:var(--cyan); }
 .model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
+.model-choice-footer > .button { margin:.4rem .45rem .2rem 0; max-width:100%; white-space:normal; }
+.model-policy-summary { margin:.15rem 0 .4rem; line-height:1.5; color:var(--muted); }
+.model-choice-footer .routing-editor { min-width:0; }
+.model-choice-footer .routing-editor summary { color:var(--cyan); }
+.routing-estimate p { overflow-wrap:anywhere; }
 .model-choice-footer:empty { display:none; }
 .model-choice-dialog .default-checkbox-label { color:var(--muted); margin:0; display:flex; gap:.45rem; line-height:1.4; }
 .model-choice-dialog .default-checkbox-label input { width:1rem; height:1rem; flex:0 0 1rem; margin:0; }

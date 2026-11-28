@@ -59,7 +59,6 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   for (const node of nodes) {
     const button = create('button', `activity-node ${node.state}`);
     button.type = 'button'; button.dataset.activityNode = node.id;
-    button.setAttribute('aria-label', `${node.label}: ${node.value}. ${node.detail}`);
     const label = create('span', 'activity-node-label', node.label); label.prepend(create('span', 'activity-index', node.index));
     const symbol = create('span', 'activity-glyph', node.glyph); symbol.setAttribute('aria-hidden', 'true');
     const copy = create('span', 'activity-copy'); copy.append(create('strong', '', node.value), create('small', '', node.detail));

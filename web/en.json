@@ -1065,5 +1065,21 @@
   "Assegnato dal planner": "Assigned by planner",
   "Modelli per task · {0}": "Task models · {0}",
   "La missione richiede un revisore che possa leggere il workspace. Antigravity è configurato per la chat o lo sviluppo.": "This mission requires a reviewer that can read the workspace. Antigravity is configured for chat or development.",
-  "Imposta il revisore in Agenti": "Set the reviewer in Agents"
+  "Imposta il revisore in Agenti": "Set the reviewer in Agents",
+  "Mantieni modello e account selezionati": "Keep the selected model and account",
+  "Modelli di questa connessione. La scelta mantiene questo account.": "Models from this connection. Your choice keeps this account.",
+  "Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.": "Change model without losing your work. Your routing rules stay active.",
+  "Modello e account fissi. Nessuna rotazione automatica.": "Fixed model and account. No automatic rotation.",
+  "Stesso modello, account automatico fra quelli autorizzati. Quote e occupazione decidono.": "Same model, automatic choice among authorized accounts. Quotas and occupancy decide.",
+  "Auto · {0} alternative autorizzate · {1}": "Auto · {0} authorized alternatives · {1}",
+  "Applica regole al modello attuale": "Apply rules to the current model",
+  "Regole attive per i prossimi messaggi di questa conversazione.": "Rules active for future messages in this conversation.",
+  "Candidato Git": "Git candidate",
+  "Stima usata per la scelta": "Estimate used for the decision",
+  "Costo stimato": "Estimated cost",
+  "Rotte confrontate": "Compared routes",
+  "Osservazione {0}": "Observed {0}",
+  "Caricamento e generazione stimati: {0}. Coda e strumenti esclusi.": "Estimated loading and generation: {0}. Queue and tools excluded.",
+  "Categoria del catalogo, non una misura di qualità o velocità. Il router usa soltanto le stime esplicite disponibili.": "Catalog category, not a measured quality or speed rating. The router uses only available explicit estimates.",
+  "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all’avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools."
 }

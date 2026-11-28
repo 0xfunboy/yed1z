@@ -62,7 +62,7 @@ export class ConversationHistory {
   private show(button: HTMLButtonElement): void {
     this.hide();
     this.anchor = button;
-    this.hint.textContent = button.getAttribute('aria-label');
+    this.hint.textContent = button.querySelector('strong')?.textContent ?? '';
     button.setAttribute('aria-describedby', this.hint.id);
     this.hint.hidden = false;
     const rect = button.getBoundingClientRect();
@@ -108,13 +108,11 @@ export class ConversationHistory {
       this.rows.set(c.id, item);
       if (item.title.textContent !== c.title) {
         item.title.textContent = c.title;
-        item.open.setAttribute('aria-label', c.title);
         if (this.anchor === item.open) this.show(item.open);
       }
       const meta = detail(c);
       if (item.detail.textContent !== meta) {
         item.detail.textContent = meta;
-        item.open.setAttribute('aria-description', meta);
       }
       const label = optionsLabel(c.title);
       item.options.setAttribute('aria-label', label); item.options.title = label;

@@ -118,7 +118,7 @@ try {
     const conversation = application.store.put<Conversation>('conversation', { id: 'qa-conversation', ownerId: user.id, projectId: project.id, title: 'RC2 · continuità del progetto e consegna',
         createdAt: now(), updatedAt: now(), messages: [
             { id: 'qa-user-message', role: 'user', text: 'Controlliamo la consegna del modulo condiviso senza confondere le release candidate.', createdAt: now(), status: 'complete' },
-            { id: 'qa-assistant-message', role: 'assistant', text: 'Questa è una **fixture di interfaccia**. Nessun test sul cluster è dichiarato.\n\n```text\nartifactDigest: sha256:' + '0123456789abcdef'.repeat(8) + '\n```', createdAt: now(), status: 'complete', source: 'service' }
+            { id: 'qa-assistant-message', role: 'assistant', text: 'Questa è una **fixture di interfaccia**. Nessun test sul cluster è dichiarato.\n\n```text\nartifactDigest: sha256:' + '0123456789abcdef'.repeat(8) + '\n```', createdAt: now(), status: 'complete', source: 'service', actions:[{title:'Azione di esempio per QA',detail:'Output sintetico, nessun comando eseguito.',status:'completed'}] }
         ] });
     application.store.transaction(() => {
         for (let index = 0; index < 205; index++) {
@@ -168,6 +168,34 @@ try {
         assert.equal(modelCalls, 0);
         return { intent: run.intent, status: run.status, modelCalls };
     });
+    await check('stream-preserves-earlier-reading-and-focus',async()=>{
+        const stored=application!.store.require<Conversation>('conversation',conversation.id);
+        stored.messages.push({id:'qa-streamed-message',role:'assistant',text:'Stream fixture:',createdAt:now(),status:'streaming'});
+        application!.store.put('conversation',stored);
+        application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});
+        await page.locator('[data-message-id="qa-streamed-message"]').waitFor();
+        const old=page.locator('[data-message-id="qa-assistant-message"]');
+        const handle=await old.elementHandle();
+        await old.locator('details summary').click();
+        await old.locator('details summary').focus();
+        const selected=await old.evaluate((node:HTMLElement)=>{
+            const text=node.querySelector('.message-body p')!.firstChild!;
+            const range=document.createRange();range.selectNodeContents(text);const selection=window.getSelection()!;selection.removeAllRanges();selection.addRange(range);return selection.toString();
+        });
+        let text='Stream fixture:';
+        for(let i=0;i<20;i++){
+            const delta=' '+i;
+            application!.store.emit({ownerId:user.id,projectId:project.id,type:'message.delta',data:{messageId:'qa-streamed-message',delta,offset:text.length}});text+=delta;
+        }
+        await page.waitForFunction((expected:string)=>document.querySelector('[data-message-id="qa-streamed-message"] .message-body')?.textContent?.includes(expected),text);
+        assert.equal(await old.evaluate((node:HTMLElement,previous:HTMLElement)=>node===previous,handle),true);
+        assert.equal(await old.locator('details').evaluate((node:HTMLDetailsElement)=>node.open),true);
+        assert.equal(await old.locator('summary').evaluate((node:HTMLElement)=>node===document.activeElement),true);
+        assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),selected);
+        stored.messages.at(-1)!.text=text;stored.messages.at(-1)!.status='complete';application!.store.put('conversation',stored);
+        application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});
+        return {deltaEvents:20,earlierTurnKeptMounted:true,expandedActionsPreserved:true,focusPreserved:true,textSelectionPreserved:true};
+    });
     for (const width of [1366, 390, 320, 480]) {
         await page.setViewportSize({ width, height: width >= 1000 ? 900 : 844 });
         await navigate(page, 'control');
@@ -180,6 +208,23 @@ try {
                 assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `${selector} outside viewport`);
             }
             return result;
+        });
+        await check(`picker-routing-${width}`,async()=>{
+            await page.locator('#model-picker').click();
+            const dialog=page.locator('.model-choice-dialog');
+            await dialog.locator('.routing-editor summary').click();
+            const behavior=dialog.getByLabel('Instradamento quando il modello è occupato');
+            await behavior.selectOption('pinned');
+            assert.ok((await dialog.locator('.model-policy-summary').innerText()).includes('Nessuna rotazione'));
+            await behavior.selectOption('auto');
+            await dialog.getByLabel('Fra le rotte libere').selectOption('least-cost');
+            await dialog.locator('.fallback-choices input').first().check();
+            assert.ok((await dialog.locator('.model-policy-summary').innerText()).includes('Costo stimato minore'));
+            await layout(page,`picker-routing-${width}`);
+            assert.equal(await dialog.getByRole('button',{name:'Collega un account',exact:true}).isVisible(),true);
+            await dialog.getByRole('button',{name:'Applica regole al modello attuale',exact:true}).click();
+            await dialog.waitFor({state:'detached'});
+            return {fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             await page.locator('#quick-connect').focus(); await page.keyboard.press('Enter');
@@ -270,7 +315,8 @@ try {
     if (process.env.YED1Z_AXE_SCRIPT) {
         // Optional developer audit against synthetic data. Distribute a report without adding an accessibility scanner to the app.
         await page.evaluate(await readFile(process.env.YED1Z_AXE_SCRIPT,'utf8'));
-        const audit = [];
+        const audit: Array<{view:string;width:number;theme:string;engine:string;passed:number;manual:string[];
+            issues:Array<{rule:string;impact:string|null;help:string;nodes:unknown[]}>}> = [];
         for (const [width,theme] of [[1366,'light'],[390,'dark']] as const) {
             await page.setViewportSize({width,height:900});
             await appearance(page,theme);
@@ -285,7 +331,14 @@ try {
                 audit.push({view,width,theme,...result});
             }
         }
+        await mkdir(path.dirname(reportFile),{recursive:true});
         await writeFile(reportFile.replace(/\.json$/,'.accessibility.json'),JSON.stringify(audit,null,2));
+        await check('accessibility-automatic-rules',async()=>{
+            const violations=audit.flatMap(result=>result.issues.map(issue=>({view:result.view,width:result.width,...issue})));
+            assert.equal(violations.length,0,JSON.stringify(violations));
+            return {engine:audit[0]?.engine,viewports:2,viewsPerViewport:11,violations:0,
+                manualRules:[...new Set(audit.flatMap(result=>result.manual))]};
+        });
     }
     await check('reduced-motion-overrides-animation-preference', async () => {
         await appearance(page, 'dark', 'on');

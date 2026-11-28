@@ -1080,7 +1080,23 @@
     "Assegnato dal planner": "Assigned by planner",
     "Modelli per task \xB7 {0}": "Task models \xB7 {0}",
     "La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo.": "This mission requires a reviewer that can read the workspace. Antigravity is configured for chat or development.",
-    "Imposta il revisore in Agenti": "Set the reviewer in Agents"
+    "Imposta il revisore in Agenti": "Set the reviewer in Agents",
+    "Mantieni modello e account selezionati": "Keep the selected model and account",
+    "Modelli di questa connessione. La scelta mantiene questo account.": "Models from this connection. Your choice keeps this account.",
+    "Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.": "Change model without losing your work. Your routing rules stay active.",
+    "Modello e account fissi. Nessuna rotazione automatica.": "Fixed model and account. No automatic rotation.",
+    "Stesso modello, account automatico fra quelli autorizzati. Quote e occupazione decidono.": "Same model, automatic choice among authorized accounts. Quotas and occupancy decide.",
+    "Auto \xB7 {0} alternative autorizzate \xB7 {1}": "Auto \xB7 {0} authorized alternatives \xB7 {1}",
+    "Applica regole al modello attuale": "Apply rules to the current model",
+    "Regole attive per i prossimi messaggi di questa conversazione.": "Rules active for future messages in this conversation.",
+    "Candidato Git": "Git candidate",
+    "Stima usata per la scelta": "Estimate used for the decision",
+    "Costo stimato": "Estimated cost",
+    "Rotte confrontate": "Compared routes",
+    "Osservazione {0}": "Observed {0}",
+    "Caricamento e generazione stimati: {0}. Coda e strumenti esclusi.": "Estimated loading and generation: {0}. Queue and tools excluded.",
+    "Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.": "Catalog category, not a measured quality or speed rating. The router uses only available explicit estimates.",
+    "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools."
   };
 
   // web/language.ts
@@ -1531,7 +1547,6 @@
       const button = create("button", `activity-node ${node.state}`);
       button.type = "button";
       button.dataset.activityNode = node.id;
-      button.setAttribute("aria-label", `${node.label}: ${node.value}. ${node.detail}`);
       const label = create("span", "activity-node-label", node.label);
       label.prepend(create("span", "activity-index", node.index));
       const symbol = create("span", "activity-glyph", node.glyph);
@@ -2303,12 +2318,13 @@
       destination: "connections",
       action: c("Controlla account e accesso", "Review accounts and access"),
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
-      summary: c("La chat sceglie il modello. Il coordinator assegna un profilo autorizzato fra quelli disponibili. Le impostazioni del progetto permettono di autorizzare alternative.", "Choose the model in chat. The coordinator assigns an eligible account. Project settings can authorize additional alternatives."),
+      summary: c("La chat sceglie il modello. Il coordinator assegna un profilo autorizzato fra quelli disponibili. Il picker conserva le regole e permette di autorizzare alternative per la finestra corrente.", "Choose the model in chat. The coordinator assigns an eligible account. The picker preserves routing rules and lets you authorize alternatives for the current window."),
       steps: [
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0, riserva minima e una stima percentuale con scadenza. Un limite del provider resta vincolante.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. With Edit rule the owner can set a priority, minimum reserve and an expiring percentage estimate. Provider limits still apply."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
-        c("Apri il percorso della missione per leggere la scelta effettiva, l\u2019account e l\u2019attesa. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open the mission journey to see the actual route, account and wait. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
+        c("Nel picker apri Se il modello \xE8 occupato: scegli account fisso, stesso modello con account automatici oppure alternative autorizzate. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "In the picker open When the model is busy: choose a fixed account, the same model with automatic accounts, or authorized alternatives. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
+        c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
       check: c("Una quota ignota indica assenza di una misura. L\u2019accesso a un progetto e la delega a un account di inferenza si gestiscono separatamente.", "An unknown quota means a measurement is missing. Project membership and access to an inference account have separate settings.")
     },
@@ -3035,22 +3051,24 @@
       if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
       const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
       if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
-      const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
-      if (liveCounts && (fresh || !!quota.resetAt)) {
-        if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
-        if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
-      }
+      const counters = [
+        { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
+        { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
+        { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
+      ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
+      for (const counter of counters)
+        if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
       if (fresh) {
         if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
-        if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
-          return amount(quota.remainingRequests, "requests", "observed");
-        if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
-          return amount(quota.remainingTokens, "tokens", "observed");
+        const requests = counters.find((counter) => counter.unit === "requests");
+        if (requests) return amount(requests.remaining, "requests", "observed");
+        const tokens = counters.filter((counter) => counter.unit === "tokens");
+        if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
       }
     }
     if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
     const estimate = route.accountRouting?.estimate;
-    if (estimate && Date.parse(estimate.validUntil) > at)
+    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
       return amount(estimate.remainingPercent, "percent", "manual");
     return { source: "unknown", blocked: false };
   }
@@ -3299,6 +3317,24 @@
       const details = el("details");
       details.append(el("summary", profile ? t("Modifica o rimuovi il profilo", "Edit or remove profile") : t("Aggiungi un account Git", "Add Git account")));
       const form = el("form", void 0, "git-profile-form"), label = field(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field(t("Username Git", "Git username"), "text", profile?.username), password = field(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale (opzionale per lettura pubblica)", "Personal access token (optional for public reads)"), "password");
+      const credential = el("select"), credentialLabel = el("label");
+      const modes = profile ? [["keep", t("Conserva la credenziale attuale", "Keep current credential")], ["replace", t("Imposta un nuovo token", "Set a new token")], ["remove", t("Rimuovi il token salvato", "Remove saved token")]] : [["replace", t("Usa un token personale", "Use a personal access token")], ["public", t("Senza token \xB7 repository pubblici", "No token \xB7 public repositories")]];
+      for (const [value, text] of modes) {
+        const option = el("option", text);
+        option.value = value;
+        credential.append(option);
+      }
+      credentialLabel.append(el("span", t("Credenziale Git", "Git credential")), credential);
+      const nativeHint = message(t("VS Code chieder\xE0 il token in un campo protetto. Il pannello non riceve la credenziale.", "VS Code will ask for the token in a protected input. The panel does not receive the credential."));
+      const syncCredential = () => {
+        password.wrap.hidden = api.native || credential.value !== "replace";
+        password.input.disabled = password.wrap.hidden;
+        password.input.required = !api.native && credential.value === "replace";
+        nativeHint.hidden = !api.native || credential.value !== "replace";
+        if (credential.value !== "replace") password.input.value = "";
+      };
+      credential.addEventListener("change", syncCredential);
+      syncCredential();
       const origin = el("select");
       for (const value of state.origins) {
         const option = el("option", value);
@@ -3320,13 +3356,19 @@
         if (save.disabled) return;
         save.disabled = true;
         feedback.textContent = "";
+        const token = password.input.value;
+        password.input.value = "";
         try {
           const data = await api.request(
             profile ? "PATCH" : "POST",
             profile ? "/api/git-profiles/" + profile.id : "/api/git-profiles",
-            { label: label.input.value, username: username.input.value, origin: origin.value, ...password.input.value ? { token: password.input.value } : {} }
+            {
+              label: label.input.value,
+              username: username.input.value,
+              origin: origin.value,
+              ...credential.value === "remove" ? { token: "" } : credential.value === "replace" ? api.native ? { requestSecret: true } : { token } : {}
+            }
           );
-          password.input.value = "";
           if (!profile) await api.request("POST", path + "/profile", { profileId: data.id });
           observation = void 0;
           await load();
@@ -3337,7 +3379,7 @@
           save.disabled = false;
         }
       });
-      form.append(label.wrap, host, username.wrap, password.wrap, save);
+      form.append(label.wrap, host, username.wrap, credentialLabel, ...!api.native ? [password.wrap] : [], nativeHint, save);
       details.append(form);
       if (profile) {
         const remove = button(t("Rimuovi questo profilo", "Remove this profile"), () => {
@@ -3545,7 +3587,7 @@
     show(button) {
       this.hide();
       this.anchor = button;
-      this.hint.textContent = button.getAttribute("aria-label");
+      this.hint.textContent = button.querySelector("strong")?.textContent ?? "";
       button.setAttribute("aria-describedby", this.hint.id);
       this.hint.hidden = false;
       const rect = button.getBoundingClientRect();
@@ -3609,13 +3651,11 @@
         this.rows.set(c2.id, item);
         if (item.title.textContent !== c2.title) {
           item.title.textContent = c2.title;
-          item.open.setAttribute("aria-label", c2.title);
           if (this.anchor === item.open) this.show(item.open);
         }
         const meta = detail(c2);
         if (item.detail.textContent !== meta) {
           item.detail.textContent = meta;
-          item.open.setAttribute("aria-description", meta);
         }
         const label = optionsLabel(c2.title);
         item.options.setAttribute("aria-label", label);
@@ -4398,6 +4438,7 @@
     identityEpoch = 0;
     conversationHistory;
     renderedConversationId = "";
+    renderedMessages = /* @__PURE__ */ new Map();
     constructor(root, api) {
       this.root = root;
       this.api = api;
@@ -4566,7 +4607,7 @@
       const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "chip", manual: "info" };
       for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
       this.q("#model-picker").append(this.icon("down"));
-      this.q("#quick-connect").setAttribute("aria-label", this.t("Collega un modello"));
+      this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
       this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
       this.q("#show-team").setAttribute("aria-label", this.t("Apri squadra"));
       this.q("#show-team").setAttribute("aria-controls", "agent-drawer");
@@ -4880,7 +4921,7 @@
       this.updateShellLanguage();
       const button = this.q("#language-switch");
       button.title = language === "en" ? "Passa all\u2019italiano" : "Switch to English";
-      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-description", button.title);
       this.updateThemeButton();
       this.render();
       if (this.loginDialog?.open) {
@@ -5004,7 +5045,7 @@
     routingEditor(initial, onChange) {
       const wrapper = this.el("details", "routing-editor advanced");
       wrapper.append(this.el("summary", "", this.t("Se il modello \xE8 occupato")));
-      const strategy = this.select([{ value: "same-model", label: this.t("Conserva il modello e scegli l\u2019account automaticamente") }, { value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Attendi il modello selezionato") }], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
+      const strategy = this.select([{ value: "same-model", label: this.t("Conserva il modello e scegli l\u2019account automaticamente") }, { value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Mantieni modello e account selezionati") }], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
       strategy.setAttribute("aria-label", this.t("Instradamento quando il modello \xE8 occupato"));
       wrapper.append(this.field(this.t("Comportamento"), strategy));
       const optimization = this.select([{ value: "ordered", label: this.t("Ordine delle alternative") }, { value: "least-cost", label: this.t("Costo stimato minore") }, { value: "fastest", label: this.t("Caricamento e generazione pi\xF9 rapidi") }], initial.optimization ?? "ordered");
@@ -5013,7 +5054,7 @@
       quality.max = "10";
       quality.step = "1";
       wrapper.append(this.field(this.t("Fra le rotte libere"), optimization, this.t("Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l\u2019ordine.")), this.field(this.t("Livello minimo del modello, 0\u201310"), quality, this.t("Livello assegnato dall\u2019operatore. Non viene dedotto dal nome del modello.")));
-      const wait = this.input("number", initial.maxWaitMs === void 0 ? "" : String(initial.maxWaitMs / 1e3), this.t("Automatico"));
+      const wait = this.input("number", initial.maxWaitMs == null ? "" : String(initial.maxWaitMs / 1e3), this.t("Automatico"));
       wait.min = "0";
       wait.max = "120";
       wait.step = "0.001";
@@ -5033,8 +5074,9 @@
         choices.hidden = strategy.value !== "auto";
         optimization.disabled = strategy.value !== "auto";
         if (!wait.validity.valid || !quality.validity.valid) return;
-        onChange({ ...initial, optimization: optimization.value, minimumQualityTier: quality.value ? quality.valueAsNumber : void 0, strategy: strategy.value === "pinned" ? "pinned" : "auto", accountSelection: strategy.value === "same-model" ? "same-model" : void 0, fallbackRouteIds: strategy.value === "same-model" ? [] : Array.from(choices.querySelectorAll("input:checked")).map((input) => input.value), ...wait.value === "" ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1e3) } });
+        onChange({ ...initial, optimization: optimization.value, minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: strategy.value === "pinned" ? "pinned" : "auto", accountSelection: strategy.value === "same-model" ? "same-model" : void 0, fallbackRouteIds: strategy.value === "same-model" ? [] : Array.from(choices.querySelectorAll("input:checked")).map((input) => input.value), maxWaitMs: wait.value === "" ? null : Math.round(wait.valueAsNumber * 1e3) });
       };
+      optimization.disabled = strategy.value !== "auto";
       optimization.addEventListener("change", update);
       quality.addEventListener("input", update);
       strategy.addEventListener("change", update);
@@ -5790,7 +5832,12 @@
       const changed = this.renderedConversationId !== this.conversationId;
       const scrollAtBottom = changed || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
-      messages2.replaceChildren();
+      const previousScrollTop = messages2.scrollTop;
+      const viewportTop = messages2.getBoundingClientRect().top;
+      const anchor = Array.from(messages2.querySelectorAll("[data-message-id]")).find((node) => node.getBoundingClientRect().bottom > viewportTop);
+      const anchorTop = anchor?.getBoundingClientRect().top;
+      if (changed) this.renderedMessages.clear();
+      const next = [];
       const conversation = this.conversation;
       this.q("#conversation-subtitle").textContent = conversation?.title ?? this.t("Nuova conversazione");
       this.q("#branch-thread").hidden = !conversation?.messages.length || !this.canWrite;
@@ -5798,12 +5845,12 @@
       const people = this.q("#add-developer");
       people.hidden = !this.project || !this.data?.workbenchFeatures?.projectDevelopers;
       people.textContent = this.managesProject ? this.english ? "Add developer" : "Aggiungi developer" : this.english ? "Project team" : "Team del progetto";
-      if (conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney) messages2.append(
+      if (conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney) next.push(
         this.button(this.english ? "Open shared project discussion" : "Apri discussione condivisa del progetto", () => this.openProjectJourney(conversation.journeySourceThreadId), { className: "text-button branch-origin", icon: "people" })
       );
       if (conversation?.branch) {
         const parent = this.data?.conversations.find((item) => item.id === conversation.branch?.conversationId);
-        if (parent) messages2.append(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
+        if (parent) next.push(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
           const index = parent.messages.findIndex((message) => message.id === conversation.branch?.messageId);
           this.messageLimit = Math.max(80, parent.messages.length - index);
           this.selectConversation(parent);
@@ -5836,26 +5883,62 @@
         }
         welcome.append(starters);
         if (!this.project) welcome.append(this.button(this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
-        messages2.append(welcome);
+        next.push(welcome);
       } else {
-        if (conversation.messages.length > this.messageLimit) messages2.append(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
+        if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
           this.messageLimit += 80;
           this.renderMessages();
         }, { className: "history-more" }));
-        for (const message of conversation.messages.slice(-this.messageLimit)) messages2.append(this.messageElement(message));
-        this.appendThreadDeliveries(messages2, conversation, changed);
+        for (const message of conversation.messages.slice(-this.messageLimit)) {
+          const route = this.route(message.routeId), run = this.data?.runs.find((item) => item.id === message.runId);
+          const key = JSON.stringify([
+            message,
+            this.document.documentElement.lang,
+            this.data?.user.name,
+            this.canWrite,
+            this.data?.workbenchFeatures?.projectJourney,
+            route?.label,
+            this.account(route?.accountId)?.label,
+            run?.mode,
+            run?.status,
+            message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
+          ]);
+          let rendered = this.renderedMessages.get(message.id);
+          if (!rendered || rendered.key !== key) {
+            rendered = { key, element: this.messageElement(message) };
+            this.renderedMessages.set(message.id, rendered);
+          }
+          next.push(rendered.element);
+        }
+        const deliveries = !changed && messages2.querySelector(".thread-deliveries");
+        if (deliveries) next.push(deliveries);
       }
+      const retained = new Set(next);
+      for (const child of Array.from(messages2.children)) if (!retained.has(child)) child.remove();
+      let cursor = messages2.firstElementChild;
+      for (const child of next) {
+        if (child !== cursor) messages2.insertBefore(child, cursor);
+        cursor = child.nextElementSibling;
+      }
+      for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
+      if (conversation?.messages.length) this.appendThreadDeliveries(messages2, conversation, changed);
       if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
+      else if (anchor?.isConnected && anchorTop !== void 0) messages2.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
+      else messages2.scrollTop = previousScrollTop;
     }
     appendThreadDeliveries(messages2, conversation, changed) {
       if (!this.data || this.data.user.id === "guest") return;
       if (changed) this.deliveriesExpanded = false;
+      const artifacts = this.data.artifacts.filter((file) => file.projectId === conversation.projectId);
+      const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map((file) => file.id)]);
+      const previous = messages2.querySelector(".thread-deliveries");
+      if (!changed && previous && previous.dataset.language === this.document.documentElement.lang && this.deliveryState?.key === key) return;
+      previous?.remove();
       const panel = this.el("section", "thread-deliveries");
+      panel.dataset.language = this.document.documentElement.lang;
       panel.hidden = true;
       panel.setAttribute("aria-label", this.t("File consegnati"));
       messages2.append(panel);
-      const artifacts = this.data.artifacts.filter((file) => file.projectId === conversation.projectId);
-      const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map((file) => file.id)]);
       if (this.deliveryState?.key === key) {
         this.showThreadDeliveries(panel, this.deliveryState);
         return;
@@ -6006,7 +6089,7 @@
         if (run) {
           const row = this.el("div", "response-metrics");
           const label = run.mode === "chat" && run.status === "succeeded" ? this.t("Risposta ricevuta") : `${run.mode === "mission" ? this.t("Squadra") : this.t("Attivit\xE0")} \xB7 ${this.labels[run.status]}`;
-          row.append(this.button(label, () => this.openRun(run, "control"), { className: "context-chip", icon: "people" }));
+          row.append(this.button(label, () => this.openRun(this.data?.runs.find((item) => item.id === run.id) ?? run, "control"), { className: "context-chip", icon: "people" }));
           article.append(row);
         }
       }
@@ -6250,13 +6333,33 @@
       const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
       const targetConfig = this.data?.targets.find((item) => item.id === (run.spec?.targetId ?? this.project?.targetId));
       const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
-      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
+      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.worktree?.workspace ?? run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
+      if (run.mode === "mission") meta.append(this.el("dt", "", this.t("Missione")), this.el("dd", "", run.id));
+      if (run.worktree) {
+        meta.append(this.el("dt", "", "Base Git"), this.el("dd", "", run.worktree.baseCommit.slice(0, 12)));
+        if (run.worktree.candidateCommit) meta.append(this.el("dt", "", this.t("Candidato Git")), this.el("dd", "", run.worktree.candidateCommit.slice(0, 12)));
+      }
       if (task.plannerModel) meta.append(this.el("dt", "", this.t("Assegnato dal planner")), this.el("dd", "", task.plannerModel.label));
       target.append(meta);
       if (task.routing) {
         const decision = task.routing;
         const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato");
         target.append(this.el("p", "routing-decision", this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1e3, " s")}`));
+      }
+      if (task.routing?.estimate) {
+        const estimate = task.routing.estimate;
+        const detail = this.el("details", "routing-estimate advanced");
+        detail.append(
+          this.el("summary", "", this.t("Stima usata per la scelta")),
+          this.el(
+            "p",
+            "fine-print",
+            `${this.t("Costo stimato")}: ${estimate.cost.toLocaleString(this.document.documentElement.lang, { maximumFractionDigits: 6 })} ${estimate.currency} \xB7 ${this.formatNumber(estimate.inputTokens)} in / ${this.formatNumber(estimate.outputTokens)} out \xB7 ${this.t("Rotte confrontate")}: ${estimate.candidatesCompared}`
+          ),
+          this.el("p", "fine-print", this.t`Osservazione ${this.dateTime(estimate.observedAt)}`)
+        );
+        if (estimate.serviceMs !== void 0) detail.append(this.el("p", "fine-print", this.t`Caricamento e generazione stimati: ${this.value(estimate.serviceMs / 1e3, " s")}. Coda e strumenti esclusi.`));
+        target.append(detail);
       }
       if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
       const individualControl = !historical && this.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
@@ -8107,8 +8210,10 @@
       dialog.append(header, body);
       this.root.append(dialog);
       dialog.addEventListener("close", () => {
+        const focused = this.document.activeElement;
+        const needsRestore = !focused || focused === this.document.body || focused === this.document.documentElement || dialog.contains(focused);
         dialog.remove();
-        if (active?.isConnected) active.focus();
+        if (needsRestore && active?.isConnected && !this.root.querySelector("dialog[open]")) active.focus();
       });
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
@@ -8190,6 +8295,7 @@
       this.conversationHistory.clear();
       this.identityEpoch++;
       this.deliveryState = void 0;
+      this.renderedMessages.clear();
       this.draftSync?.dispose();
       this.draftSync = void 0;
       this.draftConflicts.clear();
@@ -8410,7 +8516,7 @@
     modelDialog(task, accountId, providerFilter) {
       const { dialog, body } = this.modal(
         task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
-        accountId ? this.t("Modelli di questa connessione.") : this.t("Il coordinator sceglie un account autorizzato per il modello selezionato."),
+        accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : task ? this.t("Il coordinator sceglie un account autorizzato per il modello selezionato.") : this.t("Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive."),
         "model-choice-dialog"
       );
       const searchWrap = this.el("div", "model-search");
@@ -8419,6 +8525,19 @@
       searchWrap.append(search);
       const list = this.el("div", "model-options");
       const footer = this.el("div", "model-choice-footer");
+      let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...this.routing, fallbackRouteIds: [...this.routing.fallbackRouteIds] };
+      const policySummary = this.el("p", "fine-print model-policy-summary");
+      const describePolicy = () => {
+        policySummary.textContent = pendingPolicy.strategy === "pinned" ? this.t("Modello e account fissi. Nessuna rotazione automatica.") : pendingPolicy.accountSelection === "same-model" ? this.t("Stesso modello, account automatico fra quelli autorizzati. Quote e occupazione decidono.") : this.t`Auto · ${pendingPolicy.fallbackRouteIds.length} alternative autorizzate · ${pendingPolicy.optimization === "least-cost" ? this.t("Costo stimato minore") : pendingPolicy.optimization === "fastest" ? this.t("Caricamento e generazione pi\xF9 rapidi") : this.t("Ordine delle alternative")}`;
+      };
+      describePolicy();
+      if (!task) {
+        footer.append(policySummary);
+        if (!accountId) footer.append(this.routingEditor(pendingPolicy, (policy) => {
+          pendingPolicy = policy;
+          describePolicy();
+        }));
+      }
       const defaultCheck = this.input("checkbox");
       defaultCheck.id = "make-default-orchestrator";
       if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
@@ -8458,6 +8577,7 @@
           const tags = this.el("span", "model-choice-tags");
           for (const tag of choice.tags) {
             const chip = this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag);
+            if (tag === "SOTA" || tag === "FAST") chip.title = this.t("Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.");
             tags.append(chip);
           }
           const head = this.el("span", "model-choice-head");
@@ -8486,15 +8606,16 @@
           }
           option.addEventListener("click", () => {
             if (option.disabled) return;
+            if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
             void this.formAction(option, error, async () => {
               const pinned = Boolean(accountId);
-              const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+              const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
               if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {} });
               else {
                 if (defaultCheck.checked && this.project && this.canWrite) {
-                  await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
-                  this.project.routes.primary = model.id;
-                  this.project.routing = policy;
+                  const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
+                  this.project.routes.primary = saved.routes.primary;
+                  this.project.routing = saved.routing;
                 }
                 this.routeId = model.id;
                 this.routingOverrides.set(this.routingKey, policy);
@@ -8518,6 +8639,19 @@
       dialog.addEventListener("close", () => {
         if (this.modelPickerRender === render) this.modelPickerRender = void 0;
       }, { once: true });
+      if (!task && !accountId) footer.append(this.button(this.t("Applica regole al modello attuale"), () => {
+        if (!this.route(this.routeId)) return;
+        if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
+        this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
+        this.saveDraft();
+        dialog.close();
+        this.updateComposer();
+        this.toast(this.t("Regole attive per i prossimi messaggi di questa conversazione."));
+      }, { className: "button small subtle", disabled: !this.route(this.routeId) }));
+      if (this.canWrite) footer.append(this.button(this.t("Collega un account"), () => {
+        dialog.close();
+        this.connectionDialog();
+      }, { className: "button small subtle", icon: "plug" }));
       if (providerFilter) footer.append(this.button(this.t("Tutti i modelli"), () => {
         dialog.close();
         this.modelDialog();
@@ -8562,7 +8696,7 @@
       drawHealth(this.data?.connectionHealth?.find((item) => item.routeId === model.id));
       body.append(health);
       const provider = this.provider(model.providerId), native = provider && ["codex", "antigravity"].includes(provider.kind);
-      if (native) body.append(this.info(provider?.kind === "antigravity" ? this.t("Antigravity \xE8 disponibile per attivit\xE0 con scrittura autorizzata. La sola lettura non \xE8 garantita: questa rotta non viene usata per chat, planner o reviewer.") : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
+      if (native) body.append(this.info(provider?.kind === "antigravity" ? this.data?.workbenchFeatures?.isolatedAntigravityText ? this.t("Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.") : this.t("Antigravity \xE8 disponibile per attivit\xE0 con scrittura autorizzata. La sola lettura non \xE8 garantita: questa rotta non viene usata per chat, planner o reviewer.") : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
       else if (this.canWrite && model.capabilities.includes("chat")) {
         const probes = this.el("div", "row");
         for (const [tools, label2] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {
@@ -9449,6 +9583,7 @@
     }
     dispose() {
       this.disposed = true;
+      this.renderedMessages.clear();
       this.clearTeamJourney();
       this.conversationHistory.dispose();
       this.draftSync?.dispose();

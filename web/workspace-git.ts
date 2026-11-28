@@ -37,6 +37,16 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const form=el('form',undefined,'git-profile-form'), label=field(t('Nome del profilo','Profile name'),'text',profile?.label),
             username=field(t('Username Git','Git username'),'text',profile?.username),
             password=field(profile?.hasCredential ? t('Sostituisci il token','Replace token') : t('Token personale (opzionale per lettura pubblica)','Personal access token (optional for public reads)'),'password');
+        // Native credentials are collected by the extension host, never by its webview.
+        const credential=el('select'),credentialLabel=el('label');
+        const modes=profile
+            ? [['keep',t('Conserva la credenziale attuale','Keep current credential')],['replace',t('Imposta un nuovo token','Set a new token')],['remove',t('Rimuovi il token salvato','Remove saved token')]]
+            : [['replace',t('Usa un token personale','Use a personal access token')],['public',t('Senza token · repository pubblici','No token · public repositories')]];
+        for(const [value,text] of modes){const option=el('option',text);option.value=value!;credential.append(option);}
+        credentialLabel.append(el('span',t('Credenziale Git','Git credential')),credential);
+        const nativeHint=message(t('VS Code chiederà il token in un campo protetto. Il pannello non riceve la credenziale.','VS Code will ask for the token in a protected input. The panel does not receive the credential.'));
+        const syncCredential=()=>{password.wrap.hidden=api.native||credential.value!=='replace';password.input.disabled=password.wrap.hidden;password.input.required=!api.native&&credential.value==='replace';nativeHint.hidden=!api.native||credential.value!=='replace';if(credential.value!=='replace')password.input.value='';};
+        credential.addEventListener('change',syncCredential);syncCredential();
         const origin=el('select');for (const value of state!.origins) {const option=el('option',value);option.value=value;origin.append(option);}
         if(profile){origin.value=profile.origin;origin.disabled=true;}
         const host=el('label');host.append(el('span',t('Servizio Git','Git service')),origin);
@@ -44,15 +54,17 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const save=el('button',t('Salva profilo','Save profile'),'primary');save.type='submit';
         form.addEventListener('submit',async e=>{
             e.preventDefault();if(save.disabled)return;save.disabled=true;feedback.textContent='';
+            const token=password.input.value;
+            password.input.value='';
             try{
                 const data=await api.request<GitProfile>(profile?'PATCH':'POST',profile?'/api/git-profiles/'+profile.id:'/api/git-profiles',
-                    {label:label.input.value,username:username.input.value,origin:origin.value,...(password.input.value?{token:password.input.value}:{})});
-                password.input.value='';
+                    {label:label.input.value,username:username.input.value,origin:origin.value,
+                        ...(credential.value==='remove'?{token:''}:credential.value==='replace'?api.native?{requestSecret:true}:{token}:{})});
                 if(!profile)await api.request('POST',path+'/profile',{profileId:data.id});
                 observation=undefined;await load();feedback.textContent=t('Profilo Git salvato.','Git profile saved.');
             }catch(error){feedback.textContent=error instanceof Error?error.message:t('Errore profilo.','Profile error.');}finally{save.disabled=false;}
         });
-        form.append(label.wrap,host,username.wrap,password.wrap,save);details.append(form);
+        form.append(label.wrap,host,username.wrap,credentialLabel,...(!api.native?[password.wrap]:[]),nativeHint,save);details.append(form);
         if(profile){
             const remove=button(t('Rimuovi questo profilo','Remove this profile'),()=>{
                 const confirm=button(t('Conferma rimozione','Confirm removal'),async()=>{await api.request('DELETE','/api/git-profiles/'+profile.id);observation=undefined;await load();});

@@ -14,7 +14,10 @@ import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/con
 import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 import type { LifecycleOperation } from '../src/lifecycle-journal.ts';
-import type { RequestedMode, RoutingPreferences } from '../src/contracts.ts';
+import type { RequestedMode, RoutingPreferences, RoutingPreferencesInput } from '../src/contracts.ts';
+
+/** UI editors always hold a complete selection; nullable overrides survive the wire. */
+type RoutingDraft = RoutingPreferencesInput & Pick<RoutingPreferences, 'strategy' | 'fallbackRouteIds'>;
 
 import { renderManual } from './manual.ts';
 import { rememberClusterReading } from './cluster-reading.ts';
@@ -113,7 +116,7 @@ export class ControlRoom {
   private manualKey = '';
   private manualTopic = '';
   private discovering = new Set<string>();
-  private routingOverrides = new Map<string, RoutingPreferences>();
+  private routingOverrides = new Map<string, RoutingDraft>();
   private streamFrame?: number;
   private packetTimer?: ReturnType<typeof setTimeout>;
   private motionEnabled = true;
@@ -136,6 +139,7 @@ export class ControlRoom {
   private identityEpoch = 0;
   private readonly conversationHistory: ConversationHistory;
   private renderedConversationId = '';
+  private renderedMessages = new Map<string, { key: string; element: HTMLElement }>();
 
   constructor(root: HTMLElement, api: ClientApi) {
     this.root = root; this.api = api;
@@ -219,7 +223,7 @@ export class ControlRoom {
     const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
     for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
     this.q('#model-picker').append(this.icon('down'));
-    this.q('#quick-connect').setAttribute('aria-label', this.t('Collega un modello'));
+    this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
     this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
     this.q('#show-team').setAttribute('aria-label', this.t('Apri squadra'));
     this.q('#show-team').setAttribute('aria-controls','agent-drawer');
@@ -388,7 +392,7 @@ export class ControlRoom {
     return !['codex','antigravity'].includes(kind ?? '') || this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true;
   }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
-  private get routing(): RoutingPreferences {
+  private get routing(): RoutingDraft {
     const explicit = this.routingOverrides.get(this.routingKey);
     if (explicit) return explicit;
     if (this.conversation?.accountSelection === 'pinned') return {strategy:'pinned',fallbackRouteIds:[]};
@@ -431,7 +435,7 @@ export class ControlRoom {
     this.updateShellLanguage();
     const button = this.q<HTMLButtonElement>('#language-switch');
     button.title = language === 'en' ? 'Passa all’italiano' : 'Switch to English';
-    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-description', button.title);
     this.updateThemeButton();
     this.render();
     if (this.loginDialog?.open) {
@@ -537,15 +541,15 @@ export class ControlRoom {
     }
     body.append(this.button(this.t('Scegli modello per la conversazione'), () => { dialog.close(); this.modelDialog(); }, { className: 'button small' }));
   }
-  private routingEditor(initial: RoutingPreferences, onChange: (value: RoutingPreferences) => void): HTMLElement {
+  private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void): HTMLElement {
     const wrapper = this.el('details', 'routing-editor advanced'); wrapper.append(this.el('summary', '', this.t('Se il modello è occupato')));
-    const strategy = this.select([{value:'same-model',label:this.t('Conserva il modello e scegli l’account automaticamente')}, { value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Attendi il modello selezionato') }], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
+    const strategy = this.select([{value:'same-model',label:this.t('Conserva il modello e scegli l’account automaticamente')}, { value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Mantieni modello e account selezionati') }], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
     strategy.setAttribute('aria-label', this.t('Instradamento quando il modello è occupato'));
     wrapper.append(this.field(this.t('Comportamento'), strategy));
     const optimization = this.select([{ value: 'ordered', label: this.t('Ordine delle alternative') }, { value: 'least-cost', label: this.t('Costo stimato minore') }, { value: 'fastest', label: this.t('Caricamento e generazione più rapidi') }], initial.optimization ?? 'ordered');
     const quality = this.input('number', initial.minimumQualityTier?.toString() ?? '', this.t('Nessun minimo')); quality.min = '0'; quality.max = '10'; quality.step = '1';
     wrapper.append(this.field(this.t('Fra le rotte libere'), optimization, this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')), this.field(this.t('Livello minimo del modello, 0–10'), quality, this.t('Livello assegnato dall’operatore. Non viene dedotto dal nome del modello.')));
-    const wait = this.input('number', initial.maxWaitMs === undefined ? '' : String(initial.maxWaitMs / 1000), this.t('Automatico'));
+    const wait = this.input('number', initial.maxWaitMs == null ? '' : String(initial.maxWaitMs / 1000), this.t('Automatico'));
     wait.min = '0'; wait.max = '120'; wait.step = '0.001';
     wrapper.append(this.field(this.t('Attesa massima (secondi)'), wait, this.t('Vuoto usa il limite della modalità. Zero prova la disponibilità immediata.')));
     const choices = this.el('div', 'fallback-choices');
@@ -559,8 +563,9 @@ export class ControlRoom {
       choices.hidden = strategy.value !== 'auto';
       optimization.disabled = strategy.value !== 'auto';
       if (!wait.validity.valid || !quality.validity.valid) return;
-      onChange({ ...initial, optimization: optimization.value as RoutingPreferences['optimization'], minimumQualityTier: quality.value ? quality.valueAsNumber : undefined, strategy: strategy.value === 'pinned' ? 'pinned' : 'auto', accountSelection: strategy.value === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: strategy.value === 'same-model' ? [] : Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), ...(wait.value === '' ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1000) }) });
+      onChange({ ...initial, optimization: optimization.value as RoutingPreferences['optimization'], minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: strategy.value === 'pinned' ? 'pinned' : 'auto', accountSelection: strategy.value === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: strategy.value === 'same-model' ? [] : Array.from(choices.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value), maxWaitMs: wait.value === '' ? null : Math.round(wait.valueAsNumber * 1000) });
     };
+    optimization.disabled = strategy.value !== 'auto';
     optimization.addEventListener('change', update); quality.addEventListener('input', update); strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); choices.hidden = strategy.value !== 'auto'; return wrapper;
   }
 
@@ -1122,7 +1127,12 @@ export class ControlRoom {
     const changed = this.renderedConversationId !== this.conversationId;
     const scrollAtBottom = changed || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
     this.renderedConversationId = this.conversationId;
-    messages.replaceChildren();
+    const previousScrollTop = messages.scrollTop;
+    const viewportTop = messages.getBoundingClientRect().top;
+    const anchor = Array.from(messages.querySelectorAll<HTMLElement>('[data-message-id]')).find(node => node.getBoundingClientRect().bottom > viewportTop);
+    const anchorTop = anchor?.getBoundingClientRect().top;
+    if (changed) this.renderedMessages.clear();
+    const next: HTMLElement[] = [];
     const conversation = this.conversation;
     this.q('#conversation-subtitle').textContent = conversation?.title ?? this.t('Nuova conversazione');
     this.q('#branch-thread').hidden = !conversation?.messages.length || !this.canWrite;
@@ -1130,12 +1140,12 @@ export class ControlRoom {
     const people=this.q<HTMLButtonElement>('#add-developer');
     people.hidden=!this.project || !this.data?.workbenchFeatures?.projectDevelopers;
     people.textContent=this.managesProject ? (this.english?'Add developer':'Aggiungi developer') : (this.english?'Project team':'Team del progetto');
-    if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)messages.append(
+    if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)next.push(
       this.button(this.english?'Open shared project discussion':'Apri discussione condivisa del progetto',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
     );
     if (conversation?.branch) {
       const parent = this.data?.conversations.find(item => item.id === conversation.branch?.conversationId);
-      if (parent) messages.append(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
+      if (parent) next.push(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
         const index = parent.messages.findIndex(message => message.id === conversation.branch?.messageId);
         this.messageLimit = Math.max(80, parent.messages.length - index);
         this.selectConversation(parent);
@@ -1152,24 +1162,52 @@ export class ControlRoom {
         if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
         const button = this.el('button', 'starter'); button.type = 'button'; const copy = this.el('span'); copy.append(this.el('strong', '', entry.title), this.el('small', '', entry.text)); button.append(this.icon(entry.icon), copy); button.addEventListener('click', () => { this.q<HTMLTextAreaElement>('#message-input').value = entry.prompt; this.q('#message-input').focus(); this.updateComposer(); }); starters.append(button);
       }
-      welcome.append(starters); if (!this.project) welcome.append(this.button(this.t('Crea il primo progetto'), () => this.projectDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })); messages.append(welcome);
+      welcome.append(starters); if (!this.project) welcome.append(this.button(this.t('Crea il primo progetto'), () => this.projectDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })); next.push(welcome);
     } else {
-      if (conversation.messages.length > this.messageLimit) messages.append(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
-      for (const message of conversation.messages.slice(-this.messageLimit)) messages.append(this.messageElement(message));
-      this.appendThreadDeliveries(messages, conversation, changed);
+      if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
+      for (const message of conversation.messages.slice(-this.messageLimit)) {
+        const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
+        const key = JSON.stringify([message, this.document.documentElement.lang, this.data?.user.name, this.canWrite,
+          this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label,
+          run?.mode, run?.status, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+        let rendered = this.renderedMessages.get(message.id);
+        if (!rendered || rendered.key !== key) {
+          rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
+        }
+        next.push(rendered.element);
+      }
+      const deliveries = !changed && messages.querySelector<HTMLElement>('.thread-deliveries');
+      if (deliveries) next.push(deliveries);
 
     }
+    // Keep unchanged turns mounted. Streaming and telemetry must not collapse
+    // a reader's expanded evidence, steal focus, or erase a text selection.
+    const retained = new Set(next);
+    for (const child of Array.from(messages.children)) if (!retained.has(child as HTMLElement)) child.remove();
+    let cursor = messages.firstElementChild;
+    for (const child of next) {
+      if (child !== cursor) messages.insertBefore(child, cursor);
+      cursor = child.nextElementSibling;
+    }
+    for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
+    if (conversation?.messages.length) this.appendThreadDeliveries(messages, conversation, changed);
     if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+    else if (anchor?.isConnected && anchorTop !== undefined) messages.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
+    else messages.scrollTop = previousScrollTop;
   }
 
   private appendThreadDeliveries(messages: HTMLElement, conversation: Conversation, changed: boolean): void {
     if (!this.data || this.data.user.id === 'guest') return;
     if (changed) this.deliveriesExpanded = false;
-    const panel = this.el('section', 'thread-deliveries');
-    panel.hidden = true; panel.setAttribute('aria-label', this.t('File consegnati'));
-    messages.append(panel);
     const artifacts = this.data.artifacts.filter(file => file.projectId === conversation.projectId);
     const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map(file => file.id)]);
+    const previous = messages.querySelector<HTMLElement>('.thread-deliveries');
+    if (!changed && previous && previous.dataset.language === this.document.documentElement.lang && this.deliveryState?.key === key) return;
+    previous?.remove();
+    const panel = this.el('section', 'thread-deliveries');
+    panel.dataset.language = this.document.documentElement.lang;
+    panel.hidden = true; panel.setAttribute('aria-label', this.t('File consegnati'));
+    messages.append(panel);
     if (this.deliveryState?.key === key) { this.showThreadDeliveries(panel, this.deliveryState); return; }
     const state: DeliveryState = { key, conversationId: conversation.id };
     this.deliveryState = state;
@@ -1296,7 +1334,7 @@ export class ControlRoom {
       if (run) {
         const row = this.el('div', 'response-metrics');
         const label = run.mode === 'chat' && run.status === 'succeeded' ? this.t('Risposta ricevuta') : `${run.mode === 'mission' ? this.t('Squadra') : this.t('Attività')} · ${this.labels[run.status]}`;
-        row.append(this.button(label, () => this.openRun(run, 'control'), { className: 'context-chip', icon: 'people' }));
+        row.append(this.button(label, () => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), { className: 'context-chip', icon: 'people' }));
         article.append(row);
       }
     }
@@ -1488,13 +1526,27 @@ export class ControlRoom {
     const coordinatorPlan = task.routeId === 'service';
     const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = this.data?.targets.find(item => item.id === (run.spec?.targetId ?? this.project?.targetId));
     const nodeNames = route?.nodeIds.map(id => this.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
-    for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
+    for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.worktree?.workspace ?? run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
+    if (run.mode === 'mission') meta.append(this.el('dt','',this.t('Missione')),this.el('dd','',run.id));
+    if (run.worktree) {
+      meta.append(this.el('dt','','Base Git'),this.el('dd','',run.worktree.baseCommit.slice(0,12)));
+      if (run.worktree.candidateCommit) meta.append(this.el('dt','',this.t('Candidato Git')),this.el('dd','',run.worktree.candidateCommit.slice(0,12)));
+    }
     if (task.plannerModel) meta.append(this.el('dt','',this.t('Assegnato dal planner')),this.el('dd','',task.plannerModel.label));
     target.append(meta);
     if (task.routing) {
       const decision = task.routing;
       const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t('Alternativa selezionata') : this.t('Modello selezionato');
       target.append(this.el('p','routing-decision',this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1000, ' s')}`));
+    }
+    if (task.routing?.estimate) {
+      const estimate = task.routing.estimate;
+      const detail = this.el('details','routing-estimate advanced');
+      detail.append(this.el('summary','',this.t('Stima usata per la scelta')), this.el('p','fine-print',
+        `${this.t('Costo stimato')}: ${estimate.cost.toLocaleString(this.document.documentElement.lang,{maximumFractionDigits:6})} ${estimate.currency} · ${this.formatNumber(estimate.inputTokens)} in / ${this.formatNumber(estimate.outputTokens)} out · ${this.t('Rotte confrontate')}: ${estimate.candidatesCompared}`),
+        this.el('p','fine-print',this.t`Osservazione ${this.dateTime(estimate.observedAt)}`));
+      if (estimate.serviceMs !== undefined) detail.append(this.el('p','fine-print',this.t`Caricamento e generazione stimati: ${this.value(estimate.serviceMs/1000,' s')}. Coda e strumenti esclusi.`));
+      target.append(detail);
     }
     if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(this.button(this.t('Cambia modello'), () => this.modelDialog(task), { className: 'text-button', disabled: !this.operator }));
     const individualControl = !historical && this.operator && ['researcher', 'coder'].includes(task.role) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
@@ -2791,7 +2843,14 @@ export class ControlRoom {
     const header = this.el('header', 'dialog-header'); const copy = this.el('div'); copy.append(this.el('h2', '', title)); if (description) copy.append(this.el('p', '', description));
     const close = this.button('', () => dialog.close(), { className: 'icon-button', icon: 'close', title: this.t('Chiudi') }); close.setAttribute('aria-label', this.t('Chiudi')); header.append(copy, close);
     const body = this.el('div', 'dialog-body'); dialog.append(header, body); this.root.append(dialog);
-    dialog.addEventListener('close', () => { dialog.remove(); if (active?.isConnected) active.focus(); });
+    dialog.addEventListener('close', () => {
+      // Native close events are queued. Do not steal focus from a newer dialog
+      // or from a control the user has already reached in the meantime.
+      const focused = this.document.activeElement;
+      const needsRestore = !focused || focused === this.document.body || focused === this.document.documentElement || dialog.contains(focused);
+      dialog.remove();
+      if (needsRestore && active?.isConnected && !this.root.querySelector('dialog[open]')) active.focus();
+    });
     if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
     return { dialog, body };
   }
@@ -2830,7 +2889,7 @@ export class ControlRoom {
   private clearPrivateView(): void {
     this.clearTeamJourney();
     this.conversationHistory.clear();
-    this.identityEpoch++; this.deliveryState = undefined;
+    this.identityEpoch++; this.deliveryState = undefined; this.renderedMessages.clear();
     this.draftSync?.dispose(); this.draftSync = undefined; this.draftConflicts.clear(); this.remotePosition = undefined;
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
@@ -2877,7 +2936,7 @@ export class ControlRoom {
       roleInputs[role] = input; roles.append(this.field(label,input));
     }
     form.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
-    let routing: RoutingPreferences = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
+    let routing: RoutingDraft = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
     form.append(this.routingEditor(routing, value => { routing = value; }));
     const advanced = this.el('details', 'advanced'); advanced.append(this.el('summary', '', this.t('Workspace, verifiche e destinazione')));
     advanced.open = focus === 'execution';
@@ -2928,13 +2987,25 @@ export class ControlRoom {
 
   private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string): void {
     const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
-      accountId ? this.t('Modelli di questa connessione.') : this.t('Il coordinator sceglie un account autorizzato per il modello selezionato.'), 'model-choice-dialog');
+      accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : task ? this.t('Il coordinator sceglie un account autorizzato per il modello selezionato.') : this.t('Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.'), 'model-choice-dialog');
     const searchWrap = this.el('div', 'model-search');
     const search = this.input('search', '', this.t('Cerca per modello o tag'));
     search.setAttribute('aria-label', this.t('Cerca per modello o tag'));
     searchWrap.append(search);
     const list = this.el('div', 'model-options');
     const footer = this.el('div','model-choice-footer');
+    let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...this.routing, fallbackRouteIds: [...this.routing.fallbackRouteIds] };
+    const policySummary = this.el('p','fine-print model-policy-summary');
+    const describePolicy = () => {
+      policySummary.textContent = pendingPolicy.strategy === 'pinned' ? this.t('Modello e account fissi. Nessuna rotazione automatica.')
+        : pendingPolicy.accountSelection === 'same-model' ? this.t('Stesso modello, account automatico fra quelli autorizzati. Quote e occupazione decidono.')
+        : this.t`Auto · ${pendingPolicy.fallbackRouteIds.length} alternative autorizzate · ${pendingPolicy.optimization === 'least-cost' ? this.t('Costo stimato minore') : pendingPolicy.optimization === 'fastest' ? this.t('Caricamento e generazione più rapidi') : this.t('Ordine delle alternative')}`;
+    };
+    describePolicy();
+    if (!task) {
+      footer.append(policySummary);
+      if (!accountId) footer.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; describePolicy(); }));
+    }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
       const label = this.el('label', 'default-checkbox-label');
@@ -2967,7 +3038,9 @@ export class ControlRoom {
         const title = this.el('strong','model-choice-name',choice.label);
         const tags = this.el('span','model-choice-tags');
         for (const tag of choice.tags) {
-          const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag); tags.append(chip);
+          const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag);
+          if (tag === 'SOTA' || tag === 'FAST') chip.title=this.t('Categoria del catalogo, non una misura di qualità o velocità. Il router usa soltanto le stime esplicite disponibili.');
+          tags.append(chip);
         }
         const head = this.el('span','model-choice-head');head.append(title,tags);
         const detail = this.el('small','model-choice-detail');
@@ -2989,14 +3062,15 @@ export class ControlRoom {
         if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
         option.addEventListener('click', () => {
           if (option.disabled) return;
+          if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
           void this.formAction(option,error,async () => {
             const pinned = Boolean(accountId);
-            const policy: RoutingPreferences = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : {strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+            const policy: RoutingDraft = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
             if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {})});
             else {
               if (defaultCheck.checked && this.project && this.canWrite) {
-                await this.api.request('PATCH',`/api/projects/${encodeURIComponent(this.project.id)}`,{routes:{primary:model.id},routing:policy});
-                this.project.routes.primary=model.id; this.project.routing=policy;
+                const saved=await this.api.request<Project>('PATCH',`/api/projects/${encodeURIComponent(this.project.id)}`,{routes:{primary:model.id},routing:policy});
+                this.project.routes.primary=saved.routes.primary; this.project.routing=saved.routing;
               }
               this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
               this.recordShortcutSelection(model); this.saveDraft();
@@ -3015,6 +3089,14 @@ export class ControlRoom {
     search.addEventListener('input',render);
     this.modelPickerRender=render;
     dialog.addEventListener('close',()=>{if(this.modelPickerRender===render)this.modelPickerRender=undefined;},{once:true});
+    if (!task && !accountId) footer.append(this.button(this.t('Applica regole al modello attuale'), () => {
+      if (!this.route(this.routeId)) return;
+      if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
+      this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
+      this.saveDraft(); dialog.close(); this.updateComposer();
+      this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
+    }, {className:'button small subtle',disabled:!this.route(this.routeId)}));
+    if (this.canWrite) footer.append(this.button(this.t('Collega un account'),()=>{dialog.close();this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     render();search.focus();
   }
@@ -3040,7 +3122,9 @@ export class ControlRoom {
     const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
     drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);
     const provider = this.provider(model.providerId), native = provider && ['codex', 'antigravity'].includes(provider.kind);
-    if (native) body.append(this.info(provider?.kind === 'antigravity' ? this.t('Antigravity è disponibile per attività con scrittura autorizzata. La sola lettura non è garantita: questa rotta non viene usata per chat, planner o reviewer.') : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
+    if (native) body.append(this.info(provider?.kind === 'antigravity' ? this.data?.workbenchFeatures?.isolatedAntigravityText
+      ? this.t('Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all’avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.')
+      : this.t('Antigravity è disponibile per attività con scrittura autorizzata. La sola lettura non è garantita: questa rotta non viene usata per chat, planner o reviewer.') : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
     else if (this.canWrite && model.capabilities.includes('chat')) {
       const probes = this.el('div', 'row');
       for (const [tools, label] of [[false, this.t('Prova risposta')], [true, this.t('Prova chiamata tool')]] as const) {
@@ -3525,7 +3609,7 @@ export class ControlRoom {
   private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.clearTeamJourney(); this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
 function taskPaused(task: AgentTask): boolean { return 'control' in task && task.control === 'paused'; }

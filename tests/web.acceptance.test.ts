@@ -151,6 +151,56 @@ test('switch modello conserva conversazione e invia la route scelta al prossimo 
   assert.deepEqual(sent.body.permissions, { write: false, commands: false, deploy: false });
 });
 
+test('picker preserves explicit efficiency rules when changing model and lets the user clear an old queue deadline', async t => {
+  const api = new FixtureApi();
+  api.state.projects[0]!.routing = {strategy:'auto',fallbackRouteIds:['qwen','remote'],optimization:'least-cost',minimumQualityTier:7,maxWaitMs:45000};
+  const {root,dom,click,flush}=await setup(t,api);
+  click('#model-picker');
+  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/2 alternative autorizzate.*Costo stimato minore/);
+  const editor=root.querySelector<HTMLDetailsElement>('dialog .routing-editor')!;editor.open=true;
+  const wait=editor.querySelector<HTMLInputElement>('input[max="120"]')!;
+  assert.equal(wait.value,'45');wait.value='';wait.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  click('[data-route-id="remote"]');await flush();
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiega questo errore di compilazione';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
+  const request=api.calls.find(call=>call.path.endsWith('/messages'))!;
+  assert.equal(request.body.routeId,'remote');
+  assert.equal(request.body.routing.optimization,'least-cost');
+  assert.equal(request.body.routing.minimumQualityTier,7);
+  assert.deepEqual(request.body.routing.fallbackRouteIds,['qwen','remote']);
+  assert.equal(request.body.routing.maxWaitMs,null);
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path==='/api/projects/p1'),false);
+});
+
+test('picker separates account rotation from model fallback and repairs an empty catalog in place', async t => {
+  const {root,dom,api,app,click,buttonText}=await setup(t);
+  click('#model-picker');
+  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
+  const editor=root.querySelector<HTMLDetailsElement>('dialog .routing-editor')!;editor.open=true;
+  const selects=editor.querySelectorAll<HTMLSelectElement>('select');
+  assert.equal(selects[1]!.disabled,true);
+  selects[0]!.value='pinned';selects[0]!.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  buttonText('Applica regole al modello attuale').click();
+  assert.match(root.querySelector('#model-label')!.textContent!,/Cluster condiviso/);
+  api.state.models=[];await app.refresh();
+  click('#model-picker');buttonText('Collega un account').click();
+  assert.ok(root.querySelector('.connection-dialog'));
+  assert.equal(api.calls.some(call=>call.path.endsWith('/messages')),false);
+});
+
+test('a queued dialog close does not take focus back from the next user control',async t=>{
+  const {root,dom,click}=await setup(t,undefined,win=>{
+    win.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  });
+  root.querySelector<HTMLElement>('#model-picker')!.focus();click('#model-picker');
+  const dialog=root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  dialog.close();
+  const next=root.querySelector<HTMLElement>('#quick-connect')!;next.focus();
+  dialog.dispatchEvent(new dom.window.Event('close'));
+  assert.equal(dom.window.document.activeElement,next);
+  assert.equal(dialog.isConnected,false);
+});
+
 test('il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere', async t => {
   const api = new FixtureApi();
   api.state.models[0].contextWindow = 131072;
@@ -199,6 +249,19 @@ test('attività in coda riassegnabile e dipendenze/contesto restano visibili', a
   click('[data-task-id="t2"]'); buttonText('Cambia modello').click(); click('[data-route-id="remote"]'); await flush();
   assert.deepEqual(api.calls.find(call => call.path === '/api/tasks/t2/route')?.body, { routeId: 'remote',accountSelection:'same-model' });
   buttonText('Contesto').click(); assert.match(root.querySelector('#task-detail')!.textContent!, /Metodo di lavoro/); assert.match(root.querySelector('#task-detail')!.textContent!, /500 token stimati/);
+});
+
+test('task detail identifies its isolated candidate and the routing estimate actually recorded for that attempt',async t=>{
+  const api=new FixtureApi(),run=runFixture();
+  run.spec={capturedAt:now,targetId:'coordinator',workspace:'shared-project',routes:{primary:'qwen'},verifyRecipeIds:['test']};
+  run.worktree={workspace:'.yed1z-worktrees/rc-polar',baseCommit:'a'.repeat(40),sourceRepository:'shared-project',state:'verified',createdAt:now,candidateCommit:'b'.repeat(40)};
+  run.tasks[1]!.routing={requestedRouteId:'qwen',chosenRouteId:'qwen',switched:false,waitMs:1500,reason:'Stima verificabile',estimate:{policy:'least-cost',source:'estimate',currency:'EUR',cost:0.005,serviceMs:4200,inputTokens:5000,outputTokens:1000,observedAt:now,candidatesCompared:2}};
+  api.state.runs.push(run);
+  const {root,click}=await setup(t,api);click('[data-task-id=t2]');
+  const detail=root.querySelector('#task-detail')!;
+  assert.match(detail.textContent!,/\.yed1z-worktrees\/rc-polar/);assert.doesNotMatch(detail.textContent!,/workspace · shared-project/);
+  assert.match(detail.textContent!,/Base Gita{12}/);assert.match(detail.textContent!,/Candidato Gitb{12}/);
+  assert.match(detail.textContent!,/Costo stimato: 0,005 EUR/);assert.match(detail.textContent!,/Coda e strumenti esclusi/);
 });
 
 test('memorie candidate vengono approvate esplicitamente, con fonte visibile e contenuto inerte', async t => {
@@ -279,6 +342,24 @@ test('stream con offset ignora delta già compresi nello snapshot e conserva il 
   api.emit({ type: 'message.delta', data: { messageId: 'm2', delta: ' completa', offset: 8 } });
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(root.querySelector('[data-message-id="m2"] .message-body')!.textContent, 'Risposta completa');
+});
+
+test('streaming updates only the changed turn and preserves expanded evidence, focus and selection in older messages',async t=>{
+  const api=new FixtureApi();api.state.conversations[0]!.messages.push({id:'streaming',role:'assistant',text:'Inizio',status:'streaming',createdAt:now});
+  const {root,dom,app}=await setup(t,api);
+  const earlier=root.querySelector<HTMLElement>('[data-message-id=m2]')!;
+  const measures=earlier.querySelector<HTMLDetailsElement>('.measure-details')!;measures.open=true;
+  const summary=measures.querySelector<HTMLElement>('summary')!;summary.focus();
+  const text=earlier.querySelector('.message-body p')!.firstChild!;
+  const selection=dom.window.getSelection()!,range=dom.window.document.createRange();range.selectNodeContents(text);selection.removeAllRanges();selection.addRange(range);
+  const selected=selection.toString();
+  api.emit({type:'message.delta',data:{messageId:'streaming',delta:' nuovo testo',offset:6}});
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(root.querySelector('[data-message-id=m2]'),earlier);assert.equal(measures.open,true);assert.equal(dom.window.document.activeElement,summary);assert.equal(selection.toString(),selected);
+  assert.match(root.querySelector('[data-message-id=streaming]')!.textContent!,/Inizio nuovo testo/);
+  // Revalidation still replaces stale content, instead of preserving withdrawn data.
+  api.state.conversations[0]!.messages[1]!.text='Risposta corretta';await app.refresh();
+  assert.notEqual(root.querySelector('[data-message-id=m2]'),earlier);assert.match(root.querySelector('[data-message-id=m2]')!.textContent!,/Risposta corretta/);
 });
 
 test('grafo usa le dipendenze effettive e il dettaglio agente riceve output live', async t => {
@@ -405,7 +486,7 @@ test('il picker mostra occupazione reale e mantiene il modello scelto sotto rota
   const { root, click, dom, flush } = await setup(t, api); click('#model-picker');
   const dialog = root.querySelector('dialog')!;
   assert.match(dialog.querySelector('[data-route-id="qwen"]')!.textContent!, /Occupato/); assert.match(dialog.textContent!, /2 in coda/);
-  assert.equal(dialog.querySelector('.fallback-choices'), null);
+  assert.equal(dialog.querySelector<HTMLElement>('.fallback-choices')!.hidden, true);
   (dialog.querySelector('[data-route-id="qwen"]') as HTMLButtonElement).click(); await flush();
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Spiegami come funziona il contesto.'; input.dispatchEvent(new dom.window.Event('input')); root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'))!;
@@ -978,7 +1059,9 @@ test('conversation list exposes whole titles, persistent keyboard focus, and per
   assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'c1');
   buttonText('Rinomina').click(); const field = root.querySelector<HTMLInputElement>('.conversation-options-dialog input')!;
   field.value = 'Scelte del comitato'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true})); buttonText('Salva titolo').click(); await flush();
-  assert.equal(root.querySelector('[data-conversation-id="other"]')?.getAttribute('aria-label'),field.value);
+  const renamed=root.querySelector('[data-conversation-id="other"]')!;
+  assert.equal(renamed.querySelector('strong')?.textContent,field.value);
+  assert.equal(renamed.hasAttribute('aria-label'),false);
   assert.deepEqual(api.calls.find(c=>c.method==='PATCH' && c.path==='/api/conversations/other')?.body,{title:field.value,expectedTitle:originalTitle});
   click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
   assert.equal(api.calls.some(c=>c.method==='DELETE'),false);

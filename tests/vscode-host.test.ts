@@ -58,6 +58,24 @@ test('one-step connection secret prompt stays in the extension host and reaches 
   const h=await host(t);let body:Record<string,unknown>={},auth='';const endpoint=await server(t,(req,res)=>{assert.equal(req.url,'/api/connections');auth=req.headers.authorization??'';let data='';req.on('data',chunk=>{data+=chunk;});req.on('end',()=>{body=JSON.parse(data);res.setHeader('Content-Type','application/json');res.end('{"status":"ready","account":{"id":"account","hasSecret":true},"models":[]}');});});h.connect(endpoint);h.inputs.push('connection-private-key');
   const result=await h.send({type:'api',id:'connection',method:'POST',path:'/api/connections',body:{preset:'gemrouter',baseUrl:'https://router.example/v1',requestId:'native-connect',requestSecret:true}});assert.equal(result.ok,true);assert.equal(auth,'Bearer host-private-key');assert.equal(body.secret,'connection-private-key');assert.equal(body.requestId,'native-connect');assert.equal('requestSecret'in body,false);assert.doesNotMatch(JSON.stringify(h.posts),/connection-private-key|host-private-key/);assert.doesNotMatch(h.webview.html,/connection-private-key|host-private-key/);
 });
+
+test('Git credentials are prompted only in the trusted extension host, with explicit removal and no webview token',async t=>{
+  const h=await host(t),calls:Array<{path:string;body:Record<string,unknown>}>=[];
+  const endpoint=await server(t,(req,res)=>{let data='';req.on('data',chunk=>{data+=chunk;});req.on('end',()=>{calls.push({path:req.url!,body:JSON.parse(data)});res.end('{"id":"git-one","hasCredential":true}');});});
+  h.connect(endpoint);h.inputs.push('host-git-private-token');
+  const created=await h.send({type:'api',id:'git-create',method:'POST',path:'/api/git-profiles',body:{label:'Work',username:'funboy',origin:'https://git.example',requestSecret:true}});
+  assert.equal(created.ok,true);assert.equal(calls[0]!.body.token,'host-git-private-token');assert.equal('requestSecret' in calls[0]!.body,false);
+  assert.doesNotMatch(JSON.stringify(h.posts),/host-git-private-token/);
+  assert.equal((await h.send({type:'api',id:'git-exposed',method:'PATCH',path:'/api/git-profiles/git-one',body:{token:'webview-token'}})).ok,false);
+  assert.equal(calls.length,1);
+  h.inputs.push(undefined);
+  assert.equal((await h.send({type:'api',id:'git-cancelled',method:'PATCH',path:'/api/git-profiles/git-one',body:{requestSecret:true}})).ok,false);assert.equal(calls.length,1);
+  assert.equal((await h.send({type:'api',id:'git-remove',method:'PATCH',path:'/api/git-profiles/git-one',body:{token:''}})).ok,true);
+  assert.deepEqual(calls.at(-1)!.body,{token:''});
+  h.vscode.workspace.isTrusted=false;h.inputs.push('must-not-be-read');
+  assert.equal((await h.send({type:'api',id:'git-untrusted',method:'POST',path:'/api/git-profiles',body:{requestSecret:true}})).ok,false);
+  assert.equal(h.inputs[0],'must-not-be-read');assert.equal(calls.length,2);
+});
 test('configure validates the server before changing saved endpoint and key',async t=>{
   const h=await host(t),endpoint=await server(t,(_req,res)=>{res.statusCode=401;res.end('{"error":"unauthorized"}');});h.connect('https://yed1z.ai','old-key');h.inputs.push(endpoint,'bad-key');await h.instance.configure();assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');assert.equal(h.errors.length,1);assert.equal([...h.secrets.values()].includes('bad-key'),false);
 });
