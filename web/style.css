@@ -4673,3 +4673,58 @@ textarea,
 .context-manifest > *, .lifecycle-card > * { margin-bottom: 8px; }
 .context-manifest pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.7 var(--mono); color: var(--muted); }
 @media (max-width: 420px) { .readiness-check { grid-template-columns: minmax(0, 1fr); } .readiness-check > small { grid-column: 1; } }
+
+/* Workbench navigation and catalog. Reuse the shell palette across both themes. */
+.sidebar .nav { margin: 10px 0; flex: 0 0 auto; gap: 1px; }
+.sidebar .nav-item { min-height: 29px; padding-block: 5px; }
+.nav-group { display: block; margin: 9px 9px 4px; color: var(--muted); font: 600 9px/1.3 var(--mono); letter-spacing: .12em; }
+.sidebar .guide-link { margin-top: 5px; border-top: 1px solid var(--line); }
+.sidebar { overflow-y: auto; }
+.sidebar .history { min-height: 50px; }
+.catalog-toolbar, .catalog-actions, .catalog-heading, .catalog-account, .catalog-facts, .agent-assignment { display: flex; align-items: center; gap: 10px; }
+.catalog-toolbar { flex-wrap: wrap; margin: 14px 0 7px; }
+.catalog-toolbar input { flex: 3 1 200px; min-width: 0; }
+.catalog-toolbar select { flex: 1 1 130px; width: auto; min-width: 0; }
+.catalog-summary { color: var(--muted); font: 11px/1.5 var(--mono); margin: 10px 0 15px; }
+.catalog-group, .agent-role, .agent-run { background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.catalog-group { margin: 0 0 16px; }
+.catalog-heading { border-bottom: 1px solid var(--line); background: var(--raised); padding: 10px 15px; }
+.catalog-heading .icon,.agent-role h3 .icon { color: var(--cyan); width: 18px; flex: none; }
+.catalog-heading h3,.agent-role h3,.agent-run h4 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.catalog-account { flex-wrap: wrap; padding: 7px 15px; color: var(--muted); font: 10px/1.45 var(--mono); border-bottom: 1px solid var(--line); }
+.catalog-account strong { color: var(--text); }
+.catalog-account .text-button { margin-inline-start: auto; }
+.catalog-route { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 12px 15px; }
+.catalog-route + .catalog-route { border-top: 1px solid var(--line); }
+.catalog-name { min-width: 0; }
+.catalog-name > strong, .catalog-name > code { display: block; overflow-wrap: anywhere; }
+.catalog-name > code { color: var(--muted); font: 11px/1.6 var(--mono); }
+.catalog-facts { flex-wrap: wrap; margin-top: 3px; gap: 5px 9px; color: var(--muted); font: 10px/1.5 var(--mono); }
+.catalog-facts .role-tag { color: var(--cyan); }
+.catalog-actions { flex-wrap: wrap; justify-content: flex-end; }
+.agent-roster { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,255px),1fr)); gap: 12px; margin-block: 18px 24px; }
+.agent-role { display:flex; flex-direction:column; align-items:stretch; padding: 14px; border-block-start: 2px solid var(--cyan); }
+.agent-role h3 { display:flex; align-items:center; gap:8px; }
+.agent-role p, .agent-unassigned, .agent-role small { color: var(--muted); font-size: 12px; }
+.agent-role p { margin:6px 0 15px; }
+.agent-model { font-size: 13px; overflow-wrap:anywhere; }
+.agent-assignment { margin-top:auto; padding-top:12px; gap:5px; }
+.agent-assignment select { min-width:0; }
+.agent-run { margin-block:10px; padding:12px; }
+.agent-task-list { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; }
+.agent-task { display:inline-flex; align-items:center; gap:6px; padding:6px 9px; border:1px solid var(--line); color:var(--text); background:var(--raised); text-align:start; overflow-wrap:anywhere; }
+.agent-task .icon { width:13px; flex:none; }
+@media(max-width:650px) {
+  .catalog-route { align-items:flex-start; flex-direction:column; gap:8px; }
+  .catalog-actions { justify-content:flex-start; }
+  .catalog-toolbar input { flex-basis:100%; }
+}
+@media(max-height:740px) {
+  .sidebar .brand-row { min-height:40px; }
+  .sidebar .nav-group { margin-block-start:5px; }
+}
+.preview-location { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; background:var(--raised); padding:7px 16px; color:var(--muted); font-size:12px; border-bottom:1px solid var(--line); }
+.preview-location a { color:var(--cyan); }
+
+.login-guide { width: min(940px, 96vw); }
+.login-guide-link { margin-block: 8px; }

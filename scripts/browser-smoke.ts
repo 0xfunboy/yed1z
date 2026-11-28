@@ -211,6 +211,23 @@ try {
             await page.keyboard.press('Escape'); return result;
         });
         await page.keyboard.press('Escape');
+        await check(`catalog-agents-workspace-guide-${width}`, async () => {
+            await navigate(page, 'models');
+            await page.locator('#catalog-search').fill('fixture-only');
+            await page.locator('[data-catalog-route]').first().waitFor();
+            await layout(page, `catalog-${width}`);
+            await navigate(page, 'agents');
+            assert.equal(await page.locator('[data-agent-role]').count(), 4);
+            await layout(page, `agents-${width}`);
+            await navigate(page, 'workspace');
+            await page.locator('.workspace-git').waitFor();
+            await layout(page, `workspace-${width}`);
+            await navigate(page, 'manual');
+            await page.locator('.guide-search input').fill('Hydrogen');
+            await page.locator('.guide-search input').press('Enter');
+            await layout(page, `guide-${width}`);
+            return { visibleRoles: 4, searchableCatalog: true, searchableManual: true };
+        });
         await check(`infrastructure-${width}`, async () => { await navigate(page, 'infrastructure'); return layout(page, `infrastructure-${width}`); });
     }
     await check('reduced-motion-overrides-animation-preference', async () => {

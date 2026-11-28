@@ -1,5 +1,7 @@
 # Documentazione di yed1z
 
+Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
+
 ## Consegna corrente — RC2
 
 - [Accessi, prove e installazione su questo Gateway](INTEGRAZIONE-GATEWAY-RC2.md)
@@ -60,6 +62,7 @@ Per inviare subito una richiesta a Qwen, GLM o a un provider collegato, apri la 
 | [Autonomia e permessi](GUIDA-PRODOTTO.md#autonomia) | Cosa concedi agli agenti, limiti del lavoro e quando una proposta richiede l’intervento dell’operatore. |
 | [Controllo della squadra](GUIDA-PRODOTTO.md#squadra) | Lettura del piano, dipendenze, task, istruzioni durante il lavoro, pausa e cambio rotta. |
 | [Percorso e prove](GUIDA-PRODOTTO.md#percorso) | Navigazione dal grafo al task, confronto fra eventi passati e live, tentativi, effetti incerti ed evidenze. |
+| [Workspace, sincronizzazione e account Git](WORKSPACE-GIT.md) | Per ogni progetto scegli target, cartella, profilo personale e repository. Verifica ramo, pull, push e ricevute. |
 | [Esecuzione e worktree](EXECUTION.md) | Dove vengono letti e scritti i file, quali ricette si possono invocare, come si applicano approvazioni e verifiche. |
 | [Consegne e rilasci](GUIDA-PRODOTTO.md#consegne) | Apertura del rapporto, importanza del digest, promozione del candidato, health check, rollback e recupero. |
 

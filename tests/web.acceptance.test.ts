@@ -341,7 +341,7 @@ test('renderer Markdown lascia HTML inerte e rifiuta link eseguibili o con crede
   assert.equal(body.querySelector('script'), null); assert.equal(body.querySelector('img'), null); assert.equal(body.querySelectorAll('a').length, 1); assert.equal(body.querySelector('a')!.getAttribute('rel'), 'noopener noreferrer'); assert.match(body.querySelector('pre')!.textContent!, /<img/); dom.window.close();
 });
 
-test('Copilot Chat configuration downloads from Models and accounts in either language and from the native panel', async t => {
+test('Copilot Chat configuration downloads from Accounts and connections in either language and from the native panel', async t => {
   const { root, click } = await setup(t);
   click('[data-view="connections"]');
   const download = () => root.querySelector<HTMLAnchorElement>('a[download="chatLanguageModels.json"]')!;
@@ -829,12 +829,12 @@ test('missing or role-incompatible linked models leave no other model selected o
     root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
   }
   assert.deepEqual(api.calls.filter(call=>call.method!=='GET'),[]);
-  buttonText('Apri Modelli e account').click(); assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+  buttonText('Apri Account e connessioni').click(); assert.equal(root.querySelector('#page-title')!.textContent,'Account e connessioni');
 });
 
 test('connections and usage links open the personal views without a project ID', async t => {
   const {root,api,dom,flush} = await setup(t,new FixtureApi(),win=>win.history.replaceState(null,'','#view=connections'));
-  assert.equal(root.querySelector('#page-title')!.textContent,'Modelli e account');
+  assert.equal(root.querySelector('#page-title')!.textContent,'Account e connessioni');
   dom.window.history.replaceState(null,'','#view=usage');
   dom.window.dispatchEvent(new dom.window.Event('hashchange'));await flush();
   assert.match(root.querySelector('dialog')!.textContent!, /Consumi/);
@@ -910,4 +910,38 @@ test('a revoked checkpoint cannot reopen its dialog from a late response', async
   finish({ revision: 1, messageRefs: [], objective: 'withdrawn objective' });
   await flush();
   assert.equal(root.querySelector('dialog'), null);
+});
+
+test('catalogo con modelli omonimi distingue account e ruoli, e usa la rotta scelta in chat', async t => {
+  const api = new FixtureApi(), base = api.state.models[1]!;
+  base.model = 'gemini-4-hydrogen'; base.label = 'Gemini 4 Hydrogen';
+  api.state.providers.push({...api.state.providers[1]!, id:'acp',kind:'antigravity',tag:undefined,label:'Antigravity CLI'});
+  api.state.accounts.push({...api.state.accounts[1]!, id:'acp-personal',providerId:'acp',label:'Profilo personale'});
+  api.state.models.push({...base,id:'native-hydrogen',providerId:'acp',accountId:'acp-personal'});
+  const { root, click, buttonText, dom } = await setup(t,api,win => {win.location.hash='view=models&q=hydrogen';});
+  assert.equal(root.querySelector('#page-title')?.textContent,'Catalogo modelli');
+  assert.equal(root.querySelectorAll('[data-catalog-route]').length,2);
+  const native=root.querySelector('[data-catalog-route="native-hydrogen"]')!;
+  assert.match(native.textContent!,/Usa come sviluppatore/); assert.doesNotMatch(native.textContent!,/Usa in chat/);
+  const field=root.querySelector<HTMLInputElement>('#catalog-search')!;
+  field.value='inesistente'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(root.querySelectorAll('[data-catalog-route]').length,0);
+  buttonText('Azzera filtri').click();
+  buttonText('Usa in chat',root.querySelector('[data-catalog-route="remote"]')!).click();
+  assert.match(root.querySelector('#model-label')!.textContent!,/Hydrogen.*Lavoro/);
+  assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value,'chat');
+  click('[data-view="agents"]');
+  assert.equal(root.querySelectorAll('[data-agent-role]').length,4);
+  assert.ok(root.querySelector('#agent-pick-coder option[value="native-hydrogen"]'));
+  assert.equal(root.querySelector('#agent-pick-reviewer option[value="native-hydrogen"]'),null);
+});
+
+test('catalogo ospite mostra i modelli del monitor senza richiedere liste account private', async t => {
+  const api = new FixtureApi();
+  api.state.user.id='guest'; api.state.user.role='viewer'; api.state.accounts=[]; api.state.projects=[];
+  api.state.models=[{...api.state.models[0]!,accountId:'public'}];
+  const {root} = await setup(t,api,win=>{win.location.hash='view=models';});
+  assert.match(root.querySelector('#page-view')!.textContent!,/Qwen · Dual Strix/);
+  assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Usa in chat|Aggiorna catalogo/);
+  assert.equal(root.querySelector('dialog'),null);
 });

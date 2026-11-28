@@ -20,7 +20,7 @@ servizi esterni. Il modulo web è lo stesso incluso nel VSIX.
 - **Dashboard cluster:** nodi, GPU/CPU/memoria, misure di rete, gruppi di risorse,
   disponibilità delle route e fonti delle osservazioni.
 - **Conoscenza:** memorie e documenti, revisioni, fonti e ricerca.
-- **Modelli e account:** connessioni, quote osservate, discovery e capacità.
+- **Account e connessioni:** connessioni, quote osservate, discovery e capacità.
 - **Consegne e rilasci:** risultati, evidenze, ricette e autorizzazioni.
 
 La panoramica hardware rimane visibile nella chat. Il pulsante **Collega modello**

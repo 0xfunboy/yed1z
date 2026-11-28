@@ -9,10 +9,10 @@ Scegli il modello da provare. I due profili GLM condividono il motore Project Ma
 | DeepSeek su CUDA o su Strix | [DeepSeek · RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-deepseek) · [DeepSeek · Dual Strix](https://yed1z.ai/control#view=control&provider=strix-deepseek) |
 | Modelli del tuo GemRouter | [Gemini 3.8 Flash](https://yed1z.ai/control#view=control&provider=gemrouter-inference&model=gemini-3.8-flash) · [Gemma 4 31B](https://yed1z.ai/control#view=control&provider=gemrouter-inference&model=gemma-4-31b-it) · [Astra](https://yed1z.ai/control#view=control&provider=gemrouter-inference&model=gpt-6.2-astra) · [Tutto GemRouter](https://yed1z.ai/control#view=control&provider=gemrouter-inference) |
 | Modelli dei profili nativi | [Codex](https://yed1z.ai/control#view=control&provider=codex) · [Antigravity](https://yed1z.ai/control#view=control&provider=antigravity) |
-| Collegare o verificare un account, controllare i consumi | [Modelli e account](https://yed1z.ai/control#view=connections) · [Consumi](https://yed1z.ai/control#view=usage) |
+| Collegare o verificare un account, controllare i consumi | [Account e connessioni](https://yed1z.ai/control#view=connections) · [Consumi](https://yed1z.ai/control#view=usage) |
 | Controllare lo stato del gateway o richiedere il catalogo via API | [Health pubblico](https://yed1z.ai/api/health) · [Catalogo API con bearer del gateway](https://yed1z.ai/v1/models) |
 
-Aprire un collegamento seleziona la rotta o permette di scegliere fra le rotte autorizzate. L’inferenza parte con **Invia**. Un motore in standby può richiedere lo switch del nodo durante l’avvio del turno. Per i profili Codex e Antigravity il login del provider è separato dall’accesso personale al gateway. Se il tuo account non vede una rotta, apri **Modelli e account**. Per una prova nativa usa un tuo progetto con workspace locale autorizzato.
+Aprire un collegamento seleziona la rotta o permette di scegliere fra le rotte autorizzate. L’inferenza parte con **Invia**. Un motore in standby può richiedere lo switch del nodo durante l’avvio del turno. Per i profili Codex e Antigravity il login del provider è separato dall’accesso personale al gateway. Se il tuo account non vede una rotta, apri **Account e connessioni**. Per una prova nativa usa un tuo progetto con workspace locale autorizzato.
 
 Per confrontare consumi e tempi, apri **Consumi** con lo stesso account. Nelle conversazioni puoi controllare la rotta effettiva e le misure disponibili per il turno. Per un collegamento preciso, `provider` identifica la fonte e il parametro facoltativo `model` usa l’ID esatto del catalogo. Quando lo stesso modello è disponibile su più account, scegli il profilo nel selettore.
 
@@ -52,7 +52,7 @@ Il 19 novembre 2026 il client ufficiale OpenAI Python ha verificato sul dominio 
 
 ## Profili locali in VS Code
 
-Scarica **chatLanguageModels.json** dal pannello **App client** del monitor hardware oppure da **Modelli e account** nella Control Room. Il file contiene un gruppo `yed1z` con i sei modelli locali e il loro endpoint Chat Completions. [Scarica il JSON per Copilot Chat](https://yed1z.ai/downloads/chatLanguageModels.json)
+Scarica **chatLanguageModels.json** dal pannello **App client** del monitor hardware oppure da **Account e connessioni** nella Control Room. Il file contiene un gruppo `yed1z` con i sei modelli locali e il loro endpoint Chat Completions. [Scarica il JSON per Copilot Chat](https://yed1z.ai/downloads/chatLanguageModels.json)
 
 In VS Code apri la palette dei comandi con **F1** e scegli **Chat: Open Language Models (JSON)**. Si apre `chatLanguageModels.json` del tuo profilo. Se contiene già gruppi come Copilot o OpenAI, aggiungi l’oggetto `yed1z` all’array e conserva le altre voci. Salva, apri **Chat: Manage Language Models** e scegli **… → Update API Key** sul gruppo `yed1z`. La chiave personale del gateway serve per tutti e sei i modelli. VS Code la conserva nel proprio archivio delle credenziali. [Guida di VS Code ai modelli personalizzati](https://code.visualstudio.com/docs/agent-customization/language-models)
 
