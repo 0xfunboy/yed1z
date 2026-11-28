@@ -120,7 +120,9 @@ export class Orchestrator {
         };
         if (routeId && intent.kind !== 'service') conversation.routeId = routeId;
         conversation.updatedAt = now();
-        if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') conversation.title = text.slice(0, 70);
+        if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
+            conversation.title = text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
+        }
         conversation.messages.push({ id: sourceMessageId, role: 'user', text, createdAt: now(), ...(routeId ? { routeId } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
         if (intent.service) {
             const reply = intent.service === 'delivery' ? deliveryAnswer(this.store, this.knowledge, user, conversation, text)

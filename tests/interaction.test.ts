@@ -1,7 +1,9 @@
+import { once } from 'node:events';
+import { Store } from '../src/store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
-import { createServer, type RequestListener } from 'node:http';
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { request as httpRequest, createServer, type RequestListener } from 'node:http';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -761,4 +763,109 @@ test('only authenticated telemetry includes configured peer and measured IPv4 su
     assert.equal(authorized.links[0].subnetObservedAt,observedAt);assert.equal(authorized.links[1].address,'192.0.2.19');
     assert.equal(authorized.links[1].subnet,undefined);assert.ok(!JSON.stringify(authorized).includes('10.12.30.253'));
     assert.equal((await f.api('/api/telemetry',undefined,'invalid')).status,401);
+});
+
+test('conversation management checks ownership, conflicts, in-flight operations and durable deletion', async t => {
+    const f = await fixture(t), c = await f.conversation(), uri = '/api/conversations/' + c.id;
+    const outsider = f.app.store.createUser('Another project administrator', 'admin');
+    const viewer = f.app.store.createUser('Read-only account', 'viewer');
+    const rename = (title: string, expectedTitle?: string, token = f.owner.token) => f.api(uri, {title, expectedTitle}, token, 'PATCH');
+    const remove = (token = f.owner.token) => f.api(uri, undefined, token, 'DELETE');
+    assert.equal((await rename('Forbidden', c.title, outsider.token)).status, 404);
+    assert.equal((await remove(outsider.token)).status, 404);
+    assert.equal((await remove(viewer.token)).status, 403);
+    assert.equal((await rename('Forbidden', undefined, viewer.token)).status, 403);
+    assert.equal((await rename(' ')).status, 400);
+    assert.equal((await rename('x'.repeat(201))).status, 400);
+    assert.equal((await f.api(uri, {title: 'Valid', messages: []}, f.owner.token, 'PATCH')).status, 400);
+    const title = 'Indagine sui tempi di risposta · seconda revisione';
+    assert.equal((await rename('  ' + title + '  ', c.title)).data.title, title);
+    assert.equal((await rename(title, c.title)).status, 200);
+    assert.equal((await rename('Stale', c.title)).status, 409);
+    const started = await f.send(c, {text:'Quali sono i vantaggi di TypeScript?', mode:'chat'});
+    assert.equal(started.status, 202);
+    const completed = await f.done(started.data);
+    assert.equal(completed.status, 'succeeded');
+    const parent = (await f.api(uri)).data as Conversation;
+    const branch = (await f.api(uri + '/branch', {messageId:parent.messages[0].id})).data as Conversation;
+    const evidence = f.app.store.put('evidence', {id:id('ev'), ownerId:f.owner.user.id, projectId:c.projectId,
+        runId:completed.id, kind:'test', title:'Example check', ok:true, output:'PASS', createdAt:now()});
+    f.app.store.put('run', {...completed,status:'paused'});
+    assert.equal((await remove()).data.code, 'ACTIVE_RUN');
+    f.app.store.put('run', {...completed,operations:[{state:'uncertain'}]});
+    assert.equal((await remove()).status, 409);
+    f.app.store.put('run', completed);
+
+    // Hold the body of a branch request open across deletion, as on a slow mobile connection.
+    const received = once(f.app.server, 'request');
+    const request = httpRequest(f.url + uri + '/branch', {method:'POST', headers:{
+        'Content-Type':'application/json', Authorization:'Bearer ' + f.owner.token
+    }});
+    const branchReply = once(request,'response');
+    request.write('{"messageId":');
+    await received;
+    const deleted = await remove();
+    request.end(JSON.stringify(parent.messages[0].id) + '}');
+    const [stale] = await branchReply;
+    stale.resume();
+    assert.equal(stale.statusCode, 404);
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(deleted.data, {ok:true});
+    assert.equal((await f.api(uri)).status, 404);
+    assert.equal((await f.api(uri + '/deliveries')).status, 404);
+    assert.equal((await rename('Resurrected')).status, 404);
+    assert.equal((await f.send(c,{text:'ciao'})).status, 404);
+    assert.deepEqual((await f.api('/api/conversations/' + branch.id)).data.messages, branch.messages);
+    assert.ok(!(await f.api('/api/bootstrap')).data.conversations.some((item:Conversation) => item.id === c.id));
+    assert.deepEqual(f.app.store.get('run', completed.id), completed);
+    assert.deepEqual(f.app.store.get('evidence', evidence.id), evidence);
+
+    const recoveredDir = await mkdtemp(path.join(tmpdir(), 'yed1z-deleted-thread-'));
+    t.after(() => rm(recoveredDir,{recursive:true,force:true}));
+    await f.app.store.backup(path.join(recoveredDir,'control.sqlite'));
+    await copyFile(path.join(f.app.store.directory,'master.key'),path.join(recoveredDir,'master.key'));
+    const recovered = new Store(recoveredDir);
+    try {
+        recovered.recover();
+        assert.equal(recovered.get('conversation',c.id), undefined);
+        assert.ok(recovered.get('conversation',branch.id));
+        assert.ok(recovered.get('run',completed.id));
+    } finally { recovered.close(); }
+});
+
+test('deleting a conversation clears only its draft, checkpoint and prompt copy, preserving the dossier', async t => {
+    const f = await fixture(t), c = await f.conversation(), other = await f.conversation(), uri = '/api/conversations/' + c.id;
+    const run = await f.done((await f.send(c,{mode:'chat',text:'Spiega il collaudo del solo coordinatore.'})).data);
+    const draft = (id:string) => '/api/projects/' + c.projectId + '/drafts/' + id;
+    for (const thread of [c, other]) assert.equal((await f.api(draft(thread.id),{text:'Draft of '+thread.id,expectedRevision:0},f.owner.token,'PUT')).status,200);
+    const pos = {projectId:c.projectId,conversationId:c.id,runId:run.id,view:'control'};
+    assert.equal((await f.api('/api/me/position', pos, f.owner.token,'PATCH')).status,200);
+    assert.equal((await f.api(uri + '/checkpoint',{expectedRevision:0,objective:'Private note'},f.owner.token,'PUT')).status,200);
+    const ctx = '/api/runs/'+run.id+'/context?includeMessages=true';
+    const before = (await f.api(ctx)).data;
+    assert.ok(before.length && before[0].assembledMessages?.length);
+    assert.equal((await f.api(uri,undefined,f.owner.token,'DELETE')).status,200);
+    const after = (await f.api(ctx)).data;
+    assert.deepEqual(after.map((m:any) => m.promptDigest),before.map((m:any) => m.promptDigest));
+    assert.ok(after.every((m:any) => !m.assembledMessages && m.unavailableReason));
+    assert.equal((await f.api('/api/runs/'+run.id+'/dossier')).data.run.id,run.id);
+    assert.equal((await f.api(uri+'/checkpoint')).status,404);
+    assert.equal((await f.api(draft(c.id))).status,404);
+    assert.equal((await f.api(draft(other.id))).data.text,'Draft of '+other.id);
+    const saved = (await f.api('/api/me/position')).data;
+    assert.equal(saved.projectId,c.projectId); assert.equal(saved.view,'control');
+    assert.equal(saved.conversationId,undefined); assert.equal(saved.runId,undefined);
+    assert.ok(f.app.store.all<{conversationId:string}>('ui-draft').every(d => d.conversationId !== c.id));
+    assert.ok(f.app.store.all<{conversationId:string}>('context-checkpoint').every(d => d.conversationId !== c.id));
+});
+
+test('a new conversation keeps a single-line title beyond the sidebar width and a full Unicode character at the limit', async t => {
+    const f = await fixture(t), c = await f.conversation();
+    const prefix = 'Titolo '.padEnd(199, 'p');
+    const goal = prefix.replace(' ', '\n\n') + '🧪 prova del limite';
+    const result = await f.send(c, {text:goal, mode:'chat'});
+    await f.done(result.data);
+    const thread = (await f.api('/api/conversations/' + c.id)).data;
+    assert.equal(thread.title, prefix);
+    assert.equal(thread.messages[0].text, goal);
 });

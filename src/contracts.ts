@@ -576,7 +576,14 @@ export interface Evidence {
     createdAt: string;
     details?: Record<string, unknown>;
 }
+export interface SshInspection {
+    targetId: string;
+    checkedAt: string;
+    durationMs: number;
+    issue?: 'connection' | 'authentication' | 'host-key' | 'protocol' | 'timeout' | 'runner';
+}
 export interface TargetSummary {
+    sshInspection?: SshInspection;
     id: string;
     label: string;
     nodeId: string;
@@ -591,7 +598,7 @@ export interface TargetSummary {
     }>;
 }
 export interface Bootstrap {
-    workbenchFeatures?: { workspaceGit: boolean; catalogRefresh: boolean };
+    workbenchFeatures?: { workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean };
     version: string;
     user: User;
     projects: Project[];
