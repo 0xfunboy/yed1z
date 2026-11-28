@@ -25,6 +25,9 @@ import { ConversationHistory } from './conversation-history.ts';
 import { modelChoices } from './model-choices.ts';
 import { taskModelPoolEditor } from './task-model-pool.ts';
 import { modelIdentity, modelPresentation } from '../src/model-identity.ts';
+import { ProjectJourney } from './project-journey.ts';
+import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestId } from './project-developers.ts';
+import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
 import { catalogSource } from './catalog-source.ts';
 
 type View = WorkspacePosition['view'];
@@ -120,6 +123,10 @@ export class ControlRoom {
   private appearanceQueue = Promise.resolve();
   private messageLimit = 80;
   private modelPickerRender?: () => void;
+  private teamJourney?: {key:string; panel:ProjectJourney};
+  private teamRefresh?: ReturnType<typeof setTimeout>;
+  private teamThread = '';
+  private teamRun = '';
   private journeyQuery = '';
   private journeyEventId?: number;
   private journal = new Map<string, { events: RunEvent[]; nextCursor: number | null }>();
@@ -147,7 +154,7 @@ export class ControlRoom {
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attività" title="Contesto dell'ultima attività"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore…" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalità</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attività" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio ↵ · A capo ⇧↵</span></div></div></section>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore…" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalità</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attività" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio ↵ · A capo ⇧↵</span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attività in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
@@ -232,15 +239,19 @@ export class ControlRoom {
     if (this.api.native) { this.q('#user-action').setAttribute('aria-label', this.t('Configura connessione')); this.q('#user-action').title = this.t('Configura connessione'); }
     for (const item of this.root.querySelectorAll<HTMLButtonElement>('[data-view]')) item.addEventListener('click', () => {
       const view = item.dataset.view as View;
+      if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) { this.openProjectJourney(); return; }
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
-      for (const key of ['view', 'q', 'source', 'topic', 'model', 'provider', 'route']) hash.delete(key);
+      for (const key of ['view', 'q', 'source', 'topic', 'model', 'provider', 'route', 'thread', 'project', 'conversation', 'task', 'run']) hash.delete(key);
       hash.set('view', view); this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.setView(view);
     });
     this.q<HTMLSelectElement>('#project-select').addEventListener('change', event => {
-      this.saveDraft(); this.leaveModelShortcut(); this.projectId = (event.target as HTMLSelectElement).value; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
+      this.clearTeamJourney(); this.saveDraft(); this.leaveModelShortcut(); this.projectId = (event.target as HTMLSelectElement).value; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
       this.searchQuery = ''; this.searchResults = undefined;
-      this.chooseConversation(); this.restoreDraft(); this.savePosition(); this.render(); this.loadJournalIfVisible();
+      this.chooseConversation(); this.restoreDraft();
+      if(this.view==='journey' && this.data?.workbenchFeatures?.projectJourney)this.openProjectJourney();
+      else this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({project:this.projectId,view:this.view}));
+      this.savePosition(); this.render(); this.loadJournalIfVisible();
     });
     this.q('#history-search').addEventListener('input', () => this.renderHistory());
     this.q('#new-project').addEventListener('click', () => this.projectDialog());
@@ -276,8 +287,9 @@ export class ControlRoom {
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
-    this.q('#open-journey').addEventListener('click', () => this.setView('journey'));
-    this.q('#open-cluster').addEventListener('click', () => this.setView('infrastructure'));
+    this.q('#open-journey').addEventListener('click', () => this.openProjectJourney());
+    this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
+    this.q('#open-cluster').addEventListener('click', () => { this.win.history.replaceState(this.win.history.state,'','#view=infrastructure'); this.setView('infrastructure'); });
     this.q('#branch-thread').addEventListener('click', () => this.branchDialog());
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
@@ -595,7 +607,12 @@ export class ControlRoom {
         if (this.runId && !data.runs.some(run => run.id === this.runId)) {
           try { const run = await this.api.request<Run>('GET', `/api/runs/${encodeURIComponent(this.runId)}`); if (run?.id && !this.disposed && epoch === this.identityEpoch) { data.runs.push(run); this.historicRuns.set(run.id, run); } } catch { /* Access revoked or old deep link. */ }
         }
-        if (!data.projects.some(item => item.id === this.projectId)) this.projectId = data.projects[0]?.id ?? '';
+        for(const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-team-project][open]')) {
+          if(!data.projects.some(item=>item.id===dialog.dataset.teamProject))dialog.close();
+        }
+        if (!data.projects.some(item => item.id === this.projectId)) {
+          this.clearTeamJourney();this.projectId = data.projects[0]?.id ?? '';
+        }
         this.chooseConversation();
         if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
         if (previousUser !== data.user.id && data.user.id !== 'guest') this.restoreDraft();
@@ -613,7 +630,8 @@ export class ControlRoom {
           if (!incomingIds.has(dialog.dataset.managedConversation!)) dialog.close();
         }
         this.loadJournalIfVisible();
-        if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; this.connected = connected; this.renderConnection(); if (!connected) this.scheduleRefresh(); });
+        if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; const reconnected=connected&&!this.connected;this.connected = connected; this.renderConnection();
+          if(!connected)this.scheduleRefresh();else if(reconnected && this.view==='journey'){this.scheduleRefresh();this.teamJourney?.panel.refresh();} });
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
       } catch (error) {
@@ -677,6 +695,36 @@ export class ControlRoom {
   private applyShortcut(): void {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
     const view = hash.get('view'), provider = hash.get('provider') ?? '';
+    if(!provider && view==='journey' && !hash.has('project') && this.data?.workbenchFeatures?.projectJourney){
+      this.openProjectJourney();return;
+    }
+    if (!provider && (view==='journey' || view==='control') && hash.has('project') && this.data?.workbenchFeatures?.projectJourney) {
+      const project=this.data.projects.find(item=>item.id===hash.get('project'));
+      if(!project){this.clearTeamJourney();this.setView('workspace');this.showBanner(this.t('Il progetto del collegamento non è disponibile per questo account.'),true);return;}
+      if(this.projectId!==project.id){
+        this.saveDraft();this.clearTeamJourney();this.projectId=project.id;this.conversationId='';this.runId='';this.taskId='';
+        this.chooseConversation();this.restoreDraft();this.render();
+      }
+      const run=this.data.runs.find(r=>r.id===hash.get('run') && r.projectId===project.id);
+      if(run && (!hash.get('conversation') || run.conversationId===hash.get('conversation'))){this.openRun(run,view);return;}
+      if(view==='journey' && hash.get('run')){
+        const requested=hash.get('run')!,conversation=hash.get('conversation'),epoch=this.identityEpoch;
+        const isCurrent=()=>!this.disposed && epoch===this.identityEpoch && this.project?.id===project.id && new URLSearchParams(this.win.location.hash.slice(1)).get('run')===requested;
+        void this.api.request<Run>('GET','/api/runs/'+encodeURIComponent(requested)).then(candidate=>{
+          if(!isCurrent())return;
+          if(candidate?.id!==requested || candidate.projectId!==project.id || conversation && candidate.conversationId!==conversation)throw new Error();
+          if(!this.data!.runs.some(r=>r.id===requested))this.data!.runs.push(candidate);
+          this.openRun(candidate,'journey');
+        }).catch(()=>{
+          if(isCurrent()){this.openProjectJourney();this.showBanner(this.english?'The activity is unavailable for this account.':'Attività non disponibile per questo account.',true);}
+        });
+        return;
+      }
+      if(view==='journey')this.openProjectJourney(hash.get('thread')||'');
+      else {const chat=this.data.conversations.find(c=>c.id===hash.get('conversation') && c.projectId===project.id);if(chat && this.conversationId!==chat.id)this.selectConversation(chat);else this.setView('control');}
+      return;
+    }
+    if (!provider && view==='infrastructure'){this.setView('infrastructure');return;}
     if (!provider && view && ['models', 'agents', 'workspace', 'servers', 'manual'].includes(view)) {
       if (view === 'models') { this.catalogQuery = hash.get('q') ?? ''; this.catalogFamily = hash.get('source') ?? ''; }
       if (view === 'manual') { this.manualTopic = hash.get('topic') ?? ''; this.manualKey = ''; }
@@ -751,6 +799,9 @@ export class ControlRoom {
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
     this.restoreDraft();
     this.setView('control');
+    if(this.data?.workbenchFeatures?.projectJourney && this.api.native===false){
+      this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',project:conversation.projectId,conversation:conversation.id}));
+    }
     this.render();
   }
 
@@ -772,6 +823,10 @@ export class ControlRoom {
     }
     if (this.runId !== run.id) { this.taskId = ''; this.journeyEventId = undefined; }
     this.runId = run.id;
+    if(view==='journey' && this.data?.workbenchFeatures?.projectJourney){
+      this.teamRun=run.id;this.teamThread=run.conversationId;
+      this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view,project:run.projectId,conversation:run.conversationId,run:run.id}));
+    }
     void this.loadEvidence(run.id);
     this.setView(view);
     this.render();
@@ -780,6 +835,12 @@ export class ControlRoom {
 
   private scheduleRefresh(): void { if (this.refreshTimer || this.disposed) return; this.refreshTimer = setTimeout(() => { this.refreshTimer = undefined; void this.refresh(); }, 250); }
   private onEvent(event: RunEvent): void {
+    if(this.view==='journey' && this.teamJourney && !this.teamRun &&
+       (!event.projectId || event.projectId===this.projectId) && ['project.journey.updated','state.changed','run.updated'].includes(event.type)){
+      // A running mission can emit bursts. Revalidate the visible project and thread together.
+      if(!this.teamRefresh)this.teamRefresh=setTimeout(()=>{this.teamRefresh=undefined;this.teamJourney?.panel.refresh();},250);
+    }
+    if(event.type==='project.journey.updated')return;
     if (event.type === 'account.login') { this.loginEvent(event); return; }
     if (event.type === 'state.changed' && event.data?.knowledgeChanged === true && (!event.projectId || event.projectId === this.projectId)) {
       this.knowledgeEpoch++;
@@ -867,13 +928,14 @@ export class ControlRoom {
     const scope = this.q('#project-workspace');
     scope.textContent = ''; scope.hidden = !this.project;
     for (const project of this.data.projects) {
-      const target = this.data.targets.find(item => item.id === project.targetId);
-      const location = target ? [target.label, project.workspace || '.'].join(' / ') : this.t('Workspace da configurare');
-      const key = JSON.stringify([project.targetId, project.workspace]);
+      const location=this.workspaceLabel(project);
+      const key=project.workspaceId ?? JSON.stringify([project.ownerId,project.targetId,project.workspace]);
       let group = groups.get(key);
       if (!group) { group = this.el('optgroup'); group.label = location; groups.set(key, group); projectSelect.append(group); }
       const option = this.el('option', '', project.name); option.value = project.id; group.append(option);
-      if (project.id === this.projectId) { scope.textContent = location; scope.title = location; }
+      const projectLocation = this.workspaceLabel(project,true);
+      option.title = projectLocation;
+      if (project.id === this.projectId) { scope.textContent = projectLocation; scope.title = projectLocation; }
     }
     projectSelect.value = this.projectId;
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
@@ -1020,9 +1082,14 @@ export class ControlRoom {
       actions.append(back, confirm);
       body.replaceChildren(this.el('h3','',this.t('Eliminare questa conversazione?')),
         this.el('p', 'fine-print', this.t('Eliminerai definitivamente i messaggi e la bozza di questo thread. Le missioni, i file, le prove e i rami già creati restano nel progetto.')), error, actions);
+      if(this.data?.workbenchFeatures?.projectJourney)body.insertBefore(this.el('p','fine-print',this.english?'The shared handoff and discussion notes on this thread will also be withdrawn.':'Verranno ritirati anche il passaggio condiviso e le note della discussione su questo thread.'),actions);
       back.focus();
     };
     const actions = this.el('div', 'history-command-list');
+    if(canManage && this.project && this.data?.workbenchFeatures?.projectJourney){
+      const project=this.project;
+      actions.append(this.button(this.english?'Share a handoff':'Condividi un passaggio',()=>{dialog.close();void this.editHandoff(project,conversation);},{icon:'people'}));
+    }
     if (canManage && this.data?.workbenchFeatures?.conversationRename) actions.append(this.button(this.t('Rinomina'), rename, {icon:'edit'}));
     actions.append(this.button(this.t('Esporta conversazione'), async () => {
       const c = latest(); if (c) await this.downloadJson(safeFilename(c.title) + '.json', c);
@@ -1053,6 +1120,12 @@ export class ControlRoom {
     this.q('#conversation-subtitle').textContent = conversation?.title ?? this.t('Nuova conversazione');
     this.q('#branch-thread').hidden = !conversation?.messages.length || !this.canWrite;
     this.q('#open-journey').hidden = !this.project;
+    const people=this.q<HTMLButtonElement>('#add-developer');
+    people.hidden=!this.project || !this.data?.workbenchFeatures?.projectDevelopers;
+    people.textContent=this.managesProject ? (this.english?'Add developer':'Aggiungi developer') : (this.english?'Project team':'Team del progetto');
+    if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)messages.append(
+      this.button(this.english?'Open shared project discussion':'Apri discussione condivisa del progetto',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
+    );
     if (conversation?.branch) {
       const parent = this.data?.conversations.find(item => item.id === conversation.branch?.conversationId);
       if (parent) messages.append(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
@@ -1205,6 +1278,10 @@ export class ControlRoom {
         }
       }
       article.append(files);
+    }
+    const project=this.project,chat=this.conversation;
+    if(project && chat && chat.ownerId===this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status!=='streaming' && message.role!=='system'){
+      article.append(this.button(this.english?'Share with project':'Condividi nel progetto',()=>this.shareMessage(project,chat,message),{className:'text-button message-share',icon:'people'}));
     }
     if (message.metrics) article.append(this.metricsElement(message.metrics));
     if (message.runId) {
@@ -1542,6 +1619,11 @@ export class ControlRoom {
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
   private setView(view: View, savePosition = true): void {
     if (view !== this.view) { this.q('#page-view').scrollTop = 0; this.manualKey = ''; }
+    if(view !== 'journey' && this.view==='journey'){
+      this.clearTeamJourney();
+      const hash=new URLSearchParams(this.win.location.hash.slice(1));
+      if(hash.get('view')==='journey'){hash.delete('thread');hash.delete('task');hash.delete('run');hash.delete('conversation');hash.set('view',view);this.win.history.replaceState(this.win.history.state,'','#'+hash);}
+    }
     if (view !== 'servers') this.sshPanel = undefined;
     this.view = view;
     this.q('#shell').classList.remove('sidebar-open');
@@ -1554,9 +1636,150 @@ export class ControlRoom {
     this.q('#control-view').hidden = this.view !== 'control'; this.q('#page-view').hidden = this.view === 'control';
   }
 
+  private get english(): boolean { return this.document.documentElement.lang === 'en'; }
+
+  private workspaceLabel(project: Project, includeProject = false): string {
+    const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
+    const server = this.data?.targets.find(item => item.id === project.targetId)?.label;
+    if (workspace) return [workspace.ownerName, server ?? (this.english ? 'Chat workspace' : 'Workspace chat'), (includeProject ? project.workspace : undefined) || workspace.path].filter(Boolean).join(' · ');
+    return server ? [server, project.workspace || '.'].join(' / ') : this.t('Workspace da configurare');
+  }
+
+  private get managesProject(): boolean {
+    const user = this.data?.user;
+    return !!this.project && !!user && user.role !== 'viewer' && (user.id === this.project.ownerId || user.role === 'admin');
+  }
+
+  private clearTeamJourney(): void {
+    if(this.teamRefresh)clearTimeout(this.teamRefresh);this.teamRefresh=undefined;
+    this.teamJourney?.panel.dispose(); this.teamJourney = undefined;
+    this.teamThread = ''; this.teamRun = '';
+  }
+
+  private openProjectJourney(thread = ''): void {
+    if (!this.project || !this.data?.workbenchFeatures?.projectJourney) { this.setView('journey'); return; }
+    this.teamRun = ''; this.teamThread = thread;
+    const hash = new URLSearchParams({project:this.project.id,view:'journey'});
+    if (thread) hash.set('thread',thread);
+    this.win.history.replaceState(this.win.history.state, '', '#' + hash);
+    this.setView('journey');
+  }
+
+  private renderProjectJourney(page: HTMLElement, project: Project): void {
+    const data = this.data!;
+    const workspace = this.workspaceLabel(project,true);
+    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, workspace, this.managesProject, this.english, data.user.role]);
+    if (this.teamJourney?.key !== key) {
+      const epoch = this.identityEpoch;
+      const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
+      this.teamJourney?.panel.dispose();
+      const panel = new ProjectJourney(this.document,this.api,project,workspace,this.english,{
+        ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,
+        labels:{...this.labels,...this.roleLabels},date:date=>this.dateTime(date),
+        thread:id=>this.openProjectJourney(id),people:()=>this.projectPeopleDialog(),
+        copyLink:id=>this.shareJourneyLink(new URLSearchParams({project:project.id,view:'journey',thread:id}),
+          this.english?'Project thread link':'Collegamento al thread',this.english?'This link opens the discussion for people with project access.':'Questo link apre la discussione per chi ha accesso al progetto.'),
+        publish:thread=>this.shareHandoffDialog(project,thread),
+        myChat:id=>{
+          const chat=this.data?.conversations.find(chat=>chat.projectId===project.id && chat.id===id);
+          if(current() && chat)this.selectConversation(chat);
+        },
+        myRun:async id=>{
+          try {
+            const run=this.data?.runs.find(run=>run.id===id) ?? await this.api.request<Run>('GET','/api/runs/'+encodeURIComponent(id));
+            if(current() && run.id===id && run.projectId===project.id && run.conversationId===this.teamThread) {
+              if(!this.data!.runs.some(item=>item.id===id))this.data!.runs.push(run);
+              this.openRun(run,'journey');
+            }
+          } catch(e) { if(current())this.showBanner(this.errorMessage(e),true); }
+        },
+        continued:async conversation=>{
+          await this.refresh();
+          if(!current())return;
+          const chat=this.data?.conversations.find(c=>c.id===conversation.id && c.projectId===project.id);
+          if(chat){this.selectConversation(chat);this.q('#message-input').focus();}
+        }
+      });
+      this.teamJourney={key,panel};
+      page.replaceChildren(panel.root);
+      panel.refresh();
+    }
+    const panel=this.teamJourney.panel;
+    if(page.firstElementChild!==panel.root)page.replaceChildren(panel.root);
+    panel.select(this.teamThread);
+  }
+
+  private projectPeopleDialog(): void {
+    const project=this.project;
+    if(!project || !this.data?.workbenchFeatures?.projectDevelopers)return;
+    const title = this.managesProject ? (this.english?'Add developer':'Aggiungi developer') : (this.english?'Project team':'Team del progetto');
+    const {dialog,body}=this.modal(title,project.name);
+    dialog.dataset.teamProject=project.id;
+    const chat=this.conversation;
+    const share=chat && chat.ownerId===this.data.user.id && this.canWrite && this.data.workbenchFeatures.projectJourney ?
+      ()=>{dialog.close();void this.editHandoff(project,chat);} : undefined;
+    editProjectDevelopers(body,this.api,project.id,this.english,()=>this.refresh(),share);
+  }
+
+  private async editHandoff(project:Project, chat:Conversation): Promise<void> {
+    const epoch=this.identityEpoch;
+    try {
+      const {thread}=await this.api.request<ProjectJourneyDetail>('GET','/api/projects/'+encodeURIComponent(project.id)+'/journey/'+encodeURIComponent(chat.id)+'?limit=1');
+      if(this.identityEpoch===epoch && !this.disposed && this.project?.id===project.id && thread.id===chat.id)this.shareHandoffDialog(project,thread);
+    } catch(e) { if(this.identityEpoch===epoch && this.project?.id===project.id)this.showBanner(this.errorMessage(e),true); }
+  }
+
+  private shareHandoffDialog(project:Project,thread:ProjectJourneyThread): void {
+    const {say,el,button}=peopleControls(this.document,this.english);
+    const {dialog,body}=this.modal(say('Condividi un passaggio','Share a handoff'),project.name);
+    dialog.dataset.teamProject=project.id;
+    const title=this.input('text',thread.sharedTitle??'');title.maxLength=200;
+    const handoff=el('textarea');handoff.value=thread.handoff??'';handoff.rows=5;handoff.maxLength=12000;
+    const form=el('form'), error=el('p','form-error'),actions=el('div','dialog-actions');error.hidden=true;
+    const submit=el('button','button primary',say('Pubblica passaggio','Publish handoff'));submit.type='submit';
+    const update=async(withdraw:boolean)=>{
+      await this.api.request('PUT','/api/projects/'+encodeURIComponent(project.id)+'/journey/'+encodeURIComponent(thread.id)+'/share',{title:withdraw?'':title.value.trim(),handoff:withdraw?'':handoff.value.trim()});
+      if(!dialog.isConnected || this.project?.id!==project.id)return;
+      dialog.close();this.openProjectJourney(thread.id);this.teamJourney?.panel.refresh();
+    };
+    if(thread.handoff||thread.sharedTitle){
+      const remove=button(say('Ritira passaggio','Withdraw handoff'),()=>{
+        const confirm=button(say('Conferma ritiro','Confirm withdrawal'),()=>this.formAction(confirm,error,()=>update(true)),'button small danger');
+        remove.replaceWith(confirm);confirm.focus();
+      });actions.append(remove);
+    }
+    const check=()=>{submit.disabled=!title.value.trim()&&!handoff.value.trim();};
+    title.addEventListener('input',check);handoff.addEventListener('input',check);check();
+    actions.append(submit);
+    form.append(el('p','fine-print',say('Questo titolo e questo testo saranno leggibili da chi ha accesso al progetto. La cronologia personale resta privata. Puoi aggiornare o ritirare il passaggio.','Everyone with access to the project can read this title and text. Your personal chat history stays private. You can update or withdraw the handoff.')),this.field(say('Titolo condiviso','Shared title'),title),this.field(say('Passaggio per il team','Handoff for the team'),handoff),error,actions);
+    form.addEventListener('submit',e=>{e.preventDefault();if(!submit.disabled)void this.formAction(submit,error,()=>update(false));});
+    body.append(form);title.focus();
+  }
+
+  private shareMessage(project:Project,conversation:Conversation,message:ChatMessage): void {
+    const {say,el}=peopleControls(this.document,this.english);
+    const {dialog,body}=this.modal(say('Condividi nel progetto','Share with project'),project.name);
+    dialog.dataset.teamProject=project.id;
+    const form=el('form'),text=el('textarea');text.rows=6;text.value=message.text;
+    const error=el('p','form-error'),count=el('small','fine-print');error.hidden=true;
+    let requestId=teamRequestId(this.win);
+    const submit=el('button','button primary',say('Pubblica nota','Post note'));submit.type='submit';
+    const check=()=>{const size=text.value.trim().length;count.textContent=size+' / 8000';submit.disabled=!size||size>8000;};
+    text.addEventListener('input',()=>{requestId=teamRequestId(this.win);check();});check();
+    form.append(this.field(say('Testo da condividere','Text to share'),text,say('Rileggi e modifica il testo. Sarà visibile al team nella discussione di questo thread.','Review and edit this text. It will be visible to the team in this thread’s discussion.')),count,error,submit);
+    form.addEventListener('submit',e=>{e.preventDefault();if(submit.disabled)return;void this.formAction(submit,error,async()=>{
+      await this.api.request('POST','/api/projects/'+encodeURIComponent(project.id)+'/journey/'+encodeURIComponent(conversation.id)+'/notes',{text:text.value.trim(),clientId:requestId});
+      if(dialog.isConnected && this.project?.id===project.id){dialog.close();this.openProjectJourney(conversation.id);this.teamJourney?.panel.refresh();}
+    });});
+    body.append(form);text.focus();
+  }
+
   private renderPage(): void {
     const page = this.q('#page-view'); if (this.view === 'control' || !this.data) return;
     const language = this.document.documentElement.lang === 'en' ? 'en' : 'it';
+    if(this.view==='journey' && !this.project && this.data.workbenchFeatures?.projectJourney){
+      page.replaceChildren();this.projectRequired(page);return;
+    }
     if (this.view === 'manual') {
       const key = JSON.stringify([language, this.manualTopic, this.identityEpoch]);
       if (this.manualKey !== key) {
@@ -1570,6 +1793,9 @@ export class ControlRoom {
       return;
     }
     this.manualKey = '';
+    if(this.view==='journey' && this.project && this.data.workbenchFeatures?.projectJourney && !this.teamRun){
+      this.renderProjectJourney(page,this.project);return;
+    }
     if (this.view === 'servers') {
       const data = this.data, project = this.project;
       const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({id,kind,nodeId,label}) => [id,kind,nodeId,label]), data.nodes.map(n => [n.id,n.label,n.host])]);
@@ -1616,7 +1842,7 @@ export class ControlRoom {
 
   private loadJournalIfVisible(): void {
     const run = this.currentRun;
-    if (this.view === 'journey' && run && !this.journal.has(run.id) && !this.journalErrors.has(run.id)) void this.loadJournal(run);
+    if (this.view === 'journey' && (!this.data?.workbenchFeatures?.projectJourney || this.teamRun===run?.id) && run && !this.journal.has(run.id) && !this.journalErrors.has(run.id)) void this.loadJournal(run);
   }
 
   private async loadJournal(run: Run, after = 0): Promise<void> {
@@ -1646,6 +1872,11 @@ export class ControlRoom {
 
   private renderJourney(page: HTMLElement): void {
     const project = this.project;
+    if(this.data?.workbenchFeatures?.projectJourney && project && this.teamRun){
+      const run=this.data.runs.find(r=>r.id===this.teamRun && r.projectId===project.id);
+      page.append(this.button(this.english?'Back to project Journey':'Torna al Journey del progetto',()=>this.openProjectJourney(this.teamThread),{icon:'layers',className:'button small subtle'}));
+      if(run){const inspect=this.el('section','journey-inspector');page.append(inspect);this.renderJourneyRun(inspect,run);}return;
+    }
     page.append(this.pageIntro(project?.name ?? this.t('Percorso del progetto'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO'), this.button(this.t('Torna alla chat'), () => this.setView('control'), { icon: 'arrow' })));
     if (!project || !this.data) return;
     const columns = this.el('div', 'journey-layout');
@@ -1869,16 +2100,26 @@ export class ControlRoom {
   }
 
   private runLink(run: Run): void {
-    const origin = this.host?.endpoint ?? this.win.location.origin;
-    const fragment = new URLSearchParams({ project: run.projectId, conversation: run.conversationId, run: run.id, view: 'journey' });
-    const { body } = this.modal(this.t('Collegamento alla missione'), this.t('Per aprire il percorso serve un account autorizzato a leggere la missione.'));
-    const field = this.input('text', `${origin}/control#${fragment.toString()}`); field.readOnly = true;
-    body.append(this.field(this.t('Indirizzo'), field)); field.focus(); field.select();
-    body.append(this.button(this.t('Copia'), async () => {
-      if (this.api.copyText) this.api.copyText(field.value);
-      else await this.win.navigator.clipboard.writeText(field.value);
-      this.toast(this.t('Collegamento copiato.'));
-    }, { className: 'button primary' }));
+    const fragment = new URLSearchParams({project:run.projectId,conversation:run.conversationId,run:run.id,view:'journey'});
+    this.shareJourneyLink(fragment,this.t('Collegamento alla missione'),this.t('Per aprire il percorso serve un account autorizzato a leggere la missione.'));
+  }
+
+  private shareJourneyLink(fragment:URLSearchParams,title:string,description:string): void {
+    const origin=this.host?.endpoint ?? this.win.location.origin;
+    const {dialog,body}=this.modal(title,description);
+    dialog.dataset.teamProject=fragment.get('project')??'';
+    const field=this.input('text',origin+'/control#'+fragment.toString());field.readOnly=true;
+    body.append(this.field(this.t('Indirizzo'),field));field.focus();field.select();
+    body.append(this.button(this.t('Copia'),async()=>{
+      try{
+        if(this.api.copyText)await this.api.copyText(field.value);
+        else await this.win.navigator.clipboard.writeText(field.value);
+        this.toast(this.t('Collegamento copiato.'));
+      }catch{
+        field.focus();field.select();
+        this.toast(this.english?'Use the copy command for the selected link.':'Usa il comando Copia sul collegamento selezionato.');
+      }
+    },{className:'button primary'}));
   }
 
   private renderRunOperations(parent: HTMLElement, run: Run, uncertainOnly = false): void {
@@ -2580,6 +2821,7 @@ export class ControlRoom {
   }
 
   private clearPrivateView(): void {
+    this.clearTeamJourney();
     this.conversationHistory.clear();
     this.identityEpoch++; this.deliveryState = undefined;
     this.draftSync?.dispose(); this.draftSync = undefined; this.draftConflicts.clear(); this.remotePosition = undefined;
@@ -2633,10 +2875,17 @@ export class ControlRoom {
     const advanced = this.el('details', 'advanced'); advanced.append(this.el('summary', '', this.t('Workspace, verifiche e destinazione')));
     advanced.open = focus === 'execution';
     advanced.append(this.field(this.t('Obiettivo e convenzioni'), description));
-    const target = this.select([{ value: '', label: this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: item.label }))], suggestedTarget ?? project?.targetId ?? '');
+    const newPersonal=!project && !!this.data.workspaces && this.operator;
+    const currentArea=this.data.workspaces?.find(area=>area.id===this.project?.workspaceId && area.ownerId===this.data!.user.id && area.kind==='personal');
+    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: item.label }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : '') ?? '');
+    if(newPersonal){
+      const choice=this.field(this.english?'Workspace for this project':'Workspace di questo progetto',target,this.english?'Select a server to create an isolated project directory in your personal workspace.':'Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.');
+      form.insertBefore(choice,form.firstElementChild);
+    }
     const workspace = this.input('text', suggestedTarget && suggestedTarget !== project?.targetId ? '' : project?.workspace ?? '', this.t('Percorso relativo alla radice autorizzata'));
     const isolation = this.select([{ value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato per missione') }], project?.workspaceIsolation ?? 'shared');
-    if (this.operator) advanced.append(this.field(this.t('Macchina di esecuzione'), target, this.t('La macchina che esegue i tool può essere diversa da quella che fornisce inferenza.')), this.field('Workspace', workspace, this.t('Percorso relativo alla radice configurata dall’operatore. Vuoto = radice del target.')), this.field(this.t('Isolamento Git'), isolation, this.t('Il checkout separato richiede un repository sul target locale.')));
+    if (this.operator && !newPersonal) advanced.append(this.field(this.t('Macchina di esecuzione'), target, this.t('La macchina che esegue i tool può essere diversa da quella che fornisce inferenza.')));
+    if (this.operator) advanced.append(this.field('Workspace', workspace, this.data.workspaces ? (this.english?'Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout.':'Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore può collegare un checkout esistente.') : this.t('Percorso relativo alla radice configurata dall’operatore. Vuoto = radice del target.')), this.field(this.t('Isolamento Git'), isolation, this.t('Il checkout separato richiede un repository sul target locale.')));
     else if (project?.targetId) advanced.append(this.info(this.t('La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.')));
     const recipes = this.el('div'); const deployments = this.select([{ value: '', label: this.t('Nessun rilascio configurato') }], project?.deploymentRecipeId ?? '');
     const renderRecipes = () => { recipes.replaceChildren(); const targetConfig = this.data!.targets.find(item => item.id === target.value); for (const recipe of targetConfig?.commands ?? []) { const label = this.el('label', 'row fine-print'); const checkbox = this.input('checkbox'); checkbox.value = recipe.id; checkbox.checked = target.value === project?.targetId && project.verifyRecipeIds.includes(recipe.id); checkbox.disabled = !this.operator; label.append(checkbox, this.document.createTextNode(recipe.label)); recipes.append(label); } deployments.replaceChildren(); const none = this.el('option', '', this.t('Nessun rilascio configurato')); none.value = ''; deployments.append(none); for (const recipe of targetConfig?.deployments ?? []) { const option = this.el('option', '', recipe.label); option.value = recipe.id; deployments.append(option); } deployments.value = target.value === project?.targetId ? project.deploymentRecipeId ?? '' : ''; deployments.disabled = !this.operator; };
@@ -2648,8 +2897,9 @@ export class ControlRoom {
     };
     target.addEventListener('change', refreshTarget); refreshTarget();
     if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) { advanced.append(this.el('p', 'field-label', this.t('Verifiche obbligatorie')), recipes, this.field(this.t('Ricetta di rilascio'), deployments)); }
-    const members = this.input('text', project?.memberIds.join(', ') ?? '', this.t('ID utenti separati da virgola'));
-    if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === 'admin')) advanced.append(this.field(this.t('Membri del progetto'), members, this.t('I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.')));
+    const people=!project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document,this.api,this.english) : undefined;
+    if(people)form.append(people.root);
+    if(project && this.data.workbenchFeatures?.projectDevelopers)form.append(this.button(this.english?'Project team':'Team del progetto',()=>this.projectPeopleDialog(),{icon:'people'}));
     const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ?
       taskModelPoolEditor(this.document,project?.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,target.value)) : undefined;
     if (pool) {
@@ -2663,7 +2913,7 @@ export class ControlRoom {
       const value: Record<string, unknown> = { name: name.value.trim(), description: description.value.trim(), routes, routing };
       const poolChange = pool?.changes(); if (poolChange) value.taskModelPool = poolChange;
       if (this.operator) { value.targetId = target.value; value.workspace = workspace.value.trim(); value.verifyRecipeIds = Array.from(recipes.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value); value.deploymentRecipeId = deployments.value; if (project?.workspaceIsolation !== undefined || isolation.value !== 'shared') value.workspaceIsolation = isolation.value; }
-      if (project && this.operator && (project.ownerId === this.data!.user.id || this.data!.user.role === 'admin')) value.memberIds = members.value.split(',').map(item => item.trim()).filter(Boolean);
+      if(people?.ids().length)value.memberIds=people.ids();
       const saved = await this.api.request<Project>(project ? 'PATCH' : 'POST', project ? `/api/projects/${encodeURIComponent(project.id)}` : '/api/projects', value);
       if (saved.id === this.projectId) this.routingOverrides.delete(this.routingKey); const changed = saved.id !== this.projectId; if (changed) this.saveDraft(); this.projectId = saved.id; this.routeId = saved.routes.primary ?? this.routeId; if (changed) { this.conversationId = ''; this.runId = ''; } await this.refresh(); dialog.close(); if (changed) this.restoreDraft(); this.setView('control'); this.updateComposer();
     }); }); (focus === 'execution' && this.operator ? target : name).focus();
@@ -3268,7 +3518,7 @@ export class ControlRoom {
   private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.clearTeamJourney(); this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
 function taskPaused(task: AgentTask): boolean { return 'control' in task && task.control === 'paused'; }

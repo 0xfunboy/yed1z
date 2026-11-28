@@ -3,6 +3,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rm
 import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { purgeJourneyThread } from './project-journey.ts';
 import type { Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
 import { checkpointDraft, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
@@ -54,6 +55,8 @@ export class Store {
         chmodSync(dbPath, 0o600);
         this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY,kind TEXT NOT NULL,owner TEXT,project TEXT,data TEXT NOT NULL,updated TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS entities_project_thread_time ON entities(kind,project,json_extract(data,'$.conversationId'),json_extract(data,'$.createdAt'),id);
+      CREATE INDEX IF NOT EXISTS entities_project_time ON entities(kind,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
       CREATE INDEX IF NOT EXISTS entities_history ON entities(kind,owner,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
@@ -100,6 +103,7 @@ export class Store {
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
             this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
+            purgeJourneyThread(this,conversation.projectId,conversationId);
             this.remove('conversation', conversationId);
         });
     }
@@ -283,6 +287,12 @@ export class Store {
             const manifest = JSON.parse(String(row.data)) as ContextManifest;
             let accessible = true;
             manifest.report.sources = manifest.report.sources.map(source => {
+                if (source.kind === 'project-note') {
+                    const record = this.get<{projectId:string}>(source.id.startsWith('jnote_') ? 'journey-note' : 'journey-publication',source.id);
+                    if (record?.projectId === run.projectId) return source;
+                    if (source.included) accessible = false;
+                    return {...source,title:'Fonte del progetto non più disponibile'};
+                }
                 if (!['memory', 'attachment'].includes(source.kind)) return source;
                 const current = this.get<Memory | Artifact>(source.kind === 'memory' ? 'memory' : 'artifact', source.id);
                 const allowed = current?.projectId === run.projectId && (current.ownerId === user.id || ('scope' in current && current.scope === 'project' && current.status === 'approved'));

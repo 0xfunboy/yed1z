@@ -17,6 +17,21 @@ Apri il monitor, entra in **Control Room** e accedi con la tua identità. Se lav
 
 Seleziona il progetto in alto. In **Progetto** controlla target, directory e ricette consentite. Il target identifica la macchina su cui lavorerà la squadra. Il percorso identifica la directory su quella macchina. Per un nuovo progetto configura il workspace prima di chiedere scritture. Per un repository Git locale puoi impostare un worktree dedicato alla missione e verificare il candidato prima della promozione. Se il collega deve continuare il lavoro, controlla la membership del progetto e le sue deleghe ai modelli. [Workspace e Git](WORKSPACE-GIT.md)
 
+### Lavorare con un collega
+
+Il selettore raggruppa i progetti per workspace e proprietario. Su un target locale o SSH già configurato, lascia vuoto il percorso quando crei il progetto. Il coordinator prepara una cartella dedicata. Lo stesso creatore può avere più progetti sul server. Un amministratore può collegare un checkout esistente usando una cartella disgiunta. I progetti creati senza target possono già ospitare chat e discussioni.
+
+Apri **Journey → Aggiungi developer**, cerca il nome del collega e premi **Aggiungi al progetto**. **Seleziona tutti** include i developer attualmente disponibili. Puoi invitare un collega anche a lavori iniziati. Il titolare e gli amministratori gestiscono gli accessi, mentre ogni membro mantiene il proprio ruolo, i propri account modello e i profili Git. La rimozione si conferma accanto al nome. Un’operazione in corso o incerta del collega va prima conclusa o riconciliata.
+
+![Scelta dei developer su un progetto di esempio](../web/manual-images/guide-project-developers.webp)
+
+Il **Journey** segue il progetto selezionato anche quando cambi macchina o rientri da VS Code. Mostra chi segue i thread, lo stato dei task e i conteggi delle consegne verificate. Nella tua chat puoi pubblicare un titolo, un passaggio di consegne o il testo scelto da un messaggio. Nel Journey puoi discuterlo con il team e scegliere **Continua nella mia chat**. La nuova chat usa il tuo account e collega il passaggio e le note correnti. Conversazioni personali, bozze, allegati e approvazioni hanno permessi propri. **Cluster** apre il monitor dell’infrastruttura.
+
+![Thread, passaggio e discussione nel Journey](../web/manual-images/guide-team-journey.webp)
+
+Il coordinator controlla proprietario, membri e percorsi a ogni richiesta. Due progetti sulla stessa macchina devono avere cartelle distinte, anche attraverso alias configurati dello stesso host. Su macchine fisiche distinte i percorsi possono coincidere. Sugli host SSH, l’operatore deve allineare `targets[].workspaceRoot` del coordinator alla radice reale del target nel file `remoteConfig` del runner. Gli alias della stessa macchina richiedono un’identità fisica comune. L’isolamento dei processi nativi e delle ricette dipende dagli account e dai permessi del sistema operativo.
+
+
 ## 2. Scegli il modello e controlla la disponibilità
 
 Cerca per nome nel selettore della chat. I profili cloud autorizzati che espongono la stessa identità modello condividono una voce. Le distribuzioni locali possono impiegare hardware o quantizzazioni differenti e restano individuabili. SOTA identifica i modelli di punta nella classifica del catalogo, FAST le varianti rapide, LOCAL un motore locale e NSFW le varianti uncensored o abliterated.

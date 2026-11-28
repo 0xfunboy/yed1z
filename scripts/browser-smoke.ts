@@ -300,9 +300,21 @@ try {
     await check('history-pagination-and-delivery-dossier', async () => {
         await page.setViewportSize({ width: 1366, height: 900 });
         await navigate(page, 'journey');
-        assert.equal(await page.locator('#journey-run-qa-run-000').count(), 0);
-        await page.getByRole('button', { name: 'Carica attività precedenti', exact: true }).click();
-        await page.locator('#journey-run-qa-run-000').click();
+        await page.locator(`[data-project-thread="${conversation.id}"]`).click();
+        const activity = page.locator('.project-run-list');
+        await activity.locator('[data-project-run]').first().waitFor();
+        const oldest = activity.locator('[data-project-run="qa-run-000"]');
+        assert.equal(await oldest.count(), 0);
+        let pages = 1;
+        while (await oldest.count() === 0) {
+            const currentCount = await activity.locator('[data-project-run]').count();
+            await activity.getByRole('button', { name: 'Carica altre attività', exact: true }).click();
+            await page.waitForFunction((previous: number) => document.querySelectorAll('.project-run-list [data-project-run]').length > previous, currentCount);
+            pages++;
+        }
+        const historyRows = await activity.locator('[data-project-run]').count();
+        assert.ok(pages > 1 && historyRows > 200);
+        await oldest.click();
         await page.locator('.journey-run-heading').filter({ hasText: 'Fixture 000' }).waitFor();
         const downloadPromise = page.waitForEvent('download');
         await page.getByRole('button', { name: 'Dossier consegna', exact: true }).click();
@@ -312,7 +324,7 @@ try {
         assert.ok(JSON.stringify(dossier).includes('qa-evidence'));
         await layout(page, 'journey-1366');
         for (const width of [390, 320, 480]) { await page.setViewportSize({ width, height: 844 }); await layout(page, `journey-${width}`); }
-        return { oldestRunReached: true, historyRows: 206, dossierContainsRunAndEvidence: true };
+        return { oldestRunReached: true, historyRows, pages, dossierContainsRunAndEvidence: true };
     });
     await check('server-persisted-draft-across-browser-tabs', async () => {
         await navigate(page, 'control');

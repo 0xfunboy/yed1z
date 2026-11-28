@@ -1,3 +1,4 @@
+import { developerCandidates, editProjectDevelopers, notifyProjectMembers, projectDevelopers, replaceProjectMembers } from './project-developers.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
 import { accountsForModel, personalConversationModel, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { Readable } from 'node:stream';
@@ -7,6 +8,8 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pendingDeliveries, acknowledgeDelivery } from './delivery-notices.ts';
+import { addJourneyNote, continueJourney, journeyDetail, journeyNotes, journeyStreamEvent, listJourney, removeJourneyNote, shareJourney } from './project-journey.ts';
+import { assertDisjointWorkspace, assertWorkspaceRebindable, bindProjectWorkspace, describeWorkspace, visibleWorkspaces } from './project-workspaces.ts';
 import type { Account, Artifact, Bootstrap, ChatMessage, Conversation, Evidence, Memory, ModelRoute, Project, Provider, Role, Run, RunEvent, User } from './contracts.ts';
 import { defaultConfig, loadConfig, type Config, routeResources } from './config.ts';
 import { Store } from './store.ts';
@@ -167,6 +170,14 @@ export class Application {
         } finally { this.samplingEngines = false; }
     }
 
+    private workspaceEdit: Promise<void> = Promise.resolve();
+
+    private serializeWorkspaceEdit<T>(action: () => Promise<T>): Promise<T> {
+        const next = this.workspaceEdit.then(action);
+        this.workspaceEdit = next.then(() => undefined, () => undefined);
+        return next;
+    }
+
     engineStatus(providerId: string) {
         const sampled = this.readiness.get(providerId);
         if (sampled && Date.now() - sampled.observedAt <= this.config.telemetryIntervalMs * 2 + 5000)
@@ -266,9 +277,10 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
-            projects: projects.map(project => personalProjectModels(this.catalog, user, project, models)),
+            workspaces: visibleWorkspaces(projects,this.store),
+            projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
             conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId))
                 .map(c => personalConversationModel(this.catalog, c, models)),
             providers,
@@ -281,7 +293,7 @@ export class Application {
             telemetry: [...this.catalog.telemetry.values()],
             runs: runPage.items,
             history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
-            approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => a.ownerId === user.id),
+            approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => a.ownerId === user.id && ids.has(a.projectId)),
             memories: this.knowledge.visibleMemories(user, ids),
             artifacts: this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id && ids.has(a.projectId)),
             evidence: evidencePage.items,
@@ -505,6 +517,23 @@ export class Application {
             return;
         }
         const segments = pathname.split('/').filter(Boolean), key = segments[2];
+        if (segments[1] === 'projects' && segments[3] === 'journey') {
+            res.setHeader('Cache-Control','private, no-store');
+            const threadId = segments[4], action = segments[5];
+            if (method === 'GET' && segments.length === 4) { json(res,200,listJourney(this.store,user,key,url.searchParams)); return; }
+            if (method === 'GET' && segments.length === 5) { json(res,200,journeyDetail(this.store,user,key,threadId,url.searchParams)); return; }
+            if (method === 'GET' && segments.length === 6 && action === 'notes') { json(res,200,journeyNotes(this.store,user,key,threadId,url.searchParams)); return; }
+            const payload = method === 'POST' || method === 'PUT' ? await body(req) : {};
+            const actor = this.store.require<User>('user',user.id);
+            let result: unknown = {ok:true};
+            if (method === 'PUT' && segments.length === 6 && action === 'share') shareJourney(this.store,actor,key,threadId,payload);
+            else if (method === 'POST' && segments.length === 6 && action === 'continue') result = {conversation:continueJourney(this.store,actor,key,threadId)};
+            else if (method === 'POST' && segments.length === 6 && action === 'notes') result = addJourneyNote(this.store,actor,key,threadId,payload);
+            else if (method === 'DELETE' && segments.length === 7 && action === 'notes') removeJourneyNote(this.store,actor,key,threadId,segments[6]);
+            else throw new AppError(404,'NOT_FOUND','Operazione del percorso non trovata.');
+            this.store.emit({ownerId:actor.id,projectId:key,type:'project.journey.updated'});
+            json(res,method === 'POST' ? 201 : 200,result); return;
+        }
         const knowledgeSearch = method === 'POST' && segments[1] === 'projects' && segments.length === 5 && segments[3] === 'knowledge' && segments[4] === 'search';
         assert(method === 'GET' || knowledgeSearch || user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può modificare dati.');
 
@@ -590,14 +619,32 @@ export class Application {
             return;
         }
 
+        if (pathname === '/api/projects/developer-candidates' && method === 'GET') {
+            json(res,200,{candidates:developerCandidates(this.store,user)}); return;
+        }
+        if (segments[1] === 'projects' && segments.length === 4 && segments[3] === 'developers') {
+            if (method === 'GET') { json(res,200,projectDevelopers(this.store,user,key)); return; }
+            if (method === 'PATCH') {
+                const input = await body(req), actor = this.store.require<User>('user',user.id);
+                json(res,200,editProjectDevelopers(this.store,actor,key,input)); return;
+            }
+        }
+
         if (pathname === '/api/projects' && method === 'POST') {
             const b = await body(req);
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
             this.configureProject(user, project, b);
-            await this.prepareProject(project);
-            this.store.put('project', project);
-            this.changed(user, project.id);
+            bindProjectWorkspace(user,project,b);
+            await this.serializeWorkspaceEdit(async () => {
+                assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
+                if (project.targetId) {
+                    await assertDisjointWorkspace(this.store,this.config,project);
+                    await this.prepareProject(project);
+                }
+                this.store.put('project', project);
+            });
+            notifyProjectMembers(this.store,user,project,[]);
             json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog,user,project) : project);
             return;
         }
@@ -607,12 +654,26 @@ export class Application {
             assert(p.ownerId === user.id || user.role === 'admin', 403, 'FORBIDDEN', 'Modifica riservata al responsabile del progetto.');
             assert(!this.store.all<Run>('run').some(r => r.projectId === key && !closed.has(r.status)), 409, 'ACTIVE_RUN', 'Concludi i task aperti prima di cambiare configurazione.');
             const b = await body(req);
+            const previousMembers = [...(p.memberIds ?? [])];
+            const original = structuredClone(p);
             this.configureProject(user, p, b);
-            if (b.targetId !== undefined || b.workspace !== undefined)
-                await this.prepareProject(p);
-            p.updatedAt = now();
-            this.store.put('project', p);
-            this.changed(user, p.id);
+            const changedBinding = bindProjectWorkspace(user,p,b,original);
+            const persist = () => {
+                assert(JSON.stringify(this.store.projectFor(user,key)) === JSON.stringify(original),409,'PROJECT_CHANGED','Il progetto è cambiato. Riaprilo per applicare le modifiche alla versione corrente.');
+                assert(!this.store.all<Run>('run').some(r=>r.projectId===key && !closed.has(r.status)),409,'ACTIVE_RUN','Concludi i task aperti prima di cambiare configurazione.');
+                if (changedBinding) assertWorkspaceRebindable(this.store,key);
+                p.updatedAt = now(); this.store.put('project',p);
+            };
+            if (changedBinding) await this.serializeWorkspaceEdit(async () => {
+                assertWorkspaceRebindable(this.store,key);
+                if (p.targetId) {
+                    await assertDisjointWorkspace(this.store,this.config,p);
+                    await this.prepareProject(p);
+                }
+                persist();
+            });
+            else persist();
+            notifyProjectMembers(this.store,user,p,previousMembers);
             json(res, 200, p.taskModelPool ? personalProjectModels(this.catalog,user,p) : p);
             return;
         }
@@ -1213,11 +1274,7 @@ export class Application {
             p.name = str(b.name, 'Nome', 120);
         if (b.description !== undefined)
             p.description = str(b.description, 'Descrizione', 12000, true);
-        if (b.memberIds !== undefined) {
-            operator(user);
-            p.memberIds = textList(b.memberIds);
-            assert(p.memberIds.every(key => !!this.store.get<User>('user', key)), 400, 'USER', 'Utente sconosciuto.');
-        }
+        if (b.memberIds !== undefined) replaceProjectMembers(this.store,user,p,b.memberIds,b.expectedMemberIds);
         if (b.routing !== undefined) p.routing = routingPreferences(user, this.catalog, b.routing);
         if (b.routes !== undefined) {
             const routes = object(b.routes);
@@ -1284,9 +1341,11 @@ export class Application {
         res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
         res.write(': connected\n\n');
         const write = (event: RunEvent) => {
-            if (event.ownerId !== user.id || res.writableEnded) return;
-            const { ownerId, ...visible } = event;
-            const frame = `${event.id > 0 ? `id: ${event.id}\n` : ''}data: ${JSON.stringify(visible)}\n\n`;
+            if (res.writableEnded) return;
+            const delivery = journeyStreamEvent(this.store,user,event);
+            if (!delivery) return;
+            const { ownerId, ...visible } = delivery;
+            const frame = `${delivery.id > 0 ? `id: ${delivery.id}\n` : ''}data: ${JSON.stringify(visible)}\n\n`;
             if (!res.write(frame) && res.writableLength > 1024 * 1024) res.end();
         };
         const rows = this.store.replay(user.id, after);
@@ -1338,6 +1397,8 @@ export class Application {
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
             '/assets/style.css': ['style.css', 'text/css; charset=utf-8'],
+            '/assets/guide-project-developers.webp': ['guide-project-developers.webp', 'image/webp'],
+            '/assets/guide-team-journey.webp': ['guide-team-journey.webp', 'image/webp'],
             '/assets/guide-quota.webp': ['guide-quota.webp', 'image/webp'],
             '/assets/guide-task-models.webp': ['guide-task-models.webp','image/webp'],
             '/assets/guide-picker.webp': ['guide-picker.webp', 'image/webp'],

@@ -49,7 +49,10 @@ I metodi di lettura di una lista di progetti, conversazioni, modelli, approvazio
 | Metodo e percorso | Dati, risultato e accesso |
 |---|---|
 | `POST /api/projects` | `name`, eventuali `description`, `routes` e `routing`. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri. |
-| `PATCH /api/projects/{id}` | Titolare o admin. Aggiorna nome, descrizione, rotte per `primary`, `coder`, `reviewer`, `researcher`, `embedding` e strategia di routing. Per le rotte un valore vuoto cancella l’associazione. Impostare `memberIds`, `targetId`, `workspace`, `workspaceIsolation`, `verifyRecipeIds` o `deploymentRecipeId` richiede inoltre un operatore. Il workspace è relativo al target. Un run aperto impedisce il cambio di configurazione. |
+| `PATCH /api/projects/{id}` | Titolare o admin. Aggiorna nome, descrizione, rotte per `primary`, `coder`, `reviewer`, `researcher`, `embedding` e strategia di routing. Per le rotte un valore vuoto cancella l’associazione. Impostare `targetId`, `workspace`, `workspaceIsolation`, `verifyRecipeIds` o `deploymentRecipeId` richiede inoltre un operatore. Il workspace è relativo al target. Un run aperto impedisce il cambio di configurazione. |
+| `GET /api/projects/developer-candidates` | Per chi può creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo. |
+| `GET /api/projects/{id}/developers` | Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati. |
+| `PATCH /api/projects/{id}/developers` | Titolare e admin aggiungono o rimuovono gli ID indicati da `add` o `remove`. Con `addAll:true` si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata. |
 | `POST /api/conversations` | `projectId`, opzionali `title` e `routeId`. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID. |
 | `GET /api/conversations/{id}` | Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili. |
 | `PATCH /api/conversations/{id}` | Rinomina con `title` (1–200 caratteri). `expectedTitle` facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto. |

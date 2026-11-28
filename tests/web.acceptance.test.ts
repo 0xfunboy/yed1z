@@ -1208,3 +1208,99 @@ test('quando il revisore eredita il modello della chat il controllo considera la
   click('#model-picker');click('dialog [data-route-id=qwen]');await flush();
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
 });
+
+class ProjectTeamFixture extends FixtureApi {
+  grants:string[]=[];
+  posts:Array<{id:string;authorId:string;authorName:string;text:string;createdAt:string}>=[];
+  title='';handoff='';
+  snapshots:Array<[string,string,any]>=[];
+  delay?:Promise<void>;
+  constructor(){
+    super();
+    this.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,projectJourney:true,projectDevelopers:true};
+    this.state.projects[0]!.workspaceId='area';this.state.projects[0]!.workspace='personal/test/progetto';
+    this.state.workspaces=[{id:'area',ownerId:'u1',ownerName:'Funboy',kind:'personal',targetId:'coordinator',path:'personal/test',projectIds:['p1']}];
+    this.state.projects.push({...this.state.projects[0]!,id:'p2',ownerId:'u2',name:'Second project',workspaceId:'second'});
+    this.state.runs=[runFixture()];
+  }
+  override async request<T>(method:string,path:string,body?:any):Promise<T>{
+    if(!/^\/api\/projects\/(p[12]\/(journey|developers)|developer-candidates)/.test(path))return super.request<T>(method,path,body);
+    this.snapshots.push([method,path,body]);
+    const people=[{id:'u2',name:'Cooper',role:'operator'},{id:'u3',name:'Alex',role:'member'}];
+    if(path.endsWith('/developer-candidates'))return {candidates:people} as T;
+    if(path.endsWith('/developers')){
+      if(method==='PATCH'){this.grants=[...new Set([...this.grants,...(body.add??[])])].filter(id=>!body.remove?.includes(id));}
+      return {projectId:'p1',owner:this.state.user,members:people.filter(p=>this.grants.includes(p.id)),candidates:people.filter(p=>!this.grants.includes(p.id)),canManage:true} as T;
+    }
+    const mine={id:'c1',ownerId:'u1',ownerName:'Funboy',title:'Portale distribuito',sharedTitle:this.title,handoff:this.handoff,personal:true,createdAt:now,updatedAt:now,runCount:1};
+    const other={id:'coworker',ownerId:'u2',ownerName:'Cooper',personal:false,title:'Handoff Cooper',sharedTitle:'Handoff Cooper',handoff:'Confermare la consegna con il team.',createdAt:now,updatedAt:now,runCount:1};
+    const base=path.split('?')[0]!;
+    if(base==='/api/projects/p2/journey')return {items:[],nextCursor:null} as T;
+    if(base==='/api/projects/p1/journey')return {items:[mine,other],nextCursor:null} as T;
+    if(base.endsWith('/notes') && method==='GET')return {items:this.posts,nextCursor:null} as T;
+    if(base.endsWith('/notes') && method==='POST'){const post={id:'note'+this.posts.length,authorId:'u1',authorName:'Funboy',text:body.text,createdAt:now};this.posts.push(post);return post as T;}
+    if(base.endsWith('/share')){this.title=body.title;this.handoff=body.handoff;return {} as T;}
+    if(base.endsWith('/continue')){
+      const conv={...this.state.conversations[0]!,id:'continuation',title:'Continua il lavoro del team',messages:[],journeySourceThreadId:'coworker'};
+      this.state.conversations.push(conv);return {conversation:conv} as T;
+    }
+    if(base.endsWith('/coworker') && this.delay)await this.delay;
+    return {thread:base.endsWith('/coworker')?other:mine,items:[{id:'r1',personal:!base.endsWith('/coworker'),createdAt:now,updatedAt:now,mode:'mission',status:'succeeded',verificationPassed:true,deliveredFiles:2,tasks:[{role:'coder',status:'succeeded'}]}],nextCursor:null} as T;
+  }
+}
+
+test('il team si gestisce per nome o per tutti, anche da un progetto già avviato',async t=>{
+  const api=new ProjectTeamFixture(),{root,click,buttonText,flush}=await setup(t,api);
+  const scope=root.querySelector('#project-workspace')!.textContent;assert.match(scope!,/Funboy.*Coordinator.*personal\/test/);
+  click('#add-developer');await flush();
+  const dialog=root.querySelector('dialog[open]')!;
+  assert.match(dialog.textContent!,/Cooper/);
+  buttonText('Seleziona tutti',dialog).click();buttonText('Aggiungi al progetto',dialog).click();await flush();
+  assert.deepEqual(api.grants,['u2','u3']);
+  dialog.querySelector<HTMLButtonElement>('button[aria-label="Rimuovi Cooper"]')!.click();
+  assert.deepEqual(api.grants,['u2','u3']);
+  buttonText('Conferma rimozione',dialog).click();await flush();assert.deepEqual(api.grants,['u3']);
+  buttonText('Condividi il contesto della chat corrente',dialog).click();await flush();
+  const handoff=root.querySelector('dialog[open]')!;
+  assert.ok(handoff.querySelector('textarea'));assert.equal(handoff.querySelector('textarea')!.value,'');
+  assert.ok(!api.snapshots.some(([m,path])=>m==='PUT' && path.endsWith('/share')));
+});
+
+test('journey mostra il progetto, il dossier del collega e la continuazione personale dal client condiviso',async t=>{
+  const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom}=await setup(t,api);
+  dom.window.location.hash='view=journey';await flush();assert.match(dom.window.location.hash,/project=p1/);
+  assert.match(root.querySelector('.project-journey')!.textContent!,/Portale distribuito.*Handoff Cooper/);
+  assert.equal(root.querySelector('.project-journey [data-project-run]'),null);
+  click('[data-project-thread="coworker"]');await flush();assert.match(dom.window.location.hash,/project=p1.*thread=coworker/);
+  click('[data-project-run="r1"]');assert.match(root.querySelector('.project-journey-detail')!.textContent!,/File consegnati · 2/);
+  assert.ok(!api.calls.some(c=>c.path.startsWith('/api/runs/r1/events')));
+  const note=root.querySelector<HTMLTextAreaElement>('.project-note-editor textarea')!;note.value='Ho verificato la build.';note.dispatchEvent(new dom.window.Event('input'));
+  buttonText('Pubblica nota',root.querySelector('.project-discussion')!).click();await flush();assert.equal(api.posts[0]?.text,note.value);
+  assert.match(api.snapshots.find(([m,path])=>m==='POST' && path.endsWith('/notes'))?.[2].clientId,/^[a-f0-9]{32}$/);
+  buttonText('Continua nella mia chat').click();await flush();
+  assert.match(root.querySelector('#conversation-subtitle')!.textContent!,/Continua il lavoro del team/);
+  assert.ok(root.querySelector('.branch-origin'));assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
+  click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
+  assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
+  buttonText('Torna al Journey del progetto').click();await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
+});
+
+test('dati del thread e bozze personali restano separati al cambio progetto e nei collegamenti negati',async t=>{
+  const api=new ProjectTeamFixture();let release!:()=>void;api.delay=new Promise<void>(resolve=>{release=resolve;});
+  const {root,click,flush,dom}=await setup(t,api,win=>{win.location.hash='project=p1&view=journey&thread=coworker';});
+  await flush();assert.ok(api.snapshots.some(([,p])=>p.includes('/journey/coworker?')));
+  const select=root.querySelector<HTMLSelectElement>('#project-select')!;select.value='p2';select.dispatchEvent(new dom.window.Event('change'));await flush();
+  release();await flush();assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Handoff Cooper|Confermare la consegna/);
+  assert.equal(dom.window.location.hash.includes('coworker'),false);
+  dom.window.location.hash='project=forbidden&view=journey&thread=secret';await flush();assert.ok(!api.snapshots.some(([,p])=>p.includes('forbidden')||p.includes('secret')));
+  click('#open-cluster');assert.equal(dom.window.location.hash,'#view=infrastructure');
+});
+
+test('la pubblicazione di un messaggio personale richiede revisione e conferma esplicita',async t=>{
+  const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom}=await setup(t,api);
+  click('.message-share');const dialog=root.querySelector('dialog[open]')!,field=dialog.querySelector('textarea')!;
+  assert.equal(field.value,'Questo è il contesto da mantenere.');assert.equal(api.posts.length,0);
+  field.value='Solo questo passaggio.';field.dispatchEvent(new dom.window.Event('input'));buttonText('Pubblica nota',dialog).click();await flush();
+  assert.deepEqual(api.posts.map(p=>p.text),['Solo questo passaggio.']);
+  assert.match(root.querySelector('.project-discussion')!.textContent!,/Solo questo passaggio/);
+});

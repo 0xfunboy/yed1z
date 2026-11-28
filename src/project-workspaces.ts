@@ -1,0 +1,126 @@
+import path from 'node:path';
+import { hostname, networkInterfaces } from 'node:os';
+import type { Project, ProjectWorkspace, User } from './contracts.ts';
+import type { Config } from './config.ts';
+import type { ExecutionTarget } from './execution/types.ts';
+import { canonicalWorkspaceResource, workspaceResourcesOverlap } from './resource-quarantine.ts';
+import { relativePath } from './execution/workspace.ts';
+import type { Store } from './store.ts';
+import { assert, hash } from './util.ts';
+
+const personalRoot = 'yed1z-lab/workspaces';
+
+function personalArea(ownerId: string): string { return personalRoot + '/' + ownerId; }
+
+export function describeWorkspace(project: Project): Pick<ProjectWorkspace,'id'|'ownerId'|'kind'|'targetId'|'path'> {
+    const targetId = project.targetId, relative = path.posix.normalize(project.workspace || '.');
+    const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + '/');
+    const folder = targetId ? (personal ? personalArea(project.ownerId) : relative) : undefined;
+    return {id: 'ws_' + hash(JSON.stringify([project.ownerId,targetId ?? null,folder ?? null])).slice(0,32),
+        ownerId: project.ownerId, kind: personal ? 'personal' : 'existing', targetId, path:folder};
+}
+
+/** Only projects already authorized for this principal enter this projection. */
+export function visibleWorkspaces(projects: Project[], store: Store): ProjectWorkspace[] {
+    const result = new Map<string,ProjectWorkspace>();
+    for (const project of projects) {
+        const area = describeWorkspace(project);
+        const group = result.get(area.id);
+        if (group) group.projectIds.push(project.id);
+        else result.set(area.id,{...area,ownerName:store.get<User>('user',area.ownerId)?.name ?? area.ownerId,projectIds:[project.id]});
+    }
+    return [...result.values()];
+}
+
+function safeProjectDirectory(project: Project): string {
+    const slug = project.name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/gu,'-').replace(/^-|-$/gu,'').slice(0,50) || 'project';
+    return personalArea(project.ownerId) + '/' + slug + '-' + project.id;
+}
+
+/** Preserve an explicitly bound legacy path. A blank path on a new target allocates a private project directory. */
+export function bindProjectWorkspace(user: User, project: Project, input: Record<string,unknown>, previous?: Project): boolean {
+    if (!project.targetId) {
+        delete project.workspace;
+        project.workspaceId = describeWorkspace(project).id;
+        return Boolean(previous?.targetId);
+    }
+    const sameTarget = previous?.targetId === project.targetId;
+    const specified = typeof input.workspace === 'string' ? input.workspace.trim() : undefined;
+    if (sameTarget && (specified === undefined || (!specified && previous && describeWorkspace(previous).kind === 'personal'))) {
+        project.workspace = previous?.workspace;
+    } else if (!specified) {
+        project.workspace = safeProjectDirectory(project);
+    }
+    const normalized = (value?: string) => path.posix.normalize(value || '.').replace(/\/$/u,'') || '.';
+    const relative = normalized(project.workspace);
+    const unchanged = sameTarget && relative === normalized(previous?.workspace);
+    if (!unchanged) {
+        try { relativePath(relative,'workspace'); } catch { assert(false,400,'WORKSPACE','Percorso del workspace non valido.'); }
+        const ownArea = personalArea(project.ownerId);
+        const within = relative.startsWith(ownArea + '/');
+        const reserved = relative === personalRoot || relative.startsWith(personalRoot+'/');
+        assert(!reserved || within,403,'WORKSPACE_OWNER','Questa area personale appartiene a un altro utente o contiene più progetti.');
+        assert(within || user.role === 'admin',403,'WORKSPACE_IMPORT','Per un workspace personale lascia vuoto il percorso. Un amministratore può associare un checkout esistente.');
+        project.workspace = relative;
+    }
+    project.workspaceId = describeWorkspace(project).id;
+    return !unchanged;
+}
+
+// Node ID, explicit physical ID and local process identity can identify aliases of one machine.
+function physicalTargets(target: ExecutionTarget, config: Config): Set<ExecutionTarget> {
+    const localNames = new Set(['localhost','::1',hostname().toLowerCase(),hostname().split('.')[0].toLowerCase()]);
+    for (const entries of Object.values(networkInterfaces())) for (const entry of entries ?? []) localNames.add(entry.address.toLowerCase());
+    function identities(item: ExecutionTarget): string[] {
+        const keys = ['node:'+item.nodeId];
+        if (item.resourceMachineId) keys.push('machine:'+item.resourceMachineId);
+        const hosts = [item.sshHost?.split('@').at(-1),config.nodes.find(node=>node.id===item.nodeId)?.host]
+            .filter((host): host is string => !!host).map(host=>host.toLowerCase());
+        keys.push(...hosts.map(host=>'host:'+host));
+        if (item.kind==='local' || hosts.some(host=>localNames.has(host) || /^127\./u.test(host))) keys.push('local');
+        return keys;
+    }
+    const family = new Set([target]), known = new Set(identities(target));
+    for (let previous = 0; previous !== family.size;) {
+        previous = family.size;
+        for (const other of config.targets) {
+            if (family.has(other)) continue;
+            const keys = identities(other);
+            if (keys.some(key=>known.has(key))) {
+                family.add(other);
+                for (const key of keys) known.add(key);
+            }
+        }
+    }
+    return family;
+}
+
+/** Rebinding cannot strand an unresolved writer or Git operation on the old directory. */
+export function assertWorkspaceRebindable(store: Store, projectId: string): void {
+    const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
+        (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
+        OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
+            WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
+    ) LIMIT 1`).get(projectId);
+    assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni sul workspace attuale prima di cambiarlo.');
+}
+
+export async function assertDisjointWorkspace(store: Store, config: Config, project: Project): Promise<void> {
+    const target = config.targets.find(target=>target.id === project.targetId);
+    assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
+    const family = physicalTargets(target,config);
+    const local = [...family].some(alias=>alias.kind === 'local');
+    const resource = (bound: ExecutionTarget, relative?: string) =>
+        canonicalWorkspaceResource(local ? {...bound,kind:'local'} : bound,relative);
+    const requested = await resource(target,project.workspace);
+    // A past run can still be reconciled on a previous workspace. Uncertain effects
+    // remain the responsibility of the separate durable quarantine checks.
+    for (const other of store.all<Project>('project')) {
+        if (other.id === project.id || !other.targetId) continue;
+        const bound = config.targets.find(item=>item.id === other.targetId);
+        if (!bound || !family.has(bound)) continue;
+        const existing = await resource(bound,other.workspace);
+        assert(!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId}),409,'WORKSPACE_OVERLAP',
+            'Questa directory coincide con il workspace di un progetto o ne contiene una parte. Scegli una cartella disgiunta sul server.');
+    }
+}

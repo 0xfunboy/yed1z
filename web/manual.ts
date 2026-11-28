@@ -4,6 +4,8 @@ export type { ManualDestination } from './manual-topics.ts';
 
 type Callout = readonly [x: number, y: number, label: Copy];
 const callouts: Record<GuideImage, Callout[]> = {
+  'project-developers': [[14,40,['Controlla il proprietario e i membri.','Check the owner and members.']], [40,70,['Filtra per nome e seleziona i developer.','Filter by name and select developers.']], [19,92,['Conferma gli inviti selezionati.','Confirm the selected invitations.']]],
+  'team-journey': [[14,23,['Seleziona il thread del progetto.','Select a project thread.']], [40,25,['Riprendi il passaggio usando il tuo account.','Continue the handoff with your own account.']], [62,71,['Scrivi una nota per i colleghi.','Write a note for your teammates.']]],
   'task-models': [[10,44,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [9,80,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [81,93,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
   picker: [[86,25,['Cerca il modello o uno dei tag.','Search for a model or tag.']], [48,43,['Controlla quanti account hanno quota verificata, stimata o ignota.','Check how many accounts have observed, estimated or unknown quota.']], [6,96,['Salva il modello anche per le prossime conversazioni del progetto.','Save the model for future conversations in this project.']]],
   quota: [[25,24,['Scegli il modello da configurare.','Choose the model to configure.']], [70,33,['Controlla unità e orario della misura del provider.','Check the units and time of the provider reading.']], [78,59,['Configura priorità, riserva e scadenza della stima.','Set priority, reserve and estimate expiry.']]],

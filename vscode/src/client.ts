@@ -28,7 +28,12 @@ export function apiPath(raw:unknown):string{
       if (field === 'limit') return /^\d{1,4}$/.test(value) && Number(value) > 0 && Number(value) <= (url.pathname === '/api/runs' ? 200 : 1000);
       return (field === 'projectId' || field === (url.pathname === '/api/runs' ? 'conversationId' : 'runId')) && /^[a-zA-Z0-9_-]+$/.test(value);
     });
-    if (!eventCursor && !sourceHash && !history && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
+    const journey = /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey(?:\/[a-zA-Z0-9_-]+(?:\/notes)?)?$/.test(url.pathname) && uniqueKeys && fields.every(field => {
+      const value = params.get(field)!;
+      return field === 'limit' && /^\d{1,3}$/.test(value) && Number(value)>0 && Number(value)<=100 ||
+        field === 'cursor' && /^[a-zA-Z0-9_-]{1,1600}$/.test(value);
+    });
+    if (!eventCursor && !sourceHash && !history && !journey && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }
@@ -53,6 +58,7 @@ export class GatewayClient{
   async request(method:string,path:string,body:unknown,signal:AbortSignal):Promise<Response>{
     const target = apiPath(path);
     const scopedPut = method === 'PUT' && [
+      /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/,
       /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/,
       /^\/api\/conversations\/[a-zA-Z0-9_-]+\/checkpoint$/,

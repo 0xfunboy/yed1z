@@ -180,7 +180,26 @@ export interface PlannedModel {
     label: string;
     requestedRouteId: string;
 }
+export type ProjectDeveloper = Pick<User,'id'|'name'|'role'>;
+export interface ProjectDevelopers {
+    projectId: string;
+    owner: ProjectDeveloper;
+    members: ProjectDeveloper[];
+    candidates: ProjectDeveloper[];
+    canManage: boolean;
+}
+export interface ProjectWorkspace {
+    id: string;
+    ownerId: string;
+    ownerName: string;
+    kind: 'personal' | 'existing';
+    targetId?: string;
+    path?: string;
+    projectIds: string[];
+}
 export interface Project {
+    workspaceId?: string;
+    membershipRevision?: number;
     taskModelPool?: {coder?: string[]; researcher?: string[]};
     id: string;
     ownerId: string;
@@ -245,7 +264,36 @@ export interface ChatMessage {
     thinkingMs?: number;
     actions?: ChatMessageAction[];
 }
+export interface ProjectJourneyRun {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+    personal: boolean;
+    mode: Run['mode'];
+    status: Run['status'];
+    verificationPassed: boolean;
+    deliveredFiles: number;
+    tasks: Array<Pick<AgentTask,'role'|'status'>>;
+}
+export interface ProjectJourneyThread {
+    id: string;
+    ownerId: string;
+    ownerName: string;
+    title: string;
+    personal: boolean;
+    createdAt: string;
+    updatedAt: string;
+    runCount: number;
+    lastRun?: ProjectJourneyRun;
+    sharedTitle?: string;
+    handoff?: string;
+    sourceThreadId?: string;
+}
+export interface ProjectJourneyNote { id: string; authorId: string; authorName: string; text: string; createdAt: string; }
+export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; }
+export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
 export interface Conversation {
+    journeySourceThreadId?: string;
     accountSelection?: 'same-model' | 'pinned';
     branch?: { conversationId: string; messageId: string; createdAt: string };
     id: string;
@@ -518,7 +566,7 @@ export interface KnowledgeSearchResult {
 }
 export interface ContextSource {
     id: string;
-    kind: 'instruction' | 'history' | 'memory' | 'attachment' | 'task' | 'checkpoint';
+    kind: 'instruction' | 'history' | 'project-note' | 'memory' | 'attachment' | 'task' | 'checkpoint';
     title: string;
     estimatedTokens: number;
     included: boolean;
@@ -621,8 +669,9 @@ export interface TargetSummary {
 }
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
+    workspaces?: ProjectWorkspace[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];
