@@ -674,6 +674,88 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 // src/catalog.ts
 import path10 from "node:path";
 
+// src/model-identity.ts
+function localModel(provider) {
+  return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+}
+function modelIdentity(route, provider) {
+  const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+  if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+  return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+}
+
+// src/account-routing-policy.ts
+function routeQuotaSignal(account, route, at = Date.now()) {
+  const quota = account.quota;
+  const observed = Date.parse(quota?.observedAt ?? "");
+  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+  const reserve = route.accountRouting?.reservePercent ?? 0;
+  const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+  if (quota) {
+    if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+    const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
+    const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
+    if (liveCounts && (fresh || !!quota.resetAt)) {
+      if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
+      if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
+    }
+    if (fresh) {
+      if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+      if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
+        return amount(quota.remainingRequests, "requests", "observed");
+      if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
+        return amount(quota.remainingTokens, "tokens", "observed");
+    }
+  }
+  if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+  const estimate = route.accountRouting?.estimate;
+  if (estimate && Date.parse(estimate.validUntil) > at)
+    return amount(estimate.remainingPercent, "percent", "manual");
+  return { source: "unknown", blocked: false };
+}
+
+// src/model-accounts.ts
+function accountsForModel(catalog, anchor, visible) {
+  const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
+  const identity = (route) => {
+    const provider = providers.get(route.providerId);
+    return provider && modelIdentity(route, provider);
+  };
+  const key = identity(anchor);
+  return key ? Array.from(visible).filter((route) => identity(route) === key) : [];
+}
+function rankModelAccounts(choices, availabilityRank) {
+  const at = Date.now();
+  const rows = choices.map((choice) => {
+    const quota = routeQuotaSignal(choice.account, choice.route, at);
+    return {
+      choice,
+      rank: availabilityRank(choice),
+      quota,
+      sourceRank: quota.source === "observed" ? 0 : quota.source === "manual" ? 1 : 2,
+      priority: choice.route.accountRouting?.priority ?? 50
+    };
+  });
+  rows.sort((a, b) => a.rank - b.rank || a.sourceRank - b.sourceRank || b.priority - a.priority);
+  const groups = /* @__PURE__ */ new Map();
+  rows.forEach((row, i) => {
+    if (row.quota.remaining === void 0) return;
+    const key = JSON.stringify([row.rank, row.sourceRank, row.quota.unit]);
+    const indices = groups.get(key) ?? [];
+    indices.push(i);
+    groups.set(key, indices);
+  });
+  const ranked = rows.map((row) => row.choice);
+  for (const slots of groups.values()) {
+    const ordered = slots.map((i) => rows[i]).sort((a, b) => b.quota.remaining - a.quota.remaining || b.priority - a.priority);
+    slots.forEach((index, i) => {
+      ranked[index] = ordered[i].choice;
+    });
+  }
+  return ranked;
+}
+
 // src/config.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import path3 from "node:path";
@@ -1304,6 +1386,7 @@ function loadConfig(file) {
       return url2.origin;
     });
   }
+  assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
@@ -1431,9 +1514,13 @@ var RouteRouter = class {
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
+    if (options.accountSelection && (route.archived || route.discoveryStatus === "missing")) return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
+    if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita per questo account e modello.", "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    if (this.catalog.config.isolatedAntigravityText && provider.kind === "antigravity" && options.purpose && !["chat", "primary", "coder"].includes(options.purpose))
+      return deny("READ_ONLY_UNSUPPORTED", "Il revisore e il ricercatore richiedono una rotta con accesso controllato al workspace.");
     const required = new Set(options.requiredCapabilities ?? []);
     if (options.purpose === "embedding") required.add("embedding");
     else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
@@ -1546,6 +1633,8 @@ var RouteRouter = class {
     const maxWaitMs = request.maxWaitMs ?? (request.purpose === "chat" ? 8e3 : 3e4);
     if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 3e5) throw new AppError(400, "ROUTING", "Attesa massima non valida.");
     const started = Date.now();
+    const family = request.accountSelection === "same-model";
+    if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
     const options = { ...request, nativeAllowed: request.nativeAllowed ?? false };
     let lastFailure;
@@ -1555,9 +1644,10 @@ var RouteRouter = class {
       const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
       const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
       if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
-      let candidates = ids.flatMap((id2) => {
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map((route) => route.id) : ids;
+      let candidates = allowedIds.flatMap((id2) => {
         const route = visible.get(id2);
-        if (!route || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
+        if (!route || request.excludedAccountIds?.has(route.accountId) || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
         return [this.candidate(user, route, options)];
       });
       const immediate = candidates.some((candidate) => {
@@ -1571,13 +1661,18 @@ var RouteRouter = class {
         signal.throwIfAborted();
         candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options));
       }
-      const eligible = candidates.filter((candidate) => !candidate.unavailable);
+      let eligible = candidates.filter((candidate) => !candidate.unavailable);
       if (!eligible.length) {
         const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
         if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
-      if (strategy === "auto") {
+      if (family) {
+        eligible = rankModelAccounts(eligible, (candidate) => {
+          const status2 = this.describe(candidate).status;
+          return status2 === "available" ? 0 : status2 === "unknown" ? 1 : 2;
+        });
+      } else if (strategy === "auto") {
         const rank = (candidate) => {
           const available = this.describe(candidate);
           return available.status === "available" ? 0 : available.status === "unknown" ? 1 : 2;
@@ -1619,6 +1714,7 @@ var RouteRouter = class {
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -1639,11 +1735,12 @@ var RouteRouter = class {
               lease.release();
             }
           },
+          ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
           requestedRouteId: request.preferredRouteId,
           chosenRouteId: lease.choiceId,
           switched,
           waitMs: Math.max(0, Date.now() - started),
-          reason: switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
+          reason: family ? "Account autorizzato selezionato per questo modello in base a disponibilit\xE0, quota e priorit\xE0." : switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
         };
       } catch (error) {
         lease.release();
@@ -2786,6 +2883,10 @@ async function embedBatch(request, texts, signal) {
 // src/adapters/native.ts
 import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
 import path6 from "node:path";
+
+// src/adapters/antigravity-text.ts
+var inside = "/home/agent";
+var dataDir = inside + "/.gemini/antigravity-cli";
 
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";

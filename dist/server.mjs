@@ -224,11 +224,46 @@ var init_local_telemetry = __esm({
   }
 });
 
-// src/server.ts
-import { Readable as Readable2 } from "node:stream";
+// src/model-identity.ts
+function localModel(provider) {
+  return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+}
+function modelIdentity(route, provider) {
+  const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+  if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+  return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+}
 
-// src/thread-deliveries.ts
-import { crc32 } from "node:zlib";
+// src/account-routing-policy.ts
+function routeQuotaSignal(account, route, at = Date.now()) {
+  const quota = account.quota;
+  const observed = Date.parse(quota?.observedAt ?? "");
+  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+  const reserve = route.accountRouting?.reservePercent ?? 0;
+  const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+  if (quota) {
+    if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+    const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
+    const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
+    if (liveCounts && (fresh || !!quota.resetAt)) {
+      if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
+      if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
+    }
+    if (fresh) {
+      if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+      if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
+        return amount(quota.remainingRequests, "requests", "observed");
+      if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
+        return amount(quota.remainingTokens, "tokens", "observed");
+    }
+  }
+  if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+  const estimate = route.accountRouting?.estimate;
+  if (estimate && Date.parse(estimate.validUntil) > at)
+    return amount(estimate.remainingPercent, "percent", "manual");
+  return { source: "unknown", blocked: false };
+}
 
 // src/util.ts
 import { createHash, randomUUID } from "node:crypto";
@@ -281,7 +316,78 @@ function textList(value2, max = 50) {
   return [...new Set(value2)];
 }
 
+// src/model-accounts.ts
+function accountsForModel(catalog, anchor, visible) {
+  const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
+  const identity = (route) => {
+    const provider = providers.get(route.providerId);
+    return provider && modelIdentity(route, provider);
+  };
+  const key = identity(anchor);
+  return key ? Array.from(visible).filter((route) => identity(route) === key) : [];
+}
+function personalModelId(catalog, routeId, visible) {
+  const usable = (model) => model.enabled && !model.archived && model.discoveryStatus !== "missing";
+  if (visible.some((model) => model.id === routeId && usable(model))) return routeId;
+  const anchor = catalog.store.get("model", routeId);
+  return (anchor && accountsForModel(catalog, anchor, visible).find(usable)?.id) ?? routeId;
+}
+function personalConversationModel(catalog, conversation, models) {
+  if (conversation.accountSelection !== "same-model" || !conversation.routeId) return conversation;
+  return { ...conversation, routeId: personalModelId(catalog, conversation.routeId, models) };
+}
+function personalProjectModels(catalog, user, project, visible, selection = project.routing) {
+  if (selection && selection.accountSelection !== "same-model" && (selection.strategy === "pinned" || selection.fallbackRouteIds.length)) return project;
+  visible ??= catalog.models(user);
+  const routes = { ...project.routes };
+  for (const role of ["primary", "coder", "reviewer", "researcher"]) {
+    const routeId = routes[role];
+    if (routeId) routes[role] = personalModelId(catalog, routeId, visible);
+  }
+  return { ...project, routes };
+}
+function validateModelSelection(catalog, user, routeId, selection) {
+  assert(selection === void 0 || selection === "same-model" || selection === "pinned", 400, "ROUTING", "Selezione account non valida.");
+  if (selection === "same-model") {
+    assert(catalog.models(user).some((model) => model.id === routeId), 404, "NOT_FOUND", "Modello non disponibile.");
+  } else catalog.resolve(user, routeId);
+}
+function rankModelAccounts(choices, availabilityRank) {
+  const at = Date.now();
+  const rows = choices.map((choice) => {
+    const quota = routeQuotaSignal(choice.account, choice.route, at);
+    return {
+      choice,
+      rank: availabilityRank(choice),
+      quota,
+      sourceRank: quota.source === "observed" ? 0 : quota.source === "manual" ? 1 : 2,
+      priority: choice.route.accountRouting?.priority ?? 50
+    };
+  });
+  rows.sort((a, b) => a.rank - b.rank || a.sourceRank - b.sourceRank || b.priority - a.priority);
+  const groups = /* @__PURE__ */ new Map();
+  rows.forEach((row, i) => {
+    if (row.quota.remaining === void 0) return;
+    const key = JSON.stringify([row.rank, row.sourceRank, row.quota.unit]);
+    const indices = groups.get(key) ?? [];
+    indices.push(i);
+    groups.set(key, indices);
+  });
+  const ranked = rows.map((row) => row.choice);
+  for (const slots of groups.values()) {
+    const ordered = slots.map((i) => rows[i]).sort((a, b) => b.quota.remaining - a.quota.remaining || b.priority - a.priority);
+    slots.forEach((index, i) => {
+      ranked[index] = ordered[i].choice;
+    });
+  }
+  return ranked;
+}
+
+// src/server.ts
+import { Readable as Readable2 } from "node:stream";
+
 // src/thread-deliveries.ts
+import { crc32 } from "node:zlib";
 function portableName(part) {
   let name = part.normalize("NFKC").replace(/[\u0000-\u001f\u007f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/gu, "_").replace(/[ .]+$/u, "");
   if (!name || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(name)) name = "_" + name;
@@ -317,8 +423,8 @@ function threadDeliveries(store, user, conversationId) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output && output.sha256 !== artifact.sha256) continue;
       seen.add(key);
-      const path19 = output?.path ?? artifact.path ?? artifact.name;
-      const components = path19.split("/").map(portableName);
+      const path20 = output?.path ?? artifact.path ?? artifact.name;
+      const components = path20.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -333,7 +439,7 @@ function threadDeliveries(store, user, conversationId) {
       }
       files.push({
         artifactId: key,
-        path: path19,
+        path: path20,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -385,9 +491,9 @@ function deliveryZip(knowledge, user, manifest) {
 }
 
 // src/server.ts
-import { createServer } from "node:http";
+import { createServer as createServer2 } from "node:http";
 import { existsSync as existsSync2, readFileSync as readFileSync5, realpathSync as realpathSync2 } from "node:fs";
-import path18 from "node:path";
+import path19 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/config.ts
@@ -1020,6 +1126,7 @@ function loadConfig(file) {
       return url2.origin;
     });
   }
+  assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object(cfg.inferenceListener);
@@ -1504,7 +1611,7 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 }
 
 // src/catalog.ts
-import path12 from "node:path";
+import path13 from "node:path";
 
 // src/routing.ts
 function compatibleModelProfile(original, candidate) {
@@ -1539,9 +1646,13 @@ var RouteRouter = class {
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
+    if (options.accountSelection && (route.archived || route.discoveryStatus === "missing")) return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
+    if (options.accountSelection && routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita per questo account e modello.", "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    if (this.catalog.config.isolatedAntigravityText && provider.kind === "antigravity" && options.purpose && !["chat", "primary", "coder"].includes(options.purpose))
+      return deny("READ_ONLY_UNSUPPORTED", "Il revisore e il ricercatore richiedono una rotta con accesso controllato al workspace.");
     const required = new Set(options.requiredCapabilities ?? []);
     if (options.purpose === "embedding") required.add("embedding");
     else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
@@ -1654,6 +1765,8 @@ var RouteRouter = class {
     const maxWaitMs = request.maxWaitMs ?? (request.purpose === "chat" ? 8e3 : 3e4);
     if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 3e5) throw new AppError(400, "ROUTING", "Attesa massima non valida.");
     const started = Date.now();
+    const family = request.accountSelection === "same-model";
+    if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
     const options = { ...request, nativeAllowed: request.nativeAllowed ?? false };
     let lastFailure;
@@ -1663,9 +1776,10 @@ var RouteRouter = class {
       const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
       const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
       if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
-      let candidates = ids.flatMap((id2) => {
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map((route) => route.id) : ids;
+      let candidates = allowedIds.flatMap((id2) => {
         const route = visible.get(id2);
-        if (!route || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
+        if (!route || request.excludedAccountIds?.has(route.accountId) || excluded.has(id2) || !compatibleModelProfile(original, route)) return [];
         return [this.candidate(user, route, options)];
       });
       const immediate = candidates.some((candidate) => {
@@ -1679,13 +1793,18 @@ var RouteRouter = class {
         signal.throwIfAborted();
         candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options));
       }
-      const eligible = candidates.filter((candidate) => !candidate.unavailable);
+      let eligible = candidates.filter((candidate) => !candidate.unavailable);
       if (!eligible.length) {
         const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
         if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
-      if (strategy === "auto") {
+      if (family) {
+        eligible = rankModelAccounts(eligible, (candidate) => {
+          const status = this.describe(candidate).status;
+          return status === "available" ? 0 : status === "unknown" ? 1 : 2;
+        });
+      } else if (strategy === "auto") {
         const rank = (candidate) => {
           const available2 = this.describe(candidate);
           return available2.status === "available" ? 0 : available2.status === "unknown" ? 1 : 2;
@@ -1727,6 +1846,7 @@ var RouteRouter = class {
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -1747,11 +1867,12 @@ var RouteRouter = class {
               lease.release();
             }
           },
+          ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
           requestedRouteId: request.preferredRouteId,
           chosenRouteId: lease.choiceId,
           switched,
           waitMs: Math.max(0, Date.now() - started),
-          reason: switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
+          reason: family ? "Account autorizzato selezionato per questo modello in base a disponibilit\xE0, quota e priorit\xE0." : switched ? "Scelta un\u2019alternativa autorizzata compatibile con le risorse e le quote disponibili." : lease.waitMs > 0 ? "Modello selezionato prenotato dopo l\u2019attesa delle risorse." : "Modello selezionato prenotato."
         };
       } catch (error) {
         lease.release();
@@ -2072,14 +2193,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path19 = url2.pathname.replace(/\/+$/, "");
+  const path20 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path19.endsWith(":streamGenerateContent")) url2.pathname = path19;
-    else url2.pathname = `${path19}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path20.endsWith(":streamGenerateContent")) url2.pathname = path20;
+    else url2.pathname = `${path20}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path19.endsWith(suffix) ? path19 : path19 + suffix;
+    url2.pathname = path20.endsWith(suffix) ? path20 : path20 + suffix;
   }
   return url2;
 }
@@ -2892,8 +3013,175 @@ async function embedBatch(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
-import path6 from "node:path";
+import { lstat as lstat3, realpath as realpath4 } from "node:fs/promises";
+import path7 from "node:path";
+
+// src/adapters/antigravity-text.ts
+import { access, lstat, mkdir, mkdtemp, realpath as realpath2, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { connect, createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
+import path4 from "node:path";
+var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
+var inside = "/home/agent";
+var dataDir = inside + "/.gemini/antigravity-cli";
+var relay = `
+const net = process.getBuiltinModule('net');
+const { spawn } = process.getBuiltinModule('child_process');
+const hosts = process.argv[1].split(',');
+const proxy = process.getBuiltinModule('http').createServer((_, res) => { res.writeHead(403); res.end(); });
+proxy.on('connect', (req, client, head) => {
+  const index = hosts.findIndex(host => req.url === host + ':443');
+  if (index < 0) return client.destroy();
+  const peer = net.connect('/channels/' + index);
+  client.on('error', () => peer.destroy()); peer.on('error', () => client.destroy());
+  client.on('close', () => peer.destroy()); peer.on('close', () => client.destroy());
+  peer.once('connect', () => {
+    client.write('HTTP/1.1 200 Connection established\\r\\n\\r\\n');
+    if (head.length) peer.write(head);
+    client.pipe(peer).pipe(client);
+  });
+});
+proxy.listen(18189, '127.0.0.1', () => {
+  const child = spawn('/runtime/agy', process.argv.slice(2), {stdio: 'inherit'});
+  child.on('exit', code => process.exit(code ?? 1)); child.on('error', () => process.exit(1));
+});
+`;
+async function executable(command) {
+  if (path4.basename(command) !== "agy") throw new Error("Il profilo testuale richiede la CLI ufficiale agy.");
+  for (const file of path4.isAbsolute(command) ? [command] : (process.env.PATH ?? "").split(path4.delimiter).filter(path4.isAbsolute).map((dir) => path4.join(dir, command))) {
+    try {
+      await access(file, constants.X_OK);
+      return await realpath2(file);
+    } catch {
+    }
+  }
+  throw new Error("CLI Antigravity non disponibile sul coordinator.");
+}
+async function withAntigravityText(connection, signal, run) {
+  if (process.platform !== "linux") throw new Error("Il profilo testuale Antigravity richiede il sandbox Linux.");
+  signal.throwIfAborted();
+  const binary = await executable(connection.command ?? "agy");
+  const account = connection.isolatedProfilePath;
+  const profile2 = account ? path4.join(account, "gemini") : path4.join(homedir(), ".gemini");
+  const token = path4.join(profile2, "antigravity-cli/antigravity-oauth-token");
+  const info = await lstat(token);
+  if (!info.isFile() || await realpath2(token) !== token || info.uid !== process.getuid?.() || info.mode & 63)
+    throw new Error("Credenziale del profilo Antigravity assente o non privata.");
+  const temp = await mkdtemp(path4.join(tmpdir(), "yed1z-text-"));
+  const channels = path4.join(temp, "channels"), cwd = path4.join(temp, "workspace");
+  const servers = [], sockets = /* @__PURE__ */ new Set();
+  const track = (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    return socket;
+  };
+  try {
+    await mkdir(channels);
+    await mkdir(cwd);
+    for (const [i, host] of endpoints.entries()) {
+      const server = createServer((client) => {
+        track(client);
+        const remote = track(connect(443, host));
+        client.on("error", () => remote.destroy());
+        remote.on("error", () => client.destroy());
+        client.once("close", () => remote.destroy());
+        remote.once("close", () => client.destroy());
+        client.pipe(remote).pipe(client);
+      });
+      server.maxConnections = 32;
+      servers.push(server);
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(path4.join(channels, String(i)), resolve);
+      });
+    }
+    const args = [
+      "--die-with-parent",
+      "--unshare-all",
+      "--new-session",
+      "--clearenv",
+      "--setenv",
+      "HTTPS_PROXY",
+      "http://127.0.0.1:18189",
+      "--setenv",
+      "LANG",
+      "C.UTF-8",
+      "--setenv",
+      "HOME",
+      inside,
+      "--setenv",
+      "PATH",
+      "/runtime",
+      "--setenv",
+      "XDG_CONFIG_HOME",
+      inside + "/.config",
+      "--ro-bind",
+      "/usr/lib",
+      "/usr/lib",
+      "--ro-bind",
+      "/usr/lib64",
+      "/usr/lib64",
+      "--symlink",
+      "usr/lib",
+      "/lib",
+      "--symlink",
+      "usr/lib64",
+      "/lib64",
+      "--ro-bind",
+      "/etc/ssl/certs/ca-certificates.crt",
+      "/etc/ssl/certs/ca-certificates.crt",
+      "--proc",
+      "/proc",
+      "--dev",
+      "/dev",
+      "--tmpfs",
+      "/tmp",
+      "--tmpfs",
+      "/home",
+      "--dir",
+      dataDir,
+      "--dir",
+      inside + "/.config",
+      "--ro-bind",
+      token,
+      dataDir + "/antigravity-oauth-token",
+      "--ro-bind",
+      channels,
+      "/channels",
+      "--ro-bind",
+      process.execPath,
+      "/runtime/node",
+      "--ro-bind",
+      binary,
+      "/runtime/agy",
+      "--ro-bind",
+      cwd,
+      cwd,
+      "--chdir",
+      cwd,
+      "--",
+      "/runtime/node",
+      "-e",
+      relay,
+      endpoints.join(","),
+      "acp",
+      "--sandbox",
+      "--disable-telemetry",
+      "--include-default-customizations=false",
+      "--gemini-dir",
+      inside + "/.gemini",
+      "--app-data-dir",
+      "antigravity-cli"
+    ];
+    signal.throwIfAborted();
+    return await run({ command: "/usr/bin/bwrap", args, cwd });
+  } finally {
+    for (const server of servers) server.close();
+    for (const socket of sockets) socket.destroy();
+    await rm(temp, { recursive: true, force: true });
+  }
+}
 
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
@@ -3816,8 +4104,8 @@ var AntigravityBackend = class {
 };
 
 // src/adapters/vendor/login.ts
-import { lstat, realpath as realpath2 } from "node:fs/promises";
-import path4 from "node:path";
+import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
+import path5 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
   if (typeof value2 !== "string" || value2.length > 8192) throw new Error("Codex returned an invalid login URL.");
@@ -3834,15 +4122,15 @@ function officialUrl(value2) {
 }
 async function privateHome(profile2) {
   const configured = profile2.env?.CODEX_HOME;
-  if (!configured || !path4.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
+  if (!configured || !path5.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
   let home, info;
   try {
-    info = await lstat(configured);
-    home = await realpath2(configured);
+    info = await lstat2(configured);
+    home = await realpath3(configured);
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
-  if (!info.isDirectory() || info.isSymbolicLink() || home !== path4.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || home !== path5.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("The isolated Codex directory must be owned by the worker user, private (0700) and not a symlink.");
   }
   return home;
@@ -3912,12 +4200,12 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 }
 
 // src/adapters/antigravity-inspect.ts
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path5 from "node:path";
+import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
+import path6 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp(path5.join(tmpdir(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp2(path6.join(tmpdir2(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -3986,7 +4274,7 @@ async function inspectAntigravity(options) {
     return await bounded(run(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
   } finally {
     rpc.dispose();
-    await rm(directory, { recursive: true, force: true });
+    await rm2(directory, { recursive: true, force: true });
   }
 }
 
@@ -4107,10 +4395,10 @@ async function accountKey(connection) {
   if (connection.kind !== "codex" && connection.kind !== "antigravity") throw new Error("This is not an official CLI connection.");
   if (connection.kind === "antigravity" && !connection.isolatedProfilePath) return "antigravity-global-cli";
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
-  if (!configured || !path6.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
-  const info = await lstat2(configured);
-  const real = await realpath3(configured);
-  if (!info.isDirectory() || info.isSymbolicLink() || real !== path6.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
+  if (!configured || !path7.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
+  const info = await lstat3(configured);
+  const real = await realpath4(configured);
+  if (!info.isDirectory() || info.isSymbolicLink() || real !== path7.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
 async function nativeAccountBusy(connection) {
@@ -4137,6 +4425,25 @@ function normalizeNativeQuota(value2) {
 async function runNativeAgent(request) {
   const key = await accountKey(request.connection);
   return exclusive(key, request.signal, async () => {
+    if (request.isolatedText) {
+      if (request.connection.kind !== "antigravity" || !request.readOnly || request.workspaceTools || request.resumeId) throw new Error("Invalid isolated text request.");
+      return withAntigravityText(request.connection, request.signal, async (launch) => {
+        const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
+        const result3 = await backend.run({
+          profile: { ...profile(request.connection, request.model), command: launch.command, args: launch.args, env: {} },
+          cwd: launch.cwd,
+          prompt: request.prompt,
+          readOnly: false,
+          approve: async () => false,
+          signal: request.signal,
+          onEvent: (event) => {
+            if (event.type === "tool") throw new Error("Strumenti non disponibili nella sessione testuale isolata.");
+            request.onEvent(event);
+          }
+        });
+        return { ...result3, quota: unknownQuota() };
+      });
+    }
     const instance = request.connection.kind === "codex" ? new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs }) : new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
     let quota = unknownQuota();
     const result2 = await instance.run({
@@ -4520,30 +4827,30 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/adapters/antigravity-profile.ts
 import { lstatSync, mkdirSync as mkdirSync2, realpathSync } from "node:fs";
-import path7 from "node:path";
+import path8 from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
 function privateRuntimeDirectory(directory) {
   mkdirSync2(directory, { recursive: true, mode: 448 });
   const info = lstatSync(directory);
   const canonical = realpathSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path7.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path8.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   }
   return canonical;
 }
 function managedFlags(directory) {
-  return ["--gemini-dir", path7.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
+  return ["--gemini-dir", path8.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
 }
 function managedEnvironment(directory) {
   return {
     // Override OS credential lookup paths as well as ACP's own data directory.
-    XDG_CONFIG_HOME: privateRuntimeDirectory(path7.join(directory, "config")),
-    XDG_DATA_HOME: privateRuntimeDirectory(path7.join(directory, "data")),
-    XDG_CACHE_HOME: privateRuntimeDirectory(path7.join(directory, "cache")),
-    XDG_STATE_HOME: privateRuntimeDirectory(path7.join(directory, "state")),
-    XDG_RUNTIME_DIR: privateRuntimeDirectory(path7.join(directory, "runtime")),
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path7.join(directory, "runtime", "no-session-bus")
+    XDG_CONFIG_HOME: privateRuntimeDirectory(path8.join(directory, "config")),
+    XDG_DATA_HOME: privateRuntimeDirectory(path8.join(directory, "data")),
+    XDG_CACHE_HOME: privateRuntimeDirectory(path8.join(directory, "cache")),
+    XDG_STATE_HOME: privateRuntimeDirectory(path8.join(directory, "state")),
+    XDG_RUNTIME_DIR: privateRuntimeDirectory(path8.join(directory, "runtime")),
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path8.join(directory, "runtime", "no-session-bus")
   };
 }
 function bindAntigravityProfile(connection, location) {
@@ -4552,7 +4859,7 @@ function bindAntigravityProfile(connection, location) {
   if (args.some((arg) => PROFILE_FLAGS.test(arg))) {
     throw new Error("Antigravity isolated accounts require an ACP launcher without global profile, login or permission overrides.");
   }
-  privateRuntimeDirectory(path7.join(directory, "gemini"));
+  privateRuntimeDirectory(path8.join(directory, "gemini"));
   return {
     ...connection,
     isolatedProfilePath: directory,
@@ -4563,23 +4870,23 @@ function bindAntigravityProfile(connection, location) {
 function quote(value2) {
   return "'" + value2.replaceAll("'", "'\\''") + "'";
 }
-function antigravityLoginCommand(connection, executable = "agy") {
+function antigravityLoginCommand(connection, executable2 = "agy") {
   const directory = connection.isolatedProfilePath;
-  if (!directory) return [quote(executable), "acp", "--login"].join(" ");
+  if (!directory) return [quote(executable2), "acp", "--login"].join(" ");
   const env = Object.entries(managedEnvironment(directory)).map(([key, value2]) => quote(key + "=" + value2));
   return [
     'env -i "PATH=$PATH" "HOME=$HOME" "TERM=${TERM:-dumb}" "LANG=${LANG:-C.UTF-8}"',
     ...env,
-    quote(executable),
+    quote(executable2),
     ...[...DEFAULT_ARGS, ...managedFlags(directory), "--login"].map(quote)
   ].join(" ");
 }
 
 // src/execution/workspace.ts
-import path9 from "node:path";
+import path10 from "node:path";
 
 // src/output-file.ts
-import path8 from "node:path";
+import path9 from "node:path";
 import { Buffer as Buffer2 } from "node:buffer";
 var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
@@ -4612,11 +4919,11 @@ var textTypes = {
   ".css": "text/css"
 };
 function outputMime(name, binary) {
-  const ext = path8.extname(name).toLowerCase();
+  const ext = path9.extname(name).toLowerCase();
   return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
 }
 function describeOutput(name, bytes, sha2562) {
-  const extension = path8.extname(name).toLowerCase();
+  const extension = path9.extname(name).toLowerCase();
   const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
   if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
@@ -4642,9 +4949,9 @@ function decodeOutput(content2, encoding) {
 }
 
 // src/execution/workspace.ts
-import { constants } from "node:fs";
+import { constants as constants2 } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath4 } from "node:fs/promises";
+import { lstat as lstat4, mkdir as mkdir2, open, readdir as readdir2, readlink, realpath as realpath5 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -4653,23 +4960,23 @@ function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label2 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path9.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path10.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
     throw new Error(`Invalid ${label2}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value2;
 }
 async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path9.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath4(configuredRoot), target = path9.resolve(root, workspace);
+  if (!path10.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath5(configuredRoot), target = path10.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path9.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path9.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath4(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+    if (path10.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path10.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath5(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
     const check = new Workspace(root, new AbortController().signal);
     await check.resolve(workspace);
   }
-  if (!(await lstat3(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
+  if (!(await lstat4(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
   return target;
 }
 var Workspace = class {
@@ -4682,13 +4989,13 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await realpath4(this.root), target = path9.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path9.sep)) throw new Error("Path escapes the workspace.");
+    const root = await realpath5(this.root), target = path10.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path10.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
-    for (const part of path9.relative(root, target).split(path9.sep).filter(Boolean)) {
-      cursor = path9.join(cursor, part);
+    for (const part of path10.relative(root, target).split(path10.sep).filter(Boolean)) {
+      cursor = path10.join(cursor, part);
       try {
-        if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
+        if ((await lstat4(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
         if (missing && error.code === "ENOENT") break;
         throw error;
@@ -4698,7 +5005,7 @@ var Workspace = class {
   }
   async readOutput(relative) {
     const target = await this.resolve(relative);
-    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    const handle = await open(target, constants2.O_RDONLY | constants2.O_NONBLOCK | (constants2.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
@@ -4710,7 +5017,7 @@ var Workspace = class {
         if (!bytesRead) throw new Error("File changed during delivery.");
         offset += bytesRead;
       }
-      const after = await lstat3(await this.resolve(relative));
+      const after = await lstat4(await this.resolve(relative));
       if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
       return bytes;
     } finally {
@@ -4718,7 +5025,7 @@ var Workspace = class {
     }
   }
   async read(relative) {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    const target = await this.resolve(relative), handle = await open(target, constants2.O_RDONLY | constants2.O_NONBLOCK | (constants2.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
@@ -4743,7 +5050,7 @@ var Workspace = class {
           truncated = true;
           break;
         }
-        const absolute = path9.join(folder, entry.name), relative = path9.relative(this.root, absolute).split(path9.sep).join("/");
+        const absolute = path10.join(folder, entry.name), relative = path10.relative(this.root, absolute).split(path10.sep).join("/");
         if (entry.isSymbolicLink() || protectedPath(relative)) continue;
         if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
         else if (entry.isFile()) files.push(relative);
@@ -4762,9 +5069,9 @@ var Workspace = class {
       if (error.code !== "ENOENT") throw error;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path9.dirname(target), { recursive: true });
+    await mkdir2(path10.dirname(target), { recursive: true });
     await this.resolve(relative, true);
-    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
+    const flags = constants2.O_RDWR | (constants2.O_NOFOLLOW ?? 0) | (before === void 0 ? constants2.O_CREAT | constants2.O_EXCL : 0);
     const handle = await open(target, flags, 384);
     try {
       const stat = await handle.stat();
@@ -4792,15 +5099,15 @@ async function workspaceDigest(workspace, files) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path9.relative(workspace.root, directory) || ".");
+    await workspace.resolve(path10.relative(workspace.root, directory) || ".");
     const children = (await readdir2(directory)).sort();
     for (const name of children) {
-      const absolute = path9.join(directory, name);
-      const relative = path9.relative(workspace.root, absolute).split(path9.sep).join("/");
+      const absolute = path10.join(directory, name);
+      const relative = path10.relative(workspace.root, absolute).split(path10.sep).join("/");
       if (protectedPath(relative)) continue;
       workspace.signal.throwIfAborted();
       if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
-      const info = await lstat3(absolute);
+      const info = await lstat4(absolute);
       if (info.isDirectory()) {
         manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
         await visit(absolute, depth + 1);
@@ -4813,7 +5120,7 @@ async function workspaceDigest(workspace, files) {
       if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
       bytes += info.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const file = await open(absolute, constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0));
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
@@ -4822,7 +5129,7 @@ async function workspaceDigest(workspace, files) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
           for await (const chunk of stream) content2.update(chunk);
         }
-        const after = await lstat3(absolute);
+        const after = await lstat4(absolute);
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
@@ -4839,8 +5146,8 @@ async function workspaceDigest(workspace, files) {
 }
 
 // src/execution/local.ts
-import { lstat as lstat4, mkdir as mkdir2, realpath as realpath5 } from "node:fs/promises";
-import path10 from "node:path";
+import { lstat as lstat5, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
+import path11 from "node:path";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
@@ -4990,13 +5297,13 @@ async function executeLocal(request) {
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path10.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath5(request.target.workspaceRoot);
-    if (!(await lstat4(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
+    if (!path11.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath6(request.target.workspaceRoot);
+    if (!(await lstat5(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
     let exists = false;
     try {
-      const entry = await lstat4(destination);
+      const entry = await lstat5(destination);
       if (!entry.isDirectory()) throw new Error("Project workspace is not a directory.");
       exists = true;
     } catch (error) {
@@ -5008,7 +5315,7 @@ Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
     if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
     await guard.resolve(relative, true);
-    await mkdir2(destination, { recursive: true, mode: 448 });
+    await mkdir3(destination, { recursive: true, mode: 448 });
     await guard.resolve(relative);
     return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
   }
@@ -5101,7 +5408,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path19, sha2562]) => ({ path: path19, beforeSha256: before.get(path19) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path20, sha2562]) => ({ path: path20, beforeSha256: before.get(path20) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -5368,7 +5675,7 @@ async function executeRemote(request) {
 }
 
 // src/execution/leases.ts
-import path11 from "node:path";
+import path12 from "node:path";
 var active = /* @__PURE__ */ new Set();
 var waiters = [];
 var overlaps = (a, b) => workspaceResourcesOverlap({ machineId: a.machine, path: a.workspace }, { machineId: b.machine, path: b.workspace });
@@ -5403,8 +5710,8 @@ function pump() {
 }
 async function acquireWorkspace(target, workspace = ".", signal, wait = true) {
   signal.throwIfAborted();
-  const root = path11.resolve(target.workspaceRoot), resolved = path11.resolve(root, workspace);
-  if (resolved !== root && !resolved.startsWith(root + path11.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const root = path12.resolve(target.workspaceRoot), resolved = path12.resolve(root, workspace);
+  if (resolved !== root && !resolved.startsWith(root + path12.sep)) throw new Error("Workspace is outside the configured execution root.");
   const resource = await canonicalWorkspaceResource(target, workspace);
   const lease = { machine: resource.machineId, workspace: resource.path };
   signal.throwIfAborted();
@@ -5636,11 +5943,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path12.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path13.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path12.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path13.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -5949,7 +6256,7 @@ function resultMetrics(result2) {
 
 // src/knowledge.ts
 import { closeSync as closeSync2, openSync as openSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path13 from "node:path";
+import path14 from "node:path";
 
 // src/knowledge-reader.ts
 var fold = (text) => text.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
@@ -6118,7 +6425,7 @@ var Knowledge = class {
   activeReindex = /* @__PURE__ */ new Set();
   constructor(store) {
     this.store = store;
-    this.blobDir = path13.join(store.directory, "artifacts");
+    this.blobDir = path14.join(store.directory, "artifacts");
     mkdirSync3(this.blobDir, { recursive: true, mode: 448 });
     this.store.db.exec(`CREATE TABLE IF NOT EXISTS knowledge_vectors (
             chunk TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -6144,7 +6451,7 @@ var Knowledge = class {
     const artifact = this.ownSource(user, "artifact", key);
     this.store.projectFor(user, artifact.projectId);
     assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
-    const bytes = readFileSync3(path13.join(this.blobDir, artifact.sha256));
+    const bytes = readFileSync3(path14.join(this.blobDir, artifact.sha256));
     assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
     return { artifact, bytes };
   }
@@ -6173,14 +6480,14 @@ var Knowledge = class {
     let total = 0;
     return this.persistFiles((created) => files.map((file) => {
       relativePath(file.path);
-      assert(file.path === path13.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
+      assert(file.path === path14.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
       const bytes = decodeOutput(file.content, file.encoding);
       total += bytes.length;
       assert(total <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB.");
       assert(hash(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
       const existing = previous.find((a) => a.path === file.path && a.sha256 === file.sha256);
       if (existing) this.artifactBytes(user, existing.id);
-      const artifact = existing ?? this.saveArtifact(user, projectId, path13.basename(file.path), bytes, "deliverable", runId, created, file);
+      const artifact = existing ?? this.saveArtifact(user, projectId, path14.basename(file.path), bytes, "deliverable", runId, created, file);
       return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
     }));
   }
@@ -6190,7 +6497,7 @@ var Knowledge = class {
       return this.store.transaction(() => save(created));
     } catch (error) {
       const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
-      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path13.join(this.blobDir, digest2), { force: true });
+      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path14.join(this.blobDir, digest2), { force: true });
       throw error;
     }
   }
@@ -6211,7 +6518,7 @@ var Knowledge = class {
       ...file ? { path: file.path } : {},
       ...file?.encoding ? { encoding: file.encoding } : {}
     };
-    const destination = path13.join(this.blobDir, artifact.sha256);
+    const destination = path14.join(this.blobDir, artifact.sha256);
     let fd;
     try {
       fd = openSync2(destination, "wx", 384);
@@ -6238,7 +6545,7 @@ var Knowledge = class {
       this.unindex(key);
     });
     if (!this.store.all("artifact").some((other) => other.sha256 === a.sha256))
-      rmSync2(path13.join(this.blobDir, a.sha256), { force: true });
+      rmSync2(path14.join(this.blobDir, a.sha256), { force: true });
   }
   addMemory(user, projectId, input) {
     this.store.projectFor(user, projectId);
@@ -6533,8 +6840,8 @@ function storedVector(raw) {
 }
 
 // src/connections.ts
-import { access, constants as constants2 } from "node:fs/promises";
-import path14 from "node:path";
+import { access as access2, constants as constants3 } from "node:fs/promises";
+import path15 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
@@ -6570,9 +6877,9 @@ function baseUrl(value2, preset) {
 }
 async function executableAvailable(provider) {
   const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
-  const candidates = path14.isAbsolute(command) || command.includes(path14.sep) ? [path14.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path14.delimiter).filter(Boolean).map((folder) => path14.join(folder, command));
+  const candidates = path15.isAbsolute(command) || command.includes(path15.sep) ? [path15.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path15.delimiter).filter(Boolean).map((folder) => path15.join(folder, command));
   for (const candidate of candidates) try {
-    await access(candidate, constants2.X_OK);
+    await access2(candidate, constants3.X_OK);
     return true;
   } catch {
   }
@@ -6827,7 +7134,7 @@ var Connections = class {
       if (native && discovered.account.status !== "ready" && discovered.account.status !== "cooldown") {
         disableNative();
         if (discovered.warnings.some((warning) => /Unable to inspect|unsupported|not negotiate/i.test(warning))) return result2("setup-required", "La CLI \xE8 presente ma non ha confermato il protocollo richiesto. Controlla la versione e la configurazione del servizio.", discovered.warnings, { kind: "configure-runtime", label: "Guida al runtime", docsUrl: preset.docsUrl, accountId: account.id });
-        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path14.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
+        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path15.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
@@ -6908,13 +7215,16 @@ function routingPreferences(user, catalog, value2, defaults) {
   const input = value2 === void 0 ? {} : object(value2);
   const strategy = input.strategy ?? defaults?.strategy ?? "auto";
   assert(strategy === "auto" || strategy === "pinned", 400, "ROUTING", "Strategia di routing non valida.");
+  const accountSelection = input.accountSelection ?? (input.strategy === void 0 ? defaults?.accountSelection : void 0);
+  assert(accountSelection === void 0 || accountSelection === "same-model" && strategy === "auto", 400, "ROUTING", "La selezione automatica degli account richiede il routing Auto.");
   const explicitAlternatives = input.fallbackRouteIds !== void 0;
-  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : defaults?.fallbackRouteIds ?? [])];
+  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : accountSelection ? [] : defaults?.fallbackRouteIds ?? [])];
+  assert(!accountSelection || !requestedAlternatives.length, 400, "ROUTING", "La selezione del modello consente solo account dello stesso modello.");
   const visible = new Set(catalog.models(user).map((route) => route.id));
   if (explicitAlternatives) assert(requestedAlternatives.every((routeId) => visible.has(routeId)), 404, "NOT_FOUND", "Una delle alternative di routing non \xE8 disponibile per questo account.");
   const fallbackRouteIds = requestedAlternatives.filter((routeId) => visible.has(routeId));
   const maxWaitMs = input.maxWaitMs === void 0 ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8e3, 0, 12e4);
-  return { strategy, fallbackRouteIds, ...maxWaitMs === void 0 ? {} : { maxWaitMs } };
+  return { strategy, fallbackRouteIds, ...accountSelection ? { accountSelection } : {}, ...maxWaitMs === void 0 ? {} : { maxWaitMs } };
 }
 
 // src/model-aliases.ts
@@ -7505,7 +7815,7 @@ function publicBootstrap(version, config2, catalog, store) {
     ownerId: "public",
     createdAt: p.createdAt
   }));
-  const models = store.all("model").filter((m) => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map((m) => ({ ...m, accountId: "public" }));
+  const models = store.all("model").filter((m) => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map(({ accountRouting, ...model }) => ({ ...model, accountId: "public" }));
   return {
     version,
     workbenchFeatures: { workspaceGit: false, catalogRefresh: false },
@@ -7540,6 +7850,30 @@ function publicBootstrap(version, config2, catalog, store) {
     routeAvailability: [],
     demo: config2.demo
   };
+}
+
+// src/account-routing-settings.ts
+function updateAccountRoutingPolicy(current, raw, at = Date.now()) {
+  const input = object(raw);
+  assert(
+    Object.keys(input).every((k) => ["priority", "reservePercent", "estimate", "expectedRevision"].includes(k)) && input.priority !== void 0 && input.reservePercent !== void 0 && Object.hasOwn(input, "estimate") && Number.isSafeInteger(input.expectedRevision),
+    400,
+    "MODEL_POLICY",
+    "Indica priorit\xE0, riserva, stima e revisione della configurazione."
+  );
+  const priority = integer(input.priority, 50, 0, 100);
+  const reservePercent = integer(input.reservePercent, 0, 0, 99);
+  let estimate;
+  if (input.estimate !== null) {
+    const e = object(input.estimate);
+    assert(Object.keys(e).every((k) => ["remainingPercent", "validUntil"].includes(k)) && Number.isFinite(e.remainingPercent) && Number(e.remainingPercent) >= 0 && Number(e.remainingPercent) <= 100 && typeof e.validUntil === "string" && Number.isFinite(Date.parse(e.validUntil)), 400, "QUOTA_ESTIMATE", "Quota percentuale o data di scadenza non valida.");
+    estimate = { remainingPercent: Number(e.remainingPercent), validUntil: new Date(e.validUntil).toISOString() };
+  }
+  const sameEstimate = current?.estimate?.remainingPercent === estimate?.remainingPercent && current?.estimate?.validUntil === estimate?.validUntil;
+  if (current && sameEstimate && current.priority === priority && current.reservePercent === reservePercent) return current;
+  assert((current?.revision ?? 0) === input.expectedRevision, 409, "POLICY_CONFLICT", "La configurazione \xE8 cambiata. Rileggi i valori prima di salvare.");
+  assert(!estimate || sameEstimate || Date.parse(estimate.validUntil) > at, 400, "QUOTA_ESTIMATE", "La scadenza della nuova stima deve essere futura.");
+  return { priority, reservePercent, ...estimate ? { estimate } : {}, revision: (current?.revision ?? 0) + 1, updatedAt: new Date(at).toISOString() };
 }
 
 // src/ssh-inspection.ts
@@ -7588,9 +7922,9 @@ var SshInspector = class {
 
 // src/workspace-git.ts
 import { spawn as spawn5 } from "node:child_process";
-import { lstat as lstat5, mkdtemp as mkdtemp2, readdir as readdir3, rm as rm2 } from "node:fs/promises";
-import { hostname as hostname2, networkInterfaces as networkInterfaces2, tmpdir as tmpdir2 } from "node:os";
-import path15 from "node:path";
+import { lstat as lstat6, mkdtemp as mkdtemp3, readdir as readdir3, rm as rm3 } from "node:fs/promises";
+import { hostname as hostname2, networkInterfaces as networkInterfaces2, tmpdir as tmpdir3 } from "node:os";
+import path16 from "node:path";
 
 // src/execution/process-identity.ts
 import { readFileSync as readFileSync4, readdirSync } from "node:fs";
@@ -7742,7 +8076,7 @@ function endpoint4(raw, origins) {
   return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot2 = await lstat5(path15.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot2 = await lstat6(path16.join(root, ".git")).catch(() => void 0);
   if (!dot2) return (await readdir3(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot2.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config2 = await git(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -7907,7 +8241,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp2(path15.join(tmpdir2(), "yed1z-git-account-"));
+      temp = await mkdtemp3(path16.join(tmpdir3(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -7996,7 +8330,7 @@ var WorkspaceGit = class {
     } finally {
       if (op) active2.delete(op.id);
       releaseFence?.();
-      if (temp) await rm2(temp, { recursive: true, force: true }).catch(() => {
+      if (temp) await rm3(temp, { recursive: true, force: true }).catch(() => {
       });
       unlock();
     }
@@ -8004,8 +8338,8 @@ var WorkspaceGit = class {
 };
 
 // src/orchestrator.ts
-import path17 from "node:path";
-import { realpath as realpath7 } from "node:fs/promises";
+import path18 from "node:path";
+import { realpath as realpath8 } from "node:fs/promises";
 
 // src/context.ts
 var estimateTokens = (text) => Math.ceil(Buffer.byteLength(text, "utf8") / 3) + 8;
@@ -8318,8 +8652,8 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
 }
 
 // src/execution/worktree.ts
-import path16 from "node:path";
-import { lstat as lstat6, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
+import path17 from "node:path";
+import { lstat as lstat7, mkdir as mkdir4, realpath as realpath7 } from "node:fs/promises";
 var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 async function git2(cwd, args, signal, input) {
   return runProcess(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=yed1z", "-c", "user.email=yed1z@localhost", ...args], { cwd, signal, timeoutMs: 6e4, input });
@@ -8332,7 +8666,7 @@ async function gitOutput(cwd, args, signal, errorCode = "WORKTREE") {
 }
 async function hasPath(file) {
   try {
-    await lstat6(file);
+    await lstat7(file);
     return true;
   } catch (error) {
     if (error.code === "ENOENT") return false;
@@ -8341,19 +8675,19 @@ async function hasPath(file) {
 }
 async function repositoryIdentity(directory, signal) {
   const commonDir = (await gitOutput(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  return sha256(await realpath6(commonDir));
+  return sha256(await realpath7(commonDir));
 }
 function managedPath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path16.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path17.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
-  assert(await realpath6(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
+  assert(await realpath7(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath6(commonDir) === path16.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath7(commonDir) === path17.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
   const ref = await git2(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -8364,16 +8698,16 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === managedPath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const root = await realpath6(target.workspaceRoot);
-  const parent = path16.dirname(path16.join(root, info.workspace));
-  await mkdir3(parent, { mode: 448, recursive: true });
-  assert(await realpath6(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path16.join(root, info.workspace);
+  const root = await realpath7(target.workspaceRoot);
+  const parent = path17.dirname(path17.join(root, info.workspace));
+  await mkdir4(parent, { mode: 448, recursive: true });
+  assert(await realpath7(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
+  const checkout = path17.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
   }
-  assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
 }
 async function createCandidate(target, info, runId, signal) {
   const suffix = managedPath(".", runId);
@@ -8443,9 +8777,9 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path16.join(await realpath6(target.workspaceRoot), info.workspace);
+  const checkout = path17.join(await realpath7(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
-  assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
   assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
   await gitOutput(source, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
@@ -8492,9 +8826,13 @@ var Orchestrator = class {
   start(user, conversationId, input) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 avviare task.");
     const conversation = this.store.own(user, "conversation", conversationId);
-    const project = this.store.projectFor(user, conversation.projectId);
-    const routeId = input.routeId || conversation.routeId || project.routes.primary || "";
-    const route = routeId ? this.catalog.models(user).find((model) => model.id === routeId) : void 0;
+    const storedProject = this.store.projectFor(user, conversation.projectId);
+    const models = this.catalog.models(user);
+    const project = personalProjectModels(this.catalog, user, storedProject, models, input.routing ?? storedProject.routing);
+    const familyRequested = input.routing ? input.routing.accountSelection === "same-model" : (conversation.accountSelection ?? storedProject.routing?.accountSelection) === "same-model";
+    const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
+    const routeId = input.routeId || savedRouteId || project.routes.primary || "";
+    const route = models.find((model) => model.id === routeId);
     const text = str(input.text, "Messaggio", conversationMessageChars(route?.contextWindow));
     const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
@@ -8503,13 +8841,17 @@ var Orchestrator = class {
       const artifact = this.store.own(user, "artifact", key);
       assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
     }
-    const routing = intent.service ? void 0 : routingPreferences(user, this.catalog, input.routing, project.routing);
+    let defaultRouting = project.routing;
+    if (conversation.accountSelection && (!input.routeId || input.routeId === savedRouteId)) {
+      defaultRouting = conversation.accountSelection === "pinned" ? { strategy: "pinned", fallbackRouteIds: [] } : { ...project.routing, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+    }
+    const routing = intent.service ? void 0 : routingPreferences(user, this.catalog, input.routing, defaultRouting);
     if (!intent.service) {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
       assert(route, 404, "NOT_FOUND", "Modello non disponibile.");
-      if (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length) this.catalog.resolve(user, routeId);
+      if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
     }
     if (intent.mode === "mission") {
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le missioni eseguono codice del progetto: \xE8 richiesto un operatore fidato.");
@@ -8541,12 +8883,15 @@ var Orchestrator = class {
       iteration: 0,
       maxIterations: input.maxIterations ?? 3,
       maxParallel: input.maxParallel ?? 3,
-      budget: { maxModelCalls: intent.mode === "chat" ? 1 + (routing?.strategy === "auto" ? Math.min(MAX_QUOTA_RESELECTIONS, routing.fallbackRouteIds.length) : 0) : 48, maxOutputTokens: intent.mode === "chat" ? 4096 : 64e3, callsUsed: 0, outputTokensUsed: 0 },
+      budget: { maxModelCalls: intent.mode === "chat" ? 1 + (routing?.strategy === "auto" ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : 48, maxOutputTokens: intent.mode === "chat" ? 4096 : 64e3, callsUsed: 0, outputTokensUsed: 0 },
       permissions: { write: input.permissions?.write === true, commands: input.permissions?.commands === true, deploy: input.permissions?.deploy === true },
       createdAt: now(),
       updatedAt: now()
     };
-    if (routeId && intent.kind !== "service") conversation.routeId = routeId;
+    if (routeId && intent.kind !== "service") {
+      conversation.routeId = routeId;
+      conversation.accountSelection = routing?.strategy === "pinned" ? "pinned" : routing?.accountSelection;
+    }
     conversation.updatedAt = now();
     if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") {
       conversation.title = text.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
@@ -8792,7 +9137,7 @@ ${t.output ?? t.error ?? ""}`).join("\n").slice(-2e4);
         run.status = "planning";
         run.phase = `Piano e assegnazioni \xB7 ciclo ${run.iteration + 1}/${run.maxIterations}`;
         let planner = run.tasks.find((t) => t.id === checkpoint.plannerTaskId);
-        const coordinatorPlans = this.antigravityRoute(run.routeId);
+        const coordinatorPlans = !this.config.isolatedAntigravityText && this.antigravityRoute(run.routeId);
         if (coordinatorPlans && !planner) {
           const output = serialDeliveryPlan(run.goal, needsFiles, feedback);
           const coderRoute = project.routes.coder ?? run.routeId;
@@ -8902,7 +9247,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
           continue;
         throw error;
       }
-      if (!review.evidenceIds.length) this.evidence(run, review, "review", "Revisione del codice", assessment.approved, reviewResult);
+      if (!review.evidenceIds.some((id2) => this.store.get("evidence", id2)?.kind === "review")) this.evidence(run, review, "review", "Revisione del codice", assessment.approved, reviewResult);
       if (!assessment.approved) {
         feedback = "Reviewer found these issues:\n" + assessment.issues.join("\n");
         if (run.iteration + 1 < run.maxIterations)
@@ -9085,20 +9430,24 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       signal.throwIfAborted();
       const retrievalMs = Date.now() - contextStarted;
       const localTarget = project.targetId ? this.config.targets.find((t) => t.id === project.targetId) : void 0;
-      const initialRouteId = task.routeId;
-      const selectRoute = async (preferredRouteId, allowFallback, httpAlternatives) => {
+      let initialRouteId = task.routeId;
+      let family = (task.accountSelection ?? run.routing?.accountSelection) === "same-model";
+      const exhaustedAccounts = /* @__PURE__ */ new Set();
+      const selectRoute = async (preferredRouteId, allowFallback, httpAlternatives, admissionSignal = signal) => {
         const result2 = await router.reserve({
           user,
           preferredRouteId,
           originalRouteId: initialRouteId,
-          alternativeRouteIds: httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
-          strategy: allowFallback ? run.routing?.strategy ?? "pinned" : "pinned",
+          accountSelection: allowFallback && family ? "same-model" : void 0,
+          excludedAccountIds: exhaustedAccounts,
+          alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+          strategy: allowFallback && task.accountSelection !== "pinned" ? family ? "auto" : run.routing?.strategy ?? "pinned" : "pinned",
           purpose: run.mode === "chat" ? "chat" : task.role === "coder" || task.role === "researcher" || task.role === "reviewer" ? task.role : "primary",
           nativeAllowed: !httpAlternatives && localTarget?.kind === "local" && ["admin", "operator"].includes(user.role),
           minimumContextTokens: estimateTokens(task.instruction) + 1500,
           priority: run.mode === "chat" ? "interactive" : "normal",
           maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === "chat" ? 8e3 : 3e4),
-          signal,
+          signal: admissionSignal,
           onQueued: (wait) => {
             task.status = "queued";
             run.phase = `Attesa modello \xB7 posizione ${wait.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
@@ -9106,20 +9455,38 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
             this.emit(run, "route.queued", run.phase, { ...wait }, task.id);
           }
         });
+        if (admissionSignal.aborted) {
+          result2.release();
+          admissionSignal.throwIfAborted();
+        }
         queueMs += result2.waitMs;
         task.status = "running";
         task.routeId = result2.route.id;
         const attempt = task.attempts?.at(-1);
         if (attempt) attempt.routeId = result2.route.id;
-        if (allowFallback) task.routing = { requestedRouteId: initialRouteId, chosenRouteId: result2.chosenRouteId, switched: initialRouteId !== result2.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? "Account alternativo autorizzato dopo un HTTP 429" : result2.reason };
+        if (allowFallback) task.routing = { ...result2.accountDecision ? { accountDecision: result2.accountDecision } : {}, requestedRouteId: initialRouteId, chosenRouteId: result2.chosenRouteId, switched: initialRouteId !== result2.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? "Account alternativo autorizzato dopo un HTTP 429" : result2.reason };
         run.phase = run.mode === "chat" ? "Risposta diretta dell\u2019orchestratore" : task.label;
         this.store.put("run", run);
         this.emit(run, "route.selected", result2.reason, { ...task.routing }, task.id);
         return result2;
       };
-      reservation = await selectRoute(task.routeId, true);
+      const control = this.taskControls.get(task.id);
+      while (!reservation) {
+        const admission = new AbortController();
+        if (control) control.initialAdmission = admission;
+        try {
+          reservation = await selectRoute(initialRouteId, true, void 0, AbortSignal.any([signal, admission.signal]));
+        } catch (error) {
+          if (!admission.signal.aborted || signal.aborted) throw error;
+          initialRouteId = task.routeId;
+          family = (task.accountSelection ?? run.routing?.accountSelection) === "same-model";
+        } finally {
+          if (control) control.initialAdmission = void 0;
+        }
+      }
       let { route, provider, account, connection, secret } = reservation;
-      if (run.mode === "mission" && provider.kind === "antigravity") {
+      const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === "antigravity" && readOnly && (run.mode === "chat" || task.role === "primary");
+      if (run.mode === "mission" && provider.kind === "antigravity" && !isolatedText) {
         assert(!readOnly, 409, "ACP_READ_ONLY", "Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.");
         assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.");
       }
@@ -9130,6 +9497,7 @@ ${e.output.slice(0, 2e3)}`).join("\n");
       const compileForRoute = (chosen) => {
         const instructions = [SYSTEM, `Your role: ${task.role}.`];
         if (run.mode === "chat") instructions.push("Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.");
+        if (isolatedText) instructions.push("Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.");
         if (readOnly) instructions.push("Read-only task; do not propose tool side effects.");
         else instructions.push("Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.");
         if (run.mode === "mission" && provider.kind === "codex") instructions.push("For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.");
@@ -9169,9 +9537,9 @@ ${task.instruction}`,
         assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le CLI native richiedono un operatore fidato e un profilo dedicato.");
         const target2 = this.target(project);
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
-        const root = await realpath7(target2.workspaceRoot);
-        const cwd = await realpath7(path17.resolve(root, project.workspace ?? "."));
-        assert(cwd === root || cwd.startsWith(root + path17.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+        const root = await realpath8(target2.workspaceRoot);
+        const cwd = await realpath8(path18.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path18.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
         this.reserveCall(run);
         const nativeStarted = performance.now();
         let text = "";
@@ -9200,9 +9568,9 @@ ${task.instruction}`,
             }
           }
         } : void 0;
-        const unlockChat = run.mode === "chat" && provider.kind === "antigravity" ? await this.acquireGitGuardedWorkspace(project, signal, false) : void 0;
+        const unlockChat = !isolatedText && run.mode === "chat" && provider.kind === "antigravity" ? await this.acquireGitGuardedWorkspace(project, signal, false) : void 0;
         try {
-          const result2 = await runNativeAgent({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
+          const result2 = await runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
 ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, approve: (a) => {
             if (readOnly && (a.kind === "write" || a.kind === "command")) return Promise.resolve(false);
             if (a.kind === "write" && run.permissions.write || a.kind === "command" && run.permissions.commands) {
@@ -9247,7 +9615,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (nativeWorkspace) {
             const after = /* @__PURE__ */ new Map();
             await workspaceDigest(nativeWorkspace, after);
-            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path19, sha2562]) => ({ path: path19, beforeSha256: before.get(path19) ?? null, sha256: sha2562 }));
+            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path20, sha2562]) => ({ path: path20, beforeSha256: before.get(path20) ?? null, sha256: sha2562 }));
             this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
           }
           if (operation) this.finishOperation(run, operation, "succeeded");
@@ -9272,7 +9640,6 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
       let output = "", last;
       const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
       let completeUsage = true;
-      const exhaustedAccounts = /* @__PURE__ */ new Set();
       let reselections = 0;
       for (let round = 0; round < 10; round++) {
         signal.throwIfAborted();
@@ -9319,12 +9686,16 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         } catch (error) {
           const observation = error;
           if (observation?.quota) this.catalog.quota(account, observation.quota);
-          if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || run.routing?.strategy !== "auto" || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+          if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === "pinned" || !family && run.routing?.strategy !== "auto") || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
           exhaustedAccounts.add(account.id);
           if (!observation.quota) this.catalog.quota(account, { state: "limited", source: "provider-headers", observedAt: now() });
           const original = this.store.require("model", initialRouteId);
           const available2 = new Set(this.catalog.models(user).filter((model) => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map((model) => model.id));
-          fallbackRouteIds = [.../* @__PURE__ */ new Set([initialRouteId, ...run.routing.fallbackRouteIds])].filter((key) => available2.has(key));
+          const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter((model) => {
+            const kind = this.store.require("provider", model.providerId).kind;
+            return kind !== "antigravity" && kind !== "codex";
+          }).map((model) => model.id) : [.../* @__PURE__ */ new Set([initialRouteId, ...run.routing?.fallbackRouteIds ?? []])];
+          fallbackRouteIds = permitted.filter((key) => available2.has(key));
           if (!fallbackRouteIds.length) throw error;
           this.emit(run, "route.rate_limited", "Il provider ha rifiutato la richiesta prima della risposta", { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
         } finally {
@@ -9825,14 +10196,24 @@ ${steer}`;
     this.save(run);
     return run;
   }
-  setTaskRoute(user, key, routeId) {
-    const saved = this.store.all("run").find((r) => r.tasks.some((t) => t.id === key) && r.ownerId === user.id);
+  setTaskRoute(user, key, routeId, accountSelection) {
+    const saved = this.store.all("run").find((run2) => run2.ownerId === user.id && run2.tasks.some((task2) => task2.id === key));
     assert(saved, 404, "NOT_FOUND", "Task non trovato.");
+    this.store.projectFor(user, saved.projectId);
     const run = this.active.get(saved.id)?.run ?? saved;
-    const task = run.tasks.find((t) => t.id === key);
-    assert(task.status === "queued" || task.control === "paused", 409, "STATE", "Metti in pausa l\u2019agente prima di cambiare modello.");
-    this.catalog.resolve(user, routeId);
+    const task = run.tasks.find((task2) => task2.id === key);
+    const control = this.taskControls.get(key);
+    assert((task.status === "queued" || task.control === "paused") && (!control || control.initialAdmission), 409, "STATE", "Metti in pausa l\u2019agente prima di cambiare modello.");
+    validateModelSelection(this.catalog, user, routeId, accountSelection);
     task.routeId = routeId;
+    task.accountSelection = accountSelection ?? "pinned";
+    if (run.mode === "chat" && run.budget.callsUsed === 0) {
+      const selected = this.store.require("model", routeId);
+      const siblings = accountSelection === "same-model" ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
+      run.budget.maxModelCalls = 1 + Math.min(MAX_QUOTA_RESELECTIONS, siblings);
+    }
+    control?.initialAdmission?.abort();
+    this.emit(run, "task.model_changed", "L\u2019operatore ha selezionato il modello del task.", { routeId, accountSelection: task.accountSelection }, task.id);
     this.save(run);
     return structuredClone(run);
   }
@@ -10228,7 +10609,7 @@ var Application = class {
       scheduler: this.scheduler,
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path18.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path19.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -10236,7 +10617,7 @@ var Application = class {
       this.catalog.seed(administrator);
   }
   createHttpServer(inferenceOnly) {
-    const server = createServer((req, res) => {
+    const server = createServer2((req, res) => {
       this.handle(req, res, inferenceOnly).catch((error) => sendHttpError(res, error));
     });
     server.headersTimeout = 15e3;
@@ -10293,10 +10674,10 @@ var Application = class {
     const models = this.catalog.models(user);
     return {
       version: VERSION,
-      workbenchFeatures: { workspaceGit: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
+      workbenchFeatures: { isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
       user,
-      projects,
-      conversations: this.store.all("conversation").filter((c) => c.ownerId === user.id && ids.has(c.projectId)),
+      projects: projects.map((project) => personalProjectModels(this.catalog, user, project, models)),
+      conversations: this.store.all("conversation").filter((c) => c.ownerId === user.id && ids.has(c.projectId)).map((c) => personalConversationModel(this.catalog, c, models)),
       providers,
       accounts,
       models,
@@ -10651,10 +11032,10 @@ var Application = class {
     }
     if (pathname === "/api/conversations" && method === "POST") {
       const b = await body(req), project = this.store.projectFor(user, str(b.projectId, "Progetto"));
-      if (b.routeId)
-        this.catalog.resolve(user, str(b.routeId, "Modello"));
+      assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
+      if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection);
       assert(this.store.all("conversation").filter((c2) => c2.ownerId === user.id).length < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
-      const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, messages: [], createdAt: now(), updatedAt: now() };
+      const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
       this.store.put("conversation", c);
       this.changed(user, c.projectId);
       json(res, 201, c);
@@ -10714,7 +11095,7 @@ var Application = class {
         return;
       }
       if (method === "GET") {
-        json(res, 200, c);
+        json(res, 200, personalConversationModel(this.catalog, c, this.catalog.models(user)));
         return;
       }
       if (method === "DELETE") {
@@ -10858,7 +11239,7 @@ var Application = class {
     }
     if (segments[1] === "tasks" && segments[3] === "route" && method === "POST") {
       const b = await body(req);
-      json(res, 200, this.orchestrator.setTaskRoute(user, key, str(b.routeId, "Modello")));
+      json(res, 200, this.orchestrator.setTaskRoute(user, key, str(b.routeId, "Modello"), b.accountSelection));
       return;
     }
     if (segments[1] === "tasks" && segments.length === 4 && method === "POST" && ["pause", "resume", "cancel", "steer"].includes(segments[3])) {
@@ -10991,11 +11372,27 @@ var Application = class {
       json(res, 201, m);
       return;
     }
+    if (segments[1] === "models" && segments.length === 4 && segments[3] === "account-routing" && method === "PATCH") {
+      const input = await body(req);
+      const route = this.store.require("model", key);
+      const account = this.store.own(user, "account", route.accountId);
+      const currentUser = this.store.require("user", user.id);
+      assert(currentUser.role !== "viewer", 403, "FORBIDDEN", "La configurazione richiede un profilo abilitato.");
+      const provider = this.store.require("provider", route.providerId);
+      if (provider.kind === "antigravity" || provider.kind === "codex") operator2(currentUser);
+      const policy = updateAccountRoutingPolicy(route.accountRouting, input);
+      if (policy !== route.accountRouting) {
+        this.store.put("model", { ...route, accountRouting: policy });
+        this.catalogChanged(account);
+      }
+      json(res, 200, policy);
+      return;
+    }
     if (segments[1] === "models" && segments.length === 3 && method === "PATCH") {
       operator2(user);
+      const b = await body(req);
       const m = this.store.require("model", key);
       this.store.own(user, "account", m.accountId);
-      const b = await body(req);
       if (b.label !== void 0)
         m.label = str(b.label, "Nome", 200);
       if (b.enabled !== void 0) {
@@ -11133,7 +11530,7 @@ var Application = class {
             continue;
           }
           const routeId = str(routes[key], "Modello");
-          this.catalog.resolve(user, routeId);
+          validateModelSelection(this.catalog, user, routeId, key === "embedding" ? void 0 : p.routing?.accountSelection);
           p.routes[key] = routeId;
         }
     }
@@ -11145,7 +11542,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path18.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path19.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -11226,7 +11623,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path18.resolve(this.staticDir, page);
+      const target = path19.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -11249,6 +11646,8 @@ var Application = class {
       "/assets/cockpit.css": ["cockpit.css", "text/css; charset=utf-8"],
       "/assets/app.js": ["app.js", "text/javascript; charset=utf-8"],
       "/assets/style.css": ["style.css", "text/css; charset=utf-8"],
+      "/assets/guide-quota.webp": ["guide-quota.webp", "image/webp"],
+      "/assets/guide-picker.webp": ["guide-picker.webp", "image/webp"],
       "/assets/guide-models.webp": ["guide-models.webp", "image/webp"],
       "/assets/guide-connections.webp": ["guide-connections.webp", "image/webp"],
       "/assets/guide-workspace.webp": ["guide-workspace.webp", "image/webp"],
@@ -11258,7 +11657,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path18.join(this.staticDir, file[0]);
+      const target = path19.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -11314,7 +11713,9 @@ var Application = class {
       return kind !== "antigravity" && kind !== "codex";
     });
     const matches = httpMatches.length ? httpMatches : candidates;
-    assert(matches.length <= 1, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
+    const preferences = routingPreferences(user, this.catalog, input.routing, { strategy: "pinned", fallbackRouteIds: [] });
+    const family = preferences.accountSelection === "same-model";
+    assert(matches.length <= 1 || family && accountsForModel(this.catalog, matches[0], matches).length === matches.length, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
     const route = matches[0];
     assert(route, 404, "MODEL", "Modello non trovato.");
     const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
@@ -11339,21 +11740,27 @@ var Application = class {
     const maxOutputTokens = requestedLimit == null ? void 0 : integer(requestedLimit, 4096, 1, limit);
     const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
     const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || void 0;
-    const preferences = routingPreferences(user, this.catalog, b.routing, { strategy: "pinned", fallbackRouteIds: [] });
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
     const compatibleIds = new Set(available2.filter((model) => compatibleModelProfile(route, model)).map((model) => model.id));
-    let remaining = [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
+    const exhaustedAccounts = /* @__PURE__ */ new Set();
+    let remaining = family ? accountsForModel(this.catalog, route, available2).filter((candidate) => {
+      const kind = this.store.require("provider", candidate.providerId).kind;
+      return kind !== "codex" && kind !== "antigravity";
+    }).map((r) => r.id) : [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
     const pinnedChatStream = !responses && b.stream === true && preferences.strategy === "pinned";
     const queueBudgetMs = pinnedChatStream && local ? 12e4 : 8e3;
     const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
     const created = Math.floor(Date.now() / 1e3);
+    assert(remaining.length, 409, "NATIVE_TARGET", "Questo modello CLI richiede una conversazione con un workspace locale autorizzato.");
     while (remaining.length) {
       const lease = await new RouteRouter(this.catalog).reserve({
         user,
         originalRouteId: preferredId,
         preferredRouteId: remaining[0],
         strategy: preferences.strategy,
-        alternativeRouteIds: remaining.slice(1),
+        accountSelection: preferences.accountSelection,
+        excludedAccountIds: exhaustedAccounts,
+        alternativeRouteIds: family ? [] : remaining.slice(1),
         purpose: "chat",
         requiredCapabilities,
         minimumContextTokens,
@@ -11525,9 +11932,12 @@ var Application = class {
           this.catalog.quota(resolved.account, { ...details.quota, observedAt: details.quota?.observedAt ?? now(), source: details.quota?.source ?? "provider-headers", state: "limited" });
         else if (details.quota) this.catalog.quota(resolved.account, details.quota);
         if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
-          remaining = remaining.filter((routeId) => routeId !== route2.id);
-          this.store.emit({ ownerId: user.id, type: "routing.quota_fallback", data: { requestId, routeId: route2.id } });
-          continue;
+          exhaustedAccounts.add(resolved.account.id);
+          remaining = remaining.filter((routeId) => family ? !exhaustedAccounts.has(this.store.require("model", routeId).accountId) : routeId !== route2.id);
+          if (remaining.length) {
+            this.store.emit({ ownerId: user.id, type: "routing.quota_fallback", data: { requestId, routeId: route2.id } });
+            continue;
+          }
         }
         const status = details.status && details.status >= 400 && details.status <= 599 ? details.status : 502;
         if (streamed && responseOutput2) {
@@ -11647,9 +12057,9 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path18.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path18.join(directory, "config.json");
+  const directory = path19.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path19.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const app = new Application({ directory, config: loadConfig(file), staticDir: path18.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
+  const app = new Application({ directory, config: loadConfig(file), staticDir: path19.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

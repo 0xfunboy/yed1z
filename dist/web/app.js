@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   // <define:__YED1Z_MANUAL_API__>
-  var define_YED1Z_MANUAL_API_default = { "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Corpo con token. Accetta anche key o l\u2019alias storico admin_key. Restituisce {ok,user} e cookie di sessione per 12 ore. Le chiavi errate ripetute attivano la limitazione per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare memberIds, targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "messageId ed eventuale title. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true } };
+  var define_YED1Z_MANUAL_API_default = { "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Corpo con token. Accetta anche key o l\u2019alias storico admin_key. Restituisce {ok,user} e cookie di sessione per 12 ore. Le chiavi errate ripetute attivano la limitazione per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare memberIds, targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "messageId ed eventuale title. Crea un ramo personale con i messaggi fino al turno indicato incluso e un riferimento al padre. Un turno ancora in streaming impedisce la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true } };
 
   // web/en.json
   var en_default = {
@@ -1042,7 +1042,31 @@
     "Missione archiviata": "Historical mission",
     "Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.": "The original thread was deleted. Its mission record and files are still available.",
     "Esporta missione": "Export mission",
-    "Primo messaggio": "First message"
+    "Primo messaggio": "First message",
+    "Quote e priorit\xE0": "Quotas and priorities",
+    "Confronta gli account dello stesso modello e configura le regole del proprietario.": "Compare accounts for the same model and configure owner policies.",
+    "Seleziona modello": "Select model",
+    "Modelli di questa connessione.": "Models on this connection.",
+    "Il coordinator sceglie un account autorizzato per il modello selezionato.": "The coordinator chooses an authorized account for the selected model.",
+    "Cerca per modello o tag": "Search by model or tag",
+    "Usa come predefinito per \xAB{0}\xBB": "Use as the default for \u201C{0}\u201D",
+    "{0} modelli": "{0} models",
+    "{0} account abilitati": "{0} eligible accounts",
+    "{0} con quota verificata": "{0} with observed quota",
+    "{0} con quota dichiarata": "{0} with estimated quota",
+    "Quota non comunicata": "Quota unreported",
+    "Seleziona un modello per questo collegamento.": "Select a model for this connection.",
+    "Nessun modello corrisponde alla ricerca.": "No models match your search.",
+    "Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.": "Choose a model for each role. The coordinator assigns accounts during the mission.",
+    "{0} con quota ignota": "{0} with unknown quota",
+    "Workspace da configurare": "Workspace to configure",
+    "Consegna verificata": "Verified delivery",
+    "Apri consegna": "Open delivery",
+    "Conserva il modello e scegli l\u2019account automaticamente": "Keep the model and choose the account automatically",
+    "Modello selezionato \xB7 Account {0}": "Selected model \xB7 Account {0}",
+    "Il modello selezionato non \xE8 disponibile in questa conversazione.": "The selected model is unavailable in this conversation.",
+    "1 modello": "1 model",
+    "1 account abilitato": "1 eligible account"
   };
 
   // web/language.ts
@@ -2062,21 +2086,24 @@
       steps: [
         c("Come operatore, apri Account e connessioni e scegli il preset ufficiale Codex o Antigravity. Crea un profilo con un nome distinto per ogni identit\xE0.", "As an operator, open Accounts and connections and choose the official Codex or Antigravity preset. Create a separately named profile for each identity."),
         c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
-        c("Verifica l\u2019account dopo il consenso. Apri Modelli e seleziona la rotta con il provider e l\u2019account desiderati. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Open Models and select the route for the intended provider and account. For Antigravity use a coder role authorized to write when read-only operation is unavailable.")
+        c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable.")
       ],
       check: c("La discovery mostra il catalogo dell\u2019identit\xE0 in uso. Se il runtime segnala \u201Cmodello corrente\u201D, riapri la verifica dopo il login e controlla ci\xF2 che la CLI espone.", "Discovery reports the active identity\u2019s catalog. If the runtime reports \u201Ccurrent model\u201D, verify again after login and check what the CLI exposes.")
     },
     {
       id: "routing",
+      image: "quota",
+      caption: c("Il profilo riporta la misura del provider, la stima con scadenza e la priorit\xE0 per il modello selezionato.", "The profile shows the provider reading, expiring estimate and priority for the selected model."),
       group: "models",
       title: c("Quote, deleghe e alternative", "Quotas, grants and alternatives"),
       destination: "connections",
       action: c("Controlla account e accesso", "Review accounts and access"),
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
-      summary: c("Le alternative si autorizzano per progetto o turno. Le quote osservate aiutano il router a scegliere fra quelle compatibili.", "Authorize alternatives for a project or a turn. Observed quotas help the router choose among compatible routes."),
+      summary: c("La chat sceglie il modello. Il coordinator assegna un profilo autorizzato fra quelli disponibili. Le impostazioni del progetto permettono di autorizzare alternative.", "Choose the model in chat. The coordinator assigns an eligible account. Project settings can authorize additional alternatives."),
       steps: [
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
-        c("Nelle preferenze di routing scegli una rotta fissa per un test ripetibile, oppure Auto e le alternative ammesse. Confronta le stime di costo o velocit\xE0 solo quando disponibili.", "In routing preferences use a pinned route for a repeatable test, or choose Auto and the permitted alternatives. Compare cost or speed estimates when available."),
+        c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0, riserva minima e una stima percentuale con scadenza. Un limite del provider resta vincolante.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. With Edit rule the owner can set a priority, minimum reserve and an expiring percentage estimate. Provider limits still apply."),
+        c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
         c("Apri il percorso della missione per leggere la scelta effettiva, l\u2019account e l\u2019attesa. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open the mission journey to see the actual route, account and wait. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
       check: c("Una quota ignota indica assenza di una misura. L\u2019accesso a un progetto e la delega a un account di inferenza si gestiscono separatamente.", "An unknown quota means a measurement is missing. Project membership and access to an inference account have separate settings.")
@@ -2178,6 +2205,8 @@
     },
     {
       id: "conversation",
+      image: "picker",
+      caption: c("Ogni riga \xE8 un modello. Il contatore indica gli account e la provenienza della quota disponibile.", "Each row is a model. The counters identify eligible accounts and the source of their available quota."),
       group: "start",
       title: c("Parlare con l\u2019orchestratore", "Talk to the orchestrator"),
       destination: "control",
@@ -2185,7 +2214,7 @@
       keywords: "chat modello thread composer greeting chat Auto mission attachments allegati branch ramo",
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
-        c("Apri o crea la conversazione nel progetto. Seleziona modello e account. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Open or create a conversation in the project. Choose a model and account. Attach reference files using the paperclip and describe the desired outcome."),
+        c("Apri o crea la conversazione nel progetto. Scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Open or create a conversation in the project. Choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Chat risponde alle domande. Per generare file nel workspace scegli Missione e assegna la scrittura al coder. In Auto controlla l\u2019intento che il coordinator ha attribuito al turno.", "Chat answers questions. To generate files in the workspace, choose Mission and grant writing to the coder. In Auto inspect the intent the coordinator assigned to the turn."),
         c("Apri la cronologia per ritrovare un turno. Per esplorare un\u2019alternativa crea un ramo dal messaggio desiderato e scegli in quale conversazione proseguire.", "Open history to find a turn. To explore an alternative, branch from the desired message and choose the conversation to continue.")
       ],
@@ -2346,6 +2375,8 @@
 
   // web/manual.ts
   var callouts = {
+    picker: [[86, 25, ["Cerca il modello o uno dei tag.", "Search for a model or tag."]], [48, 43, ["Controlla quanti account hanno quota verificata, stimata o ignota.", "Check how many accounts have observed, estimated or unknown quota."]], [6, 96, ["Salva il modello anche per le prossime conversazioni del progetto.", "Save the model for future conversations in this project."]]],
+    quota: [[25, 24, ["Scegli il modello da configurare.", "Choose the model to configure."]], [70, 33, ["Controlla unit\xE0 e orario della misura del provider.", "Check the units and time of the provider reading."]], [78, 59, ["Configura priorit\xE0, riserva e scadenza della stima.", "Set priority, reserve and estimate expiry."]]],
     models: [[24, 24, ["Cerca per nome, ID, account o capacit\xE0.", "Search by name, ID, account or capability."]], [84, 43, ["Aggiorna il catalogo del singolo account.", "Refresh this specific account\u2019s catalog."]], [84, 85, ["Scegli l\u2019azione supportata dalla rotta.", "Choose the action supported by this route."]]],
     connections: [[36, 31, ["Per un account nativo scegli il preset della sua CLI.", "For a native account choose the corresponding CLI preset."]], [64, 50, ["Per GemRouter scegli il preset API.", "Select the API preset for GemRouter."]], [44, 66, ["Aggiungi un account a una connessione esistente.", "Add an account to an existing connection."]]],
     workspace: [[62, 12, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [45, 40, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [43, 62, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
@@ -2693,6 +2724,272 @@
     if (servers.length && !data.workbenchFeatures?.sshInspection)
       section.append(el("p", "fine-print", t("La verifica diretta richiede un coordinator aggiornato e un ruolo operatore.", "A direct check requires an updated coordinator and operator access.")));
     return section;
+  }
+
+  // src/model-identity.ts
+  function localModel(provider) {
+    return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+  }
+  function modelIdentity(route, provider) {
+    const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+    if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+    return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+  }
+  var classifications = {
+    "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
+    "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
+    "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
+    "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
+    "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
+    "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
+    "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
+    "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
+    "deepseek-v4.1-flash": { tier: 7 },
+    "glm-5.3-flash": { tier: 7 },
+    "glm-5.3-flash-abliterated": { tier: 7 },
+    "qwen38-uncensored-gufo": { tier: 6, fast: true },
+    "qwen3.8-flash-next-iq3_s": { tier: 6 },
+    "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
+    "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
+  };
+  function modelPresentation(route, provider, at = Date.now()) {
+    const config = classifications[route.model.toLowerCase()];
+    const estimate = route.routingEstimate;
+    const age = estimate ? at - Date.parse(estimate.observedAt) : Infinity;
+    const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config?.tier ?? 0;
+    const tags = [];
+    if (config?.flagship) tags.push("SOTA");
+    if (config?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
+    if (localModel(provider)) tags.push("LOCAL");
+    if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
+    return { tier, tags, label: config?.label ?? route.label };
+  }
+
+  // src/account-routing-policy.ts
+  function routeQuotaSignal(account, route, at = Date.now()) {
+    const quota = account.quota;
+    const observed = Date.parse(quota?.observedAt ?? "");
+    const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+    const reserve = route.accountRouting?.reservePercent ?? 0;
+    const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+    if (quota) {
+      if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+      const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+      if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
+      const liveCounts = !quota.resetAt || Date.parse(quota.resetAt) > at;
+      if (liveCounts && (fresh || !!quota.resetAt)) {
+        if (quota.remainingRequests === 0) return amount(0, "requests", "observed");
+        if (quota.remainingTokens === 0) return amount(0, "tokens", "observed");
+      }
+      if (fresh) {
+        if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+        if (liveCounts && quota.remainingRequests !== void 0 && Number.isFinite(quota.remainingRequests) && quota.remainingRequests >= 0)
+          return amount(quota.remainingRequests, "requests", "observed");
+        if (liveCounts && quota.remainingTokens !== void 0 && Number.isFinite(quota.remainingTokens) && quota.remainingTokens >= 0)
+          return amount(quota.remainingTokens, "tokens", "observed");
+      }
+    }
+    if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+    const estimate = route.accountRouting?.estimate;
+    if (estimate && Date.parse(estimate.validUntil) > at)
+      return amount(estimate.remainingPercent, "percent", "manual");
+    return { source: "unknown", blocked: false };
+  }
+
+  // web/account-routing-settings.ts
+  function renderAccountRoutingSettings(container, api, state, refresh, language) {
+    const doc = container.ownerDocument;
+    const t = (it, en) => language === "it" ? it : en;
+    const date = (iso) => new Date(iso).toLocaleString(language);
+    const dateInput = (iso) => {
+      const d = new Date(iso);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
+    };
+    function el(tag, klass = "", text = "") {
+      const node = doc.createElement(tag);
+      if (klass) node.className = klass;
+      if (text) node.textContent = text;
+      return node;
+    }
+    function button(label, action) {
+      const btn = el("button", "button small", label);
+      btn.type = "button";
+      btn.addEventListener("click", action);
+      return btn;
+    }
+    function field(label, control) {
+      const item = el("label", "field");
+      item.append(el("span", "field-label", label), control);
+      return item;
+    }
+    function input(type, value, min, max) {
+      const node = el("input", "input");
+      node.type = type;
+      node.value = value;
+      node.min = String(min);
+      node.max = String(max);
+      return node;
+    }
+    function quotaAmount(n, unit) {
+      return n.toLocaleString(language) + (unit === "percent" ? "%" : unit === "requests" ? t(" richieste", " requests") : " token");
+    }
+    const select = el("select");
+    select.id = "quota-policy-model";
+    const list = el("section", "account-policy-routes");
+    const feedback = el("p", "fine-print");
+    feedback.setAttribute("role", "status");
+    const modelLabel = field(t("Modello", "Model"), select);
+    const intro = el("p", "fine-print", t(
+      "Il provider comunica la quota dell\u2019account. Puoi aggiungere una stima a scadenza per i modelli senza misure recenti. A parit\xE0 di quota, Auto preferisce la priorit\xE0 pi\xF9 alta.",
+      "The provider reports account quota. You can add an expiring estimate for models without recent measurements. When quotas match, Auto prefers higher priority."
+    ));
+    const saved = /* @__PURE__ */ new Map();
+    function availableModels() {
+      const data = state();
+      return data.models.filter((route) => !route.archived && data.accounts.some((account) => account.id === route.accountId)).flatMap((route) => {
+        const provider = data.providers.find((item) => item.id === route.providerId);
+        if (!provider) return [];
+        const latest = saved.get(route.id);
+        if (latest && latest.revision > (route.accountRouting?.revision ?? 0)) route = { ...route, accountRouting: latest };
+        const label = modelPresentation(route, provider).label + (localModel(provider) ? " \xB7 " + provider.label : "");
+        return [{ route, provider, key: modelIdentity(route, provider), label }];
+      });
+    }
+    function edit(route, account, card) {
+      const policy = route.accountRouting;
+      const form = el("form", "account-policy-editor");
+      const priority = input("number", String(policy?.priority ?? 50), 0, 100);
+      priority.required = true;
+      const reserve = input("number", String(policy?.reservePercent ?? 0), 0, 99);
+      reserve.required = true;
+      const remaining = input("number", policy?.estimate ? String(policy.estimate.remainingPercent) : "", 0, 100);
+      remaining.step = "any";
+      remaining.placeholder = t("Nessuna stima", "No estimate");
+      const until = el("input");
+      until.type = "datetime-local";
+      until.step = "1";
+      const existingUntil = policy?.estimate ? dateInput(policy.estimate.validUntil) : "";
+      until.value = existingUntil;
+      const syncDate = () => {
+        until.required = !!remaining.value;
+        until.disabled = !until.required;
+        if (until.required && !until.value) until.value = dateInput(new Date(Date.now() + 36e5).toISOString());
+      };
+      remaining.addEventListener("input", syncDate);
+      syncDate();
+      form.append(
+        field(t("Priorit\xE0 (0\u2013100)", "Priority (0\u2013100)"), priority),
+        field(t("Riserva minima (%)", "Minimum reserve (%)"), reserve),
+        el("p", "fine-print", t("Auto salta questa rotta quando la percentuale residua nota raggiunge la riserva. Una quota misurata in richieste o token non indica una percentuale.", "Auto skips this route when the known percentage remaining reaches the reserve. A quota measured in requests or tokens does not give a percentage.")),
+        field(t("Stima manuale residua (%)", "Manual estimate remaining (%)"), remaining),
+        field(t("Valida fino a (ora locale)", "Valid until (local time)"), until)
+      );
+      const controls = el("div", "row");
+      const save = el("button", "button primary", t("Salva regola", "Save rule"));
+      save.type = "submit";
+      controls.append(save, button(t("Annulla", "Cancel"), () => {
+        render();
+        focusEdit(route.id);
+      }));
+      const error = el("p", "form-error");
+      error.setAttribute("role", "alert");
+      form.append(controls, error);
+      card.append(form);
+      priority.focus();
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (save.disabled || !form.reportValidity()) return;
+        save.disabled = true;
+        error.replaceChildren();
+        feedback.textContent = "";
+        try {
+          const estimate = remaining.value ? { remainingPercent: Number(remaining.value), validUntil: existingUntil && existingUntil === until.value ? policy.estimate.validUntil : new Date(until.value).toISOString() } : null;
+          const updated = await api.request("PATCH", "/api/models/" + encodeURIComponent(route.id) + "/account-routing", {
+            priority: Number(priority.value),
+            reservePercent: Number(reserve.value),
+            estimate,
+            expectedRevision: policy?.revision ?? 0
+          });
+          saved.set(route.id, updated);
+          await refresh();
+          if (!container.isConnected) return;
+          feedback.textContent = t("Regola salvata per ", "Saved rule for ") + account.label + " \xB7 " + route.label;
+          render();
+          focusEdit(route.id);
+        } catch (e) {
+          if (!container.isConnected) return;
+          const code = e.code;
+          if (code === "POLICY_CONFLICT") {
+            error.append(t("Un\u2019altra finestra ha aggiornato la regola. ", "Another window updated this rule. "), button(t("Carica regola corrente", "Load current rule"), async () => {
+              try {
+                await refresh();
+                if (container.isConnected) {
+                  render();
+                  focusEdit(route.id);
+                }
+              } catch {
+                error.textContent = t("Aggiornamento non riuscito. Riapri Quote e priorit\xE0.", "Refresh failed. Reopen Quotas and priorities.");
+              }
+            }));
+          } else error.textContent = e instanceof Error ? e.message : t("Salvataggio non riuscito.", "Save failed.");
+        } finally {
+          save.disabled = false;
+        }
+      });
+    }
+    function focusEdit(id) {
+      Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === id)?.focus();
+    }
+    function render() {
+      list.replaceChildren();
+      for (const { route, provider } of availableModels().filter((item) => item.key === select.value)) {
+        let fact2 = function(name, value) {
+          facts.append(el("dt", "", name), el("dd", "", value));
+        };
+        var fact = fact2;
+        const data = state(), account = data.accounts.find((a) => a.id === route.accountId);
+        const card = el("article", "account-policy-card"), policy = route.accountRouting;
+        card.append(el("h3", "", account.label + " \xB7 " + (provider?.label ?? route.providerId)));
+        const reported = routeQuotaSignal(account, {}), quota = account.quota;
+        const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
+        const facts = el("dl", "account-policy-facts");
+        fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
+        fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
+        fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + (policy?.reservePercent ?? 0) + "%");
+        card.append(facts);
+        if (account.ownerId === data.user.id && data.user.role !== "viewer" && (!["codex", "antigravity"].includes(provider?.kind ?? "") || ["operator", "admin"].includes(data.user.role))) {
+          const configure = button(t("Modifica regola", "Edit rule"), () => {
+            render();
+            const current = Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === route.id);
+            if (current) {
+              const parent = current.parentElement;
+              current.hidden = true;
+              edit(route, account, parent);
+            }
+          });
+          configure.dataset.accountPolicy = route.id;
+          card.append(configure);
+        }
+        list.append(card);
+      }
+    }
+    const models = new Map(availableModels().map((m) => [m.key, m.label]));
+    for (const [id, label] of [...models].sort((a, b) => a[1].localeCompare(b[1], language))) {
+      const opt = el("option", "", label);
+      opt.value = id;
+      select.append(opt);
+    }
+    if (!models.size) {
+      container.append(el("p", "fine-print", t("Per configurare una regola collega un account e verifica il suo catalogo.", "To configure a rule, connect an account and check its catalog.")));
+      return;
+    }
+    container.append(intro, modelLabel, feedback, list);
+    select.addEventListener("change", () => {
+      feedback.textContent = "";
+      render();
+    });
+    render();
+    select.focus();
   }
 
   // web/workspace-git.ts
@@ -3093,6 +3390,63 @@
     }
   };
 
+  // web/model-choices.ts
+  function modelChoices(data, routes, compatible, preferredId) {
+    const byModel = /* @__PURE__ */ new Map();
+    const providers = new Map(data.providers.map((p) => [p.id, p]));
+    const accounts = new Map(data.accounts.map((a) => [a.id, a]));
+    const reports = new Map(data.routeAvailability?.map((a) => [a.routeId, a]));
+    for (const route of routes) {
+      const provider = providers.get(route.providerId), account = accounts.get(route.accountId);
+      if (!route.enabled || route.archived || route.discoveryStatus === "missing" || !account || account.providerId !== route.providerId || !provider?.enabled) continue;
+      const key = modelIdentity(route, provider);
+      const members = byModel.get(key) ?? [];
+      members.push(route);
+      byModel.set(key, members);
+    }
+    return Array.from(byModel, ([key, members]) => {
+      const allowed = members.filter(compatible);
+      const enabled = allowed.filter((route) => {
+        const availability = reports.get(route.id)?.status, account = accounts.get(route.accountId);
+        return account.status !== "error" && availability !== "disabled" && availability !== "unavailable";
+      });
+      const pool = enabled.length ? enabled : allowed.length ? allowed : members;
+      const model = pool.find((r) => r.id === preferredId) ?? pool[0];
+      const { label, tier, tags } = modelPresentation(model, providers.get(model.providerId));
+      const counted = /* @__PURE__ */ new Set();
+      let observedAvailable = 0, manualAvailable = 0, unreported = 0, queue = 0;
+      for (const route of enabled) {
+        const account = accounts.get(route.accountId);
+        if (counted.has(account.id)) continue;
+        counted.add(account.id);
+        const report = reports.get(route.id);
+        queue = Math.max(queue, report?.queueCount ?? 0);
+        const signal = routeQuotaSignal(account, route);
+        if (signal.blocked || report?.status === "cooldown") continue;
+        if (signal.source === "observed" && signal.remaining !== void 0 && signal.remaining > 0) observedAvailable++;
+        else if (signal.source === "manual" && signal.remaining !== void 0 && signal.remaining > 0) manualAvailable++;
+        else unreported++;
+      }
+      const keywords = members.flatMap((r) => [r.model, r.label, providers.get(r.providerId)?.label ?? "", ...r.nodeIds]).concat(tags).join(" ").toLocaleLowerCase();
+      return {
+        key,
+        model,
+        label,
+        tier,
+        tags,
+        ids: members.map((r) => r.id),
+        keywords,
+        eligibleAccounts: counted.size,
+        observedAvailable,
+        manualAvailable,
+        unreported,
+        queue,
+        busy: enabled.length > 0 && enabled.every((r) => reports.get(r.id)?.status === "busy"),
+        compatible: allowed.length > 0
+      };
+    }).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+  }
+
   // web/catalog-source.ts
   function catalogSource(provider, nodes) {
     if (!provider) return "";
@@ -3202,7 +3556,7 @@
       <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
       <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch"><option value="">Scegli un progetto</option></select>
+      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
       <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div>
@@ -3211,7 +3565,7 @@
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Scegli modello e account</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="routing-policy" class="routing-button" type="button" title="Disponibilit\xE0 e alternative autorizzate">Routing</button><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
@@ -3399,6 +3753,7 @@
       });
       this.q("#project-select").addEventListener("change", (event) => {
         this.saveDraft();
+        this.leaveModelShortcut();
         this.projectId = event.target.value;
         this.conversationId = "";
         this.runId = "";
@@ -3424,7 +3779,6 @@
         else if (this.shortcutProvider) this.modelDialog(void 0, void 0, this.shortcutProvider);
         else this.connectionDialog();
       });
-      this.q("#routing-policy").addEventListener("click", () => this.routingDialog());
       this.q("#quick-connect").addEventListener("click", () => this.data?.user.id === "guest" ? this.showLogin() : this.connectionDialog());
       this.q("#appearance-settings").addEventListener("click", () => this.appearanceDialog());
       this.q("#language-switch").addEventListener("click", () => this.toggleLanguage());
@@ -3599,16 +3953,29 @@
     provider(id) {
       return this.data?.providers.find((item) => item.id === id);
     }
-    usableRoute(route, _writeRole = false) {
+    usableRoute(route, writeRole = false, textOnly = true) {
       const kind = this.provider(route.providerId)?.kind;
-      return route.enabled && !(route.capabilities.includes("embedding") && !route.capabilities.includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? ""));
+      return route.enabled && !route.archived && route.discoveryStatus !== "missing" && !(route.capabilities.includes("embedding") && !route.capabilities.includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || route.capabilities.includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
     }
     routeCompatible(route) {
       const kind = this.provider(route.providerId)?.kind;
       return !["codex", "antigravity"].includes(kind ?? "") || this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
+    get routingKey() {
+      return this.projectId + "/" + (this.conversationId || "new");
+    }
     get routing() {
-      return this.routingOverrides.get(this.projectId) ?? this.project?.routing ?? { strategy: "auto", fallbackRouteIds: [] };
+      const explicit = this.routingOverrides.get(this.routingKey);
+      if (explicit) return explicit;
+      if (this.conversation?.accountSelection === "pinned") return { strategy: "pinned", fallbackRouteIds: [] };
+      if (this.conversation?.accountSelection === "same-model") return { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+      const configured = this.project?.routing;
+      if (configured && (configured.strategy === "pinned" || configured.fallbackRouteIds.length)) return configured;
+      return { ...configured, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+    }
+    groupedOptions(routes, preferred) {
+      if (!this.data) return [];
+      return modelChoices(this.data, routes, () => true, preferred).map((choice) => ({ value: choice.model.id, label: choice.label }));
     }
     availability(routeId) {
       return this.data?.routeAvailability?.find((item) => item.routeId === routeId);
@@ -3766,7 +4133,7 @@
     routingEditor(initial, onChange) {
       const wrapper = this.el("details", "routing-editor advanced");
       wrapper.append(this.el("summary", "", this.t("Se il modello \xE8 occupato")));
-      const strategy = this.select([{ value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Attendi il modello selezionato") }], initial.strategy);
+      const strategy = this.select([{ value: "same-model", label: this.t("Conserva il modello e scegli l\u2019account automaticamente") }, { value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Attendi il modello selezionato") }], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
       strategy.setAttribute("aria-label", this.t("Instradamento quando il modello \xE8 occupato"));
       wrapper.append(this.field(this.t("Comportamento"), strategy));
       const wait = this.input("number", initial.maxWaitMs === void 0 ? "" : String(initial.maxWaitMs / 1e3), this.t("Automatico"));
@@ -3786,42 +4153,15 @@
       const help = this.el("p", "fine-print", this.t("Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta."));
       wrapper.append(this.el("p", "field-label", this.t("Alternative autorizzate")), choices, help);
       const update = () => {
-        choices.hidden = strategy.value === "pinned";
+        choices.hidden = strategy.value !== "auto";
         if (!wait.validity.valid) return;
-        onChange({ strategy: strategy.value, fallbackRouteIds: Array.from(choices.querySelectorAll("input:checked")).map((input) => input.value), ...wait.value === "" ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1e3) } });
+        onChange({ strategy: strategy.value === "pinned" ? "pinned" : "auto", accountSelection: strategy.value === "same-model" ? "same-model" : void 0, fallbackRouteIds: strategy.value === "same-model" ? [] : Array.from(choices.querySelectorAll("input:checked")).map((input) => input.value), ...wait.value === "" ? {} : { maxWaitMs: Math.round(wait.valueAsNumber * 1e3) } });
       };
       strategy.addEventListener("change", update);
       choices.addEventListener("change", update);
       wait.addEventListener("input", update);
-      choices.hidden = strategy.value === "pinned";
+      choices.hidden = strategy.value !== "auto";
       return wrapper;
-    }
-    routingDialog() {
-      if (!this.project || !this.canWrite) return;
-      const { dialog, body } = this.modal(this.t("Routing della richiesta"), this.t("Le alternative autorizzate possono ricevere il contesto della richiesta."));
-      const form = this.el("form");
-      let selected = this.routing;
-      const editor = this.routingEditor(selected, (value) => {
-        selected = value;
-      });
-      editor.open = true;
-      const reset = this.button(this.t("Usa regole del progetto"), () => {
-        this.routingOverrides.delete(this.projectId);
-        this.updateComposer();
-        dialog.close();
-      }, { className: "button subtle" });
-      const save = this.el("button", "button primary", this.t("Usa in questa sessione"));
-      save.type = "submit";
-      const actions = this.el("div", "dialog-actions");
-      actions.append(reset, save);
-      form.append(editor, actions);
-      body.append(form);
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        this.routingOverrides.set(this.projectId, selected);
-        this.updateComposer();
-        dialog.close();
-      });
     }
     async refresh(initial = false) {
       if (this.disposed) return;
@@ -3844,7 +4184,9 @@
             return;
           }
           for (const c2 of removed) this.forgetConversation(c2);
+          const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
           this.data = data;
+          if (previousRuns) this.updateDeliveryNotices(previousRuns, data.runs);
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
           if (wasGuest && data.user.id !== "guest") {
             this.view = "control";
@@ -3855,9 +4197,9 @@
           this.chooseConversation();
           if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
-          if (!this.shortcutProvider && !data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
-            const suggested = this.conversation?.routeId ?? this.project?.routes.primary;
-            this.routeId = data.models.find((item) => item.id === suggested && this.usableRoute(item))?.id ?? data.models.find((item) => this.usableRoute(item))?.id ?? "";
+          if (!this.shortcutProvider && !this.data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
+            const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
+            this.routeId = suggested || data.models.find((item) => this.usableRoute(item))?.id || "";
           }
           this.loginDialog?.close();
           this.loginDialog = void 0;
@@ -3971,21 +4313,26 @@
       this.setView("control");
       const routes = this.shortcutRoutes(provider);
       const specified = hash.get("route");
-      const selected = specified ? routes.find((route) => route.id === specified) : routes.length === 1 ? routes[0] : void 0;
+      const models = this.groupedOptions(routes);
+      const selected = specified ? routes.find((route) => route.id === specified) : models.length === 1 ? routes.find((route) => route.id === models[0].value) : void 0;
       this.routeId = selected?.id ?? "";
-      this.pinShortcutRoute();
+      this.setShortcutScope(Boolean(specified));
       this.q("#mode-select").value = "chat";
       this.updateComposer();
-      if (!selected && routes.length) this.modelDialog(void 0, void 0, provider);
+      if (!specified && !selected && routes.length) this.modelDialog(void 0, void 0, provider);
     }
-    pinShortcutRoute() {
-      this.routingOverrides.set(this.projectId, { strategy: "pinned", fallbackRouteIds: [] });
+    setShortcutScope(pinned) {
+      this.routingOverrides.set(this.routingKey, pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] });
     }
     recordShortcutSelection(route) {
       if (!this.shortcutProvider) return;
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
-      if (this.shortcutRoutes(this.shortcutProvider).some((allowed) => allowed.id === route.id)) hash.set("route", route.id);
-      else {
+      if (this.shortcutRoutes(this.shortcutProvider).some((allowed) => allowed.id === route.id)) {
+        if (this.routing.strategy === "pinned") hash.set("route", route.id);
+        else hash.delete("route");
+        hash.set("model", route.model);
+        this.shortcutModel = route.model;
+      } else {
         this.shortcutProvider = "";
         this.shortcutModel = "";
         hash.delete("provider");
@@ -3994,9 +4341,18 @@
       }
       this.win.history.replaceState(this.win.history.state, "", "#" + hash);
     }
+    leaveModelShortcut() {
+      if (!this.shortcutProvider) return;
+      this.shortcutProvider = "";
+      this.shortcutModel = "";
+      const hash = new URLSearchParams(this.win.location.hash.slice(1));
+      for (const key of ["provider", "route", "model"]) hash.delete(key);
+      this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+    }
     selectConversation(conversation) {
       if (!this.data?.conversations.some((c2) => c2.id === conversation.id)) return;
       this.saveDraft();
+      if (this.conversationId !== conversation.id) this.leaveModelShortcut();
       this.projectId = conversation.projectId;
       this.conversationId = conversation.id;
       this.runId = "";
@@ -4018,6 +4374,7 @@
       }
       if (this.conversationId !== run.conversationId) {
         this.saveDraft();
+        this.leaveModelShortcut();
         this.projectId = run.projectId;
         this.conversationId = run.conversationId;
         this.restoreDraft();
@@ -4134,10 +4491,28 @@
         option.value = "";
         projectSelect.append(option);
       }
+      const groups2 = /* @__PURE__ */ new Map();
+      const scope = this.q("#project-workspace");
+      scope.textContent = "";
+      scope.hidden = !this.project;
       for (const project of this.data.projects) {
+        const target = this.data.targets.find((item) => item.id === project.targetId);
+        const location = target ? [target.label, project.workspace || "."].join(" / ") : this.t("Workspace da configurare");
+        const key = JSON.stringify([project.targetId, project.workspace]);
+        let group = groups2.get(key);
+        if (!group) {
+          group = this.el("optgroup");
+          group.label = location;
+          groups2.set(key, group);
+          projectSelect.append(group);
+        }
         const option = this.el("option", "", project.name);
         option.value = project.id;
-        projectSelect.append(option);
+        group.append(option);
+        if (project.id === this.projectId) {
+          scope.textContent = location;
+          scope.title = location;
+        }
       }
       projectSelect.value = this.projectId;
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
@@ -4246,6 +4621,7 @@
     }
     forgetConversation(conversation) {
       const key = conversation.projectId + "/" + conversation.id;
+      this.routingOverrides.delete(key);
       this.drafts.delete(key);
       if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = void 0;
     }
@@ -4641,13 +5017,12 @@
       const service = intent.kind === "service";
       const active = this.activeChat ?? this.activeMission;
       const guide = mode.value === "steer" && !service;
-      const route = this.route(this.routeId), account = this.account(route?.accountId), availability = this.availability(this.routeId);
+      const route = this.route(this.routeId), provider = this.provider(route?.providerId), availability = this.availability(this.routeId);
       input.maxLength = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
       this.q("#mission-settings").disabled = !this.operator;
       mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
-      this.q("#model-label").textContent = route ? `${route.label} \xB7 ${account?.label ?? "account"}` : this.shortcutProvider ? this.t("Scegli modello e account") : this.t("Collega un modello");
-      this.q("#routing-policy").textContent = this.routing.strategy === "pinned" ? this.t("Modello fisso") : this.routing.fallbackRouteIds.length ? this.t`Routing · ${this.routing.fallbackRouteIds.length} alternative` : "Routing";
+      this.q("#model-label").textContent = route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
@@ -4656,7 +5031,7 @@
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
-      this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : account?.status === "cooldown" ? this.t("Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa.") : intent.mode === "mission" ? this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
+      this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
       if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
         if (mode.value === "chat") {
           this.q("#composer-status").textContent = this.operator ? this.t("Per creare e scaricare file, seleziona Auto o Squadra.") : this.t("Per creare file nel workspace serve un operatore del progetto.");
@@ -4685,16 +5060,22 @@
       if (this.shortcutProvider) {
         const choices = this.shortcutRoutes(this.shortcutProvider);
         if (!choices.some((choice) => choice.id === this.routeId)) {
-          if (choices.length) return { text: this.t("Scegli il modello e l\u2019account per questo collegamento."), label: this.t("Scegli modello e account"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
+          if (choices.length) return { text: this.t("Seleziona un modello per questo collegamento."), label: this.t("Seleziona modello"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
           return { text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t("Apri Account e connessioni"), action: () => this.setView("connections") };
         }
       }
       if (intent.kind === "service" || guide) return;
+      if (this.routeId && (!route || !this.usableRoute(route))) return { text: this.t("Il modello selezionato non \xE8 disponibile in questa conversazione."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
       if (!route || !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
       if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
       if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
       if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
-      if (!this.routeCompatible(route) && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
+      const currentProvider = this.provider(route.providerId);
+      const familyIsCompatible = this.routing.accountSelection === "same-model" && currentProvider && this.data?.models.some((other) => {
+        const provider = this.provider(other.providerId);
+        return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && modelIdentity(route, currentProvider) === modelIdentity(other, provider);
+      });
+      if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
         const alternative = this.route(id);
         return !!alternative && this.routeCompatible(alternative);
       }))) return { text: this.t("Questo modello CLI richiede un workspace locale autorizzato."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
@@ -4796,8 +5177,12 @@
       const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
       for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
       target.append(meta);
-      if (task.routing) target.append(this.el("p", "routing-decision", this.t`${task.routing.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato")} · ${task.routing.reason} · attesa osservata ${this.value(task.routing.waitMs / 1e3, " s")}`));
-      if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello / account"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
+      if (task.routing) {
+        const decision = task.routing;
+        const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato");
+        target.append(this.el("p", "routing-decision", this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1e3, " s")}`));
+      }
+      if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
       const individualControl = !historical && this.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
       if (individualControl) {
         const controls = this.el("div", "run-controls agent-controls");
@@ -5734,8 +6119,8 @@
     }
     useCatalogChat(model) {
       this.routeId = model.id;
+      this.setShortcutScope(true);
       this.recordShortcutSelection(model);
-      this.pinShortcutRoute();
       this.q("#mode-select").value = "chat";
       this.saveDraft();
       this.setView("control");
@@ -5750,7 +6135,8 @@
       const project = this.project;
       if (!project || !this.canConfigureTeam()) return;
       const epoch = this.identityEpoch;
-      await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { routes: { [role]: routeId } });
+      const routing = project.routing?.strategy === "pinned" || project.routing?.fallbackRouteIds.length ? project.routing : { ...project.routing, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+      await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { routes: { [role]: routeId }, routing });
       if (epoch !== this.identityEpoch || project.id !== this.projectId) return;
       this.roleEdits.delete(project.id + ":" + role);
       await this.refresh();
@@ -5863,8 +6249,8 @@
             if (!guest) {
               actions.append(this.button(this.t("Dettagli"), () => this.modelSettingsDialog(model), { className: "button small subtle" }));
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
-                if (acp && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
-                else if (!acp && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
+                if (acp && this.canConfigureTeam() && this.routeCompatible(model)) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
+                if (this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
               } else if (this.canWrite && !this.project) actions.append(this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
@@ -5884,7 +6270,7 @@
       }
       page.append(this.pageIntro(
         this.t("Agenti del progetto"),
-        this.t("Assegna un modello e un account a ogni ruolo. Le modifiche valgono per le prossime missioni."),
+        this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."),
         project.name,
         this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book" })
       ));
@@ -5901,14 +6287,14 @@
         title.append(this.icon(icon), this.document.createTextNode(this.roleLabels[role]));
         card.append(title, this.el("p", "", this.t(description)));
         const model = this.route(project.routes[role]);
-        if (model) card.append(this.el("strong", "agent-model", model.label), this.el("small", "", [this.provider(model.providerId)?.label, this.account(model.accountId)?.label].filter(Boolean).join(" \xB7 ")));
+        if (model) card.append(this.el("strong", "agent-model", model.label));
         else card.append(this.el("span", "agent-unassigned", this.t("Nessun modello assegnato")));
         if (this.canConfigureTeam()) {
-          const choices = this.data.models.filter((m) => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && (role === "coder" || this.provider(m.providerId)?.kind !== "antigravity") && this.usableRoute(m, role === "coder") && this.routeCompatible(m) && (role !== "coder" || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
+          const choices = this.data.models.filter((m) => this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
           const editKey = project.id + ":" + role;
           const pending = this.roleEdits.get(editKey);
           const selected = pending && choices.some((m) => m.id === pending) ? pending : model?.id;
-          const pick = this.select([{ value: "", label: this.t("Scegli modello e account") }, ...choices.map((m) => ({ value: m.id, label: [m.label, this.provider(m.providerId)?.label, this.account(m.accountId)?.label].filter(Boolean).join(" \xB7 ") }))], selected);
+          const pick = this.select([{ value: "", label: this.t("Seleziona modello") }, ...this.groupedOptions(choices, selected)], selected);
           pick.id = "agent-pick-" + role;
           pick.setAttribute("aria-label", this.roleLabels[role]);
           const save = this.button(this.t("Assegna"), () => this.assignRole(role, pick.value), { className: "button small", disabled: !pick.value || pick.value === project.routes[role] });
@@ -5986,6 +6372,12 @@
       });
       const toolbar = this.el("div", "row accounts-toolbar");
       toolbar.append(search);
+      if (this.data?.workbenchFeatures?.accountRouting && this.data.user.id !== "guest") {
+        toolbar.append(this.button(this.t("Quote e priorit\xE0"), () => {
+          const { body } = this.modal(this.t("Quote e priorit\xE0"), this.t("Confronta gli account dello stesso modello e configura le regole del proprietario."), "account-routing-dialog");
+          renderAccountRoutingSettings(body, this.api, () => this.data, () => this.refresh(), this.document.documentElement.lang === "en" ? "en" : "it");
+        }, { icon: "settings" }));
+      }
       if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
       page.append(toolbar);
       const copilot = this.el("div", "copilot-config");
@@ -6423,19 +6815,20 @@
       description.value = project?.description ?? "";
       description.rows = 3;
       description.placeholder = this.t("Scopo, convenzioni e criteri di riuscita del progetto");
-      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.data.models.filter((item) => this.usableRoute(item)).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` }))];
+      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(this.data.models.filter((item) => this.usableRoute(item)), project?.routes.primary)];
       const primary = this.select(options, project?.routes.primary ?? this.routeId);
       form.append(this.field(this.t("Nome del progetto"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
       for (const [role, label] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
-        const choices = role === "embedding" ? this.data.models.filter((item) => item.enabled && item.capabilities.includes("embedding")).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` })) : role === "coder" ? this.data.models.filter((item) => this.usableRoute(item, true)).map((item) => ({ value: item.id, label: `${item.label} \xB7 ${this.account(item.accountId)?.label ?? ""}` })) : options.slice(1);
+        const candidates = this.data.models.filter((item) => role === "embedding" ? item.enabled && item.capabilities.includes("embedding") : this.usableRoute(item, role === "coder", false));
+        const choices = this.groupedOptions(candidates, project?.routes[role]);
         const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project?.routes[role] ?? "");
         roleInputs[role] = input;
         roles.append(this.field(label, input));
       }
       form.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
-      let routing = { ...project?.routing ?? { strategy: "auto", fallbackRouteIds: [] }, fallbackRouteIds: [...project?.routing?.fallbackRouteIds ?? []] };
+      let routing = { ...project?.routing ?? { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] }, fallbackRouteIds: [...project?.routing?.fallbackRouteIds ?? []] };
       form.append(this.routingEditor(routing, (value) => {
         routing = value;
       }));
@@ -6509,7 +6902,7 @@
           }
           if (project && this.operator && (project.ownerId === this.data.user.id || this.data.user.role === "admin")) value.memberIds = members.value.split(",").map((item) => item.trim()).filter(Boolean);
           const saved = await this.api.request(project ? "PATCH" : "POST", project ? `/api/projects/${encodeURIComponent(project.id)}` : "/api/projects", value);
-          this.routingOverrides.delete(saved.id);
+          if (saved.id === this.projectId) this.routingOverrides.delete(this.routingKey);
           const changed = saved.id !== this.projectId;
           if (changed) this.saveDraft();
           this.projectId = saved.id;
@@ -6528,96 +6921,96 @@
       (focus === "execution" && this.operator ? target : name).focus();
     }
     modelDialog(task, accountId, providerFilter) {
-      const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t("Scegli modello e disponibilit\xE0"), task ? this.t("Riassegna un\u2019attivit\xE0 in coda o in pausa.") : this.t("Il contesto resta nel progetto. Vedi subito le risorse occupate e le alternative autorizzate."));
-      body.className = "";
+      const { dialog, body } = this.modal(
+        task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
+        accountId ? this.t("Modelli di questa connessione.") : this.t("Il coordinator sceglie un account autorizzato per il modello selezionato."),
+        "model-choice-dialog"
+      );
       const searchWrap = this.el("div", "model-search");
-      const search = this.input("search", "", this.t("Cerca modello, account o macchina\u2026"));
-      search.setAttribute("aria-label", this.t("Cerca un modello o un account"));
+      const search = this.input("search", "", this.t("Cerca per modello o tag"));
+      search.setAttribute("aria-label", this.t("Cerca per modello o tag"));
       searchWrap.append(search);
-      if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
-        const defaultRow = this.el("label", "row fine-print default-checkbox-label");
-        const defaultCheck = this.input("checkbox");
-        defaultCheck.id = "make-default-orchestrator";
-        defaultRow.append(defaultCheck, this.document.createTextNode(this.t` Salva anche come modello predefinito di «${this.project.name}»`));
-        searchWrap.append(defaultRow);
-      }
-      const pickerError = this.el("p", "form-error");
-      pickerError.hidden = true;
-      pickerError.setAttribute("role", "alert");
-      searchWrap.append(pickerError);
       const list = this.el("div", "model-options");
-      body.append(searchWrap);
-      if (!task) {
-        const policy = this.el("div", "picker-policy");
-        policy.append(this.routingEditor(this.routing, (value) => {
-          this.routingOverrides.set(this.projectId, value);
-          this.updateComposer();
-        }));
-        body.append(policy);
+      const footer = this.el("div", "model-choice-footer");
+      const defaultCheck = this.input("checkbox");
+      defaultCheck.id = "make-default-orchestrator";
+      if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
+        const label = this.el("label", "default-checkbox-label");
+        label.append(defaultCheck, this.document.createTextNode(this.t`Usa come predefinito per «${this.project.name}»`));
+        footer.append(label);
       }
-      body.append(list);
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      error.setAttribute("role", "alert");
+      const summary = this.el("p", "fine-print model-choice-count");
+      summary.setAttribute("role", "status");
+      searchWrap.append(summary);
+      body.append(searchWrap, list, footer, error);
       const render = () => {
-        const focusedRoute = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-route-id]")?.dataset.routeId : void 0;
-        const scrollTop = list.scrollTop;
+        if (!this.data) return;
+        const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
+        const scroll = list.scrollTop;
+        const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+        const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
+        const routes = source.filter((route) => (!accountId || route.accountId === accountId) && this.usableRoute(route, task?.role === "coder", !task));
+        const selectedId = task?.routeId ?? this.routeId;
+        const choices = modelChoices(this.data, routes, (route) => this.routeCompatible(route), selectedId).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
+        summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
         list.replaceChildren();
-        const query = search.value.toLocaleLowerCase();
-        const candidates = providerFilter ? this.shortcutRoutes(providerFilter) : this.data?.models;
-        const allModels = candidates?.filter((model) => (!accountId || model.accountId === accountId) && this.usableRoute(model, task?.role === "coder") && `${model.label} ${model.model} ${this.account(model.accountId)?.label} ${this.provider(model.providerId)?.label} ${model.nodeIds.join(" ")}`.toLocaleLowerCase().includes(query)) ?? [];
-        const rank = (model) => {
-          if (!this.routeCompatible(model)) return 5;
-          const avail = this.availability(model.id);
-          const status = avail?.status ?? this.account(model.accountId)?.status ?? "unknown";
-          if (status === "available" || status === "ready") return 0;
-          if (status === "busy") return 1;
-          if (status === "cooldown") return 2;
-          if (status === "unknown") return 3;
-          return 4;
-        };
-        allModels.sort((a, b) => {
-          const diff = rank(a) - rank(b);
-          if (diff !== 0) return diff;
-          return a.label.localeCompare(b.label);
-        });
-        const createModelButton = (model) => {
-          const account = this.account(model.accountId), provider = this.provider(model.providerId), availability = this.availability(model.id);
-          const selected = model.id === (task?.routeId ?? this.routeId), button = this.el("button", `model-option ${selected ? "selected" : ""}`);
-          button.type = "button";
-          button.dataset.routeId = model.id;
-          const check = this.el("span", "check");
-          if (selected) check.append(this.icon("check"));
-          const isDefault = !task && this.project?.routes.primary === model.id;
-          const info = this.el("div", "grow");
-          const titleRow = this.el("div", "row model-title-row");
-          titleRow.append(this.el("h3", "", model.label));
-          if (isDefault) titleRow.append(this.el("span", "pill ready small", this.t("Predefinito")));
-          info.append(titleRow, this.el("p", "", `${provider?.label ?? "Provider"} \xB7 ${account?.label ?? "Account"}${model.nodeIds.length ? ` \xB7 ${model.nodeIds.map((id) => this.data?.nodes.find((node) => node.id === id)?.label ?? id).join(" + ")}` : ""}`));
-          if (availability) info.append(this.el("p", "route-reason", availability.reason));
-          if (!this.routeCompatible(model)) {
-            button.disabled = true;
-            info.append(this.el("p", "route-reason", this.t("La CLI richiede un workspace locale autorizzato.")));
+        for (const choice of choices) {
+          const model = choice.model;
+          const selected = Boolean(selectedId && choice.ids.includes(selectedId));
+          const option = this.el("button", "model-option" + (selected ? " selected" : ""));
+          option.type = "button";
+          option.dataset.modelKey = choice.key;
+          option.dataset.routeId = model.id;
+          option.setAttribute("aria-pressed", String(selected));
+          option.disabled = !choice.compatible || !choice.eligibleAccounts;
+          const text = this.el("span", "model-choice-text");
+          const title = this.el("strong", "model-choice-name", choice.label);
+          const tags = this.el("span", "model-choice-tags");
+          for (const tag of choice.tags) {
+            const chip = this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag);
+            tags.append(chip);
           }
-          const status = this.el("span", "option-quota");
-          const statusLabels = { available: this.t("Slot libero"), ready: this.t("Slot libero"), busy: this.t("Occupato"), cooldown: this.t("Quota in attesa"), unavailable: this.t("Non disponibile"), disabled: this.t("Disabilitato"), unknown: this.t("Da verificare") };
-          status.append(this.pill(availability?.status === "available" ? "ready" : availability?.status === "busy" ? "pending" : availability?.status ?? account?.status ?? "unknown", availability ? statusLabels[availability.status] : this.labels[account?.status ?? "unknown"]));
-          if (availability?.queueCount) status.append(this.el("small", "", this.t`${availability.queueCount} in coda`));
-          if (availability && (availability.externalActiveRequests !== void 0 || availability.externalQueuedRequests !== void 0)) status.append(this.el("small", "", this.t`Motore: ${availability.externalActiveRequests ?? "\u2014"} attive · ${availability.externalQueuedRequests ?? "\u2014"} in coda`));
-          if (account?.quota?.windows?.[0]?.usedPercent !== void 0) status.append(this.el("small", "", `${this.value(100 - account.quota.windows[0].usedPercent, "%")} quota`));
-          const reset = account?.quota?.cooldownUntil ?? account?.quota?.windows?.find((window2) => window2.resetAt)?.resetAt ?? account?.quota?.resetAt;
-          if (reset) status.append(this.el("small", "", this.t`Quota · ${this.relativeTime(reset)}`));
-          button.append(check, info, status);
-          button.addEventListener("click", () => {
-            if (button.disabled) return;
-            void this.formAction(button, pickerError, async () => {
-              if (task) {
-                await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id });
-              } else {
-                const makeDefault = searchWrap.querySelector("#make-default-orchestrator")?.checked;
-                if (makeDefault && this.project && this.canWrite && this.project.routes.primary !== model.id) {
-                  await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id } });
+          const head = this.el("span", "model-choice-head");
+          head.append(title, tags);
+          const detail = this.el("small", "model-choice-detail");
+          const facts = [];
+          if (!choice.compatible) facts.push(this.t("La CLI richiede un workspace locale autorizzato."));
+          else {
+            facts.push(choice.eligibleAccounts === 1 ? this.t("1 account abilitato") : this.t`${choice.eligibleAccounts} account abilitati`);
+            if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
+            if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
+            if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
+            if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t("Quota in attesa"));
+            if (choice.busy) facts.push(this.t("Occupato"));
+            if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
+          }
+          const report = this.availability(model.id);
+          if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
+          detail.textContent = facts.join(" \xB7 ");
+          text.append(head, detail);
+          option.append(text);
+          if (selected) {
+            const check = this.el("span", "check");
+            check.append(this.icon("check"));
+            option.append(check);
+          }
+          option.addEventListener("click", () => {
+            if (option.disabled) return;
+            void this.formAction(option, error, async () => {
+              const pinned = Boolean(accountId);
+              const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+              if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {} });
+              else {
+                if (defaultCheck.checked && this.project && this.canWrite) {
+                  await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
                   this.project.routes.primary = model.id;
-                  this.toast(this.t`${model.label} impostato come modello predefinito del progetto.`);
+                  this.project.routing = policy;
                 }
                 this.routeId = model.id;
+                this.routingOverrides.set(this.routingKey, policy);
                 this.recordShortcutSelection(model);
                 this.saveDraft();
               }
@@ -6627,42 +7020,22 @@
               this.renderActivity();
             });
           });
-          return button;
-        };
-        const availableModels = allModels.filter((m) => rank(m) < 3);
-        const unverifiedModels = allModels.filter((m) => rank(m) >= 3);
-        if (query || !availableModels.length) {
-          for (const model of allModels) list.append(createModelButton(model));
-        } else {
-          for (const model of availableModels) list.append(createModelButton(model));
-          if (unverifiedModels.length) {
-            const details = this.el("details", "unverified-models-section");
-            const summary = this.el("summary", "fine-print", this.t`Altri modelli non collegati o da verificare (${unverifiedModels.length})`);
-            details.append(summary);
-            for (const model of unverifiedModels) details.append(createModelButton(model));
-            list.append(details);
-          }
+          list.append(option);
         }
-        if (!allModels.length) list.append(this.el("p", "empty", this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
-        if (focusedRoute) Array.from(list.querySelectorAll("[data-route-id]")).find((element) => element.dataset.routeId === focusedRoute)?.focus({ preventScroll: true });
-        list.scrollTop = scrollTop;
+        if (!choices.length) list.append(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (focusedKey) Array.from(list.querySelectorAll("[data-model-key]")).find((element) => element.dataset.modelKey === focusedKey)?.focus({ preventScroll: true });
+        list.scrollTop = scroll;
       };
       search.addEventListener("input", render);
       this.modelPickerRender = render;
       dialog.addEventListener("close", () => {
         if (this.modelPickerRender === render) this.modelPickerRender = void 0;
-      });
-      render();
-      const footer = this.el("footer", "dialog-footer");
+      }, { once: true });
       if (providerFilter) footer.append(this.button(this.t("Tutti i modelli"), () => {
         dialog.close();
         this.modelDialog();
       }, { className: "text-button" }));
-      footer.append(this.el("span", "", this.t("Disponibilit\xE0 osservata dal coordinator o dal motore configurato. Il motivo indica la fonte e i limiti del dato.")), this.button(this.t("Collega un account"), () => {
-        dialog.close();
-        this.connectionDialog();
-      }, { className: "text-button", disabled: !this.canWrite }));
-      body.append(footer);
+      render();
       search.focus();
     }
     connectionDialog(existing, existingAccount) {
@@ -6806,7 +7179,7 @@
     async newConversation() {
       if (!this.projectId || !this.canWrite) return;
       try {
-        const conversation = await this.api.request("POST", "/api/conversations", { projectId: this.projectId, routeId: this.routeId || void 0 });
+        const conversation = await this.api.request("POST", "/api/conversations", { projectId: this.projectId, routeId: this.routeId || void 0, ...this.routeId ? { accountSelection: this.routing.strategy === "pinned" ? "pinned" : this.routing.accountSelection } : {} });
         this.saveDraft();
         this.conversationId = conversation.id;
         this.runId = "";
@@ -6878,7 +7251,7 @@
         if (steer) await this.api.request("POST", `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
         else {
           if (!thread) {
-            const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId });
+            const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId, ...routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {} });
             if (epoch !== this.identityEpoch) return;
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
@@ -6961,7 +7334,7 @@
       this.q("#message-input").value = draft?.text ?? "";
       this.selectedAttachments = this.data?.artifacts.filter((item) => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
       if (this.shortcutProvider) {
-        this.pinShortcutRoute();
+        this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has("route"));
         if (!this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
       } else {
         this.routeId = draft?.routeId ?? this.conversation?.routeId ?? this.project?.routes.primary ?? this.data?.models.find((item) => item.enabled)?.id ?? "";
@@ -7346,6 +7719,36 @@
         }
       } finally {
         if (button.isConnected) button.disabled = false;
+      }
+    }
+    updateDeliveryNotices(previous, current) {
+      const verified = (run) => run.mode === "mission" && run.verificationPassed === true && (run.status === "succeeded" || run.status === "awaiting_release") && !!run.verification?.outputFiles?.length;
+      const notices = this.q("#toasts");
+      for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
+        if (!current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run))) notice.remove();
+      }
+      const before = new Map(previous.map((run) => [run.id, run]));
+      for (const run of current) {
+        if (!verified(run)) continue;
+        const last = before.get(run.id);
+        if (last ? verified(last) : !this.events.some((event) => event.runId === run.id && event.type === "verification.recorded")) continue;
+        if (Array.from(notices.children).some((notice2) => notice2.dataset.deliveryNotice === run.id)) continue;
+        const notice = this.el("div", "toast delivery-notice");
+        notice.dataset.deliveryNotice = run.id;
+        const project = this.data?.projects.find((project2) => project2.id === run.projectId);
+        notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, run.goal].filter(Boolean).join(" \xB7 ")));
+        const actions = this.el("div", "row");
+        actions.append(
+          this.button(this.t("Apri consegna"), () => {
+            notice.remove();
+            this.openRun(run, "control");
+            this.setTeamDrawer(false);
+            this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
+          }, { className: "button small" }),
+          this.button(this.t("Chiudi"), () => notice.remove(), { className: "text-button small" })
+        );
+        notice.append(actions);
+        notices.append(notice);
       }
     }
     toast(text, error = false) {

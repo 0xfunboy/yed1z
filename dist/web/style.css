@@ -4744,6 +4744,40 @@ textarea,
 .history-first-message summary { cursor: pointer; color: var(--cyan); }
 .history-first-message p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 
+.account-policy-routes, .account-policy-editor { display: grid; gap: .75rem; }
+.account-policy-card { min-width: 0; padding: .8rem; background: var(--raised); border: 1px solid var(--line); border-radius: .5rem; }
+.account-policy-card h3 { margin: 0; overflow-wrap: anywhere; }
+.account-policy-facts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .25rem .75rem; margin: .6rem 0; }
+.account-policy-facts dt { color: var(--muted); } .account-policy-facts dd { margin: 0; overflow-wrap: anywhere; }
+.account-policy-editor input { width: 100%; min-width: 0; }
+
+.model-choice-dialog .dialog-body { padding: 0; }
+.model-choice-dialog .model-search { display:grid; gap:.4rem; padding:.8rem 1.2rem .55rem; }
+.model-choice-count { margin:0; }
+.model-choice-dialog .model-options { display:grid; gap:2px; padding:.4rem .55rem; max-height:min(52dvh,32rem); }
+.model-choice-dialog .model-option { display:flex; justify-content:space-between; align-items:center; min-width:0; padding:.68rem .7rem; }
+.model-choice-head { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .5rem; }
+.model-choice-name { font-size:.86rem; overflow-wrap:anywhere; }
+.model-choice-text { min-width:0; display:grid; gap:.22rem; }
+.model-choice-detail { color:var(--muted); font-size:.70rem; overflow-wrap:anywhere; }
+.model-choice-tags { display:inline-flex; flex-wrap:wrap; gap:.23rem; }
+.model-choice-tag { font:600 .62rem var(--mono); border:1px solid currentColor; border-radius:.3rem; padding:.12rem .27rem; color:var(--muted); }
+.model-choice-tag.tag-sota { color:var(--lime); }
+.model-choice-tag.tag-fast { color:var(--cyan); }
+.model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
+.model-choice-footer:empty { display:none; }
+.model-choice-dialog .default-checkbox-label { color:var(--muted); margin:0; display:flex; gap:.45rem; line-height:1.4; }
+.model-choice-dialog .default-checkbox-label input { width:1rem; height:1rem; flex:0 0 1rem; margin:0; }
+.model-choice-dialog .form-error:not([hidden]) { margin:.4rem 1rem .7rem; }
+
+.project-workspace { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.project-workspace[hidden] { display: none; }
+.delivery-notice { display: grid; gap: 4px; }
+.delivery-notice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-stack { max-height: 65vh; overflow-y: auto; }
+
+.account-policy-editor .form-error:empty { display: none; }
+
 .product-manual { color:var(--text); padding-block:2px 28px; margin-inline:auto; width:100%; max-width:1280px; }
 .guide-header { display:flex; align-items:end; flex-wrap:wrap; justify-content:space-between; gap:16px 24px; border-bottom:1px solid var(--line); padding:0 0 18px; }
 .guide-header h2,.guide-article h3 { margin:0; letter-spacing:-.025em; line-height:1.1; }
