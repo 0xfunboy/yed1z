@@ -12,6 +12,13 @@ La chiave della preview è nel file privato `/home/funboy/.local/share/yed1z-ops
 
 Sul coordinator il checkout è `/home/funboy/Gateway`. Il runtime della preview e la consegna sono in `/home/funboy/yed1z-lab/consegne/2026-11-28-rc2-gateway/`. La directory locale `release/candidate/` del checkout riceve le compilazioni successive. Il runtime installato della preview rimane legato alla consegna collaudata.
 
+## Esiti del 28 novembre 2026
+
+- Node 24.18.0 ha completato typecheck, 403 test, build, smoke dei bundle e packaging VSIX.
+- Chromium 158 ha completato 25 scenari. Microsoft VS Code 1.146 ha installato e attivato lo stesso VSIX in un profilo isolato, registrato quattro comandi e visualizzato la webview. L’accesso interattivo da un secondo host Remote SSH rimane da collaudare.
+- Ciascuna delle due basi RC1 ha superato 127 controlli di migrazione e ripristino su stato sintetico.
+- La preview sulla porta 18095 ha completato una conversazione sul simulatore. Il dossier contiene il manifest del contesto e 13 eventi. Il campionamento della 8081 e del catalogo 18561 è registrato separatamente.
+
 ## Integrazione
 
 La proposta parte da RC1 `d6ad5bab` e termina a `6b3c0d7e`. Il Gateway installato partiva da `1edeb806` più otto file in lavorazione. La combinazione conserva dashboard classica, telemetria, selettore lingua, collegamenti ai modelli, API per Copilot, Maya standard e abliterato, finestre lunghe e download privati per thread. Il candidato incorpora checkpoint e dossier, sincronizzazione delle bozze, storico paginato, autorizzazioni della conoscenza, prenotazioni per gruppi, ricevute dei runner e pubblicazione per digest.

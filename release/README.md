@@ -15,6 +15,7 @@ Dalla radice del pacchetto estratto:
 | `upgrade.json`, `upgrade-gateway.json` | Creazione di dati sintetici in due basi RC1, aggiornamento e ripristino offline con verifica di accesso, progetti, memoria, allegati e profili. |
 | `benchmark.json` | Tempi di servizio e di coda misurati localmente, con numerosità e condizioni. |
 | `cluster-readonly.json`, `ssh-inventory.json` | Letture sul servizio preesistente, catalogo e negoziazione dei due runner installati. |
+| `vscode-live.json`, `preview.json` | Installazione del VSIX e apertura del pannello nel workbench ufficiale. Chat HTTP sul simulatore dedicato e dossier persistente della preview. |
 | `validation.json` | Indice delle verifiche eseguite e dei gate aperti. |
 
 I risultati del candidato proposto con commit `6b3c0d7` sono storici. La prova della build integrata si trova nei file elencati sopra. Il pacchetto include una fotografia Git esportabile della revisione distribuita e di quella precedente all'integrazione, con il relativo diff sorgente.
