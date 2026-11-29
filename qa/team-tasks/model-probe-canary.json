@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "coordinatorCanary": {
+    "time": "2026-11-29T08:39:15.948Z",
+    "source": "RC4 isolated coordinator via authorized legacy facade, RTX 3090 already resident",
+    "model": "glm-5.3-flash",
+    "catalogContains": true,
+    "declaredTools": false,
+    "probeHTTP": 200,
+    "chat": "verified",
+    "tools": "verified",
+    "coderAdmitted": true,
+    "elapsedMs": 3350
+  },
+  "gemRouterDirect": {
+    "catalog": {
+      "mode": "direct-catalog",
+      "status": 200,
+      "contains": true
+    },
+    "jsonTool": {
+      "mode": "direct-echo",
+      "status": 400,
+      "toolVerified": false,
+      "latencyMs": 68,
+      "classification": [],
+      "streamType": "application/json",
+      "providerError": true
+    },
+    "streamTool": {
+      "mode": "direct-echo",
+      "status": 400,
+      "toolVerified": false,
+      "latencyMs": 59,
+      "classification": [],
+      "safe": "Tool calling is not supported on this router surface",
+      "textPresent": false,
+      "streamType": "application/json",
+      "providerError": true
+    },
+    "textStream": {
+      "mode": "direct-text",
+      "status": 200,
+      "toolVerified": false,
+      "latencyMs": 5610,
+      "classification": [],
+      "safe": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+      "textPresent": false,
+      "streamType": "text/event-stream",
+      "providerError": true
+    }
+  }
+}

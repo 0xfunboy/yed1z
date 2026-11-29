@@ -129,3 +129,9 @@ streaming ha dato HTTP 400 in 59 ms indicando che tale superficie del router
 non supporta il tool calling. Queste chiamate diagnostiche sono escluse
 dai risultati dei 18 campioni. Il catalogo da solo non dimostra l'idoneità
 della rotta a un task coder.
+
+Il coordinator RC4 isolato ha poi riletto il catalogo per GLM-5.3 sulla
+RTX 3090 già residente. Con le dichiarazioni di capacità vuote nella copia
+di prova, il POST di verifica ha ricevuto il tool echo con argomenti corretti,
+registrato chat e strumenti come verificati e ammesso il coder. L'intero
+passaggio dopo il catalogo ha richiesto 3,35 secondi. [Ricevute diagnostiche](model-probe-canary.json)

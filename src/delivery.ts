@@ -27,7 +27,7 @@ function requestedNames(goal: string): string[] {
     const name = '[\\p{L}\\p{N}_.\\/-]+\\.[a-z0-9]{1,10}';
     const item = '(?:`(' + '[^`\\n]{1,240}\\.[a-z0-9]{1,10}' + ')`|(' + name + '))';
     const separators = '(?:\\s*(?:,|;|\\band\\b|\\be\\b|\\bed\\b|\\+)\\s*)';
-    const start = /\b(?:nel solo|nel file|nei file|in the file|files? (?:named|called)|create|crea|genera|prepara|prepare|generate|build and verify|write|scrivi|modify|modifica|consegna|deliver|produce|esporta|export|salva|save)\s+(?:(?:i (?:due |tre )?file|files?|the files?|il file)\s+)?/giu;
+    const start = /\b(?:nel solo|nel file|nei file|in the file|files? (?:named|called)|create|crea|genera|prepara|prepare|generate|build and verify|write|scrivi|modify|modifica|consegna|deliver|produce|esporta|export|salva|save)\s+(?:(?:i (?:due |tre )?file|(?:un |il )(?:nuovo )?file(?: di testo)?|(?:(?:a |an |the )(?:new )?)?(?:(?:UTF-?8|text) )?files?)\s+)?/giu;
     const out: string[] = [];
     for (const m of goal.matchAll(start)) {
         if (/(?:\bnon|\bsenza|\bdo not|\bdon't|\bnever)\s*$/iu.test(goal.slice(Math.max(0, m.index - 12), m.index))) continue;
@@ -43,7 +43,7 @@ function hasRequestedOutput(goal: string, files: OutputFile[]): boolean {
     const missing = named.filter(name => !files.some(file => file.path === name || !name.includes('/') && file.path.endsWith('/' + name)));
     if (missing.length) throw new AppError(409, 'DELIVERY_MISSING', 'File richiesti assenti dalla consegna: ' + missing.join(', ') + '. Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.');
     const counts: Record<string,number> = {due:2, two:2, tre:3, three:3, quattro:4, four:4};
-    const count = /\b(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
+    const count = /(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
     if (count && files.length < (counts[count] ?? Number(count))) return false;
     const language = /\b(?:in|using|con)\s+(?:linguaggio\s+)?(c\+\+|c#|typescript|javascript|python|rust|golang|java|c)(?=\s|[.,;:!?)]|$)/iu.exec(goal)?.[1]?.toLowerCase();
     const extensions: Record<string, RegExp> = { c: /\.[ch]$/iu, 'c++': /\.(?:cpp|cc|cxx|hpp|hh|hxx|h)$/iu, 'c#': /\.cs$/iu, typescript: /\.[mc]?tsx?$/iu, javascript: /\.[mc]?jsx?$/iu, python: /\.py$/iu, rust: /\.rs$/iu, golang: /\.go$/iu, java: /\.java$/iu };

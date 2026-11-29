@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 import os from 'node:os';
 import { Application } from '../src/server.ts';
+import { candidateOutput } from '../src/delivery.ts';
 import { Store } from '../src/store.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { compileContext } from '../src/context.ts';
@@ -765,4 +766,17 @@ test('a positive review without reading the file on a critical candidate cannot 
   assert.equal(run.status,'failed',JSON.stringify(run.error));assert.ok(!run.verification);
   assert.match(String(run.error),/leggere|revisione/iu);
   assert.deepEqual((await f.api('/api/projects/'+run.projectId+'/candidates')).data.items,[]);
+});
+
+test('a specifically requested UTF-8 file is one deliverable and documentation cannot substitute for a requested program',async t=>{
+  const f=await missionFixture(t,{worktree:true});
+  const run=f.app.store.require<Run>('run',f.runId),worktree=run.worktree!;
+  const dir=path.join(f.workspace,worktree.workspace);
+  await writeFile(path.join(dir,'module.txt'),'TEAM-READY\n');
+  const goal='Implement the integration contract. Create a new UTF-8 file module.txt containing exactly TEAM-READY followed by LF.';
+  const deliver=(text:string,files:string[])=>candidateOutput(f.config.targets[0],worktree.workspace,{...run,goal:text,tasks:[],worktree:{...worktree,changedFiles:files}},f.app.store,signal());
+  assert.deepEqual((await deliver(goal,['module.txt'])).map(f=>f.path),['module.txt']);
+  await assert.rejects(deliver(goal,['README.md']),/module.txt/);
+  await assert.rejects(deliver('Create two files for the project.',['module.txt']),errorCode('DELIVERY_MISSING'));
+  await assert.rejects(deliver('Create a game in C. Provide README.md as well.',['README.md']),errorCode('DELIVERY_MISSING'));
 });
