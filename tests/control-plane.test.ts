@@ -178,6 +178,81 @@ test('HTTP object ownership, operator roles and static allowlist stay enforced',
   assert.equal((await f.api('/api/projects',{token:f.viewer.token,body:{name:'denied'}})).status,403);assert.equal((await f.api('/api/bootstrap',{token:f.viewer.token})).status,200);
   const control=await fetch(f.url+'/control');assert.equal(control.status,200);assert.match(control.headers.get('content-security-policy')??'',/script-src 'self'/);assert.equal((await fetch(f.url+'/state/master.key')).status,404);
 });
+test('project execution context HTTP follows project membership, including viewers, without exposing unrelated workspaces',async t=>{
+  const f=await fixture(t),endpoint=`/api/projects/${f.project.id}/execution-context`;
+  for(const token of [f.alice.token,f.bob.token,f.viewer.token]){
+    const context=await f.api(endpoint,{token});assert.equal(context.status,200);
+    assert.equal(context.data.projectId,f.project.id);assert.equal(context.data.configured,true);
+    assert.equal(context.data.directory,f.workspace);assert.equal(context.data.target.id,'fixture-target');
+    assert.match(context.response.headers.get('cache-control')??'',/\bno-store\b/u);
+  }
+  const foreign:Project={...f.project,id:id('prj'),ownerId:f.carol.user.id,memberIds:[],workspace:'carol-private-folder'};
+  f.app.store.put('project',foreign);
+  assert.equal((await f.api(`/api/projects/${foreign.id}/execution-context`)).status,200,'administrator can inspect project execution metadata');
+  for(const token of [f.bob.token,f.viewer.token])assert.equal((await f.api(`/api/projects/${foreign.id}/execution-context`,{token})).status,404);
+  const outsider=await f.api(endpoint,{token:f.carol.token});assert.equal(outsider.status,404);
+  assert.ok(!JSON.stringify(outsider.data).includes(f.workspace));
+  const guest=await f.api(endpoint,{token:null});assert.equal(guest.status,401);
+  assert.ok(!JSON.stringify(guest.data).includes(f.workspace));
+  assert.equal((await f.api('/api/projects/missing/execution-context',{token:f.bob.token})).status,404);
+  for(const token of [f.bob.token,f.viewer.token]){
+    const boot=await f.api('/api/bootstrap',{token});assert.equal(boot.status,200);
+    assert.deepEqual(boot.data.executionContexts.map((context:{projectId:string})=>context.projectId),[f.project.id]);
+    assert.ok(!JSON.stringify(boot.data.executionContexts).includes('carol-private-folder'));
+  }
+  const carol=await f.api('/api/bootstrap',{token:f.carol.token});
+  assert.deepEqual(carol.data.executionContexts.map((context:{projectId:string})=>context.projectId),[foreign.id]);
+  const publicBoot=await f.api('/api/bootstrap',{token:null});assert.equal(publicBoot.status,200);
+  assert.deepEqual(publicBoot.data.executionContexts??[],[]);
+  assert.ok(!JSON.stringify(publicBoot.data).includes(f.workspace));
+});
+test('project execution context HTTP is metadata only for an unreachable SSH target and excludes runner and controller recipes',async t=>{
+  let modelCalls=0;
+  const f=await fixture(t,{completion:async()=>{modelCalls++;return result('must not infer');}});
+  const marker=path.join(f.workspace,'execution-context-must-not-run');
+  f.config.targets.push({id:'metadata-ssh',nodeId:'strix02',kind:'ssh',workspaceRoot:'/srv/team/workspaces',
+    sshHost:'metadata-only-host.invalid',sshPort:1,remoteNode:'/private/runtime/node',remoteRunner:'/private/runner.mjs',
+    remoteConfig:'/private/runner-config-secret.json',runnerStateDirectory:'/private/runner-journal',resourceMachineId:'private-physical-id',runnerGeneration:314,
+    commands:[
+      {id:'check',label:'Verify project',verification:true,argv:[process.execPath,'-e','require("fs").writeFileSync(process.argv[1],"executed")',marker]},
+      {id:'inspect',label:'Inspect project',argv:['private-agent-command-value']},
+      {id:'internal',label:'private-controller-recipe',controllerOnly:true,argv:['private-controller-argv']},
+      {id:'publish-reserved',label:'private-publish-recipe',argv:['private-publish-argv']},
+      {id:'rollback-reserved',label:'private-rollback-recipe',argv:['private-rollback-argv']}
+    ],deployments:[{id:'canary',label:'Canary release',verify:['check'],steps:['publish-reserved'],rollback:['rollback-reserved'],
+      health:{url:'https://private-health.invalid/token-path'}}]});
+  f.project.targetId='metadata-ssh';f.project.workspace='repos/platform/feature';f.app.store.put('project',f.project);
+  const probe=t.mock.method(f.app.sshInspector,'inspect',()=>{throw new Error('Metadata GET must not initiate SSH');});
+  const before={runs:f.app.store.all('run').length,evidence:f.app.store.all('evidence').length,approvals:f.app.store.all('approval').length};
+  const response=await f.api(`/api/projects/${f.project.id}/execution-context`,{token:f.viewer.token});assert.equal(response.status,200);
+  const context=response.data;assert.equal(context.configured,true);
+  assert.equal(context.target.kind,'ssh');assert.equal(context.target.host,'metadata-only-host.invalid');
+  assert.equal(context.directory,'/srv/team/workspaces/repos/platform/feature');assert.equal(context.relativeDirectory,'repos/platform/feature');
+  assert.equal(context.inspection,undefined,'configured metadata must not invent a successful connection');
+  assert.deepEqual(context.commands,[{id:'check',label:'Verify project',verification:true},{id:'inspect',label:'Inspect project',verification:false}]);
+  assert.deepEqual(context.deployments,[{id:'canary',label:'Canary release'}]);
+  const serialized=JSON.stringify(context);
+  for(const privateValue of ['argv','controllerOnly','remoteRunner','remoteConfig','runnerConfig','runnerStateDirectory','runnerGeneration',
+    'private-agent-command-value','private-controller','private-publish','private-rollback','private-health','private-physical-id','/private/'])
+    assert.ok(!serialized.includes(privateValue),`execution projection exposed ${privateValue}`);
+  const bootstrap=await f.api('/api/bootstrap',{token:f.viewer.token});
+  assert.deepEqual(bootstrap.data.executionContexts,[context]);
+  assert.equal(probe.mock.callCount(),0);assert.equal(modelCalls,0);
+  assert.deepEqual({runs:f.app.store.all('run').length,evidence:f.app.store.all('evidence').length,approvals:f.app.store.all('approval').length},before);
+  await assert.rejects(stat(marker),{code:'ENOENT'});
+});
+test('project execution context HTTP does not present escaping or invalid legacy workspace paths as configured',async t=>{
+  const f=await fixture(t),endpoint=`/api/projects/${f.project.id}/execution-context`;
+  for(const workspace of ['../outside','/etc','nested/../../outside','bad\0folder']){
+    f.app.store.put('project',{...f.project,workspace});
+    const context=await f.api(endpoint);assert.equal(context.status,200);
+    assert.equal(context.data.configured,false);assert.equal(context.data.directory,undefined);
+    assert.deepEqual(context.data.commands,[]);assert.deepEqual(context.data.deployments,[]);
+  }
+  f.app.store.put('project',{...f.project,targetId:'no-longer-configured'});
+  const removed=await f.api(endpoint);assert.equal(removed.status,200);
+  assert.deepEqual(removed.data,{projectId:f.project.id,configured:false,commands:[],deployments:[]});
+});
 test('every illustrated manual chapter serves its real packaged image over HTTP without exposing unlisted files', async t => {
   const f = await fixture(t);
   const images = new Set(topics.map(topic => topic.image).filter((value): value is NonNullable<typeof value> => !!value));

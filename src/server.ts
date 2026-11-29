@@ -18,6 +18,7 @@ import { lifecycleJournal,reconcileLifecycleOperation,stopLifecycleOperation } f
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
 import { developerCandidates,editProjectDevelopers,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
+import { projectExecutionContext } from './project-execution-context.ts';
 import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
 import { assertDisjointWorkspace,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
@@ -205,6 +206,7 @@ export class Application {
             workbenchFeatures: { conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
+            executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
             ...(archive && {chatArchive:archive.chatArchive}),
             conversations: (archive?.conversations ?? legacyChats(this.store,user))
@@ -517,6 +519,12 @@ export class Application {
             assert(target, 404, 'TARGET', 'Target SSH non configurato.');
             assert(Object.keys(await body(req)).length === 0, 400, 'INVALID', 'La verifica accetta solo la destinazione registrata.');
             json(res, 200, await this.sshInspector.inspect(target, this.shutdown.signal));
+            return;
+        }
+        if (method === 'GET' && segments.length === 4 && segments[1] === 'projects' && segments[3] === 'execution-context') {
+            const project = this.store.projectFor(user,key);
+            res.setHeader('Cache-Control','private, no-store');
+            json(res,200,projectExecutionContext(this.config,project,this.sshInspector.last(project.targetId ?? '')));
             return;
         }
         if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {

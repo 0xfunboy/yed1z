@@ -724,9 +724,22 @@ export interface TargetSummary {
         label: string;
     }>;
 }
+/** Configured execution location. This projection does not probe the filesystem
+ * or grant execution rights; an editor's location is a separate observation. */
+export interface ProjectExecutionContext {
+    projectId: string;
+    configured: boolean;
+    target?: { id: string; nodeId: string; label: string; kind: 'local' | 'ssh'; host?: string };
+    directory?: string;
+    relativeDirectory?: string;
+    commands: Array<{ id: string; label: string; verification: boolean }>;
+    deployments: Array<{ id: string; label: string }>;
+    inspection?: SshInspection;
+}
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
+    executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
     workbenchFeatures?: { conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
