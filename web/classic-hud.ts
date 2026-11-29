@@ -66,7 +66,7 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
     if (live) online++;
     const fan = prefix === 'aireward' && numeric(n?.gpuFanPercent) ? 'gpuFanPercent' : 'fanRpm';
     const estimate = prefix !== 'aireward' ? n?.fanEstimate : undefined;
-    const useEstimate = estimate && (!numeric(n?.fanRpm) || Date.parse(estimate.observedAt) > Date.parse(n?.metricObservedAt?.fanRpm ?? n?.observedAt ?? ''));
+    const useEstimate = estimate && !numeric(n?.fanRpm);
     const metrics: [string, string, string, string?, number?][] = [
       ['temp-val','cpuTempC','°C','temp',105], ['cpu-temp-val','cpuTempC','°C','cpu-temp',105],
       ['gpu-temp','gpuTempC','°C'], ['gpu-temp-val','gpuTempC','°C','gpu-temp',100],

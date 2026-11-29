@@ -1,0 +1,191 @@
+{
+  "startedAt": "2026-11-29T08:44:27.443021+00:00",
+  "deployment": {
+    "version": "1.0.0-rc.4",
+    "artifactDigest": "0877b5c04446667039d24acac6dd4876c791bb803526b8a7779bf29e658b7c8c"
+  },
+  "origin": "https://inference.yed1z.ai/v1/chat/completions",
+  "before": [
+    {
+      "node": "01-EVO-X3",
+      "engineProcesses": [
+        {
+          "executable": "gufo",
+          "observedModelFamily": "qwen",
+          "pid": 3166062
+        }
+      ]
+    },
+    {
+      "node": "02-EVO-X3",
+      "engineProcesses": []
+    }
+  ],
+  "requests": [
+    {
+      "label": "first",
+      "model": "qwen38-uncensored-gufo",
+      "sentMs": 602,
+      "parts": 1000,
+      "contentChars": 4036,
+      "reasoningChars": 0,
+      "done": true,
+      "firstMs": 1005,
+      "finish": "length",
+      "tokens": {
+        "prompt_tokens": 43,
+        "completion_tokens": 1000
+      },
+      "curlExit": 0,
+      "endedMs": 14698,
+      "contentSha256": "8a29de6a78b3c514716a9b76e9f3997a37ed3209646635521f8b5523367fecc7"
+    },
+    {
+      "label": "contending",
+      "model": "ds41-abliterated-q2-imatrix",
+      "sentMs": 1006,
+      "parts": 0,
+      "contentChars": 0,
+      "reasoningChars": 0,
+      "done": false,
+      "curlExit": 28,
+      "endedMs": 301037,
+      "contentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "restore",
+      "model": "qwen38-uncensored-gufo",
+      "sentMs": 301356,
+      "parts": 0,
+      "contentChars": 0,
+      "reasoningChars": 0,
+      "done": false,
+      "errorCode": "LIFECYCLE_UNCERTAIN",
+      "curlExit": 22,
+      "endedMs": 314775,
+      "contentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "discovery": {
+    "qwen38-uncensored-gufo": true,
+    "ds41-abliterated-q2-imatrix": true
+  },
+  "observations": [
+    {
+      "ms": 1027,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 0
+    },
+    {
+      "ms": 1245,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 1
+    },
+    {
+      "ms": 6879,
+      "inFlight": 1,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 1
+    },
+    {
+      "ms": 14797,
+      "inFlight": 1,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 0
+    }
+  ],
+  "afterDeepSeek": [
+    {
+      "node": "01-EVO-X3",
+      "engineProcesses": [
+        {
+          "executable": "ds4-server",
+          "observedModelFamily": "deepseek",
+          "pid": 3230942
+        }
+      ]
+    },
+    {
+      "node": "02-EVO-X3",
+      "engineProcesses": [
+        {
+          "executable": "ds4",
+          "observedModelFamily": "deepseek",
+          "pid": 1682310
+        }
+      ]
+    }
+  ],
+  "afterRestore": [
+    {
+      "node": "01-EVO-X3",
+      "engineProcesses": [
+        {
+          "executable": "ds4-server",
+          "observedModelFamily": "deepseek",
+          "pid": 3230942
+        }
+      ]
+    },
+    {
+      "node": "02-EVO-X3",
+      "engineProcesses": [
+        {
+          "executable": "ds4",
+          "observedModelFamily": "deepseek",
+          "pid": 1682310
+        }
+      ]
+    }
+  ],
+  "finalEngineStates": [
+    {
+      "id": "strix-deepseek",
+      "status": "ready",
+      "nodeIds": [
+        "strix01",
+        "strix02"
+      ],
+      "load": "busy"
+    },
+    {
+      "id": "strix-qwen",
+      "status": "standby",
+      "nodeIds": [
+        "strix01",
+        "strix02"
+      ],
+      "load": "busy"
+    }
+  ],
+  "finishedAt": "2026-11-29T08:49:42.403757+00:00",
+  "passed": false,
+  "diagnosis": {
+    "symptom": "After the launch process exited, ds4-server retained the coordinator gate socket as fd 3. The bridge received no launcher-close event while the independently supervised engine kept the pipe open. Model inspection reported deepseek-v4.1-flash on port 18231; the job remained running.",
+    "unfixedIsolatedTest": {
+      "passed": 0,
+      "failed": 1,
+      "outcome": "launcher timeout with a still-running daemon"
+    },
+    "correctedExecutionAndGateTests": {
+      "passed": 23,
+      "failed": 0
+    },
+    "unchangedGuard": "A failed journal admission still prevents the gated command from running.",
+    "recovery": "Node job cancelled. Generation 2 started; Qwen initial state restored under the hardware lock and coordinator journal recorded rolled_back."
+  }
+}

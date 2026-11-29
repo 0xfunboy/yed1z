@@ -90,6 +90,22 @@ test('classic HUD plots recorded API and harness samples on opening, retains dat
   assert.equal(el('crt-toggle-btn'),null);
 });
 
+test('an intermittent Strix tachometer keeps its last measured zero RPM and timestamp ahead of a newer thermal estimate',async t=>{
+  const dom=new JSDOM('<span id="node01-fan-val"></span>',{runScripts:'outside-only'});
+  t.after(()=>dom.window.close());
+  runInContext(instruments,dom.getInternalVMContext());
+  const observed='2026-11-20T07:05:12Z',older='2026-11-20T07:04:12Z';
+  const node={nodeId:'strix01',status:'online',observedAt:observed,fanRpm:0,metricObservedAt:{fanRpm:older},
+    fanEstimate:{rpm:2600,source:'strix-probe-thermal-curve',observedAt:observed,cpuTempC:54,apuPowerW:18}};
+  for(const [language,label] of [['it','Ultimo'],['en','Last']]) {
+    dom.window.ClassicHud.readings({server_time:observed,upstreamTelemetry:[node]},language,true,()=>{},()=>{});
+    const fan=dom.window.document.querySelector('#node01-fan-val')!;
+    assert.equal(fan.firstChild?.textContent,'0 RPM');
+    assert.ok(fan.textContent?.includes(label));assert.match(fan.textContent??'',/\d\d:\d\d:\d\d/);
+    assert.doesNotMatch(fan.title,/Stima|Estimate/);
+  }
+});
+
 test('locking the monitor drops private rows immediately, ignores late private polls and survives reload without logging Control Room out', async t => {
   const privateSnapshot = {links:[{id:'lan',address:'192.0.2.13',speedMbps:100}],stats:{recent_sessions:[{time:'12:30:00',user:'private operator'}]}};
   let credentials = '', release:() => void = () => {}, hold = false;

@@ -66,7 +66,7 @@ var ClassicHud = (() => {
       if (live) online++;
       const fan = prefix === "aireward" && numeric(n?.gpuFanPercent) ? "gpuFanPercent" : "fanRpm";
       const estimate = prefix !== "aireward" ? n?.fanEstimate : void 0;
-      const useEstimate = estimate && (!numeric(n?.fanRpm) || Date.parse(estimate.observedAt) > Date.parse(n?.metricObservedAt?.fanRpm ?? n?.observedAt ?? ""));
+      const useEstimate = estimate && !numeric(n?.fanRpm);
       const metrics = [
         ["temp-val", "cpuTempC", "\xB0C", "temp", 105],
         ["cpu-temp-val", "cpuTempC", "\xB0C", "cpu-temp", 105],
