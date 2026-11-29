@@ -12,6 +12,7 @@ export interface ServerAttestation {
     schema: 'yed1z.workspace.v1'; targetId: string; machineIdentity: string;
     hostname: string; rootPath: string; path: string; relativePath: string;
     checkedAt: string; directoryIdentity: string;
+    runnerStateDirectory?:string; runnerGeneration?:number; resourceMachineId?:string;
 }
 export interface WorkbenchDirectoryEntry { name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string; }
 export interface DirectoryListing {
@@ -29,4 +30,8 @@ export interface WorkspaceBindingPreview {
     id: string; projectId: string; serverId: string; targetId: string;
     absolutePath: string; relativePath: string; machineIdentity: string;
     editorMatch?: boolean; expiresAt: string; currentProjectUpdatedAt: string;
+}
+export interface ServerProvisionPreview {
+    id:string;serverId:string;sshAlias:string;rootPath:string;nodeVersion:string;machineIdentity:string;
+    nodeId:string;journalDirectory:string;runnerDigest:string;reusesExistingJournal:boolean;expiresAt:string;diagnostics:string[];
 }
