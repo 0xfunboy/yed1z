@@ -10,6 +10,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Aprire il servizio, verificare l’artefatto e ripristinare la versione precedente](CONSEGNA-RC4.md)
 - [Versioni dei moduli, review e diagnostica dei sorgenti](RC-MODULI.md)
 - [Residenza dei modelli, ingressi e memoria GPU](RC4-RESIDENZA.md)
+- [Installare il controllo CUDA 8090 e verificare la ricevuta del nodo](RC4-CONTROLLO-NODO.md)
 - [Corpus del team, oracoli e risultati per modello](../qa/team-tasks/README.md)
 - [Contenuti ed evidenze della confezione](../release/README.md)
 
