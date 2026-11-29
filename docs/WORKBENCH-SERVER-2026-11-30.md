@@ -24,7 +24,7 @@ Base: `main` a `6bee2a5dd6ab5d734a2ad3f4cb008d2d18d71cd5`, checkout inizialmente
 
 ## Disconnessione Antigravity
 
-I profili del gateway corrispondenti a `0xfunboy@gmail.com` e `bisped@gmail.com` sono stati trovati e disconnessi. Nessuna missione risultava attiva. Le dodici rotte collegate sono state archiviate; le credenziali attive dei profili e lo stato ACP di autenticazione sono stati rimossi, senza copiarli nel repository o nel dossier. La discovery successiva ha confermato accesso richiesto, rotte disabilitate e account non pronti. Il terzo indirizzo richiesto non era presente nei profili attivi esaminati; il restante account è stato conservato.
+Due dei profili personali indicati dal titolare sono stati trovati nel gateway e disconnessi. Nessuna missione risultava attiva. Le dodici rotte collegate sono state archiviate; le credenziali attive dei profili e lo stato ACP di autenticazione sono stati rimossi, senza copiarli nel repository o nel dossier. La discovery successiva ha confermato accesso richiesto, rotte disabilitate e account non pronti. Il terzo indirizzo richiesto non era presente nei profili attivi esaminati; il restante account è stato conservato.
 
 La verifica riguarda il coordinator Linux. Non attesta il logout dell'IDE installato sul PC Windows, né revoca il consenso globale dell'account Google. Un rollback di produzione deve usare il backup successivo alla disconnessione; ripristinare vecchie credenziali annullerebbe la richiesta dell'utente.
 
