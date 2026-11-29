@@ -18,7 +18,7 @@ nativo lascia il profilo invariato.
 
 ## Ricevere e pubblicare
 
-**Ricevi · fast-forward** aggiorna il ramo e i file quando il commit remoto discende dal commit locale. **Pubblica commit…** mostra account, repository, ramo, commit remoto atteso e commit locale. **Conferma push** pubblica i commit già presenti nel checkout. Il coordinator controlla la discendenza tra i commit e applica un controllo atomico sul valore del ramo remoto. Se il ramo remoto cambia nel frattempo serve una nuova osservazione. Puoi anche pubblicare un ramo locale ancora assente sul servizio. La conferma indica **Nuovo ramo remoto** e la pubblicazione richiede che il ramo sia ancora assente.
+**Fetch** aggiorna i riferimenti del repository senza modificare HEAD e file di lavoro. **Ricevi · fast-forward** aggiorna il ramo e i file quando il commit remoto discende dal commit locale. **Pubblica commit…** mostra account, repository, ramo, commit remoto atteso e commit locale. **Conferma push** pubblica i commit già presenti nel checkout. Il coordinator controlla la discendenza tra i commit e applica un controllo atomico sul valore del ramo remoto. Se il ramo remoto cambia nel frattempo serve una nuova osservazione. Puoi anche pubblicare un ramo locale ancora assente sul servizio. La conferma indica **Nuovo ramo remoto** e la pubblicazione richiede che il ramo sia ancora assente.
 
 Il pannello richiede un checkout pulito. In caso di modifiche locali, conservale o committale nell’editor e premi **Aggiorna stato**. In caso di divergenza risolvi l’integrazione nel normale ambiente di sviluppo e ripeti **Verifica remoto**. Un worktree gestito per una missione continua ad avere i suoi comandi dedicati di promozione e pulizia.
 
@@ -34,7 +34,7 @@ GitHub.com e GitLab.com sono abilitati nelle installazioni standard. Per un Git 
 {"gitOrigins":["https://git.example.org"]}
 ```
 
-Il repository deve appartenere all’host del profilo. Il trasporto usa Git smart HTTP(S). L’`origin` comune in forma `git@host:organizzazione/repo.git` viene risolto sul corrispondente HTTPS. HTTP in chiaro è disponibile solo su loopback e su origine aggiunta dall’amministratore. Clone e sincronizzazione supportano checkout standard sul target locale del coordinator; worktree collegati, Git LFS con filtri locali personalizzati e runner SSH mantengono i loro flussi dedicati. Il ruolo operatore o amministratore è necessario per usare i profili e sincronizzare. Il profilo Git, il login personale della Control Room e gli account di inferenza appartengono a tre sistemi distinti.
+Il repository deve appartenere all’host del profilo. Il trasporto usa Git smart HTTP(S). L’`origin` comune in forma `git@host:organizzazione/repo.git` viene risolto sul corrispondente HTTPS. HTTP in chiaro è disponibile solo su loopback e su origine aggiunta dall’amministratore. Clone e sincronizzazione supportano checkout standard locali e sui runner SSH aggiornati. Worktree collegati, Git LFS con filtri locali personalizzati e merge non fast-forward richiedono ancora l’editor. Per protocollo, ricevute e riconciliazione SSH consulta [Git sui server di esecuzione](GIT-REMOTE.md). Il ruolo operatore o amministratore è necessario per usare i profili e sincronizzare. Il profilo Git, il login personale della Control Room e gli account di inferenza appartengono a tre sistemi distinti.
 
 ## API
 
@@ -45,6 +45,6 @@ Il repository deve appartenere all’host del profilo. Il trasporto usa Git smar
 | `PATCH /api/git-profiles/:id` | Aggiorna il proprio profilo. Omettere `token` conserva la credenziale. Una stringa vuota la rimuove. |
 | `DELETE /api/git-profiles/:id` | Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte. |
 | `POST /api/projects/:id/git/profile` | Imposta la selezione personale con `profileId`. Una stringa vuota la azzera. |
-| `POST /api/projects/:id/git/sync` | `action` accetta `inspect`, `clone`, `pull`, `push`, `reconcile`. Ogni richiesta identifica il `profileId` scelto. Clone richiede `repository` e `branch`. Pull e push includono anche `expectedHead`. Push richiede `expectedRemoteHead` e `confirm:true`. La riconciliazione usa `operationId`, `executorStopped:true` e `note`. |
+| `POST /api/projects/:id/git/sync` | `action` accetta `inspect`, `clone`, `fetch`, `pull`, `push`, `reconcile`. Ogni richiesta identifica il `profileId` scelto. Clone richiede `repository` e `branch`. Pull e push includono anche `expectedHead`. Push richiede `expectedRemoteHead` e `confirm:true`. La riconciliazione usa `operationId`, `executorStopped:true` e `note`. |
 
 Per tracciare la versione dei moduli, pubblicare un candidato o consultare le sue prove, apri **Candidati e moduli condivisi**. [Guida alle RC e alle verifiche](RC-MODULI.md)

@@ -28,6 +28,8 @@ if (externalRoot) {
 const checks: Array<{ name: string; ok: boolean; durationMs: number; details?: unknown; error?: string }> = [];
 const clientErrors: Array<{ page: string; kind: string; message: string }> = [];
 const networkFailures: Array<{ page: string; url: string; status?: number; error?: string }> = [];
+const expectedOfflineFixture: Array<{page:string;url:string;status:number}> = [];
+const offlineFixturePath = '/api/projects/qa-ssh-workspace-project/files';
 const layouts: unknown[] = [];
 const startedAt = now();
 let modelCalls = 0, application: Application | undefined, browser: any, origin = '', closing = false;
@@ -47,9 +49,15 @@ async function settled(page: any) {
 function observe(page: any, label: string) {
     page.on('pageerror', (error: Error) => clientErrors.push({ page: label, kind: 'pageerror', message: error.message }));
     page.on('console', (message: any) => {
+        // This fixture deliberately has an unresolvable SSH alias. Its typed
+        // unavailable response is recorded separately; other failures still fail QA.
+        if(message.type()==='error' && message.text().includes('502') && message.location().url && new URL(message.location().url).pathname===offlineFixturePath)return;
         if (message.type() === 'error' && !closing) clientErrors.push({ page: label, kind: 'console', message: message.text() });
     });
     page.on('response', (response: any) => {
+        if(response.status()===502 && new URL(response.url()).pathname===offlineFixturePath) {
+            expectedOfflineFixture.push({page:label,url:response.url().replace(origin,''),status:502});return;
+        }
         if (response.status() >= 400 && !closing) networkFailures.push({ page: label, url: response.url().replace(origin, ''), status: response.status() });
     });
     page.on('requestfailed', (request: any) => {
@@ -85,7 +93,14 @@ async function layout(page: any, name: string) {
     return result;
 }
 async function navigate(page: any, view: string) {
-    if (!(await page.locator(`[data-view="${view}"]`).isVisible())) await page.locator('#mobile-menu').click();
+    if (!(await page.locator(`[data-view="${view}"]`).isVisible())) {
+        // The new activity bar opens the contextual project navigation. Exercise
+        // that actual user path instead of clicking hidden legacy navigation.
+        if (await page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'))) await page.keyboard.press('Escape');
+        const projectActivity = page.locator('[data-activity="project"]');
+        if (await projectActivity.isVisible()) await projectActivity.click();
+        else await page.locator('#mobile-menu').click();
+    }
     await page.locator(`[data-view="${view}"]`).click();
     await settled(page);
 }
@@ -194,8 +209,8 @@ try {
             assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
             assert.ok((await execution.innerText()).includes(language==='en'?'SSH has not been checked yet':'SSH non ancora verificato'));
             await page.getByText(language==='en'?
-                'This workspace is on an SSH node. Profile-based Git sync requires a coordinator-local target.':
-                'Il workspace è su un nodo SSH. Il sync Git con profili personali richiede un target locale al coordinator.',{exact:true}).waitFor();
+                'Verify the server machine identity before using remote Git.':
+                'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
             const recipeDisclosure=execution.locator('details');await recipeDisclosure.locator('summary').click();
             assert.ok((await recipeDisclosure.innerText()).includes(language==='en'?
                 'No commands or verification recipes are configured for this server.':'Nessun comando o ricetta di verifica configurato per questo server.'));
@@ -527,6 +542,7 @@ try {
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(controlUrl, {waitUntil:'domcontentloaded'});
+            await ui.locator('[data-activity="conversations"]').click();
             const row=ui.locator(`.history-row:has([data-conversation-id="${conversation.id}"])`);
             await row.locator('.history-item').hover();
             await ui.locator('#history-title-tooltip').waitFor({state:'visible'});
@@ -642,7 +658,7 @@ finally {
     const report = { schema: 1, startedAt, finishedAt: now(), runtime: process.version, chromiumVersion,
         environment: 'Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data',
         ok: !fatal && checks.every(item => item.ok) && clientErrors.length === 0 && networkFailures.length === 0 && modelCalls === 0,
-        assets, modelCalls, checks, layouts, clientErrors, networkFailures, ...(fatal ? { fatal } : {}),
+        assets, modelCalls, checks, layouts, clientErrors, networkFailures, expectedOfflineFixture, ...(fatal ? { fatal } : {}),
         limitations: ['320/480px are browser viewport checks, not a native VS Code host session.', 'OAuth completion, external providers, physical GPUs, production deployment and real collaboration accounts were not exercised.', 'Screenshots are synthetic fixture evidence; packaging lists selected captures.', 'Visual smoke checks do not certify accessibility conformance or every user workflow.'] };
     await mkdir(path.dirname(reportFile), { recursive: true });
     await writeFile(reportFile, JSON.stringify(report, null, 2) + '\n');

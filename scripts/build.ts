@@ -12,7 +12,7 @@ await cp(path.join(root,'static'),path.join(buildRoot,'dist/classic'),{recursive
 // Index the same API contracts that ship with the repository. Plain data keeps
 // the reference accessible inside a VS Code webview with network access disabled.
 const manualApi = new Map<string, { description: string; rc2: boolean }>();
-for (const file of ['RIFERIMENTO-FUNZIONI.md', 'WORKSPACE-GIT.md', 'API.md']) {
+for (const file of ['RIFERIMENTO-FUNZIONI.md', 'WORKSPACE-GIT.md', 'WORKBENCH-SERVER-2026-11-30.md', 'API.md']) {
   const markdown = await readFile(path.join(root, 'docs', file), 'utf8');
   const content = file === 'API.md' ? markdown.split('## Nuove API RC2')[1] ?? '' : markdown;
   for (const line of content.split('\n')) {

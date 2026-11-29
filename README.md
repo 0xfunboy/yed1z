@@ -2,6 +2,22 @@
 
 ## 1.0.0-rc.6
 
+**Workbench del 30 novembre 2026:** server personali e condivisi, import degli alias
+SSH, preparazione guidata dei runner, explorer con selezione visuale del workspace,
+associazione verificata della cartella VS Code e Git remoto. La shell a quattro
+colonne conserva chat, squadra e Journey, con pannelli ridimensionabili, barra
+attività e menu compatti. [Guida e risultati dell’incremento](docs/WORKBENCH-SERVER-2026-11-30.md).
+
+Apri [Control Room](https://yed1z.ai/control), scegli **Server remoti**, sfoglia
+una cartella e associala al progetto. Il modello scelto per la chat può essere
+su un altro server: file, Git e comandi vengono eseguiti sul server del workspace.
+[Guida illustrata](https://yed1z.ai/control#view=manual&topic=server-folders) ·
+[Alias SSH](https://yed1z.ai/control#view=manual&topic=ssh-alias-import) ·
+[Git remoto](docs/GIT-REMOTE.md).
+
+Le prove descritte nei paragrafi seguenti documentano il rollout iniziale RC6;
+la qualificazione del workbench è separata nel resoconto collegato sopra.
+
 Questa consegna parte dal `main` RC5 `b479a3c` fornito dal team. La Control Room
 ha un'interfaccia più sobria in tema chiaro/scuro, storico ricercabile a pagine,
 ruoli e budget configurabili, discussione dei task, missioni condivise tramite

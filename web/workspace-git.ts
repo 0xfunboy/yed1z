@@ -106,7 +106,11 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     }
     const reasons:Record<string,[string,string]>={
         'ambiguous-target':['Un alias del target può raggiungere la stessa macchina con una radice diversa. Verifica le identità fisiche e i percorsi con l’amministratore.','A target alias may reach the same machine with a different root. Ask the administrator to verify the physical identities and paths.'],
-        'ssh-target':['Il workspace è su un nodo SSH. Il sync Git con profili personali richiede un target locale al coordinator.','This workspace is on an SSH node. Profile-based Git sync requires a coordinator-local target.'],
+        'ssh-target':['Configura un runner SSH compatibile per sincronizzare questo workspace.','Configure a compatible SSH runner to synchronize this workspace.'],
+        'GIT_MACHINE':['Verifica l’identità fisica del server prima di usare Git remoto.','Verify the server machine identity before using remote Git.'],
+        'GIT_MAPPING':['Il runner e il coordinator non concordano su macchina o cartella. Verifica il collegamento del server.','Runner and coordinator disagree on the machine or directory. Verify the server connection.'],
+        'RUNNER_PROTOCOL_REQUIRED':['Aggiorna il runner del server per abilitare Git remoto.','Update the server runner to enable remote Git.'],
+        'ssh-unreachable':['Il server SSH non è raggiungibile. Verifica il collegamento e riprova.','The SSH server is unreachable. Check the connection and retry.'],
         'workspace-required':['Assegna un target e un percorso al progetto.','Assign a target and a directory to this project.'],
         'not-repository':['Questa cartella contiene file e non è un checkout Git. Seleziona un checkout oppure una cartella vuota per clonare.','This directory contains files and has no Git checkout. Choose a checkout or an empty directory for cloning.'],
         'linked-worktree':['I worktree collegati si gestiscono nella missione. Per il sync seleziona il checkout principale.','Manage linked worktrees in the mission. Select the primary checkout for synchronization.'],
@@ -125,7 +129,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value?:string){const box=el('div');box.append(el('dt',label),el('dd',value||'—'));list.append(box);}
         const c=s.checkout;
-        if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
+        if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('Ultimo fetch locale','Last local fetch'),c.trackingHead?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
         info.replaceChildren(heading,list);
         if(c.repository)info.append(message(c.repository));
         accounts.hidden=!s.canSync;accounts.replaceChildren();
@@ -140,7 +144,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             wrap.append(el('span',t('Profilo usato da te in questo progetto','Your profile for this project')),sel);
             accounts.append(wrap,profileForm());if(selected)accounts.append(profileForm(selected));
         }
-        if(c.reason){const reason=reasons[c.reason];if(reason)info.append(message(t(...reason)));}
+        if(c.reason){const reason=reasons[c.reason];info.append(message(reason?t(...reason):t('Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.','Git inspection unavailable. Check the server, runner and directory, then refresh status.')));}
         const tools=el('div',undefined,'git-actions');info.append(tools);
         const run=async(action:string,body:Record<string,unknown>={})=>{
             const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
@@ -155,7 +159,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
                 observation=await api.request<Observation>('POST',path+'/sync',{action:'inspect',profileId:selected.id});
                 await load();feedback.textContent=t('Remoto osservato','Remote observed')+' · '+(observation.remoteHead.slice(0,12)||t('ramo assente','branch missing'));
             });
-            tools.append(check);
+            tools.append(check,button(t('Fetch · aggiorna riferimenti','Fetch · update references'),()=>run('fetch')));
             if(observation?.profileId===selected.id && observation.head===c.head && observation.repository===c.repository) {
                 const remoteHead=observation.remoteHead;
                 const pull=button(t('Ricevi · fast-forward','Pull · fast-forward'),()=>run('pull'));

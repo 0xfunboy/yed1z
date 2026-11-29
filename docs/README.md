@@ -7,9 +7,12 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Workbench a quattro colonne, server SSH, explorer, binding editor e prove del 30 novembre](WORKBENCH-SERVER-2026-11-30.md)
+- [Git sui runner SSH: profili personali, fetch, pull, push e ricevute](GIT-REMOTE.md)
+
 - [Rollout effettivo, link di prova, risultati e backup](ROLLOUT-RC6.md)
 - [Audit del team e matrice P1–P9 aggiornata](AUDIT-RC6-TEAM.md)
-- [Server, cartella e progetto: contesto implementato e prossimi incrementi SSH/editor](WORKSPACE-SERVER-DESIGN.md)
+- [Primo incremento server/cartella: ricognizione storica del 29 novembre](WORKSPACE-SERVER-DESIGN.md)
 
 - [Installazione, collaudo sul cluster e rollback](HANDOFF-RC6.md)
 - [Requisiti, risultato e limiti del rilascio](REQUISITI-RC6.md)
