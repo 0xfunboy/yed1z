@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "exportedCommit": "5df5a110d0e66dde66a541f6588d5a1f1f00568e",
+  "qualifiedRuntimeCommit": "a28e21df505d71370cbac300b5c3b023945602a9",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "generatedAt": "2026-11-29T19:32:43.784885+00:00",
+  "note": "Git archive at exportedCommit plus ignored delivery sidecars and this checkout/checksum metadata; metadata is committed separately without changing source or runtime bytes."
+}
