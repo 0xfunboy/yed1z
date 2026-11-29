@@ -111,3 +111,61 @@ test('speculative acceptance requires both engine counters and a matching model;
   const replacement={...spec,activation:{...spec.activation,expectedModel:'replacement'}};
   assert.equal(new SpeculativeTelemetry(store.db,[replacement],10000).snapshot(),undefined);
 });
+
+test('mounted Maya metrics require an authenticated unique resident on both sides of the scrape', async t => {
+  const { SpeculativeTelemetry } = await import('../src/speculative-telemetry.ts');
+  const { createNodeBridge } = await import('../src/node-bridge.ts');
+  const { hash } = await import('../src/util.ts');
+  const root = await mkdtemp(join(tmpdir(), 'yed1z-maya-metrics-'));
+  const store = new Store(root);
+  t.after(async () => { store.close(); await rm(root, { recursive:true, force:true }); });
+  const resident = { id:'glm-5.3-flash', status:{value:'loaded'} };
+  const unloaded = { ...resident, status:{value:'unloaded'} };
+  const standby = { id:'qwen', status:{value:'loading'} };
+  let rows: unknown[] = [resident, standby], afterScrape: unknown[] | undefined;
+  let scrapes = 0, count = 2;
+  const engine = createServer((req,res) => {
+    if (req.url === '/v1/models') return void res.end(JSON.stringify({object:'list',data:rows}));
+    assert.equal(req.url, '/metrics'); scrapes++;
+    if (afterScrape) rows = afterScrape;
+    res.end('unrelated_total{user="PRIVATE"} 999\nllamacpp:spec_decode_num_accepted_tokens_total ' + count + '\nllamacpp:spec_decode_num_draft_tokens_total 10\n');
+  });
+  const listen = async (server: ReturnType<typeof createServer>) => {
+    server.listen(0,'127.0.0.1'); await once(server,'listening');
+    t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); });
+    const address=server.address(); assert.ok(address && typeof address!=='string');
+    return 'http://127.0.0.1:' + address.port;
+  };
+  const upstream=await listen(engine);
+  const token = 'fixture-maya-metrics-read-credential';
+  const bridge=await listen(createNodeBridge({ kind:'openai', upstream, token, engineMounts:{maya:{upstream:upstream+'/v1'}} }));
+  const base=bridge+'/engines/maya', headers={authorization:'Bearer '+token};
+  assert.equal((await fetch(base+'/metrics')).status,401);
+  assert.equal((await fetch(base+'/metrics',{method:'POST', headers})).status,404);
+  assert.equal((await fetch(bridge+'/engines/unregistered/metrics',{headers})).status,404);
+  const redacted = await (await fetch(base+'/metrics',{headers})).text();
+  assert.match(redacted,/spec_decode_num_accepted_tokens_total 2/);
+  assert.doesNotMatch(redacted,/PRIVATE|unrelated/);
+  process.env.YED1Z_FIXTURE_MOUNT_METRICS = token;
+  t.after(() => { delete process.env.YED1Z_FIXTURE_MOUNT_METRICS; });
+  const spec={id:'cuda',label:'CUDA',kind:'openai-compatible',tag:'local',enabled:true,nodeIds:[],resourceGroupIds:[],
+    activation:{modelsUrl:base+'/v1/models',expectedModel:resident.id,modelsSecretEnv:'YED1Z_FIXTURE_MOUNT_METRICS'} } as const;
+  // Pre-fix observations cannot attest which model owned the counters.
+  const legacySource=hash(JSON.stringify([spec.activation.modelsUrl,resident.id]));
+  store.db.prepare("INSERT INTO hardware_observations(kind,id,source,sample) VALUES('speculative',?,?,?)").run(spec.id, legacySource, '{"percent":99}');
+  const telemetry=new SpeculativeTelemetry(store.db,[spec],10000);
+  assert.equal(telemetry.snapshot(),undefined);
+  const sample = async () => { await telemetry.observe(spec,true,AbortSignal.timeout(3000)); return telemetry.snapshot(); };
+  const live = await sample();
+  assert.equal(live?.model,resident.id); assert.equal(live?.percent,20); assert.equal(live?.status,'online');
+  const before=scrapes;
+  for (const catalog of [[unloaded], [standby], [{...resident,status:{value:'upgrading'}}],
+    [resident,{...standby,status:{value:'future-mode'}}], [resident,{...standby,status:{value:'loaded'}}]]) {
+    rows=catalog;
+    assert.deepEqual(await sample(),{...live,status:'stale'});
+  }
+  assert.equal(scrapes,before);
+  rows=[resident]; afterScrape=[unloaded]; count=9;
+  assert.deepEqual(await sample(),{...live,status:'stale'});
+  assert.equal(scrapes,before+1);
+});

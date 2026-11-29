@@ -7,7 +7,8 @@ import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { pinnedFetch } from './adapters/http-utils.ts';
+import { pinnedFetch, readBoundedText } from './adapters/http-utils.ts';
+import { speculativeCounts } from './adapters/speculative-counts.ts';
 import { collectLocalTelemetry } from './adapters/local-telemetry.ts';
 import { runProcess } from './execution/process.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
@@ -176,10 +177,11 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 admission.settle(job.id, 'completed');
                 json({ ok: true, job: admission.get(job.id), terminationConfirmed: true }); return;
             }
-            const mounted=/^\/engines\/([a-zA-Z0-9_-]{1,80})(\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? '');
+            const mounted=/^\/engines\/([a-zA-Z0-9_-]{1,80})(\/metrics|\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? '');
             const mount=mounted && options.engineMounts && Object.hasOwn(options.engineMounts,mounted[1]) ? options.engineMounts[mounted[1]] : undefined;
             const route = mount && mounted ? mounted[2] : req.url ?? '';
-            if (routes.get(route) !== req.method || !routes.has(route)) { fail(404, 'NODE_ENDPOINT', 'Endpoint non disponibile.'); return; }
+            const readCounters = !!mount && options.kind === 'openai' && route === '/metrics' && req.method === 'GET';
+            if (!readCounters && routes.get(route) !== req.method) { fail(404, 'NODE_ENDPOINT', 'Endpoint non disponibile.'); return; }
             const payload = await body(req);
             const mutating = req.method === 'POST' && route !== '/api/show';
             let selected=mount?endpoint(mount.upstream):upstream;
@@ -202,6 +204,17 @@ export function createNodeBridge(options: NodeBridgeOptions) {
             const response = await pinnedFetch(url, { method: req.method, signal,
                 headers: { 'content-type': 'application/json', ...(secret ? { authorization: 'Bearer ' + secret } : {}) },
                 ...(req.method === 'POST' ? { body: payload.toString('utf8') } : {}) });
+            if (readCounters) {
+                // A shared bridge exposes only the two unlabelled counters consumed
+                // by the HUD. Upstream labels, errors and arbitrary series stay private.
+                if (!response.ok) { await response.body?.cancel(); fail(response.status, 'NODE_METRICS', 'Metriche motore non disponibili.'); return; }
+                const counts = speculativeCounts(await readBoundedText(response, signal, 128 * 1024));
+                if (!counts) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
+                res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('llamacpp:spec_decode_num_accepted_tokens_total ' + counts.accepted + '\n' +
+                    'llamacpp:spec_decode_num_draft_tokens_total ' + counts.drafted + '\n');
+                return;
+            }
             const headers: Record<string,string> = { 'Cache-Control': 'no-store' };
             for (const name of ['content-type', 'retry-after', 'x-ratelimit-remaining-requests', 'ratelimit-remaining',
                 'x-ratelimit-remaining-tokens', 'x-ratelimit-remaining-project-tokens',

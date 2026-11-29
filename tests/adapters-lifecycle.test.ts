@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { ensureHttpEngine, isEngineReady, waitEngineReady } from '../src/adapters/lifecycle.ts';
+import { ensureHttpEngine, isEngineReady, observedEngineStatus, waitEngineReady } from '../src/adapters/lifecycle.ts';
 
 async function server(handler: (req: IncomingMessage, res: ServerResponse) => void) {
   const instance = createServer(handler); instance.listen(0, '127.0.0.1'); await once(instance, 'listening'); const address = instance.address(); assert(address && typeof address !== 'string');
@@ -30,6 +30,51 @@ test('engine activation switches once then waits for the exact configured model 
 test('a node-agent static available catalog does not establish engine readiness', async () => {
   const app = await server((_req, res) => json(res, { data: [{ id: 'qwen', status: 'available' }] }));
   try { assert.equal(await isEngineReady({ modelsUrl: app.url, expectedModel: 'qwen' }, signal()), false); } finally { await app.close(); }
+});
+
+test('Maya reports residency in status.value; OpenAI can report just the resident ID', async t => {
+  const id = 'glm-5.3-flash';
+  let rows: unknown[] = [], switches = 0;
+  const app = await server((req, res) => {
+    if (req.url === '/switch') { switches++; return json(res, {ok: true}); }
+    json(res, { object: 'list', data: rows });
+  });
+  t.after(app.close);
+  const spec = { modelsUrl: app.url + '/v1/models', expectedModel: id, switchUrl: app.url + '/switch', timeoutMs: 400 };
+  for (const state of ['loaded', 'unloaded', 'loading']) {
+    rows = [{ id, object: 'model', status: { value: state, args: [] } }];
+    assert.equal(await observedEngineStatus(spec, signal()), state === 'loaded' ? 'ready' : 'standby');
+    assert.equal(await isEngineReady(spec, signal()), state === 'loaded');
+  }
+  rows = [{ id, object: 'model' }];
+  assert.equal(await isEngineReady(spec, signal()), true);
+  rows = [{ id: 'other-model', status: { value: 'loaded' } }, { id, status: {value: 'unloaded'} }];
+  assert.equal(await observedEngineStatus(spec, signal()), 'standby');
+  assert.equal(await isEngineReady({...spec, expectedModel:[id,'other-model']}, signal()), true);
+  for (const status of [{ value: 'future-state' }, 'new-mode', null, {}, ['loaded']]) {
+    rows = [{ id, status }];
+    assert.equal(await observedEngineStatus(spec, signal()), 'unknown');
+    await assert.rejects(ensureHttpEngine(spec, signal()), /indeterminate model status/);
+  }
+  rows = [{ id, status: {value:'loaded'} }, { id, status: {value:'unloaded'} }];
+  assert.equal(await observedEngineStatus(spec, signal()), 'unknown');
+  assert.equal(switches, 0);
+});
+
+test('Maya activation switches an advertised unloaded ID once, then waits for its loaded observation', async t => {
+  const id = 'glm-5.3-flash';
+  let switches = 0, warmingPolls = 0;
+  const app = await server((req, res) => {
+    if (req.url === '/switch') { switches++; return json(res, {ok: true}); }
+    const value = switches === 0 ? 'unloaded' : ++warmingPolls === 1 ? 'loading' : 'loaded';
+    json(res, { data: [{id, status: {value}}] });
+  });
+  t.after(app.close);
+  const spec = { modelsUrl: app.url + '/v1/models', expectedModel: id, switchUrl: app.url + '/switch', timeoutMs: 1000, pollMs: 20 };
+  await ensureHttpEngine(spec, signal());
+  assert.equal(switches, 1); assert.equal(warmingPolls, 2);
+  await ensureHttpEngine(spec, signal());
+  assert.equal(switches, 1);
 });
 
 test('readiness authentication failure does not trigger engine mutation', async () => {

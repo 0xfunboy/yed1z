@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { AdapterError, pinnedFetch, readJSON, record } from './http-utils.ts';
+import { engineModelStatus, type EngineModelStatus } from './engine-model-status.ts';
 
 export interface EngineReadiness {
   /** Direct engine /v1/models URL, never a node-agent static catalog. */
@@ -44,6 +45,10 @@ function configuredSecret(secret?: string, environment?: string): string | undef
   if (!environment) return secret;
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError('Configured lifecycle credential is unavailable.');
   return process.env[environment];
+}
+/** Only use on the configured direct engine or its same-origin metrics endpoint. */
+export function engineObservationHeaders(spec: EngineReadiness): Record<string, string> {
+  return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
 }
 function switchCredential(spec: HttpEngineSpec): string | undefined {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
@@ -91,35 +96,43 @@ export async function reconcileNodeLifecycle(spec: HttpEngineSpec, operationId: 
 }
 
 /** An advertised catalog is not enough: point this at the actual inference engine. */
-export async function observedEngineStatus(spec: EngineReadiness, signal: AbortSignal): Promise<'ready'|'standby'|'unknown'> {
+async function readEngineStatus(spec: EngineReadiness, signal: AbortSignal): Promise<EngineModelStatus | 'unreachable'> {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   try {
-    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    const response = await pinnedFetch(target, { headers: engineObservationHeaders(spec), signal: attempt });
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return 'unknown';
+      return 'unreachable';
     }
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
     if (!Array.isArray(payload.data)) return 'unknown';
-    const models = payload.data;
-    return models.some(item => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? '')) && !['available', 'unloaded', 'loading', 'testing'].includes(String(model.status ?? '').toLowerCase());
-    }) ? 'ready' : 'standby';
+    const models = payload.data.map(item => ({ id: record(item).id, state: engineModelStatus(item) }));
+    const matching = models.filter(model => typeof model.id === 'string' && ids.includes(model.id));
+    const ready = new Set(matching.filter(model => model.state === 'ready').map(model => model.id));
+    if (matching.some(model => model.state !== 'ready' && ready.has(model.id))) return 'unknown';
+    if (ready.size) return 'ready';
+    if (models.some(model => model.state === 'unknown')) return 'unknown';
+    return 'standby';
   } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return 'unknown';
+    if (attempt.aborted) return 'unreachable';
     const code = record(error).code;
-    if (typeof code === 'string' && ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(code)) return 'unknown';
+    if (typeof code === 'string' && ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(code)) return 'unreachable';
     // Misconfiguration, redirects, metadata targets and malformed responses are
     // not evidence that an engine is simply unloaded: do not activate on them.
     throw error;
   }
 }
+export async function observedEngineStatus(spec: EngineReadiness, signal: AbortSignal): Promise<EngineModelStatus> {
+  const state = await readEngineStatus(spec, signal);
+  return state === 'unreachable' ? 'unknown' : state;
+}
 export async function isEngineReady(spec: EngineReadiness, signal: AbortSignal): Promise<boolean> {
-  return await observedEngineStatus(spec, signal) === 'ready';
+  const state = await readEngineStatus(spec, signal);
+  if (state === 'unknown') throw new AdapterError('Engine catalog reports an indeterminate model status. Activation was not authorized.');
+  return state === 'ready';
 }
 export async function waitEngineReady(spec: EngineReadiness, signal: AbortSignal, onStatus: (status: string) => void = () => {}): Promise<void> {
   url(spec.modelsUrl); expected(spec);
