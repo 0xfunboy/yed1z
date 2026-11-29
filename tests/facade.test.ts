@@ -12,6 +12,7 @@ import type { Account, ModelRoute, Provider } from '../src/contracts.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import { AppError, id, now } from '../src/util.ts';
+import { RouteRouter } from '../src/routing.ts';
 
 function result(text: string, toolCalls: ToolCall[] = []): InferenceResult {
   return {
@@ -650,6 +651,32 @@ test('successful discovery retires missing routes, preserves history IDs and ope
   assert.equal(restored.models[0].id, old.id);
   assert.equal(restored.models[0].enabled, true);
   assert.equal(restored.models[0].discoveryStatus, 'present');
+});
+
+test('an API request joins the harness queue despite its own node-wide busy sample', async t => {
+  let activeRequests = 0;
+  const load = await httpFixture(t, (_req, res) => res.end(JSON.stringify({ activeRequests, capacity: 1 })));
+  const order: string[] = [];
+  const f = await fixture(t, { tag: 'cluster', completion: async () => { order.push('api'); return result('API served'); } });
+  f.config.providers[0].loadProbe = { kind: 'json', url: load + '/load' };
+  f.config.providers.push({ ...f.config.providers[0], id: 'sibling', label: 'Another engine on the same node', models: [{ model: 'sibling', label: 'Sibling', capabilities: ['chat'] }] });
+  f.app.catalog.seed(f.owner.user);
+  await f.app.catalog.loadMonitor.refresh(f.config.providers, AbortSignal.timeout(2000));
+  const router = new RouteRouter(f.app.catalog);
+  const harness = await router.reserve({ user: f.owner.user, preferredRouteId: f.route.id, purpose: 'coder', signal: AbortSignal.timeout(3000) });
+  activeRequests = 1;
+  await f.app.catalog.loadMonitor.refresh(f.config.providers, AbortSignal.timeout(2000));
+  const api = f.request('/v1/chat/completions', { model: f.route.id, messages: [{ role: 'user', content: 'Cooper request' }], routing: { strategy: 'pinned', maxWaitMs: 2000 } });
+  const until = Date.now() + 1000;
+  while (!f.app.scheduler.queue.length && Date.now() < until) await delay(5);
+  assert.equal(f.app.scheduler.queue.length, 1, 'API request must join the scheduler instead of polling outside it');
+  const next = router.reserve({ user: f.owner.user, preferredRouteId: f.route.id, purpose: 'coder', signal: AbortSignal.timeout(3000), maxWaitMs: 2000 });
+  activeRequests = 0; harness.release();
+  const response = await api;
+  assert.equal(response.status, 200); assert.equal((await response.json()).choices[0].message.content, 'API served');
+  const lease = await next; order.push('harness-next'); lease.release();
+  assert.deepEqual(order, ['api', 'harness-next']);
+  assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
 });
 
 test('disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client', { timeout: 12000 }, async t => {

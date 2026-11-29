@@ -168,6 +168,34 @@ test('a new external busy sample is rechecked after a queued local lease is gran
     assert.equal(f.scheduler.queue.length, 0); assert.equal(f.scheduler.snapshot().gpu, 0);
 });
 
+for (const remaining of ['idle', 'external', 'quarantined'] as const) test(`a busy shared probe joins the local queue and rechecks ${remaining} after the owner releases`, async t => {
+    let activeRequests = 0, uncertainRequests = 0;
+    const url = await http(t, (_req, res) => res.end(JSON.stringify({ activeRequests, uncertainRequests, capacity: 1 })));
+    const f = await routingFixture(t, url);
+    f.config.providers[1].loadProbe = { ...f.config.providers[0].loadProbe! };
+    await f.monitor.refresh(f.config.providers, signal());
+    const first = await f.router.reserve({ user: f.owner, preferredRouteId: f.routes.local.id, purpose: 'chat', signal: signal() });
+    activeRequests = 1; await f.monitor.refresh(f.config.providers, signal());
+    const selected = remaining === 'idle' ? f.routes.local : f.routes['another-engine'];
+    const waiting = f.router.reserve({ user: f.owner, preferredRouteId: selected.id, purpose: 'chat', signal: signal(), maxWaitMs: 1000 });
+    // A sibling observes the same node-wide counter; it is not evidence of a
+    // different resident model and must not exclude local FIFO scheduling.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.scheduler.queue.length, 1);
+    const outcome = waiting.then(lease => ({ lease }), error => ({ error }));
+    activeRequests = remaining === 'external' ? 1 : 0;
+    uncertainRequests = remaining === 'quarantined' ? 1 : 0;
+    first.release();
+    const result = await outcome;
+    if (remaining === 'idle') {
+        assert.ok('lease' in result); result.lease.release();
+    } else {
+        assert.ok('error' in result);
+        assert.equal(result.error.code, remaining === 'external' ? 'EXTERNAL_BUSY' : 'NODE_QUARANTINED');
+    }
+    assert.equal(f.scheduler.snapshot().gpu, 0); assert.equal(f.scheduler.queue.length, 0);
+});
+
 test('a completed HTTP inference reconciles its own busy sample before the next pinned round', async t => {
     let activeRequests = 0, probes = 0, inferenceCalls = 0;
     const started = gate(); let finish!: () => void;

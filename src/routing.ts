@@ -84,7 +84,7 @@ export class RouteRouter {
         return user;
     }
 
-    private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalLifecycle = false): Candidate {
+    private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalWork = false): Candidate {
         const provider = this.catalog.store.require<Provider>('provider', route.providerId);
         const stored = this.catalog.store.require<Account>('account', route.accountId);
         const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
@@ -139,12 +139,22 @@ export class RouteRouter {
             if (!(error instanceof AppError)) throw error;
             // Join the coordinator queue behind its active cold launch. After the
             // grant, verify the journal again before returning this reservation.
-            const queuedBehindLaunch = queueLocalLifecycle && error.code === 'LIFECYCLE_BUSY' &&
+            const queuedBehindLaunch = queueLocalWork && error.code === 'LIFECYCLE_BUSY' &&
                 this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
             if (!queuedBehindLaunch) return deny(error.code, error.message, error.code === 'LIFECYCLE_BUSY' ? 'busy' : 'unavailable');
         }
         const constraint = this.externalLoad(provider.id, hardware);
-        if (constraint) { candidate.load = constraint.load; return deny(constraint.code, constraint.reason, constraint.status); }
+        if (constraint) {
+            candidate.load = constraint.load;
+            // A node probe also counts work already owned by our scheduler.
+            // Join its fair queue instead of polling outside it and losing each
+            // brief gap between harness calls. This grants no engine access:
+            // after the lease is granted, candidate() checks the fresh post-
+            // release observation with queueLocalWork=false before dispatch.
+            const queuedBehindWork = queueLocalWork && constraint.code === 'EXTERNAL_BUSY' &&
+                this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
+            if (!queuedBehindWork) return deny(constraint.code, constraint.reason, constraint.status);
+        }
         return candidate;
     }
 
@@ -164,7 +174,7 @@ export class RouteRouter {
             }
             const exclusive = (configured.id === providerId ? hardware : shared).some(group => this.catalog.scheduler.groups.get(group)?.capacity === 1);
             if (load && load.status !== 'stale' && load.observedAt && ((exclusive && (load.activeRequests ?? 0) > 0) || load.status === 'busy'))
-                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: configured.id === providerId ? 'Il motore segnala richieste attive o in coda: uso esterno delle risorse rilevato.' : 'Un altro motore sulle stesse risorse segnala attività: la commutazione è sospesa.' };
+                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: 'Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.' };
             if (!load || load.status === 'unknown' || load.status === 'stale') unknown ??= {
                 code: 'LOAD_UNAVAILABLE', status: 'unavailable', load,
                 reason: load?.status === 'stale' ? 'Il dato di carico del motore è scaduto; attendo una nuova verifica.' : 'Il carico del motore configurato non è verificabile; attendo il probe prima di usare o commutare le risorse.'
