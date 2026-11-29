@@ -615,6 +615,45 @@ try {
             return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
         } finally {await ui.close();}
     });
+    await check('workbench-narrow-native-rpc-long-path-keeps-composer-visible', async () => {
+        const compact = await context.newPage(); observe(compact, 'compact-native-rpc');
+        const editorPath = '/home/developer/long-editor-folder/remote-workspaces/shared-project/checkout/feature-branch';
+        await compact.addInitScript(({ endpoint, folder }: { endpoint:string;folder:string }) => {
+            (window as any).acquireVsCodeApi = () => ({
+                getState: () => ({ language: 'it' }), setState: () => {},
+                async postMessage(message: any) {
+                    if (message.type === 'host-context') {
+                        window.postMessage({type:'host-context',endpoint,host:'fixture-editor',machine:'fixture-editor-machine',workspace:folder,scope:'editor',folders:[{name:'Shared project',path:folder,scheme:'file'}]}, '*');
+                    } else if (message.type === 'subscribe') window.postMessage({type:'connection',connected:true}, '*');
+                    else if (message.type === 'api') {
+                        const response = await fetch(message.path, { method:message.method, credentials:'same-origin', headers:{'Content-Type':'application/json'}, ...(message.body === undefined ? {} : {body:JSON.stringify(message.body)}) });
+                        const data = await response.json();
+                        // Deliberately exercise the no-model notice as well as long editor metadata.
+                        // This is an RPC fixture, not a claim about an installed extension host.
+                        if (message.path.startsWith('/api/bootstrap') && response.ok) { data.models=[]; data.accounts=[]; data.providers=[]; }
+                        window.postMessage({type:'api.result',id:message.id,ok:response.ok,status:response.status,data}, '*');
+                    }
+                }
+            });
+        }, { endpoint:origin, folder:editorPath });
+        const sizes: unknown[] = [];
+        try {
+            await compact.goto(`${origin}/control#project=${sshProject.id}&view=control`, {waitUntil:'domcontentloaded'});
+            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor();
+            await compact.locator('#composer-next').waitFor();
+            for (const [width,height] of [[300,900],[300,600],[300,500],[300,450],[480,600],[480,450]]) {
+                await compact.setViewportSize({width,height}); await settled(compact);
+                await layout(compact,`workbench-native-rpc-${width}-${height}`);
+                const status = await compact.locator('#wb-statusbar').boundingBox(); assert.ok(status);
+                for (const selector of ['#message-input','#send']) {
+                    const box=await compact.locator(selector).boundingBox();
+                    assert.ok(box && box.y>=0 && box.y+box.height<=status.y+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box,status})}`);
+                }
+                sizes.push({width,height,editorPathVisible:(await compact.locator('#host-context').textContent()).includes(editorPath),composerAndSendVisible:true});
+            }
+            return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
+        } finally {await compact.close();}
+    });
     await check('workspace-logout-clears-private-server-and-directory',async()=>{
         const ui=await context.newPage();observe(ui,'workspace-logout');
         try{
