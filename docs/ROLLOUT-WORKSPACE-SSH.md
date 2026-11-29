@@ -1,6 +1,6 @@
 # RC6 — server, workspace ed editor
 
-Incremento distribuito il **29 novembre 2026 alle 23:04 Europe/Rome**, dopo il collaudo isolato. Rimane la versione `1.0.0-rc.6`; il digest distingue questa build dalla RC6 precedente.
+Incremento distribuito il **29 novembre 2026 alle 23:16 Europe/Rome**, dopo il collaudo isolato. Rimane la versione `1.0.0-rc.6`; il digest distingue questa build dalla RC6 precedente.
 
 ## Percorso per l'utente
 
@@ -17,6 +17,7 @@ Il collegamento del browser è **browser → coordinator → SSH → runner sul 
 - API additiva `GET /api/projects/:id/execution-context` e campo opzionale `executionContexts` nel bootstrap, filtrati dalle autorizzazioni del progetto. Nessun probe o comando implicito; nessuna esposizione di credenziali, argv o configurazione privata del runner.
 - Percorso configurato distinto da raggiungibilità e permessi dei file. Una configurazione legacy fuori radice non viene presentata come valida. I comandi infrastrutturali e di deploy/rollback non vengono presentati come strumenti degli agenti.
 - Scheda server indipendente dalla disponibilità Git. `canSync` è un permesso legacy: per un operatore può essere vero mentre il checkout SSH è indisponibile. I profili Git personali restano gestibili; il sync remoto non viene dichiarato implementato.
+- Logout, sessione scaduta, cambio identità e revoca dell’ultimo progetto cancellano anche percorso, hostname, tooltip e cache DOM della destinazione. Sei regressioni automatiche, logout Chromium e HTTP 401 reale nel workbench verificano la pulizia.
 - Contesto editor aggiornato al cambio cartelle, senza associare automaticamente una macchina o concedere autorità. Il refresh della chat conserva il focus sul pulsante del workspace.
 - Manuale interattivo aggiornato IT/EN. Il [piano server/workspace](WORKSPACE-SERVER-DESIGN.md) distingue ciò che esiste dagli incrementi ancora aperti.
 
@@ -26,26 +27,26 @@ Non sono stati spostati repository, cambiati binding, aggiunti comandi ai target
 
 | Componente | Valore |
 |---|---|
-| Sorgenti applicative | `2c84cdb` e `6a997c3` |
-| Ulteriore correzione delle fixture browser | `ef13a9e` |
-| Commit dei bundle qualificati | `e48feee85af2abdc7fd2be0479c9bdcda321dd7e` |
-| Runtime pubblico | `86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb` |
-| VSIX | `67e53fd99c11d3b0d2a194934a22478a16e74ee9c972925fcc21ccdf921236ee` |
-| Runtime precedente | `33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d` |
+| Sorgenti applicative | `6a997c3`, `2c84cdb` e correzione sessione `95fcb2b` |
+| Ulteriore correzione delle fixture browser | `ef13a9e`, `a4dc43e` |
+| Commit dei bundle qualificati | `d72d714da7c4cdae95cb98e23dc5fb83663a7c93` |
+| Runtime pubblico | `1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c` |
+| VSIX | `cc9ae3b0a8e159f657174d900d1f58dfee07477ae25dc0ff6ae21ddb6f2dc3d6` |
+| Runtime precedente | `86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb` |
 
-La [CI del commit qualificato](https://github.com/0xfunboy/yed1z/actions/runs/46315678453) è passata. `release/manifest.json` identifica la qualifica e distingue le prove precedenti. L'archivio distribuito contiene il VSIX in `artifacts/`; non contiene credenziali o database.
+La [CI del commit qualificato](https://github.com/0xfunboy/yed1z/actions/runs/46316699434) è passata. `release/manifest.json` identifica la qualifica e distingue le prove precedenti. L'archivio distribuito contiene il VSIX in `artifacts/`; non contiene credenziali o database.
 
 ## Prove ripetute
 
 | Categoria | Risultato e ambito |
 |---|---|
-| `npm run check` | Architettura, typecheck, **666/666 test**, build; Node 24.18 |
+| `npm run check` | Architettura, typecheck, **672/672 test**, build; Node 24.18 |
 | Smoke standalone e VSIX | Superati |
-| Chromium reale | **49/49**; inclusi server/workspace IT/EN a 320, 480 e 1440 px, tastiera e stato immutato |
-| VS Code Microsoft reale | **14/14**, Server 1.146.0, pannello 290 px; hostname/cartella editor reali, destinazione SSH sintetica distinta |
+| Chromium reale | **50/50**; inclusi server/workspace IT/EN a 320, 480 e 1440 px, tastiera e stato immutato |
+| VS Code Microsoft reale | **15/15**, Server 1.146.0, pannello 290 px; hostname/cartella editor reali, destinazione SSH sintetica distinta e scadenza HTTP 401 reale nel trasporto nativo |
 | Browser sul sito pubblico | **10/10**; login reale, cartella CUDA, impostazioni, picker, guide e layout stretti; preferenze intercettate per non cambiare il lavoro dell'utente |
 | API pubblica | Health con digest atteso; catalogo HTTP 200 e alias Qwen, DeepSeek, GLM e GLM abliterato presenti; nessuna nuova generazione |
-| Runner CUDA reale | Probe SSH riuscito, 298 ms; `list` riuscito, zero percorsi di testo accessibili nel workspace configurato. Non è un inventario dei file esclusi dal runner |
+| Runner CUDA reale | Probe SSH iniziale 298 ms e conclusivo 285 ms; `list` riuscito, zero percorsi di testo accessibili nel workspace configurato. Non è un inventario dei file esclusi dal runner |
 | Rollout | Backup offline, identità confermata, **150 record applicativi preservati**, 13 account e 2 progetti; plugin installato confrontato con i 25 file del VSIX |
 
 Le categorie non si sommano. Le prove GPU/inferenza, migrazione e deploy applicativo della precedente RC6 restano storiche, non ripetute da questo incremento. Le prime esecuzioni dei nuovi scenari browser hanno evidenziato due errori nella fixture: inserimento dopo il bootstrap e riutilizzo dello stesso fragment senza ricaricare la pagina; sono stati corretti prima della qualifica. Non sono stati ignorati fallimenti del prodotto.
@@ -54,9 +55,9 @@ Le evidenze correnti sono in `release/evidence/workspace-ssh/`. La verifica sull
 
 ## Ripristino operativo
 
-Il servizio resta `yed1z-control-room.service`, porte 8081 e 18561. Il runtime immutabile è sotto `~/yed1z-lab/consegne/2026-11-29-workspace-ssh/runtime/<digest>/`. Il backup precedente al cutover è `~/.local/share/yed1z-private-backups/rc6-workspace-team-20261129T230432/`, con stato e drop-in systemd.
+Il servizio resta `yed1z-control-room.service`, porte 8081 e 18561. Il runtime immutabile è sotto `~/yed1z-lab/consegne/2026-11-29-workspace-ssh/runtime/<digest>/`. Il backup precedente al cutover è `~/.local/share/yed1z-private-backups/rc6-workspace-team-20261129T231611/`, con stato e drop-in systemd.
 
-Per il rollback, drenare e fermare il servizio, verificare le operazioni incerte e ripristinare il drop-in del runtime precedente. Questo incremento non migra lo schema: non sovrascrivere i dati successivi al cutover con il backup. Ripristinare lo stato offline solo se necessario e dopo aver riconciliato tutti gli effetti. Il vecchio plugin è conservato in `~/.local/share/yed1z-ops/backups/vscode-workspace-20261129/`; il ripristino richiede poi il reload dell'editor. Nessun rollback distruttivo della produzione è stato eseguito come prova.
+Per il rollback, drenare e fermare il servizio, verificare le operazioni incerte e ripristinare il drop-in del runtime precedente. Questo incremento non migra lo schema: non sovrascrivere i dati successivi al cutover con il backup. Ripristinare lo stato offline solo se necessario e dopo aver riconciliato tutti gli effetti. Il vecchio plugin è conservato in `~/.local/share/yed1z-ops/backups/vscode-workspace-session-20261129/`; il ripristino richiede poi il reload dell'editor. Nessun rollback distruttivo della produzione è stato eseguito come prova.
 
 ## Lacune ancora aperte
 

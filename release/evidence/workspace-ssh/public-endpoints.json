@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T22:06:01.025Z",
+  "at": "2026-11-29T22:17:07.004Z",
   "catalogStatus": 200,
   "expectedAliases": [
     "qwen38-uncensored-gufo",
@@ -13,7 +13,7 @@
     "status": "healthy",
     "version": "1.0.0-rc.6",
     "active_model": "Qwen · Dual Strix",
-    "artifactDigest": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb"
+    "artifactDigest": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c"
   },
   "generationCalls": 0
 }

@@ -1,6 +1,6 @@
 # RC6 del team — installazione e collaudo effettivi
 
-**Aggiornamento successivo:** [server/workspace, cutover delle 23:04](ROLLOUT-WORKSPACE-SSH.md).
+**Aggiornamento successivo:** [server/workspace, cutover delle 23:16](ROLLOUT-WORKSPACE-SSH.md).
 Il documento seguente conserva le prove e le identità della prima qualifica RC6.
 
 **29 novembre 2026, Europe/Rome.** La RC6 corretta è installata sul servizio del

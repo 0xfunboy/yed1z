@@ -15,7 +15,7 @@ yed1z-control-room-1.0.0-rc.6.vsix
    ├─ media/
    │  └─ icon.svg [0.22 KB]
    └─ web/
-      ├─ app.js [779.4 KB]
+      ├─ app.js [779.66 KB]
       ├─ cockpit.css [2.96 KB]
       ├─ cockpit.html [1.29 KB]
       ├─ cockpit.js [9.35 KB]
@@ -36,4 +36,4 @@ yed1z-control-room-1.0.0-rc.6.vsix
       ├─ index.html [0.69 KB]
       └─ style.css [138.87 KB]
 
- DONE  Packaged: /tmp/yed1z-workspace-ux.1QFZErYe/final/artifacts/yed1z-control-room-1.0.0-rc.6.vsix (27 files, 1.12 MB)
+ DONE  Packaged: /tmp/yed1z-workspace-ux.1QFZErYe/session-final/artifacts/yed1z-control-room-1.0.0-rc.6.vsix (27 files, 1.12 MB)

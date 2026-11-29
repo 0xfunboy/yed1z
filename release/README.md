@@ -13,7 +13,7 @@ il VSIX, i bridge, i backup e i limiti delle prove.
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
-| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `e48feee`; include tutte le correzioni applicative. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `d72d714`; include tutte le correzioni applicative. |
 | `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
 | `release/evidence/rc6-team/` | Prove fixture, live, browser, editor, migrazione e rollout di questa sessione. |
 | `release/evidence/rc6/` | Prove originali ricevute, con attribuzione conservata. |

@@ -14,15 +14,16 @@
     "Explicitly confirmed revocation immediately removes Cooper’s Journey access, while the second authorized member and independent workspace retain their access boundaries",
     "Creating a new project from the editor included a selected developer from the first save; Cooper’s workspace showed only its authorized project, excluding the previous and neighboring project",
     "RC6 it: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns",
-    "RC6 en: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns"
+    "RC6 en: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns",
+    "Revoking the synthetic coordinator identity causes a real native RPC 401, clears project execution path, host, tooltip and cached DOM, hides workspace management and keeps login visible"
   ],
-  "startedAt": "2026-11-29T22:01:06.450Z",
+  "startedAt": "2026-11-29T22:15:27.930Z",
   "browser": "158.0.8127.0",
   "extension": {
     "active": true,
     "version": "1.0.0-rc.6",
     "editorVersion": "1.146.0",
-    "remoteType": "127.0.0.1:39777",
+    "remoteType": "127.0.0.1:46651",
     "registeredCommands": [
       "haloforge.open",
       "yed1z.configure",
@@ -35,7 +36,7 @@
   "observedPanelWidth": 290,
   "editorContext": {
     "machine": "01-EVO-X3",
-    "directory": "/tmp/yed1z-workspace-ux.1QFZErYe/workbench-final/editor/qa-workspace"
+    "directory": "/tmp/yed1z-workspace-ux.1QFZErYe/workbench-session-2/editor/qa-workspace"
   },
   "workspaceGit": {
     "canSync": true,
@@ -81,20 +82,28 @@
     ],
     "panelWidth": 290
   },
-  "vsixSha256": "67e53fd99c11d3b0d2a194934a22478a16e74ee9c972925fcc21ccdf921236ee",
+  "sessionExpiry": {
+    "source": "Synthetic fixture Store identity removed, real coordinator HTTP/native RPC authentication",
+    "bootstrapStatus": 401,
+    "executionDomCleared": true
+  },
+  "vsixSha256": "cc9ae3b0a8e159f657174d900d1f58dfee07477ae25dc0ff6ae21ddb6f2dc3d6",
   "ok": true,
-  "runtimeArtifact": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb",
+  "runtimeArtifact": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
   "coordinatorSha256": "ca86e81fdcc50906248c1d4b079bef484de0dccb9a5fbb3676c56e8a968108e7",
   "screenshots": {
-    "editor-journey.png": "35fba8d23e233fc0621576587e478b4f106673665aaad54b32d8cbad94104f63",
+    "editor-journey.png": "020bca9760a81c1ff97529443d24d1465f1be2c480bbecaf56117aff434e326f",
     "editor-roster.png": "8fc9559467f8b793fca1002c46461b200931fc0e21ca5996ac1698f38ff8eac8",
-    "editor-workspace-configuration.png": "a5761e1b4c0ec634adf9e8494c72dfaf3fda1eb9e1935602e9af169fd94fbdf7"
+    "editor-workspace-configuration.png": "a5761e1b4c0ec634adf9e8494c72dfaf3fda1eb9e1935602e9af169fd94fbdf7",
+    "editor-session-expired.png": "60d216ffd2b48fc4b36d19d9733df800b9462aa491c0b06e2292430e977157ef"
   },
   "limitations": [
     "Official Linux VS Code Server in Chromium, not the Windows desktop Remote SSH client.",
-    "Configured SSH execution target is synthetic; no real SSH probe or remote command was dispatched."
+    "Configured SSH target is synthetic; no real SSH probe or remote command was dispatched.",
+    "Credential expiry uses deletion of the synthetic fixture identity; coordinator HTTP authentication and native RPC are real."
   ],
   "logs": {
-    "successful": "workbench-final/probe.log"
+    "successful": "workbench-session-2/probe.log",
+    "initialProbeNavigationError": "workbench-session/probe.log"
   }
 }

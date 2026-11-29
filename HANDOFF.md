@@ -1,9 +1,9 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento più recente: server/workspace, 29 novembre 2026 alle 23:04.**
+**Aggiornamento più recente: server/workspace, 29 novembre 2026 alle 23:16.**
 [Percorso utente, identità installata e prove](docs/ROLLOUT-WORKSPACE-SSH.md):
-666 test, 49 scenari Chromium, 14 nel VS Code reale e 10 sul sito pubblico.
-Runtime `86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb`.
+672 test, 50 scenari Chromium, 15 nel VS Code reale e 10 sul sito pubblico.
+Runtime `1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c`.
 Configurazione accessibile anche senza Git; contesto editor distinto dall’esecuzione.
 Le sezioni seguenti conservano il collaudo iniziale RC6 precedente a questo incremento.
 

@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "startedAt": "2026-11-29T22:03:47.209Z",
-  "finishedAt": "2026-11-29T22:04:19.364Z",
+  "startedAt": "2026-11-29T22:14:14.758Z",
+  "finishedAt": "2026-11-29T22:14:47.073Z",
   "runtime": "v24.18.0",
   "chromiumVersion": "158.0.8127.0",
   "environment": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
   "ok": true,
   "assets": {
-    "app.js": "d9408c2089713622e4953d4b0f810d7274286cf10f2867f9a546d15935a916bb",
+    "app.js": "606b740a451b289512305bcac20010734174d2689ce4177a8272c4f2add18efa",
     "style.css": "adbabe62c94fa673b93f2595606c6810bc1a630bdb657ae60f30a88f74de6f1b",
-    "index.html": "2fe754caeec7cca1cf518a42a4ea80bb0d0778309e31dc3d962895208293f077"
+    "index.html": "a5f299fa866de6d68a2150ac72248cbe229ea21960f769baeffaa908caaa4085"
   },
   "modelCalls": 0,
   "checks": [
     {
       "name": "login-and-private-project",
       "ok": true,
-      "durationMs": 25,
+      "durationMs": 26,
       "details": {
         "role": "operator",
         "otherOperatorCannotReadConversation": true,
@@ -26,7 +26,7 @@
     {
       "name": "server-workspace-it-320",
       "ok": true,
-      "durationMs": 291,
+      "durationMs": 285,
       "details": {
         "language": "it",
         "width": 320,
@@ -45,7 +45,7 @@
     {
       "name": "server-workspace-it-480",
       "ok": true,
-      "durationMs": 286,
+      "durationMs": 287,
       "details": {
         "language": "it",
         "width": 480,
@@ -64,7 +64,7 @@
     {
       "name": "server-workspace-it-1440",
       "ok": true,
-      "durationMs": 348,
+      "durationMs": 366,
       "details": {
         "language": "it",
         "width": 1440,
@@ -83,7 +83,7 @@
     {
       "name": "server-workspace-en-320",
       "ok": true,
-      "durationMs": 328,
+      "durationMs": 344,
       "details": {
         "language": "en",
         "width": 320,
@@ -102,7 +102,7 @@
     {
       "name": "server-workspace-en-480",
       "ok": true,
-      "durationMs": 290,
+      "durationMs": 288,
       "details": {
         "language": "en",
         "width": 480,
@@ -121,7 +121,7 @@
     {
       "name": "server-workspace-en-1440",
       "ok": true,
-      "durationMs": 347,
+      "durationMs": 350,
       "details": {
         "language": "en",
         "width": 1440,
@@ -152,7 +152,7 @@
     {
       "name": "stream-preserves-earlier-reading-and-focus",
       "ok": true,
-      "durationMs": 373,
+      "durationMs": 371,
       "details": {
         "deltaEvents": 20,
         "earlierTurnKeptMounted": true,
@@ -179,7 +179,7 @@
     {
       "name": "chat-1366-light",
       "ok": true,
-      "durationMs": 150,
+      "durationMs": 134,
       "details": {
         "width": 1366,
         "height": 900,
@@ -194,7 +194,7 @@
     {
       "name": "picker-routing-1366",
       "ok": true,
-      "durationMs": 285,
+      "durationMs": 276,
       "details": {
         "fixedAccountExplicit": true,
         "authorizedPoolExplicit": true,
@@ -205,7 +205,7 @@
     {
       "name": "wizard-1366-keyboard-and-presets",
       "ok": true,
-      "durationMs": 266,
+      "durationMs": 272,
       "details": {
         "width": 1366,
         "height": 900,
@@ -228,7 +228,7 @@
     {
       "name": "readiness-1366",
       "ok": true,
-      "durationMs": 230,
+      "durationMs": 231,
       "details": {
         "width": 1366,
         "height": 900,
@@ -251,7 +251,7 @@
     {
       "name": "catalog-agents-workspace-guide-1366",
       "ok": true,
-      "durationMs": 535,
+      "durationMs": 538,
       "details": {
         "visibleRoles": 4,
         "searchableCatalog": true,
@@ -261,7 +261,7 @@
     {
       "name": "ssh-and-project-surfaces-1366",
       "ok": true,
-      "durationMs": 636,
+      "durationMs": 633,
       "details": {
         "views": 4,
         "targetSelectedBeforeSave": true
@@ -270,7 +270,7 @@
     {
       "name": "infrastructure-1366",
       "ok": true,
-      "durationMs": 126,
+      "durationMs": 129,
       "details": {
         "width": 1366,
         "height": 900,
@@ -300,7 +300,7 @@
     {
       "name": "chat-390-light",
       "ok": true,
-      "durationMs": 164,
+      "durationMs": 166,
       "details": {
         "width": 390,
         "height": 844,
@@ -315,7 +315,7 @@
     {
       "name": "picker-routing-390",
       "ok": true,
-      "durationMs": 199,
+      "durationMs": 198,
       "details": {
         "fixedAccountExplicit": true,
         "authorizedPoolExplicit": true,
@@ -326,7 +326,7 @@
     {
       "name": "wizard-390-keyboard-and-presets",
       "ok": true,
-      "durationMs": 280,
+      "durationMs": 298,
       "details": {
         "width": 390,
         "height": 844,
@@ -349,7 +349,7 @@
     {
       "name": "readiness-390",
       "ok": true,
-      "durationMs": 226,
+      "durationMs": 224,
       "details": {
         "width": 390,
         "height": 844,
@@ -372,7 +372,7 @@
     {
       "name": "catalog-agents-workspace-guide-390",
       "ok": true,
-      "durationMs": 607,
+      "durationMs": 610,
       "details": {
         "visibleRoles": 4,
         "searchableCatalog": true,
@@ -382,7 +382,7 @@
     {
       "name": "ssh-and-project-surfaces-390",
       "ok": true,
-      "durationMs": 753,
+      "durationMs": 733,
       "details": {
         "views": 4,
         "targetSelectedBeforeSave": true
@@ -391,7 +391,7 @@
     {
       "name": "infrastructure-390",
       "ok": true,
-      "durationMs": 146,
+      "durationMs": 147,
       "details": {
         "width": 390,
         "height": 844,
@@ -491,7 +491,7 @@
     {
       "name": "chat-320-dark",
       "ok": true,
-      "durationMs": 3614,
+      "durationMs": 3598,
       "details": {
         "width": 320,
         "height": 844,
@@ -506,7 +506,7 @@
     {
       "name": "chat-320-light",
       "ok": true,
-      "durationMs": 203,
+      "durationMs": 181,
       "details": {
         "width": 320,
         "height": 844,
@@ -521,7 +521,7 @@
     {
       "name": "picker-routing-320",
       "ok": true,
-      "durationMs": 197,
+      "durationMs": 185,
       "details": {
         "fixedAccountExplicit": true,
         "authorizedPoolExplicit": true,
@@ -532,7 +532,7 @@
     {
       "name": "wizard-320-keyboard-and-presets",
       "ok": true,
-      "durationMs": 299,
+      "durationMs": 295,
       "details": {
         "width": 320,
         "height": 844,
@@ -555,7 +555,7 @@
     {
       "name": "readiness-320",
       "ok": true,
-      "durationMs": 239,
+      "durationMs": 226,
       "details": {
         "width": 320,
         "height": 844,
@@ -578,7 +578,7 @@
     {
       "name": "catalog-agents-workspace-guide-320",
       "ok": true,
-      "durationMs": 638,
+      "durationMs": 608,
       "details": {
         "visibleRoles": 4,
         "searchableCatalog": true,
@@ -588,7 +588,7 @@
     {
       "name": "ssh-and-project-surfaces-320",
       "ok": true,
-      "durationMs": 742,
+      "durationMs": 734,
       "details": {
         "views": 4,
         "targetSelectedBeforeSave": true
@@ -597,7 +597,7 @@
     {
       "name": "infrastructure-320",
       "ok": true,
-      "durationMs": 159,
+      "durationMs": 151,
       "details": {
         "width": 320,
         "height": 844,
@@ -697,7 +697,7 @@
     {
       "name": "chat-480-dark",
       "ok": true,
-      "durationMs": 3584,
+      "durationMs": 3611,
       "details": {
         "width": 480,
         "height": 844,
@@ -712,7 +712,7 @@
     {
       "name": "chat-480-light",
       "ok": true,
-      "durationMs": 165,
+      "durationMs": 157,
       "details": {
         "width": 480,
         "height": 844,
@@ -727,7 +727,7 @@
     {
       "name": "picker-routing-480",
       "ok": true,
-      "durationMs": 199,
+      "durationMs": 197,
       "details": {
         "fixedAccountExplicit": true,
         "authorizedPoolExplicit": true,
@@ -738,7 +738,7 @@
     {
       "name": "wizard-480-keyboard-and-presets",
       "ok": true,
-      "durationMs": 298,
+      "durationMs": 296,
       "details": {
         "width": 480,
         "height": 844,
@@ -761,7 +761,7 @@
     {
       "name": "readiness-480",
       "ok": true,
-      "durationMs": 226,
+      "durationMs": 227,
       "details": {
         "width": 480,
         "height": 844,
@@ -794,7 +794,7 @@
     {
       "name": "ssh-and-project-surfaces-480",
       "ok": true,
-      "durationMs": 734,
+      "durationMs": 751,
       "details": {
         "views": 4,
         "targetSelectedBeforeSave": true
@@ -803,7 +803,7 @@
     {
       "name": "infrastructure-480",
       "ok": true,
-      "durationMs": 150,
+      "durationMs": 147,
       "details": {
         "width": 480,
         "height": 844,
@@ -896,7 +896,7 @@
     {
       "name": "cluster-network-reading-survives-live-telemetry",
       "ok": true,
-      "durationMs": 169,
+      "durationMs": 170,
       "details": {
         "expandedNetworkPreserved": true,
         "keyboardFocusOnScrollableTable": true
@@ -905,7 +905,7 @@
     {
       "name": "reduced-motion-overrides-animation-preference",
       "ok": true,
-      "durationMs": 3885,
+      "durationMs": 3867,
       "details": {
         "reducedMotion": true,
         "runningAnimations": 0
@@ -914,7 +914,7 @@
     {
       "name": "history-pagination-and-delivery-dossier",
       "ok": true,
-      "durationMs": 857,
+      "durationMs": 861,
       "details": {
         "oldestRunReached": true,
         "historyRows": 206,
@@ -925,7 +925,7 @@
     {
       "name": "server-persisted-draft-across-browser-tabs",
       "ok": true,
-      "durationMs": 704,
+      "durationMs": 703,
       "details": {
         "sameUser": true,
         "canonicalServerDraft": true,
@@ -935,7 +935,7 @@
     {
       "name": "expanded-chat-survives-canonical-append",
       "ok": true,
-      "durationMs": 435,
+      "durationMs": 450,
       "details": {
         "messages": 121,
         "displayed": 81,
@@ -946,7 +946,7 @@
     {
       "name": "upload-stays-with-originating-rc-during-navigation",
       "ok": true,
-      "durationMs": 117,
+      "durationMs": 106,
       "details": {
         "originalDraftRetainedAttachment": true,
         "nextRcAttachmentCount": 0,
@@ -956,7 +956,7 @@
     {
       "name": "rc6-history-tooltip-menu-and-account-actions",
       "ok": true,
-      "durationMs": 677,
+      "durationMs": 690,
       "details": {
         "tooltipDoesNotCoverMenu": true,
         "pointerEvents": "none",
@@ -970,7 +970,7 @@
     {
       "name": "rc6-large-team-inspector-and-zoom",
       "ok": true,
-      "durationMs": 1376,
+      "durationMs": 1354,
       "details": {
         "logicalTasks": 128,
         "maxMountedCards": 24,
@@ -993,6 +993,19 @@
           },
           "nativeBrowserZoom": false
         }
+      }
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "ok": true,
+      "durationMs": 223,
+      "details": {
+        "width": 480,
+        "logoutHttpStatus": 200,
+        "loginVisible": true,
+        "privateMetadataCleared": true,
+        "executionCacheCleared": true,
+        "modelCalls": 0
       }
     }
   ],
@@ -2474,6 +2487,25 @@
       "theme": "light",
       "motion": "off",
       "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-logout-480",
+      "width": 480,
+      "height": 900,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 468,
+          "top": 230.40625,
+          "bottom": 669.59375,
+          "height": 900
+        }
+      ],
       "offenders": []
     }
   ],

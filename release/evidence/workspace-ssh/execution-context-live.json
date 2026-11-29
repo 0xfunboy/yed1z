@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T22:05:46.393Z",
+  "at": "2026-11-29T22:17:06.731Z",
   "status": 200,
   "cacheControl": "no-store",
   "projectId": "redacted-project",
@@ -19,13 +19,13 @@
     "relativeDirectory": "yed1z-workspaces",
     "inspection": {
       "targetId": "cuda-node",
-      "checkedAt": "2026-11-29T22:05:46.362Z",
-      "durationMs": 298
+      "checkedAt": "2026-11-29T22:17:06.696Z",
+      "durationMs": 285
     }
   },
   "probe": {
     "targetId": "cuda-node",
-    "checkedAt": "2026-11-29T22:05:46.362Z",
-    "durationMs": 298
+    "checkedAt": "2026-11-29T22:17:06.696Z",
+    "durationMs": 285
   }
 }
