@@ -17,6 +17,7 @@ import { defaultConfig, type Config } from '../src/config.ts';
 import { id, now } from '../src/util.ts';
 import type { Account, Approval, Conversation, Evidence, Memory, ModelRoute, Project, Run, User } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
+import { topics } from '../web/manual-topics.ts';
 
 const signal=()=>new AbortController().signal;
 const execFileAsync = promisify(execFile);
@@ -177,6 +178,27 @@ test('HTTP object ownership, operator roles and static allowlist stay enforced',
   assert.equal((await f.api('/api/projects',{token:f.viewer.token,body:{name:'denied'}})).status,403);assert.equal((await f.api('/api/bootstrap',{token:f.viewer.token})).status,200);
   const control=await fetch(f.url+'/control');assert.equal(control.status,200);assert.match(control.headers.get('content-security-policy')??'',/script-src 'self'/);assert.equal((await fetch(f.url+'/state/master.key')).status,404);
 });
+test('every illustrated manual chapter serves its real packaged image over HTTP without exposing unlisted files', async t => {
+  const f = await fixture(t);
+  const images = new Set(topics.map(topic => topic.image).filter((value): value is NonNullable<typeof value> => !!value));
+  for (const image of images) {
+    const extension = image.endsWith('-rc6') ? 'png' : 'webp';
+    const filename = `guide-${image}.${extension}`;
+    const expected = await readFile(new URL('../web/manual-images/' + filename, import.meta.url));
+    await writeFile(path.join(f.app.staticDir, filename), expected);
+    const response = await fetch(f.url + '/assets/' + filename);
+    assert.equal(response.status, 200, filename);
+    assert.equal(response.headers.get('content-type'), 'image/' + extension, filename);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected, filename);
+    const head = await fetch(f.url + '/assets/' + filename, { method: 'HEAD' });
+    assert.equal(head.status, 200); assert.equal((await head.arrayBuffer()).byteLength, 0);
+  }
+  await writeFile(path.join(f.app.staticDir, 'guide-private.png'), 'Not an approved public asset');
+  assert.equal((await fetch(f.url + '/assets/guide-private.png')).status, 404);
+  assert.equal((await fetch(f.url + '/assets/guide-%2e%2e%2fmaster.key.png')).status, 404);
+});
+
 test('untrusted member cannot enter mission or native-CLI execution even with a project membership',async t=>{
   const f=await fixture(t),conversation=f.conversation(f.bob.user);
   const mission=await f.api(`/api/conversations/${conversation.id}/messages`,{token:f.bob.token,body:{text:'Build it',routeId:f.routes.planner.id,mode:'mission',permissions:{write:true,commands:true}}});assert.equal(mission.status,403);
