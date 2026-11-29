@@ -100,6 +100,9 @@ child.stderr.pipe(process.stderr);child.on('close',code=>process.exit(lost?1:cod
   await app.orchestrator.assertWorkspaceWritable({...project,id:'disjoint',workspace:'two'});
   assert.equal((await api('GET',url)).data.checkout.head,fourth,'inspection is allowed during quarantine');
   assert.equal((await sync('reconcile',second.id,{operationId:receipt.id,note:'Observed exact commit and node receipt.'})).data.code,'GIT_EXECUTOR');
+  // A new controller generation can reconcile the old receipt, while the old
+  // controller must remain fenced rather than requiring a generation rollback.
+  target.runnerGeneration=2;app.config.targets[0]!.runnerGeneration=2;await writeFile(nodeConfig,JSON.stringify({targets:[target]}));
   const reconciled=await sync('reconcile',second.id,{operationId:receipt.id,executorStopped:true,note:'Observed exact commit and stopped runner in the node journal.'});
   assert.equal(reconciled.status,200,JSON.stringify(reconciled.data));await app.orchestrator.assertWorkspaceWritable(project);
   // Revocation after approval cannot write, and the runner holds the resource
@@ -135,6 +138,7 @@ child.stderr.pipe(process.stderr);child.on('close',code=>process.exit(lost?1:cod
   assert.equal((await executeRemote({target,workspace:'two',operation:{kind:'write',path:'allowed.md',content:'disjoint'},signal:AbortSignal.timeout(10000),approve:async()=>true})).ok,true);
   await executeRemote({target,workspace:'one',operation:{kind:'reconcile_receipt',operationId:'git-interrupted',executorStopped:true,actorId:alice.user.id,outcome:'applied',note:'The expected commit is present and the recorded runner and Git process groups have stopped.'},signal:AbortSignal.timeout(10000),approve:async()=>false});
   assert.equal((await executeRemote({target,workspace:'one',operation:{kind:'write',path:'after-reconciliation.md',content:'unblocked'},signal:AbortSignal.timeout(10000),approve:async()=>true})).ok,true);
+  await assert.rejects(executeRemote({target:{...target,runnerGeneration:1},workspace:'one',operation:{kind:'snapshot'},signal:AbortSignal.timeout(10000),approve:async()=>false}),/generation differs/);
   await assert.rejects(inspectRemoteGit({...target,resourceMachineId:'wrong-machine'},'one',[origin],AbortSignal.timeout(10000)),{code:'GIT_MAPPING'});
 });
 

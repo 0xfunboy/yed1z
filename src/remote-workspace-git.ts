@@ -57,7 +57,7 @@ export async function syncRemoteGit(context: RemoteSyncContext) {
     const old = action === 'reconcile' ? store.own<GitSyncReceipt>(user,'git-operation',str(b.operationId,'Operazione')) : undefined;
     if (old) {
       assert(old.projectId === project.id && old.profileId === profileId && old.status === 'uncertain' && !active.has(old.id) && old.remote?.targetId === target.id &&
-        old.remote.generation === (target.runnerGeneration ?? 1) && equalResource(old.resource,resource),409,'GIT_STATE','Ripristina il target e la ricevuta originali prima di riconciliare.');
+        old.remote.generation <= (target.runnerGeneration ?? 1) && equalResource(old.resource,resource),409,'GIT_STATE','Ripristina il target e la ricevuta originali prima di riconciliare.');
     } else assert(clone ? c.state === 'empty' : c.state === 'repository' && c.branch && c.head && c.repository,409,'GIT_CHECKOUT','Serve un repository Git valido, oppure una cartella vuota per clonare.');
     const repository = endpoint(old?.repository ?? (clone ? str(b.repository,'Repository',1200) : c.repository!),origins);
     const branch = validBranch(old?.branch ?? (clone ? b.branch : c.branch));
