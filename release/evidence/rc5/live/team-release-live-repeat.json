@@ -1,0 +1,162 @@
+{
+  "startedAt": "2026-11-29T16:37:44.776Z",
+  "finishedAt": "2026-11-29T16:40:10.055Z",
+  "scope": "Disposable coordinator state, physical local host, configured authenticated gateway model, disposable HTTP target, 2 real operator identities and 1 viewer.",
+  "model": "qwen38-uncensored-gufo",
+  "node": "v24.18.0",
+  "ok": true,
+  "proofs": [
+    {
+      "step": "simple chat",
+      "at": "2026-11-29T16:37:54.229Z",
+      "data": {
+        "runId": "run_a20a14bfb20f4853b1b9f01fb84865d7",
+        "calls": 1
+      }
+    },
+    {
+      "step": "mission RC A",
+      "at": "2026-11-29T16:38:56.186Z",
+      "data": {
+        "id": "run_663da4008d734695a5dad6871c9fdba6",
+        "status": "awaiting_release",
+        "calls": 8,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "succeeded"
+          }
+        ]
+      }
+    },
+    {
+      "step": "candidate RC A",
+      "at": "2026-11-29T16:38:56.205Z",
+      "data": {
+        "runId": "run_663da4008d734695a5dad6871c9fdba6",
+        "billDigest": "9038a328bc715b2787ef8c4dcbd855c0615452f0b53f2cc81977e17d0872dc21",
+        "repo": "3a7bc1ee429c2f4ff177173d8fe819b7f9b4220a1a449d8cf98166681392afac",
+        "base": "480f9aff7284f30283881970957e540942f0562a",
+        "commit": "b34c9bb611de37b0e552b3a4161f1bba2640d70d",
+        "artifact": "4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698",
+        "moduleObject": "25f14fe8a1f59844cb951424af7363e7277ce319",
+        "reviewReadIds": [
+          "ev_aa40ff2abddb48278e293765f600b6e8"
+        ],
+        "integration": [
+          {
+            "recipeId": "integration",
+            "evidenceId": "ev_10729bd1a48c4e0db64874fad1d3cd85"
+          }
+        ],
+        "diffId": "art_190e4199bfd54c5e9fa668c04eba17fe",
+        "promotedRef": "refs/heads/yed1z/run_663da4008d734695a5dad6871c9fdba6-b34c9bb611de"
+      }
+    },
+    {
+      "step": "viewer and pending integration",
+      "at": "2026-11-29T16:38:56.212Z",
+      "data": {
+        "viewerRead": true,
+        "viewerPublishStatus": 403
+      }
+    },
+    {
+      "step": "deploy A",
+      "at": "2026-11-29T16:38:56.299Z",
+      "data": {
+        "runId": "run_663da4008d734695a5dad6871c9fdba6",
+        "reportedDigest": "4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698"
+      }
+    },
+    {
+      "step": "mission RC B",
+      "at": "2026-11-29T16:40:09.924Z",
+      "data": {
+        "id": "run_5bdb1a1fe90e4a32a890f75849c0fe54",
+        "status": "awaiting_release",
+        "calls": 9,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "succeeded"
+          }
+        ]
+      }
+    },
+    {
+      "step": "candidate RC B",
+      "at": "2026-11-29T16:40:09.940Z",
+      "data": {
+        "runId": "run_5bdb1a1fe90e4a32a890f75849c0fe54",
+        "billDigest": "d4310b57fcdd7430a6dd02773cef289a47fc61063774eb2c5cc9b09947a026a5",
+        "repo": "0080d0e60920b1bf8e33a9fd1721fde1c7290c6abf76491a28b2663ff8509b26",
+        "base": "5469de510c049439b4f387f55d5f3da6aa9724d1",
+        "commit": "0c3bd07a6fc50d549ba9dd79ce941ad5d7d45f0d",
+        "artifact": "f37a30935944677cfd73f65f36affd334c4dce953846984925dcd7ac685e8fac",
+        "moduleObject": "25f14fe8a1f59844cb951424af7363e7277ce319",
+        "reviewReadIds": [
+          "ev_750fbf4674484658be1bb6eec4ad4d88"
+        ],
+        "integration": [
+          {
+            "recipeId": "integration",
+            "evidenceId": "ev_20c62b16f85d40eea000137d2e2ed371"
+          }
+        ],
+        "diffId": "art_129be436048543309698573be50a197a",
+        "promotedRef": "refs/heads/yed1z/run_5bdb1a1fe90e4a32a890f75849c0fe54-0c3bd07a6fc5"
+      }
+    },
+    {
+      "step": "second candidate",
+      "at": "2026-11-29T16:40:09.943Z",
+      "data": {
+        "independentTests": true
+      }
+    },
+    {
+      "step": "wrong installed bytes and rollback",
+      "at": "2026-11-29T16:40:10.054Z",
+      "data": {
+        "runId": "run_5bdb1a1fe90e4a32a890f75849c0fe54",
+        "status": "failed",
+        "attempted": "f37a30935944677cfd73f65f36affd334c4dce953846984925dcd7ac685e8fac",
+        "restored": "4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698",
+        "healthStatus": 200
+      }
+    }
+  ]
+}

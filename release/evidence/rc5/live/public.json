@@ -1,0 +1,85 @@
+{
+  "at": "2026-11-29T17:34:04+0100",
+  "publicRoutes": {
+    "yed1z.ai": {
+      "version": "1.0.0-rc.5",
+      "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd"
+    },
+    "inference.yed1z.ai": {
+      "version": "1.0.0-rc.5",
+      "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd"
+    },
+    "/": {
+      "sha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd",
+      "bytes": 38876
+    },
+    "/control": {
+      "sha256": "8c0b4abc2e6d087a579c14fb7b3efc81df7a44d6ca0ebf9daafc71f077b25465",
+      "bytes": 705
+    },
+    "/downloads/chatLanguageModels.json": {
+      "sha256": "a9ead5e1d0de285567dafbc0e83d38cc838d869cf02cec142f6707aa7dc94a99",
+      "bytes": 2717
+    },
+    "/assets/app.js": {
+      "sha256": "db7b29142e1d34c29894c771f80f25f68062cfdad61fc0398eff9a1ad231e75a",
+      "bytes": 699232
+    },
+    "/static/app.js": {
+      "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710",
+      "bytes": 40813
+    }
+  },
+  "authenticatedCatalogRows": 37,
+  "workspaceDedicated": true,
+  "publicGeneration": [
+    {
+      "model": "qwen38-uncensored-gufo",
+      "contentBytes": 8,
+      "modelReported": "qwen38-uncensored-gufo",
+      "expectedMarker": true,
+      "seconds": 6.87,
+      "usage": {
+        "prompt_tokens": 66,
+        "completion_tokens": 281,
+        "total_tokens": 347,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish": "stop"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "contentBytes": 8,
+      "modelReported": "glm-5.3-flash",
+      "expectedMarker": true,
+      "seconds": 6.496,
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 169,
+        "total_tokens": 195,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish": "stop"
+    },
+    {
+      "model": "glm-5.3-flash-abliterated",
+      "contentBytes": 8,
+      "modelReported": "glm-5.3-flash-abliterated",
+      "expectedMarker": true,
+      "seconds": 4.333,
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 123,
+        "total_tokens": 149,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish": "stop"
+    }
+  ]
+}

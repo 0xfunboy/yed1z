@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "at": "2026-11-29T16:33:00.257307+00:00",
+  "scope": "RC5 SSH runner staging and live isolated canary on production nodes; coordinator configuration unchanged by this task",
+  "sourceCommit": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
+  "nodeBridge": "Existing bridge bytes already equal RC5; retained without restart",
+  "targets": [
+    {
+      "node": "strix02",
+      "at": "2026-11-29T16:32:06.853Z",
+      "nodeVersion": "v24.18.0",
+      "remoteMachineId": "node:strix02",
+      "operationId": "rc5canary_e6bec75aecee448b95e6ac599c8335ee_interrupted",
+      "proofs": [
+        "protocol-v2",
+        "independent receipt via fresh SSH",
+        "real file contents",
+        "structured source patch through SSH with original SHA256",
+        "safe result replay and mismatched ID rejection",
+        "live executor blocks reconciliation",
+        "overlapping writer refused",
+        "disjoint workspace prepared",
+        "dedicated runner killed during pending approval",
+        "reconnect retains quarantine",
+        "file absence verified",
+        "explicit reconciliation before progress",
+        "wrong generation rejected before dispatch",
+        "UTF-8 BOM CRLF byte-exact digest through RPC",
+        "outside hardlink read rejected",
+        "outside hardlink search omits content",
+        "invalid UTF-8 read rejected",
+        "authority rechecked before approved write",
+        "revoked write absent and old executor confirmed stopped"
+      ]
+    },
+    {
+      "node": "cuda-node",
+      "at": "2026-11-29T16:32:12.850Z",
+      "nodeVersion": "v24.18.0",
+      "remoteMachineId": "node:aireward",
+      "operationId": "rc5canary_540d4219cb6e46e2bc49078df83f30ab_interrupted",
+      "proofs": [
+        "protocol-v2",
+        "independent receipt via fresh SSH",
+        "real file contents",
+        "structured source patch through SSH with original SHA256",
+        "safe result replay and mismatched ID rejection",
+        "live executor blocks reconciliation",
+        "overlapping writer refused",
+        "disjoint workspace prepared",
+        "dedicated runner killed during pending approval",
+        "reconnect retains quarantine",
+        "file absence verified",
+        "explicit reconciliation before progress",
+        "wrong generation rejected before dispatch",
+        "UTF-8 BOM CRLF byte-exact digest through RPC",
+        "outside hardlink read rejected",
+        "outside hardlink search omits content",
+        "invalid UTF-8 read rejected",
+        "authority rechecked before approved write",
+        "revoked write absent and old executor confirmed stopped"
+      ]
+    }
+  ],
+  "preservation": [
+    {
+      "targetId": "strix02",
+      "preservedExistingReceipts": 21,
+      "stateCounts": {
+        "reconciled": 6,
+        "succeeded": 23
+      },
+      "generation": 1,
+      "configByteIdentical": true,
+      "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
+      "journalPathPreserved": true,
+      "temporaryWorkspacesRemoved": true
+    },
+    {
+      "targetId": "cuda-node",
+      "preservedExistingReceipts": 17,
+      "stateCounts": {
+        "reconciled": 5,
+        "succeeded": 20
+      },
+      "generation": 1,
+      "configByteIdentical": true,
+      "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
+      "journalPathPreserved": true,
+      "temporaryWorkspacesRemoved": true
+    }
+  ],
+  "notTested": [
+    "Production project mutations",
+    "GPU or inference model switch",
+    "Arbitrary external bypass exclusion",
+    "Coordinator cutover; handled separately"
+  ],
+  "rollback": "Revert only remoteRunner and remoteConfig to original immutable RC4 paths. Preserve current runner journals and generation; never restore old receipts over newer activity."
+}

@@ -1,0 +1,129 @@
+{
+  "startedAt": "2026-11-29T16:34:07.928Z",
+  "finishedAt": "2026-11-29T16:37:14.069Z",
+  "scope": "Disposable coordinator state, physical local host, configured authenticated gateway model, disposable HTTP target, 2 real operator identities and 1 viewer.",
+  "model": "qwen38-uncensored-gufo",
+  "node": "v24.18.0",
+  "ok": false,
+  "proofs": [
+    {
+      "step": "simple chat",
+      "at": "2026-11-29T16:34:13.808Z",
+      "data": {
+        "runId": "run_a2816a100fc8420795c0a81d07661a2a",
+        "calls": 1
+      }
+    },
+    {
+      "step": "mission RC A",
+      "at": "2026-11-29T16:35:07.265Z",
+      "data": {
+        "id": "run_ace5d679ac404fcdb26f3583953367c9",
+        "status": "awaiting_release",
+        "calls": 9,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "succeeded"
+          }
+        ]
+      }
+    },
+    {
+      "step": "candidate RC A",
+      "at": "2026-11-29T16:35:07.285Z",
+      "data": {
+        "runId": "run_ace5d679ac404fcdb26f3583953367c9",
+        "billDigest": "e99aff556fac339dba29c72a16385d10f494f0ac3eedf4622fac134adbe131da",
+        "repo": "b855e2d8031ed09912783dcad1712851be53b86e90b556201a58d738640b72c0",
+        "base": "67d294d208145018b95862ae6d9060fd712e5a29",
+        "commit": "ab8135a43fd889126a60ec4d3a806ad9c73e22dd",
+        "artifact": "4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698",
+        "moduleObject": "25f14fe8a1f59844cb951424af7363e7277ce319",
+        "reviewReadIds": [
+          "ev_ee06906c3a2849de95c9652b21d76658"
+        ],
+        "integration": [
+          {
+            "recipeId": "integration",
+            "evidenceId": "ev_ac11399aae7c496fb0f006407f7f75e2"
+          }
+        ],
+        "diffId": "art_fb10714aa14542e0ab4d98c5da273cbc",
+        "promotedRef": "refs/heads/yed1z/run_ace5d679ac404fcdb26f3583953367c9-ab8135a43fd8"
+      }
+    },
+    {
+      "step": "viewer and pending integration",
+      "at": "2026-11-29T16:35:07.292Z",
+      "data": {
+        "viewerRead": true,
+        "viewerPublishStatus": 403
+      }
+    },
+    {
+      "step": "deploy A",
+      "at": "2026-11-29T16:35:07.379Z",
+      "data": {
+        "runId": "run_ace5d679ac404fcdb26f3583953367c9",
+        "reportedDigest": "4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698"
+      }
+    },
+    {
+      "step": "mission RC B",
+      "at": "2026-11-29T16:37:14.068Z",
+      "data": {
+        "id": "run_8b511a0e1b1f4686995b1f403522d6c7",
+        "status": "failed",
+        "calls": 12,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "primary",
+            "status": "failed"
+          }
+        ],
+        "errorClass": "4230b8a545ac8892d1b4fc6a432becf8a0977902d4781dcfbf9912c272979138"
+      }
+    },
+    {
+      "step": "failed",
+      "at": "2026-11-29T16:37:14.068Z",
+      "data": {
+        "phase": "second candidate",
+        "error": "Mission failed: Task del piano non valido."
+      }
+    }
+  ]
+}

@@ -1,0 +1,404 @@
+{
+  "schema": 1,
+  "version": "1.0.0-rc.5",
+  "sourceCommit": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "startedAt": "2026-11-29T16:35:46.712Z",
+  "finishedAt": "2026-11-29T16:35:57.902Z",
+  "environment": "Real Chromium 158, live coordinator 127.0.0.1:8081, owner UI; all non-GET/HEAD API requests intercepted and denied; no account discovery, inference, deletion or credential change dispatched by this audit",
+  "publicGuest": {
+    "rootHttp": 200,
+    "healthHttp": 200,
+    "version": "1.0.0-rc.5",
+    "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+    "observedAt": "2026-11-29T16:44:29.533Z",
+    "pageErrors": 0,
+    "phase": "after rollout; RC5 attested by public health and DOM sensor checks",
+    "hardwareReport": "hardware-browser-rc5.json"
+  },
+  "checks": {
+    "tooltipTextMatchesFullTitle": true,
+    "tooltipVisibleOnHover": true,
+    "tooltipVisibleOnKeyboardFocus": true,
+    "tooltipObstructsOptions": {
+      "reproduced": true,
+      "bounds": {
+        "options": {
+          "x": 177,
+          "y": 754.125,
+          "width": 32,
+          "height": 32
+        },
+        "tooltip": {
+          "x": 177,
+          "y": 744.375,
+          "width": 246.875,
+          "height": 34.234375
+        }
+      },
+      "escapeRestoresAccess": true
+    },
+    "conversationMenu": [
+      "share-handoff",
+      "rename",
+      "export",
+      "delete"
+    ],
+    "deleteExecuted": false,
+    "modelPicker": {
+      "choices": 17,
+      "hydrogenRows": 1,
+      "opusRows": 1,
+      "sonnetRows": 1,
+      "hydrogenAuthorizedAccounts": 4,
+      "opusAuthorizedAccounts": 3,
+      "sonnetAuthorizedAccounts": 3,
+      "tags": [
+        "SOTA",
+        "FAST",
+        "LOCAL",
+        "NSFW"
+      ],
+      "quotaUnknownClearlyLabelled": true,
+      "localAndRemoteDeploymentsDistinct": true
+    },
+    "connectionActionsOverflow": {
+      "name": "connection-clipped-controls",
+      "items": [
+        {
+          "text": "Accesso",
+          "chain": [
+            {
+              "tag": "BUTTON",
+              "class": "button small subtle",
+              "left": 1426.046875,
+              "right": 1516.3125,
+              "width": 90.265625,
+              "scrollWidth": 88,
+              "clientWidth": 88,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "card-actions",
+              "left": 1153.25,
+              "right": 1395,
+              "width": 241.75,
+              "scrollWidth": 363,
+              "clientWidth": 242,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "ARTICLE",
+              "class": "card connection-card",
+              "left": 1134.25,
+              "right": 1414,
+              "width": 279.75,
+              "scrollWidth": 381,
+              "clientWidth": 278,
+              "overflowX": "visible",
+              "display": "block",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "cards-grid",
+              "left": 250,
+              "right": 1414,
+              "width": 1164,
+              "scrollWidth": 1266,
+              "clientWidth": 1164,
+              "overflowX": "visible",
+              "display": "grid",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "SECTION",
+              "class": "page",
+              "left": 224,
+              "right": 1440,
+              "width": 1216,
+              "scrollWidth": 1292,
+              "clientWidth": 1216,
+              "overflowX": "auto",
+              "display": "block",
+              "flexWrap": "nowrap"
+            }
+          ]
+        },
+        {
+          "text": "Accesso",
+          "chain": [
+            {
+              "tag": "BUTTON",
+              "class": "button small subtle",
+              "left": 1426.046875,
+              "right": 1516.3125,
+              "width": 90.265625,
+              "scrollWidth": 88,
+              "clientWidth": 88,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "card-actions",
+              "left": 1153.25,
+              "right": 1395,
+              "width": 241.75,
+              "scrollWidth": 363,
+              "clientWidth": 242,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "ARTICLE",
+              "class": "card connection-card",
+              "left": 1134.25,
+              "right": 1414,
+              "width": 279.75,
+              "scrollWidth": 381,
+              "clientWidth": 278,
+              "overflowX": "visible",
+              "display": "block",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "cards-grid",
+              "left": 250,
+              "right": 1414,
+              "width": 1164,
+              "scrollWidth": 1266,
+              "clientWidth": 1164,
+              "overflowX": "visible",
+              "display": "grid",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "SECTION",
+              "class": "page",
+              "left": 224,
+              "right": 1440,
+              "width": 1216,
+              "scrollWidth": 1292,
+              "clientWidth": 1216,
+              "overflowX": "auto",
+              "display": "block",
+              "flexWrap": "nowrap"
+            }
+          ]
+        },
+        {
+          "text": "Accesso",
+          "chain": [
+            {
+              "tag": "BUTTON",
+              "class": "button small subtle",
+              "left": 1426.046875,
+              "right": 1516.3125,
+              "width": 90.265625,
+              "scrollWidth": 88,
+              "clientWidth": 88,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "card-actions",
+              "left": 1153.25,
+              "right": 1395,
+              "width": 241.75,
+              "scrollWidth": 363,
+              "clientWidth": 242,
+              "overflowX": "visible",
+              "display": "flex",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "ARTICLE",
+              "class": "card connection-card",
+              "left": 1134.25,
+              "right": 1414,
+              "width": 279.75,
+              "scrollWidth": 381,
+              "clientWidth": 278,
+              "overflowX": "visible",
+              "display": "block",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "DIV",
+              "class": "cards-grid",
+              "left": 250,
+              "right": 1414,
+              "width": 1164,
+              "scrollWidth": 1266,
+              "clientWidth": 1164,
+              "overflowX": "visible",
+              "display": "grid",
+              "flexWrap": "nowrap"
+            },
+            {
+              "tag": "SECTION",
+              "class": "page",
+              "left": 224,
+              "right": 1440,
+              "width": 1216,
+              "scrollWidth": 1292,
+              "clientWidth": 1216,
+              "overflowX": "auto",
+              "display": "block",
+              "flexWrap": "nowrap"
+            }
+          ]
+        }
+      ]
+    },
+    "manual": {
+      "topics": 31,
+      "checkedTopics": [
+        {
+          "topic": "api-account",
+          "images": 1,
+          "allImagesLoaded": true
+        },
+        {
+          "topic": "cli-account",
+          "images": 1,
+          "allImagesLoaded": true
+        },
+        {
+          "topic": "git-account",
+          "images": 1,
+          "allImagesLoaded": true
+        },
+        {
+          "topic": "git-sync",
+          "images": 1,
+          "allImagesLoaded": true
+        },
+        {
+          "topic": "ssh",
+          "images": 0,
+          "allImagesLoaded": true
+        },
+        {
+          "topic": "project",
+          "images": 1,
+          "allImagesLoaded": true
+        }
+      ]
+    },
+    "layouts": [
+      {
+        "name": "chat-width-480",
+        "viewport": 480,
+        "documentWidth": 480,
+        "dialogs": []
+      },
+      {
+        "name": "picker-width-480",
+        "viewport": 480,
+        "documentWidth": 480,
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 463,
+            "width": 446,
+            "height": 807.203125
+          }
+        ]
+      },
+      {
+        "name": "guide-width-480",
+        "viewport": 480,
+        "documentWidth": 480,
+        "dialogs": []
+      },
+      {
+        "name": "chat-width-320",
+        "viewport": 320,
+        "documentWidth": 320,
+        "dialogs": []
+      },
+      {
+        "name": "picker-width-320",
+        "viewport": 320,
+        "documentWidth": 320,
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 303,
+            "width": 286,
+            "height": 860
+          }
+        ]
+      },
+      {
+        "name": "guide-width-320",
+        "viewport": 320,
+        "documentWidth": 320,
+        "dialogs": []
+      },
+      {
+        "name": "chat-css-zoom-200",
+        "viewport": 1280,
+        "documentWidth": 1280,
+        "dialogs": []
+      }
+    ],
+    "javaScriptErrors": [],
+    "blockedWriteRequests": 4
+  },
+  "limits": [
+    "Off-canvas hidden navigation excluded from overflow findings.",
+    "CSS zoom 200% is an additional reflow probe, not certification of browser-native zoom or screen readers.",
+    "No physical mobile device or touch keyboard test.",
+    "Screenshots and full live UI text retained privately outside this JSON.",
+    "No production state mutation or model request by this product-audit script."
+  ],
+  "fixtures": {
+    "history250": {
+      "head": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+      "fixtureConversations": 300,
+      "uiMaximum": 250,
+      "returnedMetadata": 250,
+      "omittedMetadata": 50,
+      "knownIds": 300,
+      "nextCursor": false,
+      "uiIncrementAtCap": 250,
+      "loadMoreStillShown": true,
+      "hiddenConversationStillRetrievableById": true,
+      "limit251Http": 400,
+      "error": {
+        "error": "Dimensione della pagina non valida.",
+        "code": "CHAT_LIMIT"
+      }
+    },
+    "readinessIndependentCapabilities": {
+      "fixture": "HTTP API capability probe: chat succeeds; tools returns upstream400",
+      "head": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+      "chatProbeHttp": 200,
+      "toolProbeHttp": 502,
+      "before": {
+        "chat": "verified",
+        "tools": "unknown",
+        "capabilities": [
+          "chat"
+        ]
+      },
+      "after": {
+        "chat": "failed",
+        "tools": "failed",
+        "capabilities": []
+      }
+    }
+  }
+}

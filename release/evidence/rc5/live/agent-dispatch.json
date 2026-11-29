@@ -1,0 +1,38 @@
+{
+  "timestamp": "2026-11-29T16:33:25.608Z",
+  "sourceHead": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "node": "v24.18.0",
+  "result": "passed",
+  "results": [
+    {
+      "role": "researcher",
+      "configuredParallel": "default",
+      "runParallel": 3,
+      "taskCount": 8,
+      "maxObservedConcurrentTasks": 3,
+      "runStatus": "succeeded",
+      "mockCalls": 10,
+      "externalInferenceCalls": 0
+    },
+    {
+      "role": "researcher",
+      "configuredParallel": 6,
+      "runParallel": 6,
+      "taskCount": 8,
+      "maxObservedConcurrentTasks": 6,
+      "runStatus": "succeeded",
+      "mockCalls": 10,
+      "externalInferenceCalls": 0
+    },
+    {
+      "role": "coder",
+      "configuredParallel": 6,
+      "runParallel": 6,
+      "taskCount": 4,
+      "maxObservedConcurrentTasks": 1,
+      "runStatus": "succeeded",
+      "mockCalls": 6,
+      "externalInferenceCalls": 0
+    }
+  ]
+}

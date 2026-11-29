@@ -1,0 +1,91 @@
+{
+  "runtime": {
+    "ok": true,
+    "status": "healthy",
+    "version": "1.0.0-rc.5",
+    "active_model": "Qwen \u00b7 Dual Strix",
+    "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd"
+  },
+  "observedAt": "2026-11-29T17:33:58+0100",
+  "accounts": [
+    {
+      "provider": "antigravity",
+      "profile": "Account 2",
+      "before": "ready",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 0,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_816df929ba6c4dfe8b88d27dfbde813b",
+      "state": "succeeded",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 6.02,
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "antigravity",
+      "profile": "Account 3",
+      "before": "ready",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 0,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_80b64e0595544c4abe83697d2d3b9533",
+      "state": "succeeded",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 5.02,
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "antigravity",
+      "profile": "Principale",
+      "before": "ready",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 1,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_2e366749ed7f4496abb59c16bb576125",
+      "state": "succeeded",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 5.03,
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "codex",
+      "profile": "Principale",
+      "before": "ready",
+      "catalogHttp": 200,
+      "models": 4,
+      "warnings": 0,
+      "hydrogenInCatalog": false,
+      "model": "gpt-5.6-sol",
+      "run": "run_50c37abad7ee4c5597f600e51dbbec7c",
+      "state": "succeeded",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 4.02,
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "gemrouter-inference",
+      "profile": "Principale",
+      "before": "ready",
+      "catalogHttp": 200,
+      "models": 4,
+      "warnings": 0,
+      "hydrogenInCatalog": true
+    },
+    {
+      "provider": "codex",
+      "profile": "Codex SN",
+      "before": "unknown",
+      "catalog": "profile has no previously authenticated identity; interactive sign-in pending"
+    }
+  ]
+}

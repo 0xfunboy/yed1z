@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-29T17:33:13+0100",
+  "service": "yed1z-control-room.service",
+  "version": "1.0.0-rc.5",
+  "previousVersion": "1.0.0-rc.4",
+  "previousArtifact": "f7cd985ba294cf3945e1ac381870c12e3b43cd44c2379fc7fbc80082fbf77b05",
+  "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "canonicalRecordsPreserved": 141,
+  "accounts": 13,
+  "projects": 2,
+  "conversations": 3,
+  "generationCalls": 0,
+  "nodeRuntime": "v24.18.0",
+  "sourceCommit": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca"
+}

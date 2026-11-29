@@ -1,0 +1,56 @@
+{
+  "at": "2026-11-29T16:40:57.842215+00:00",
+  "source": "Unmodified scripts/canary-team-release.ts on main commit 2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "model": "qwen38-uncensored-gufo",
+  "gateway": "http://127.0.0.1:8081/v1",
+  "node": "v24.18.0",
+  "attempts": [
+    {
+      "report": "team-release-live.json",
+      "complete": false,
+      "durationSeconds": 186.141,
+      "reached": "first verified deploy; second candidate replanning failed",
+      "failure": "PLAN: Task del piano non valido",
+      "failureMeaning": "Structured planner response failed task schema validation; exact field not retained by original canary cleanup."
+    },
+    {
+      "report": "team-release-live-repeat.json",
+      "complete": true,
+      "durationSeconds": 145.279,
+      "missionModelCalls": [
+        8,
+        9
+      ],
+      "gates": [
+        "simple chat",
+        "steering",
+        "two operator identities and one viewer",
+        "isolated Git worktrees",
+        "review reads with evidence",
+        "distinct test evidences per candidate",
+        "same module object with distinct bill",
+        "promotion with diff artifact",
+        "viewer read and 403 mutation",
+        "version-attested deploy",
+        "tampered installed bytes rejected despite HTTP 200",
+        "rollback restores prior artifact digest"
+      ]
+    }
+  ],
+  "completeVerticals": 1,
+  "attemptCount": 2,
+  "finding": "End-to-end behavior demonstrated, but current local planner reliability is not production certainty: one complete vertical out of two attempts on this synthetic workload. The successful repeat does not erase the prior failure.",
+  "limits": [
+    "Synthetic one-line JavaScript task, not AIR3/Polar/Eliza quality benchmark",
+    "Two RC missions executed sequentially; no claim of simultaneous multi-RC agent execution",
+    "No 128-agent capacity test",
+    "Temporary local coordinator/filesystem/HTTP deployment; inference used production gateway",
+    "No production project, config, source or service modifications",
+    "No p50/p95 from this sample"
+  ],
+  "recommendations": [
+    "Report exact schema field when rejecting a plan; retain model response as authorized evidence",
+    "Separate bounded schema repair from mission rework iterations while retaining total budget and dispatch safety",
+    "Measure planner compliance and useful delivered work across representative repository tasks; do not infer best-model cost from this fixture"
+  ]
+}

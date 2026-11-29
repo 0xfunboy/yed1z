@@ -1,7 +1,11 @@
 # yed1z Control Room 1.0.0-rc.5
 
 Il monorepo aggiornato e i bundle sono inclusi in questa confezione. La base
-è la RC4 fornita dal team; l'installazione pubblica non è stata modificata.
+è la RC4 fornita dal team. **RC5 installata sul servizio pubblico il 29 novembre 2026 alle 17:33 Europe/Rome**, con runner e VSIX allineati.
+
+- [Rollout effettivo: link, identità, prove e rollback](docs/ROLLOUT-RC5.md)
+- [Audit live del prodotto: difetti riprodotti, requisiti e piano](docs/AUDIT-PRODOTTO-RC5-LIVE.md)
+- [Squadre dinamiche: limiti attuali e percorso verso 128 task](docs/RC5-AUDIT-AGENTI.md)
 
 - [Handoff completo: installazione, upgrade, rollback e gate sul cluster](docs/HANDOFF-RC5.md)
 - [Audit: requisiti originali, problemi corretti e lavoro ancora aperto](docs/AUDIT-RC5.md)

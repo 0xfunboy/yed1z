@@ -4,6 +4,8 @@ Data: **29 novembre 2026**. Ambiente locale Linux, Node **24.22.3**, npm
 **11.19.1**. La baseline è l'archivio RC4 ricevuto; la revisione e gli hash
 distribuiti sono in [manifest](../release/manifest.json).
 
+Le sezioni iniziali descrivono la confezione ricevuta. Le sezioni finali registrano la replica e il rollout del team; [audit live e limiti attuali](AUDIT-PRODOTTO-RC5-LIVE.md).
+
 ## Esito consolidato
 
 | Gate | Risultato | Evidenza |
@@ -132,4 +134,14 @@ Il team ha applicato i quattro commit del bundle fino a `e292a4234f04daa86fd76e6
 | Migrazione e rollback su fixture | 227 invarianti da RC4 a RC5, riapertura e ripristino RC4. |
 | Copia del backup reale del team | Login, controllo SQLite e confronto di record e file privati superati dopo upgrade, riapertura e restore offline. Conservati 2 utenti, 13 account, 2 progetti, 3 conversazioni, 35 run, 72 evidenze e 14 artefatti. |
 
-Il canary sul backup ha operato con rete e filesystem isolati. Per il rollout sui nodi, i bridge Strix e CUDA hanno già i byte della RC5. I runner SSH dei due host richiedono il nuovo bundle per applicare le correzioni alle letture e ai worktree remoti. [Procedura di aggiornamento e rollback](HANDOFF-RC5.md)
+Il canary sul backup ha operato con rete e filesystem isolati. A quel punto i bridge Strix e CUDA avevano già i byte RC5 e i runner attendevano il cutover. Il rollout seguente completa l'aggiornamento dei runner.
+
+## Rollout e audit live del team · 29 novembre 2026
+
+Alle 17:33 Europe/Rome il servizio è passato alla RC5, preservando esattamente 141 record canonici. Health e asset pubblici sono stati confrontati con il runtime qualificato; runner su Strix02/CUDA e VSIX sul coordinator sono allineati. Le prove SSH coprono 19 proprietà per nodo e conservazione dei journal precedenti.
+
+Sono riuscite le tre generazioni pubbliche Qwen/GLM/GLM abliterato, quattro chat native (tre Hydrogen ACP e un Codex) e l'echo-tool GLM. GemRouter Hydrogen ha una chat riuscita, una successiva scaduta e una prova tool rifiutata. La verticale Qwen ha completato un'esecuzione su due: il primo tentativo si ferma sulla validazione del secondo piano; la ripetizione completa candidati, test, deploy e rollback attestato. I due esiti sono conservati.
+
+L'audit aggiunge 21 casi fixture dei limiti multiagente, tre missioni sintetiche di scheduling, riproduzioni di storico/readiness e browser sul servizio reale. Sono emersi quattro difetti ancora aperti: tooltip che copre il menu, storico fermo a 250 chat, azioni account fuori card e verifica tool che invalida una chat verificata. Queste prove sono distinte dai 588 test della suite e dalle 42 verifiche browser precedenti.
+
+[Report completo con matrice e piano](AUDIT-PRODOTTO-RC5-LIVE.md) · [Prove](../release/evidence/rc5/live/) · [Installazione e rollback](ROLLOUT-RC5.md). Non sono qualificati 128 task, due RC realmente concorrenti fino al deploy, Git remoto, tutti gli ingressi fisici o il comportamento di un'applicazione del team configurata per il rilascio.

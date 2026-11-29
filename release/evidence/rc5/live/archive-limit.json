@@ -1,0 +1,17 @@
+{
+  "head": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "fixtureConversations": 300,
+  "uiMaximum": 250,
+  "returnedMetadata": 250,
+  "omittedMetadata": 50,
+  "knownIds": 300,
+  "nextCursor": false,
+  "uiIncrementAtCap": 250,
+  "loadMoreStillShown": true,
+  "hiddenConversationStillRetrievableById": true,
+  "limit251Http": 400,
+  "error": {
+    "error": "Dimensione della pagina non valida.",
+    "code": "CHAT_LIMIT"
+  }
+}

@@ -15,7 +15,7 @@ Apri il workspace, scegli il progetto e il modello che vuoi alla guida. Puoi far
 
 La RC5 corregge concorrenza e continuità: cancellazione indipendente delle sonde condivise, tempi di attesa del router, autorità dopo le attese, review legata al candidato e stabilità di allegati, storico e selezione della chat. Separa trasporto HTTP, orchestrazione, routing e componenti UI, con un gate automatico sui confini delle dipendenze. Il ledger delle quote, le distinte dei moduli e il picker personale condiviso introdotti nella RC4 restano presenti. [Audit RC5](docs/AUDIT-RC5.md) · [Aggiornamento e canary](docs/HANDOFF-RC5.md) · [Verifiche](docs/VERIFICA-RC5.md) · [Alberatura](docs/ARCHITETTURA-RC5.md).
 
-Il pacchetto RC5 è verificato localmente; il dominio pubblico e le misure live citate di seguito appartengono alle consegne precedenti. Questa sessione non ha aggiornato il servizio del team. Il [registro RC4](docs/CONSEGNA-RC4.md) conserva le condizioni delle prove ricevute.
+**RC5 è online dal 29 novembre 2026 alle 17:33 Europe/Rome**, con runner Strix/CUDA e VSIX allineati. Il [registro di rollout](docs/ROLLOUT-RC5.md) identifica runtime, backup e prove. L'[audit live del prodotto](docs/AUDIT-PRODOTTO-RC5-LIVE.md) documenta i difetti UX ancora aperti, i limiti della squadra e il piano fino al prodotto completo. La verticale Qwen con deploy/rollback è riuscita in una delle due esecuzioni: l'esito fallito resta nel dossier. Le misure delle sezioni storiche e del [registro RC4](docs/CONSEGNA-RC4.md) mantengono condizioni e data originali.
 
 Le precedenti [verifiche RC3](docs/VERIFICA-RC3.md), la [consegna RC2](docs/INTEGRAZIONE-GATEWAY-RC2.md) e le misure RC1 più avanti conservano le date e le condizioni originali.
 
@@ -75,12 +75,12 @@ La home è il cockpit del Gateway originale. Puoi osservare i due Strix, il nodo
 
 In **Account e connessioni** colleghi un provider, scegli il profilo e interroghi il suo catalogo. La rotta identifica il modello offerto da **quell’account**. Due account possono esporre lo stesso nome di modello e avere quote, autorizzazioni e disponibilità differenti. Il modello può cambiare fra un turno e il successivo mantenendo storia e allegati nel progetto.
 
-| Fonte | Collegamento | Evidenza ricevuta, non ripetuta live sulla RC5 |
+| Fonte | Collegamento | Evidenza RC5 del 29 novembre, salvo indicazione storica |
 |---|---|---|
-| Codex | Login ufficiale, profilo privato per account, catalogo e finestre di quota del runtime. | Il report RC4 documenta catalogo e generazione sul profilo principale. I profili secondari senza sessione richiedono ancora il login del titolare. |
-| Antigravity | Login Google dalla Control Room tramite CLI ufficiale e scoperta via ACP. Ogni nuovo account ha il proprio profilo. | Il report RC4 documenta generazione Hydrogen su tre profili personali. La RC5 conserva i limiti dei ruoli nativi e richiede una nuova qualifica dei runtime installati. |
-| GemRouter | Base compatibile OpenAI e credenziale del profilo. La scoperta alimenta il selettore. | Il catalogo ha restituito Astra, Gemini e Gemma. Astra ha pianificato una missione. Gemini e Gemma hanno segnalato alta domanda o timeout durante il collaudo. |
-| Motori locali e remoti | Endpoint compatibile OpenAI oppure Ollama, diretto o tramite bridge installato sul nodo. | Qwen e DeepSeek hanno generato su Strix e su RTX 3090. Il bridge è stato provato su due macchine. |
+| Codex | Login ufficiale, profilo privato per account, catalogo e finestre di quota del runtime. | Catalogo e chat riusciti sul profilo principale. Il profilo secondario senza sessione richiede ancora il login del titolare. |
+| Antigravity | Login Google dalla Control Room tramite CLI ufficiale e scoperta via ACP. Ogni nuovo account ha il proprio profilo. | Catalogo e chat Hydrogen riusciti su tre profili già autenticati. La chat testuale isolata non certifica letture arbitrarie del workspace. |
+| GemRouter | Base compatibile OpenAI e credenziale del profilo. La scoperta alimenta il selettore. | Hydrogen presente; una chat riuscita, una in timeout e prova tool rifiutata. Il catalogo da solo non certifica le capacità. |
+| Motori locali e remoti | Endpoint compatibile OpenAI oppure Ollama, diretto o tramite bridge installato sul nodo. | Chat pubbliche Qwen Dual Strix e GLM standard/abliterato riuscite; GLM echo-tool verificato. DeepSeek e Qwen CUDA conservano le prove storiche RC4; non sono stati caricati in questo rollout. |
 | Altri endpoint supportati | Preset e adapter distinti per Chat Completions, Responses e Gemini API. | Usa la scoperta e poi una breve generazione per verificare le capacità della combinazione scelta. |
 
 Con una scelta **fissa**, il coordinator conserva la rotta richiesta. In **Auto**, competono la preferita e le sole alternative autorizzate. Il router considera ruoli, capacità del modello, quota osservata, concorrenza dell’account e risorse fisiche. Se due engine condividono la stessa memoria GPU, la prenotazione copre tutti i gruppi necessari. Una GPU indipendente può rispondere mentre l’altra ha una coda.

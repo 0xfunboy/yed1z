@@ -7,6 +7,9 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC5
 
+- [Rollout live: ingressi, runtime installato, prove e rollback](ROLLOUT-RC5.md)
+- [Audit del prodotto sul cluster, finding e piano di completamento](AUDIT-PRODOTTO-RC5-LIVE.md)
+- [Squadra del progetto, ruoli e obiettivo 128 task](RC5-AUDIT-AGENTI.md)
 - [Audit completo, requisiti e problemi corretti](AUDIT-RC5.md)
 - [Installazione, aggiornamento, rollback e canary](HANDOFF-RC5.md)
 - [Risultati e limiti delle prove](VERIFICA-RC5.md)
@@ -46,7 +49,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Browser QA](BROWSER-QA.md)
 - [Evidenze della release](../release/README.md)
 
-Le pagine RC1–RC4 conservano condizioni, date ed esiti delle verifiche precedenti. Per il candidato consegnato consulta la [matrice RC5](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9); la versione effettivamente installata si verifica tramite health e manifest. La RC5 non è stata distribuita sul servizio del team in questa sessione.
+Le pagine RC1–RC4 conservano condizioni, date ed esiti delle verifiche precedenti. Per lo stato operativo consulta l'[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.md) e il [rollout del 29 novembre](ROLLOUT-RC5.md). La RC5 è distribuita sul servizio del team; la versione e il digest effettivi si verificano tramite health e manifest. La [matrice del pacchetto originale](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9) conserva il proprio perimetro di collaudo.
 
 
 La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.5**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.

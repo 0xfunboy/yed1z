@@ -1,0 +1,44 @@
+{
+  "at": "2026-11-29T17:35:23+0100",
+  "version": "1.0.0-rc.5",
+  "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "observations": [
+    {
+      "provider": "gemrouter-inference",
+      "model": "gemini-4-hydrogen",
+      "toolsRequested": false,
+      "http": 200,
+      "states": {
+        "chat": "verified",
+        "tools": "unknown",
+        "cancellation": "unknown",
+        "readOnly": "declared"
+      },
+      "errorCode": null,
+      "seconds": 44.169
+    },
+    {
+      "provider": "gemrouter-inference",
+      "model": "gemini-4-hydrogen",
+      "toolsRequested": true,
+      "http": 502,
+      "states": {},
+      "errorCode": "CONNECTION_TEST",
+      "seconds": 0.144
+    },
+    {
+      "provider": "cuda-glm",
+      "model": "glm-5.3-flash",
+      "toolsRequested": true,
+      "http": 200,
+      "states": {
+        "chat": "verified",
+        "tools": "verified",
+        "cancellation": "unknown",
+        "readOnly": "declared"
+      },
+      "errorCode": null,
+      "seconds": 3.028
+    }
+  ]
+}

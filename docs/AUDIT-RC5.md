@@ -2,6 +2,8 @@
 
 **29 novembre 2026 · 1.0.0-rc.4 → 1.0.0-rc.5**
 
+Questo è l'audit del pacchetto ricevuto. Il successivo [audit live del team](AUDIT-PRODOTTO-RC5-LIVE.md) aggiorna la matrice P1–P9, riporta il rollout effettuato, quattro difetti riprodotti e i limiti della squadra. [Analisi dei ruoli e target 128](RC5-AUDIT-AGENTI.md).
+
 La RC4 contiene già gran parte del prodotto richiesto: coordinator distribuito,
 più provider e account, ledger delle quote, progetti e distinte RC, memoria,
 Web/VS Code, review, verifica e rilascio. L'audit ha trovato difetti soprattutto

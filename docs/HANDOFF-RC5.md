@@ -2,8 +2,7 @@
 
 Data: **29 novembre 2026**. La base è lo ZIP RC4 fornito dal team. La consegna
 contiene il monorepo aggiornato, bundle standalone, VSIX, patch, storia locale
-ricostruibile e prove. Il servizio del team non è stato aggiornato durante
-questa sessione.
+ricostruibile e prove. Questo documento conserva le istruzioni e i gate del pacchetto originale. Il successivo **rollout del team è stato completato alle 17:33 Europe/Rome del 29 novembre**: [installazione e rollback effettivi](ROLLOUT-RC5.md), [audit live e lavoro aperto](AUDIT-PRODOTTO-RC5-LIVE.md).
 
 [Audit e requisiti](AUDIT-RC5.md) · [Risultati esatti](VERIFICA-RC5.md) ·
 [Mappa del codice](ARCHITETTURA-RC5.md) · [Manifest della confezione](../release/manifest.json)

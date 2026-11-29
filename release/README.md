@@ -43,7 +43,7 @@ come se condividessero la stessa storia.
 
 Il servizio espone versione e `artifactDigest` in `GET /health`, oltre all'header
 `X-Yed1z-Artifact`. Il manifest identifica il candidato confezionato. Nessun
-servizio di produzione è stato aggiornato in questa sessione.
+servizio di produzione era stato aggiornato nella sessione di confezionamento originale. Il successivo [rollout sul team](../docs/ROLLOUT-RC5.md) ha installato la RC5 su dominio pubblico, runner e VS Code Server. Le [prove live e fixture dell'audit](evidence/rc5/live/) sono aggiunte alle evidenze ricevute, con attribuzione separata.
 
 Per ricostruzione, canary e restore usare [HANDOFF-RC5](../docs/HANDOFF-RC5.md).
 Per il dettaglio delle prove usare [VERIFICA-RC5](../docs/VERIFICA-RC5.md).

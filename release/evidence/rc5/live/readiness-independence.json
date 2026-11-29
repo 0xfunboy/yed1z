@@ -1,0 +1,18 @@
+{
+  "fixture": "HTTP API capability probe: chat succeeds; tools returns upstream400",
+  "head": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "chatProbeHttp": 200,
+  "toolProbeHttp": 502,
+  "before": {
+    "chat": "verified",
+    "tools": "unknown",
+    "capabilities": [
+      "chat"
+    ]
+  },
+  "after": {
+    "chat": "failed",
+    "tools": "failed",
+    "capabilities": []
+  }
+}

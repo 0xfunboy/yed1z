@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "url": "https://yed1z.ai/",
+  "rootHttp": 200,
+  "runtime": "Chromium 158.0.8127.0",
+  "environment": "Real public-browser guest, no writes or inference, reduced motion",
+  "observedAt": "2026-11-29T16:44:29.533Z",
+  "healthHttp": 200,
+  "version": "1.0.0-rc.5",
+  "artifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "sensors": {
+    "strix01": {
+      "rpm": {
+        "present": true,
+        "text": "1866 RPM",
+        "provenance": "Stima · 29/11, 17:44:23 · Curva storica · Tctl 41,2 °C · APU 9,1 W"
+      },
+      "nvme": {
+        "present": true,
+        "text": "28,9°C",
+        "provenance": "Misurato · 29/11, 17:44:23"
+      },
+      "sclk": {
+        "present": true,
+        "text": "600 MHz",
+        "provenance": "Misurato · 29/11, 17:44:23"
+      }
+    },
+    "strix02": {
+      "rpm": {
+        "present": true,
+        "text": "1800 RPM",
+        "provenance": "Stima · 29/11, 17:44:24 · Curva storica · Tctl 28,8 °C · APU 5 W"
+      },
+      "nvme": {
+        "present": true,
+        "text": "22,9°C",
+        "provenance": "Misurato · 29/11, 17:44:24"
+      },
+      "sclk": {
+        "present": true,
+        "text": "600 MHz",
+        "provenance": "Misurato · 29/11, 17:44:24"
+      }
+    },
+    "cuda": {
+      "nvme": {
+        "present": true,
+        "text": "37,9°C",
+        "provenance": "Misurato · 29/11, 17:44:23"
+      },
+      "sclk": {
+        "present": true,
+        "text": "210 MHz",
+        "provenance": "Misurato · 29/11, 17:44:23"
+      }
+    }
+  },
+  "labels": {
+    "rpm": true,
+    "nvme": true,
+    "sclk": true,
+    "usb4Rtt": true,
+    "lanRtt": true,
+    "historicalSample": true
+  },
+  "networkRows": [
+    "USB4 RTT:",
+    "0,633 ms",
+    "LAN RTT:",
+    "0,501 ms"
+  ],
+  "latestSampleLabels": [
+    "Ultimo · 29/11, 17:40:09",
+    "Ultimo · 29/11, 17:40:09",
+    "Ultimo · 29/11, 17:40:09",
+    "Ultimo · 29/11, 17:40:09"
+  ],
+  "pageErrors": [],
+  "screenshotRetainedPrivately": true,
+  "ok": true
+}

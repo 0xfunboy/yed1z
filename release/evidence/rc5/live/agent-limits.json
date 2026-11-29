@@ -1,0 +1,166 @@
+{
+  "timestamp": "2026-11-29T16:31:45.936Z",
+  "sourceHead": "2b05ccf478c0b15fa9053823c8ba3dc453ea93ca",
+  "environment": {
+    "node": "v24.18.0",
+    "isolated": true,
+    "zeroProviders": true
+  },
+  "result": "passed",
+  "assertedCases": 21,
+  "inferenceCalls": 0,
+  "results": [
+    {
+      "boundary": "planner",
+      "count": 1,
+      "accepted": true
+    },
+    {
+      "boundary": "planner",
+      "count": 8,
+      "accepted": true
+    },
+    {
+      "boundary": "planner",
+      "count": 9,
+      "accepted": false,
+      "code": "PLAN"
+    },
+    {
+      "boundary": "planner",
+      "count": 128,
+      "accepted": false,
+      "code": "PLAN"
+    },
+    {
+      "boundary": "planner-role",
+      "role": "coder",
+      "accepted": true
+    },
+    {
+      "boundary": "planner-role",
+      "role": "researcher",
+      "accepted": true
+    },
+    {
+      "boundary": "planner-role",
+      "role": "designer",
+      "accepted": false,
+      "code": "PLAN"
+    },
+    {
+      "boundary": "planner-role",
+      "role": "security-reviewer",
+      "accepted": false,
+      "code": "PLAN"
+    },
+    {
+      "boundary": "planner-role",
+      "role": "reviewer",
+      "accepted": false,
+      "code": "PLAN"
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": "omitted",
+      "status": 202,
+      "observed": 3
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": 1,
+      "status": 202,
+      "observed": 1
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": 6,
+      "status": 202,
+      "observed": 6
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": 0,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": 7,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxParallel",
+      "value": 128,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": "omitted",
+      "status": 202,
+      "observed": 3
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": 1,
+      "status": 202,
+      "observed": 1
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": 6,
+      "status": 202,
+      "observed": 6
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": 0,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": 7,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    },
+    {
+      "boundary": "messages-http",
+      "field": "maxIterations",
+      "value": 128,
+      "status": 400,
+      "observed": {
+        "error": "Intero richiesto tra 1 e 6.",
+        "code": "INVALID"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "at": "2026-11-29T17:33:29+0100",
+  "version": "1.0.0-rc.5",
+  "id": "funboy.haloforge",
+  "matchingInstalledPayloadFiles": 21,
+  "vsixSha256": "44090dd8db0bb90d027d293863523bd190fbf3c6ebaf1a5ed4113cc1163c3122",
+  "previousExtensionPreserved": true,
+  "scope": "VS Code Server extensions on coordinator; existing windows require reload"
+}
