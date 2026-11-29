@@ -1,8 +1,8 @@
 {
-  "startedAt": "2026-11-29T08:52:10.720367+00:00",
+  "startedAt": "2026-11-29T09:20:53.589194+00:00",
   "deployment": {
     "version": "1.0.0-rc.4",
-    "artifactDigest": "0877b5c04446667039d24acac6dd4876c791bb803526b8a7779bf29e658b7c8c"
+    "artifactDigest": "f7cd985ba294cf3945e1ac381870c12e3b43cd44c2379fc7fbc80082fbf77b05"
   },
   "origin": "https://inference.yed1z.ai/v1/chat/completions",
   "before": [
@@ -10,9 +10,12 @@
       "node": "01-EVO-X3",
       "engineProcesses": [
         {
+          "executable": "llama-server",
+          "observedModelFamily": "unknown"
+        },
+        {
           "executable": "gufo",
-          "observedModelFamily": "qwen",
-          "pid": 3248265
+          "observedModelFamily": "qwen"
         }
       ]
     },
@@ -25,55 +28,55 @@
     {
       "label": "first",
       "model": "qwen38-uncensored-gufo",
-      "sentMs": 466,
+      "sentMs": 448,
       "parts": 1000,
       "contentChars": 4036,
       "reasoningChars": 0,
       "done": true,
-      "firstMs": 1065,
+      "firstMs": 841,
       "finish": "length",
       "tokens": {
         "prompt_tokens": 43,
         "completion_tokens": 1000
       },
       "curlExit": 0,
-      "endedMs": 14407,
+      "endedMs": 14067,
       "contentSha256": "8a29de6a78b3c514716a9b76e9f3997a37ed3209646635521f8b5523367fecc7"
     },
     {
       "label": "contending",
       "model": "ds41-abliterated-q2-imatrix",
-      "sentMs": 1066,
+      "sentMs": 842,
       "parts": 7,
       "contentChars": 13,
       "reasoningChars": 0,
       "done": true,
-      "firstMs": 156197,
+      "firstMs": 155882,
       "finish": "stop",
       "tokens": {
         "prompt_tokens": 16,
         "completion_tokens": 7
       },
       "curlExit": 0,
-      "endedMs": 156604,
+      "endedMs": 156294,
       "contentSha256": "a54fe368ce973a036ccb2271627f8fa4e234bb9e2e885a532cab072241464543"
     },
     {
       "label": "restore",
       "model": "qwen38-uncensored-gufo",
-      "sentMs": 156983,
+      "sentMs": 156626,
       "parts": 2,
       "contentChars": 6,
       "reasoningChars": 0,
       "done": true,
-      "firstMs": 185419,
+      "firstMs": 185066,
       "finish": "stop",
       "tokens": {
         "prompt_tokens": 17,
         "completion_tokens": 2
       },
       "curlExit": 0,
-      "endedMs": 185522,
+      "endedMs": 185179,
       "contentSha256": "dc0dfabde6267f65c6f5114320ea2c2440ca768cfc41e152b4e459330551a4bc"
     }
   ],
@@ -83,7 +86,34 @@
   },
   "observations": [
     {
-      "ms": 1089,
+      "ms": 866,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 0
+    },
+    {
+      "ms": 1084,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 1
+    },
+    {
+      "ms": 14194,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 0
+    },
+    {
+      "ms": 16133,
       "inFlight": 1,
       "groupUsage": {
         "strix01-memory": 1,
@@ -92,25 +122,34 @@
       "queueCount": 0
     },
     {
-      "ms": 1308,
+      "ms": 16353,
+      "inFlight": 2,
+      "groupUsage": {
+        "strix01-memory": 1,
+        "strix02-memory": 1
+      },
+      "queueCount": 0
+    },
+    {
+      "ms": 48621,
       "inFlight": 1,
       "groupUsage": {
         "strix01-memory": 1,
         "strix02-memory": 1
       },
-      "queueCount": 1
+      "queueCount": 0
     },
     {
-      "ms": 14400,
-      "inFlight": 0,
+      "ms": 48837,
+      "inFlight": 2,
       "groupUsage": {
         "strix01-memory": 1,
         "strix02-memory": 1
       },
-      "queueCount": 1
+      "queueCount": 0
     },
     {
-      "ms": 14620,
+      "ms": 73939,
       "inFlight": 1,
       "groupUsage": {
         "strix01-memory": 1,
@@ -124,9 +163,14 @@
       "node": "01-EVO-X3",
       "engineProcesses": [
         {
+          "executable": "llama-server",
+          "observedModelFamily": "unknown",
+          "pid": 1018596
+        },
+        {
           "executable": "ds4-server",
           "observedModelFamily": "deepseek",
-          "pid": 3249711
+          "pid": 3318532
         }
       ]
     },
@@ -136,7 +180,7 @@
         {
           "executable": "ds4",
           "observedModelFamily": "deepseek",
-          "pid": 1687419
+          "pid": 1698327
         }
       ]
     }
@@ -146,9 +190,14 @@
       "node": "01-EVO-X3",
       "engineProcesses": [
         {
+          "executable": "llama-server",
+          "observedModelFamily": "unknown",
+          "pid": 1018596
+        },
+        {
           "executable": "gufo",
           "observedModelFamily": "qwen",
-          "pid": 3252902
+          "pid": 3320560
         }
       ]
     },
@@ -157,81 +206,10 @@
       "engineProcesses": []
     }
   ],
-  "submittedDuringQwen": true,
-  "observedConcurrentWaitOnBothRankGroups": true,
-  "secondFirstAfterQwen": true,
-  "finishedAt": "2026-11-29T08:55:16.333026+00:00",
-  "passed": true,
-  "nodeReceipts": [
-    {
-      "id": "cf811ff6-8350-418d-b0f5-31909a0747a6",
-      "generation": 2,
-      "kind": "inference",
-      "resources": [
-        "strix01-memory",
-        "strix02-memory"
-      ],
-      "status": "completed",
-      "createdAt": "2026-11-29T08:52:11.166Z",
-      "updatedAt": "2026-11-29T08:52:24.983Z"
-    },
-    {
-      "id": "life_09f8ef38c1bb4bcc98a7411b5bd47425",
-      "generation": 2,
-      "kind": "lifecycle",
-      "resources": [
-        "strix01-memory",
-        "strix02-memory"
-      ],
-      "status": "completed",
-      "createdAt": "2026-11-29T08:52:25.020Z",
-      "updatedAt": "2026-11-29T08:54:45.666Z"
-    },
-    {
-      "id": "8735f925-6ba2-4471-a0e6-f53ce1e53916",
-      "generation": 2,
-      "kind": "inference",
-      "resources": [
-        "strix01-memory",
-        "strix02-memory"
-      ],
-      "status": "completed",
-      "createdAt": "2026-11-29T08:54:45.685Z",
-      "updatedAt": "2026-11-29T08:54:47.180Z"
-    },
-    {
-      "id": "life_5826f41a551c4e4f82e3229b9a64d44e",
-      "generation": 2,
-      "kind": "lifecycle",
-      "resources": [
-        "strix01-memory",
-        "strix02-memory"
-      ],
-      "status": "completed",
-      "createdAt": "2026-11-29T08:54:47.699Z",
-      "updatedAt": "2026-11-29T08:55:15.568Z"
-    },
-    {
-      "id": "651bf370-2625-4dc7-80e5-cba81f1962b4",
-      "generation": 2,
-      "kind": "inference",
-      "resources": [
-        "strix01-memory",
-        "strix02-memory"
-      ],
-      "status": "completed",
-      "createdAt": "2026-11-29T08:55:15.574Z",
-      "updatedAt": "2026-11-29T08:55:16.113Z"
-    }
-  ],
-  "physicalPlacement": {
-    "qwen": "01-EVO-X3 runs Gufo, 02-EVO-X3 is reserved and its DeepSeek worker is released when Qwen is restored.",
-    "deepseek": "01-EVO-X3 runs ds4-server, 02-EVO-X3 runs ds4; both observed with DeepSeek arguments."
-  },
-  "immediateEngineProjection": [
+  "finalEngineStates": [
     {
       "id": "strix-deepseek",
-      "status": "standby",
+      "status": "unknown",
       "nodeIds": [
         "strix01",
         "strix02"
@@ -240,7 +218,7 @@
     },
     {
       "id": "strix-qwen",
-      "status": "standby",
+      "status": "unknown",
       "nodeIds": [
         "strix01",
         "strix02"
@@ -248,35 +226,9 @@
       "load": "busy"
     }
   ],
-  "settledEngineProjection": {
-    "at": "2026-11-29T08:56:18.094402+00:00",
-    "coordinatorDigest": "0877b5c04446667039d24acac6dd4876c791bb803526b8a7779bf29e658b7c8c",
-    "physicalCatalog": [
-      "qwen38-uncensored-gufo"
-    ],
-    "engines": [
-      {
-        "id": "strix-deepseek",
-        "status": "standby",
-        "nodeIds": [
-          "strix01",
-          "strix02"
-        ],
-        "load": "available"
-      },
-      {
-        "id": "strix-qwen",
-        "status": "ready",
-        "nodeIds": [
-          "strix01",
-          "strix02"
-        ],
-        "load": "available"
-      }
-    ],
-    "resources": {
-      "strix01-memory": 0,
-      "strix02-memory": 0
-    }
-  }
+  "submittedDuringQwen": true,
+  "observedConcurrentWaitOnBothRankGroups": true,
+  "secondFirstAfterQwen": true,
+  "finishedAt": "2026-11-29T09:23:58.888027+00:00",
+  "passed": true
 }

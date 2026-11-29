@@ -1,0 +1,98 @@
+{
+  "start": "2026-11-29T09:20:53.482818+00:00",
+  "url": "https://inference.yed1z.ai/v1/chat/completions",
+  "requests": [
+    {
+      "alias": "qwen38-strata-100tps",
+      "at": "2026-11-29T09:20:53.490294+00:00",
+      "contentBytes": 4,
+      "finish": "stop",
+      "done": true,
+      "http": 200,
+      "firstContentMs": 16036.9,
+      "totalMs": 16110.5,
+      "nodeReceipts": [
+        {
+          "id": "3f13d369-2aff-465b-87d4-6ed30a2cde8a",
+          "kind": "inference",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        },
+        {
+          "id": "life_55b30e2780d740f28f323f2429bee335",
+          "kind": "lifecycle",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        }
+      ]
+    },
+    {
+      "alias": "ds41-strata-cuda",
+      "at": "2026-11-29T09:21:09.605112+00:00",
+      "contentBytes": 4,
+      "finish": "stop",
+      "done": true,
+      "http": 200,
+      "firstContentMs": 32181.5,
+      "totalMs": 32435.4,
+      "nodeReceipts": [
+        {
+          "id": "ca67fd06-d42e-4da0-aaf5-4795c4a5b5e6",
+          "kind": "inference",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        },
+        {
+          "id": "life_8812632f8560461d9597c12a8b80848d",
+          "kind": "lifecycle",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        }
+      ]
+    },
+    {
+      "alias": "glm-5.3-flash",
+      "at": "2026-11-29T09:21:42.043853+00:00",
+      "contentBytes": 4,
+      "finish": "stop",
+      "done": true,
+      "http": 200,
+      "firstContentMs": 25307.9,
+      "totalMs": 25359.3,
+      "nodeReceipts": [
+        {
+          "id": "378739b2-ee2e-4583-ac69-5167abe603b7",
+          "kind": "inference",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        },
+        {
+          "id": "life_f0170cf22f1a47bbb63ad45583ef30f2",
+          "kind": "lifecycle",
+          "generation": 5,
+          "status": "completed",
+          "resources": [
+            "cuda3090-memory"
+          ]
+        }
+      ]
+    }
+  ],
+  "restored": true,
+  "coordinatorArtifact": "f7cd985ba294cf3945e1ac381870c12e3b43cd44c2379fc7fbc80082fbf77b05"
+}

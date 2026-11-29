@@ -79,6 +79,8 @@ Per ripetere la verticale di consegna e il gate con l’editor remoto, usa le op
 
 Il JSON per Copilot contiene sei ID locali. Le due rotte GLM dichiarano una finestra di contesto di 131.072 token nel catalogo di produzione. Un modello con reasoning può consumare tutto un limite di uscita molto basso prima del primo testo visibile. Nel collaudo Qwen con 100 token la risposta pubblica è terminata senza contenuto. Con 512 token è arrivato il marcatore atteso. Quando testi un client, controlla sia il testo sia `finish_reason`; per SSE verifica anche l’evento terminale. La dimensione massima del prompt, il budget di uscita e la velocità del motore sono grandezze distinte.
 
+Nel collaudo finale sono passati tutti e sei gli ID pubblici. Sul Dual Strix Qwen già residente ha inviato il primo delta di contenuto o ragionamento dopo 0,39 secondi. DeepSeek, inviato mentre Qwen stava rispondendo, ha atteso entrambi i gruppi e il caricamento per circa 155 secondi prima del primo delta. Sulla 3090 gli switch a freddo hanno portato al primo testo Qwen in 16,0 s, DeepSeek in 32,2 s e GLM in 25,3 s. Si tratta di una transizione per caso sul cluster durante il collaudo. [Stream Strix e coda osservata](../qa/canary-rc4/public-strix-stream.json) · [Stream CUDA e ricevute](../qa/canary-rc4/public-cuda-streams.json)
+
 Qwen Gufo riserva il dominio Strix per una commutazione compatibile. La ricetta installata lo esegue sul primo Strix. DeepSeek distribuito usa anche il worker sul secondo Strix. Il conteggio dei gruppi riservati descrive la contesa; la topologia di elaborazione dipende dalla ricetta effettivamente caricata.
 
 ### Storico Git distribuito
