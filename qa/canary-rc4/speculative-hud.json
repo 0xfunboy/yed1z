@@ -44,12 +44,76 @@
     {
       "id": "osc-acc-val",
       "text": "65,7%",
-      "title": "Misurato · 29/11, 10:15:53 · 309/470 accettati/proposti dall’avvio del motore · strix-qwen / qwen38-uncensored-gufo"
+      "title": "Misurato \u00b7 29/11, 10:15:53 \u00b7 309/470 accettati/proposti dall\u2019avvio del motore \u00b7 strix-qwen / qwen38-uncensored-gufo"
     },
     {
       "id": "wf-acc-val",
       "text": "65,7%",
-      "title": "Misurato · 29/11, 10:15:53 · 309/470 accettati/proposti dall’avvio del motore · strix-qwen / qwen38-uncensored-gufo"
+      "title": "Misurato \u00b7 29/11, 10:15:53 \u00b7 309/470 accettati/proposti dall\u2019avvio del motore \u00b7 strix-qwen / qwen38-uncensored-gufo"
     }
-  ]
+  ],
+  "additionalChecks": {
+    "public": {
+      "passed": 29,
+      "exceptions": 0,
+      "screenshots": [
+        {
+          "filename": "live-it-dark-overview.png",
+          "sha256": "4402cdd20b1be43a9e2005231884624742cd3c67f39b89e6a2c428f23c7ca44c"
+        },
+        {
+          "filename": "live-it-dark-sensors.png",
+          "sha256": "adb2ff9ff48168196cc3942bfb66324919acbd206faee0eda287551f1c922946"
+        },
+        {
+          "filename": "live-en-light-overview.png",
+          "sha256": "f087ad35e3035affb84dfd2a536b9899f384f6939db77d212dd93ac25246bbfc"
+        }
+      ]
+    },
+    "offlineFixture": {
+      "passed": 11,
+      "exceptions": 0,
+      "screenshots": [
+        {
+          "filename": "fixture-it-offline-overview.png",
+          "sha256": "71a2be5e9d9159a80b56d624be3ce756d6b9f4ec0cbb0f04c6e0f08f33d41504"
+        },
+        {
+          "filename": "fixture-it-offline-sensors.png",
+          "sha256": "fd4349b86b9eb4c3922d1f3013f9174ebb20d5a56b90742d6849d92ac44c345e"
+        },
+        {
+          "filename": "fixture-en-offline-overview.png",
+          "sha256": "a11f2f8c8817a49c6651625923e214fb8f2bfbbae33d11937a26629a5f398aba"
+        },
+        {
+          "filename": "fixture-en-offline-sensors.png",
+          "sha256": "2b1bee47a8e454fa60fb20b636c09023b587a1440466669e5c7a146f19f36a5b"
+        }
+      ]
+    },
+    "intermittentTachometerFixture": {
+      "passed": 11,
+      "exceptions": 0,
+      "screenshots": [
+        {
+          "filename": "intermittent/fixture-it-offline-overview.png",
+          "sha256": "99403cac6467b0f0c8ba2f1ed05dfad2bba89e7ff62db6686e35a61cfb9ec76a"
+        },
+        {
+          "filename": "intermittent/fixture-it-offline-sensors.png",
+          "sha256": "54a1798dce185a5a15d642dc04ae0373216ae92c0db7d93ac086aa50511cf38e"
+        },
+        {
+          "filename": "intermittent/fixture-en-offline-overview.png",
+          "sha256": "bd23f8c77cb5f5844e6e177d72115c4fb33c49f6b1631c6255f54f21a540fb2a"
+        },
+        {
+          "filename": "intermittent/fixture-en-offline-sensors.png",
+          "sha256": "fe1a3bf46fe48770ba1ef41c3e5199bea678bf857a824abd3202863396675403"
+        }
+      ]
+    }
+  }
 }
