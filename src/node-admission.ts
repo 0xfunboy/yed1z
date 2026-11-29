@@ -8,6 +8,7 @@ export type NodeJobStatus = 'running' | 'completed' | 'failed' | 'cancelled' | '
 export interface NodeJob {
     id: string;
     generation: number;
+    source?: 'native';
     holder: string;
     kind: 'inference' | 'embedding' | 'lifecycle';
     resources: string[];
@@ -89,7 +90,7 @@ export class NodeAdmission {
         const row = this.db.prepare('SELECT data FROM node_jobs WHERE id=?').get(id);
         return row ? JSON.parse(String(row.data)) as NodeJob : undefined;
     }
-    begin(input: { id?: string; requestDigest: string; kind: NodeJob['kind']; resources?: string[]; expectedGeneration?: number; residency?: {revision:number; groups:string[]} }): { job: NodeJob; duplicate: boolean } {
+    begin(input: { source?: 'native'; id?: string; requestDigest: string; kind: NodeJob['kind']; resources?: string[]; expectedGeneration?: number; residency?: {revision:number; groups:string[]} }): { job: NodeJob; duplicate: boolean } {
         return this.transaction(() => {
             this.current();
             if (input.expectedGeneration !== undefined && input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, 'NODE_FENCED', 'La generazione del nodo è cambiata: rileggere stato e ricevuta.');
@@ -116,7 +117,7 @@ export class NodeAdmission {
                 throw new NodeAdmissionError(409,'RESIDENCY_CHANGED','Risorse o ammissioni cambiate dopo la verifica di residenza.');
             this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision+1));
             const timestamp = new Date().toISOString();
-            const job: NodeJob = { id, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: 'running', createdAt: timestamp, updatedAt: timestamp };
+            const job: NodeJob = { id, ...(input.source?{source:input.source}:{}), generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: 'running', createdAt: timestamp, updatedAt: timestamp };
             this.put(job); // persisted before dispatch to the engine
             return { job, duplicate: false };
         });

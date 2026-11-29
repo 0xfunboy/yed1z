@@ -12,6 +12,7 @@ import { speculativeCounts } from './adapters/speculative-counts.ts';
 import { collectLocalTelemetry } from './adapters/local-telemetry.ts';
 import { runProcess } from './execution/process.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
+import { nativeAdmissionServer, type NativeAdmissionConfig } from './native-admission.ts';
 import { NodeAdmission, NodeAdmissionError, type NodeJob, type NodeResource } from './node-admission.ts';
 
 const openAI = new Map([['/v1/models','GET'],['/v1/chat/completions','POST'],['/v1/embeddings','POST'],['/v1/responses','POST']]);
@@ -33,6 +34,7 @@ export interface NodeBridgeOptions {
     modelUpstreams?: Record<string, EngineUpstream>;
     /** Each mount keeps its own catalog while sharing a single durable admission journal. */
     engineMounts?: Record<string, EngineUpstream>;
+    nativeAdmission?: NativeAdmissionConfig;
     lifecycleActions?: Record<string, NodeLifecycleAction>;
     timeoutMs?: number;
 }
@@ -116,6 +118,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
     const expected = digest('Bearer ' + options.token), admin = options.adminToken ? digest('Bearer ' + options.adminToken) : undefined;
     const routes = options.kind === 'openai' ? openAI : ollama;
     const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
+    const native=options.nativeAdmission && nativeAdmissionServer(admission,options.nativeAdmission);
     const active = new Map<string, AbortController>();
     const server = createServer(async (req, res) => {
         const fail = (status: number, code: string, message: string, extra?: Record<string, unknown>) => { if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(code === 'NODE_BUSY' ? { 'Retry-After': '1' } : {}) }); res.end(JSON.stringify({ error: { code, message }, ...extra })); };
@@ -167,13 +170,21 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
-                if (action.kind === 'switch') await ensureHttpEngine(action.spec, signal);
-                else if (action.kind==='stop') await stopStrataEngine(action.spec, signal);
+                let nativeDispatched = false;
+                if (action.kind === 'switch') {
+                    const token=native?.delegate(job,'switch',action.spec.switchUrl);
+                    await ensureHttpEngine(token?{...action.spec,switchSecret:token,switchSecretEnv:undefined,lifecycleSecretEnv:undefined}:action.spec,signal, phase => { if (token && phase === 'switching') nativeDispatched = true; });
+                } else if (action.kind==='stop') {
+                    const token=native?.delegate(job,'stop',action.spec.url);
+                    nativeDispatched = Boolean(token);
+                    await stopStrataEngine(token?{...action.spec,secret:token,secretEnv:undefined}:action.spec,signal);
+                }
                 else if (!await isEngineReady(action.readiness,signal)) {
                     const result=await runProcess(action.argv,{cwd:action.cwd,signal,timeoutMs:action.readiness.timeoutMs ?? 300000});
                     if (!result.ok) throw new Error('La ricetta registrata del motore non si è conclusa.');
                     await waitEngineReady(action.readiness,signal);
                 }
+                if(native)await native.confirmDelegate(job,signal,nativeDispatched);
                 admission.settle(job.id, 'completed');
                 json({ ok: true, job: admission.get(job.id), terminationConfirmed: true }); return;
             }
@@ -241,9 +252,14 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 else if (error instanceof SyntaxError) fail(400, 'NODE_BODY', 'JSON non valido.');
                 else fail(502, 'NODE_UPSTREAM', 'Motore del nodo irraggiungibile o risposta interrotta.');
             } else if (!res.destroyed) res.destroy();
-        } finally { if (job) active.delete(job.id); }
+        } finally { if (job) {active.delete(job.id);native?.revoke(job);} }
     });
     server.on('close', () => { for (const controller of active.values()) controller.abort(); admission.close(); });
+    if (native) {
+        server.once('listening',()=>native.server.listen(options.nativeAdmission!.port,'127.0.0.1'));
+        native.server.once('error',()=>{server.close();server.closeAllConnections();});
+        server.once('close',()=>{native.server.close();native.server.closeAllConnections();});
+    }
     return Object.assign(server, { admission });
 }
 
