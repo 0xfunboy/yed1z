@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T09:58:13+0100",
+  "mode": "native Codex with private disposable profile, authorized API facade and real local Qwen",
+  "exit": 0,
+  "result": {
+    "model": "qwen38-uncensored-gufo",
+    "discovered": true,
+    "streamed": true,
+    "readOnlyTool": true,
+    "markerMatched": true
+  }
+}

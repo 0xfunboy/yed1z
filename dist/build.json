@@ -22,13 +22,13 @@
     },
     {
       "name": "classic/hud.js",
-      "bytes": 18448,
-      "sha256": "c2a6cb4dcc0799ea347f848bd8c2f2cf9569a89429aa503d5f53e9c9b6954885"
+      "bytes": 18346,
+      "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea"
     },
     {
       "name": "classic/index.html",
       "bytes": 38876,
-      "sha256": "043355ec362658be0058042c18377989d4873f9d9c34bfd9f4d3d7a9fff5876e"
+      "sha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd"
     },
     {
       "name": "classic/style.css",
@@ -37,23 +37,23 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 390337,
-      "sha256": "efb76dffaa539c3660d3d62c31c088a997d82263c34e2a84e6c35b3d68f4a284"
+      "bytes": 390356,
+      "sha256": "6733dd2eeb8fd69cd54e0ab5410e2bce9e3907fde85ec035b1d4d9da2d4bec04"
     },
     {
       "name": "node-bridge.mjs",
-      "bytes": 62766,
-      "sha256": "60de4adc0ef3e6ee077e889fca9b39025cb0bc0d9c225f5b9b2eaf4122888029"
+      "bytes": 62785,
+      "sha256": "51e63ba76505d54157324f4b0707535d7023c12eb37e7cb12d84c2836bce9527"
     },
     {
       "name": "runner.mjs",
-      "bytes": 76063,
-      "sha256": "5780aed6760faa4a7cbf14d7caa9d3c1cbfefd25f0462181763b5b41b7d2e25c"
+      "bytes": 76082,
+      "sha256": "85ea5db3402592466089365ff7391ec9aec39ade59a210faf680faed08c19de0"
     },
     {
       "name": "server.mjs",
-      "bytes": 889159,
-      "sha256": "a93bc50ee4b1569f0d2c6f6299560a0d880c72633ea1edc0375dabeb5ed1dc77"
+      "bytes": 889178,
+      "sha256": "a2b95d6f21c78098959d8c1432c92a239f80742f1c8a8f82c6a51fcda7b18cc7"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -166,7 +166,7 @@
       "sha256": "201561d52aafe405333f3973429da4a3a54a7b7855db9ff7cb556aa2adc4452b"
     }
   ],
-  "artifactDigest": "dbe59fff40b215fe102f1cec785156fbedb3948670b404921c0c6bb2732f9e5c",
+  "artifactDigest": "57c964bfa4abe9c1bb519a165395f3388b0ae3c3b1d1c5bdf12c46c206fb2be3",
   "version": "1.0.0-rc.4",
   "node": "v24.18.0",
   "language": "TypeScript",

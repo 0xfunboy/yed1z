@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "surface": "anonymous public hardware monitor",
+  "testedAt": "2026-11-29T08:57:01.304Z",
+  "version": "1.0.0-rc.4",
+  "artifactDigest": "57c964bfa4abe9c1bb519a165395f3388b0ae3c3b1d1c5bdf12c46c206fb2be3",
+  "hudAsset": [
+    "/static/hud.js?v=a03f8b40c4ed48e2"
+  ],
+  "chromium": "158.0.8127.0",
+  "viewport": {
+    "width": 1440,
+    "height": 980
+  },
+  "initialAppearance": "system / dark; reduced motion",
+  "live": {
+    "checks": [
+      "Hardware dashboard responds",
+      "Guest dashboard polls telemetry",
+      "Online HUD matches the final local asset hash",
+      "strix01 cpuTemperature matches the captured feed",
+      "strix01 gpuTemperature matches the captured feed",
+      "strix01 nvme matches the captured feed",
+      "strix01 clock matches the captured feed",
+      "strix01 load matches the captured feed",
+      "strix01 derived thermal curve identified in tooltip",
+      "strix02 cpuTemperature matches the captured feed",
+      "strix02 gpuTemperature matches the captured feed",
+      "strix02 nvme matches the captured feed",
+      "strix02 clock matches the captured feed",
+      "strix02 load matches the captured feed",
+      "strix02 derived thermal curve identified in tooltip",
+      "aireward cpuTemperature matches the captured feed",
+      "aireward gpuTemperature matches the captured feed",
+      "aireward nvme matches the captured feed",
+      "aireward clock matches the captured feed",
+      "aireward load matches the captured feed",
+      "CUDA GPU fan percentage matches telemetry",
+      "Responsive telemetry shown on each live node",
+      "Guest dark default follows system",
+      "Header language switches",
+      "Theme toggles from dark to light",
+      "Second click restores OS theme tracking",
+      "Copilot JSON downloads with the expected filename",
+      "Copilot download has valid local routes, no stored key",
+      "Public header opens the Control Room"
+    ],
+    "javascriptErrors": 0,
+    "copilotModelIds": [
+      "qwen38-uncensored-gufo",
+      "ds41-abliterated-q2-imatrix",
+      "glm-5.3-flash",
+      "glm-5.3-flash-abliterated",
+      "qwen38-strata-100tps",
+      "ds41-strata-cuda"
+    ],
+    "screenshotSha256": [
+      "643200f8558a75a4c7566d2f95d2551d5e3dcee18be5d6481447caac6c0a2fe2",
+      "4e6e9859019ac1833e64163bb547fd3841b26c99ac85f3eab307d110f18002e7",
+      "9b153929a29a65e1b7220e44cdb64e1062cfbb2650be3a357cbd1e30de9e20f7"
+    ],
+    "sensors": [
+      {
+        "node": "strix01",
+        "online": true,
+        "rawFanRpm": null,
+        "fanPercent": null,
+        "thermalCurveEstimateRpm": 2765,
+        "renderedFan": "2765 RPM",
+        "fanProvenance": "Stima · 29/11, 09:56:51 · Curva storica · Tctl 52,1 °C · APU 25 W"
+      },
+      {
+        "node": "strix02",
+        "online": true,
+        "rawFanRpm": null,
+        "fanPercent": null,
+        "thermalCurveEstimateRpm": 1800,
+        "renderedFan": "1800 RPM",
+        "fanProvenance": "Stima · 29/11, 09:56:51 · Curva storica · Tctl 32,9 °C · APU 6 W"
+      },
+      {
+        "node": "aireward",
+        "online": true,
+        "rawFanRpm": 1426,
+        "fanPercent": 0,
+        "thermalCurveEstimateRpm": null,
+        "renderedFan": "0%",
+        "fanProvenance": "Misurato · 29/11, 09:56:51"
+      }
+    ]
+  },
+  "feedOfflineFixture": {
+    "checks": [
+      "Hardware dashboard responds",
+      "Guest dashboard polls telemetry",
+      "Fixture measured fan 2143 RPM reaches the gauge",
+      "Missing fixture fan has no made-up RPM",
+      "Only Qwen active with live catalog",
+      "it last measured fan with timestamp",
+      "it last known engine with timestamp",
+      "it stale engine is not highlighted",
+      "en last measured fan with timestamp",
+      "en last known engine with timestamp",
+      "en stale engine is not highlighted"
+    ],
+    "javascriptErrors": 0,
+    "itEnOffline": [
+      {
+        "language": "it",
+        "fan": "2143 RPM\nUltimo · 27/11, 15:37:29",
+        "engine": "Nessuna misura · Ultimo: Qwen fixture · 27/11, 15:37:29"
+      },
+      {
+        "language": "en",
+        "fan": "2,143 RPM\nLast · 11/27, 15:37:29",
+        "engine": "No reading · Last: Qwen fixture · 11/27, 15:37:29"
+      }
+    ],
+    "screenshotSha256": [
+      "0fd61de42c986535039077688f909585829c5a8c1276f9ef3f339e29047b5f99",
+      "fd4349b86b9eb4c3922d1f3013f9174ebb20d5a56b90742d6849d92ac44c345e",
+      "aca05828e6211f99db72344cafefebb014848d28df5022f0082a582a29c4f07a",
+      "2b1bee47a8e454fa60fb20b636c09023b587a1440466669e5c7a146f19f36a5b"
+    ]
+  },
+  "intermittentTachometer": {
+    "previousHud": {
+      "asset": "c2a6cb4dcc0799ea",
+      "sourceRpm": 2143,
+      "thermalCurveEstimateRpm": 2500,
+      "renderedFan": {
+        "text": "2500 RPM",
+        "reading": "2500 RPM",
+        "title": "Stima · 27/11, 15:37:29 · Curva storica · Tctl 48,5 °C · APU 19 W"
+      },
+      "expectedFailure": true
+    },
+    "fixedHud": {
+      "asset": "a03f8b40c4ed48e2",
+      "renderedFan": {
+        "text": "2143 RPMUltimo · 27/11, 15:36:29",
+        "reading": "2143 RPM",
+        "title": "Ultimo · 27/11, 15:36:29"
+      },
+      "checks": [
+        "Hardware dashboard responds",
+        "Guest dashboard polls telemetry",
+        "Fixture measured fan 2143 RPM reaches the gauge",
+        "Missing fixture fan has no made-up RPM",
+        "Only Qwen active with live catalog",
+        "it last measured fan with timestamp",
+        "it last known engine with timestamp",
+        "it stale engine is not highlighted",
+        "en last measured fan with timestamp",
+        "en last known engine with timestamp",
+        "en stale engine is not highlighted"
+      ],
+      "javascriptErrors": 0,
+      "itEnOffline": [
+        {
+          "language": "it",
+          "fan": "2143 RPM\nUltimo · 27/11, 15:36:29",
+          "engine": "Nessuna misura · Ultimo: Qwen fixture · 27/11, 15:37:29"
+        },
+        {
+          "language": "en",
+          "fan": "2,143 RPM\nLast · 11/27, 15:36:29",
+          "engine": "No reading · Last: Qwen fixture · 11/27, 15:37:29"
+        }
+      ],
+      "screenshotSha256": [
+        "5df02f7019e74520f7b93b7528cc034777bf5fe9c5f07b734cb083c466d21639",
+        "54a1798dce185a5a15d642dc04ae0373216ae92c0db7d93ac086aa50511cf38e",
+        "0542f90089affb70cd1e38ec97f9f01b2b79355db8838420606cf6691bf375b7",
+        "fe1a3bf46fe48770ba1ef41c3e5199bea678bf857a824abd3202863396675403"
+      ]
+    }
+  }
+}

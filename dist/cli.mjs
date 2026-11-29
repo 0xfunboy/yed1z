@@ -1224,7 +1224,7 @@ async function runProcess(argv, options) {
       env: environment,
       windowsHide: true,
       detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore"]
     });
     let output = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
     const digest = createHash3("sha256");
@@ -1267,10 +1267,11 @@ async function runProcess(argv, options) {
       options.signal.removeEventListener("abort", onAbort);
     };
     child.on("spawn", () => {
+      if (!options.onProcess) return;
       const gate = child.stdio[3];
       try {
-        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "started" });
-        gate.end(options.onProcess ? "execute" : void 0);
+        if (child.pid) options.onProcess({ pid: child.pid, state: "started" });
+        gate.end("execute");
       } catch (error) {
         gate.end();
         cleanup();

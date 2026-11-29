@@ -78,3 +78,5 @@ Il checkout completo è nello ZIP. Il bundle Git contiene i commit successivi a 
 ### Ventole e telemetria storica
 
 Nel collaudo il kernel del coordinator esponeva temperatura APU, NVMe e GPU, ma nessun attributo tachimetrico `fan*_input`. Sul feed dei due Strix era presente la curva termica. Il cruscotto distingue la provenienza nel dettaglio del sensore. Un valore della curva non certifica i giri fisici. Se un tachimetro ha prodotto un campione valido prima di un’interruzione, il monitor conserva quel valore con data e ora. L’occupazione o disponibilità di un gruppo GPU non prova quale modello sia caricato: per i provider commutabili il modello attivo richiede il catalogo atteso.
+
+Il monitor pubblico è stato collaudato in Chromium, con controllo dello stesso campione ricevuto dalle API e di entrambe le lingue. La CLI ufficiale Codex ha anche usato Qwen attraverso la facciata del gateway per leggere un marcatore da un file di prova in sola lettura. [Prova del monitor pubblico](../qa/canary-rc4/public-hardware-browser.json) · [Prova con la CLI reale](../qa/canary-rc4/codex-local.json)
