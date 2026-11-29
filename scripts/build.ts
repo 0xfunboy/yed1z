@@ -31,6 +31,9 @@ await Promise.all([
   build({entryPoints:[path.join(root,'web/app.ts')],define:{__YED1Z_MANUAL_API__:JSON.stringify(Object.fromEntries(manualApi))},outfile:path.join(buildRoot,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
   build({entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(buildRoot,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
 ]);
+await mkdir(path.join(buildRoot,'dist/native-http'),{recursive:true});
+for (const file of ['legacy_entry.py','yed1z_native_ingress.py'])
+  await cp(path.join(root,'integrations/native-http',file),path.join(buildRoot,'dist/native-http',file));
 await mkdir(path.join(buildRoot,'dist/typescript-libs'),{recursive:true});
 const typescriptPackage=path.join(path.dirname(fileURLToPath(import.meta.resolve('typescript'))),'..');
 for(const file of ['lib/lib.es5.d.ts','LICENSE.txt','ThirdPartyNoticeText.txt'])

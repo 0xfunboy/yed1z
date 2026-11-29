@@ -7,6 +7,7 @@ Lo ZIP distribuito contiene il checkout di `main`, i bundle standalone, il VSIX,
 | `release/manifest.json` | Commit del checkout, versione, identità runtime e digest del VSIX. |
 | `release/SHA256SUMS` | Controllo di ogni file della confezione, esclusa la lista stessa. |
 | `dist/build.json` | Identità ricalcolata all'avvio sui byte dei componenti, asset e dati di supporto. |
+| `dist/native-http/` | Trasporto opzionale per il lifecycle Python già installato sulla 8090, con checksum per file nel manifest del runtime. |
 | `release/source.bundle` | Bundle incrementale dal commit di base indicato nel manifest. Nel checkout esistente esegui `git fetch /percorso/release/source.bundle HEAD`. |
 | `release/changes-from-main.patch` | Cambiamenti rispetto alla linea di produzione precedente, inclusi gli asset distribuiti. |
 | `release/evidence/` | Risultati dei test, Chromium, accessibilità, editor, upgrade, cluster, rollout e rollback. |
