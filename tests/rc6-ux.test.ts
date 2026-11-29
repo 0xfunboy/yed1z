@@ -85,6 +85,32 @@ test('a new writer receives writing tools while explicit restrictions survive ex
   assert.equal(update.body.roles[1].authority,'write');assert.ok(update.body.roles[1].tools.includes('write_file'));assert.ok(!update.body.roles[1].tools.includes('run_command'));
 });
 
+test('saved personal, archived and missing team models remain visible until explicitly removed', async t => {
+  const api=new FixtureApi();api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,teamProfiles:true,isolatedAntigravityText:true};
+  api.state.providers[0]!.kind='antigravity';
+  api.state.accounts[0]!.accessPolicy={version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,delegate:false,rotate:false},reason:'Profilo personale: le missioni non sono autorizzate.'};
+  api.state.models.push({...api.state.models[1]!,id:'archived-model',label:'Modello archiviato',archived:true},{...api.state.models[1]!,id:'missing-model',label:'Modello scomparso',discoveryStatus:'missing'});
+  const profile:TeamProfile={id:'team-p1',projectId:'p1',version:1,source:'configured',updatedAt:now,
+    roles:[{id:'writer',name:'Legacy writer',instructions:'Preserve scope.',authority:'write',modelRouteIds:['qwen','remote','archived-model','missing-model','inaccessible-model'],tools:['read_file','write_file'],maxToolRounds:8,mayDelegate:false}],
+    limits:{maxTasks:8,maxParallel:6,maxWriterParallel:1,maxDelegationDepth:3,maxModelCalls:48,maxOutputTokens:64000,maxDurationMs:3600000,planRepairAttempts:2}};
+  const original=api.request.bind(api);api.request=async<T>(method:string,path:string,body?:any):Promise<T>=>{if(path.endsWith('/team-profile')){api.calls.push({method,path,body});return structuredClone(profile) as T;}return original<T>(method,path,body);};
+  const {root,click,buttonText,flush,dom}=await setup(t,api);click('[data-view="agents"]');await flush();buttonText('Modifica ruoli e limiti').click();
+  let form=root.querySelector<HTMLFormElement>('.team-profile-dialog form')!;
+  assert.equal(form.querySelectorAll('[data-unavailable-model]').length,4);
+  assert.match(form.querySelector('[data-unavailable-model="qwen"]')!.textContent!,/Profilo personale/);
+  assert.match(form.querySelector('[data-unavailable-model="archived-model"]')!.textContent!,/archiviato/);
+  assert.match(form.querySelector('[data-unavailable-model="missing-model"]')!.textContent!,/ultimo catalogo/);
+  assert.match(form.querySelector('[data-unavailable-model="inaccessible-model"]')!.textContent!,/non è più accessibile/);
+  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
+  assert.deepEqual(api.calls.find(call=>call.method==='PUT'&&call.path.endsWith('/team-profile'))!.body.roles[0].modelRouteIds,profile.roles[0]!.modelRouteIds);
+  buttonText('Modifica ruoli e limiti').click();form=root.querySelector<HTMLFormElement>('.team-profile-dialog form')!;
+  for(const input of form.querySelectorAll<HTMLInputElement>('[data-unavailable-model] input')){assert.equal(input.checked,true);input.click();assert.equal(input.checked,false);assert.equal(input.disabled,true);}
+  assert.equal(api.calls.filter(call=>call.method==='PUT'&&call.path.endsWith('/team-profile')).length,1);
+  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
+  const update=api.calls.filter(call=>call.method==='PUT'&&call.path.endsWith('/team-profile')).at(-1)!;
+  assert.deepEqual(update.body.roles[0].modelRouteIds,['remote']);assert.deepEqual(profile.roles[0]!.modelRouteIds,['qwen','remote','archived-model','missing-model','inaccessible-model']);
+});
+
 test('task mailbox retries the same instruction with one idempotency key and the current run revision', async t => {
   const api=new FixtureApi(),run=runFixture();api.state.runs=[run];api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,taskMailbox:true,runGrants:true};
   const original=api.request.bind(api);let attempts=0;const messages:TaskMessage[]=[];

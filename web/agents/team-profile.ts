@@ -7,6 +7,7 @@ interface Options {
   api: ClientApi; ui: ViewControls; project: Project; models: ModelRoute[]; canManage: boolean;
   current(): boolean; saved(): Promise<void>;
   canUse(model: ModelRoute, authority: RoleAuthority): boolean;
+  unavailableReason?(model: ModelRoute, authority: RoleAuthority): string;
   modal(title: string, description?: string, className?: string): {dialog: HTMLDialogElement; body: HTMLElement};
 }
 const readTools = ['list_files', 'read_file', 'search_files', 'query_typescript'];
@@ -68,10 +69,24 @@ export function teamProfilePanel(options: Options): HTMLElement {
       const selected = new Set(initial?.modelRouteIds ?? []);
       const renderModels = () => {
         models.replaceChildren();
-        for (const model of options.models.filter(model => options.canUse(model, authority.value as RoleAuthority))) {
+        const available = options.models.filter(model => options.canUse(model, authority.value as RoleAuthority));
+        for (const model of available) {
           const checkbox = ui.el('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.has(model.id);
           const label = ui.el('label', 'fallback-choice'); label.append(checkbox, ui.el('span', '', model.label)); models.append(label);
           checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(model.id); else selected.delete(model.id); });
+        }
+        for (const id of selected) {
+          if (available.some(model => model.id === id)) continue;
+          const model = options.models.find(model => model.id === id);
+          const reason = model ? options.unavailableReason?.(model, authority.value as RoleAuthority) ?? t('Non compatibile con questa classe o connessione.', 'Not compatible with this execution class or connection.')
+            : t('Il modello salvato non è più accessibile nel catalogo.', 'The saved model is no longer accessible in the catalog.');
+          const checkbox = ui.el('input'); checkbox.type = 'checkbox'; checkbox.checked = true;
+          const label = ui.el('label', 'fallback-choice'); label.dataset.unavailableModel = id;
+          const copy = ui.el('span'), detail = ui.el('small', 'fine-print', reason + ' ' + t('Deseleziona per rimuovere questa scelta prima di salvare.', 'Uncheck to remove this choice before saving.'));
+          copy.append(ui.el('strong', '', model?.label ?? t('Modello non accessibile', 'Unavailable model')), ui.el('br'), detail); label.append(checkbox, copy); models.append(label);
+          checkbox.addEventListener('change', () => {
+            if (!checkbox.checked) { selected.delete(id); checkbox.disabled = true; detail.textContent = t('Scelta rimossa nella bozza. Salva la squadra per confermare.', 'Choice removed from the draft. Save the team to confirm.'); }
+          });
         }
         if (!models.childElementCount) models.append(ui.el('p', 'fine-print', t('Nessun modello compatibile disponibile. Collega e verifica prima un provider.', 'No compatible model available. Connect and verify a provider first.')));
       };

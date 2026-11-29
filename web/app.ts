@@ -2702,6 +2702,14 @@ export class ControlRoom {
           models: this.data!.models, canManage: this.canConfigureTeam(), current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some(p => p.id === project.id),
           saved: () => this.refresh(), modal: this.modal.bind(this),
           canUse: (model, authority) => this.usableRoute(model, authority === 'write') && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false,
+          unavailableReason: model => {
+            const account = this.account(model.accountId);
+            if (account?.accessPolicy?.permissions.orchestrate === false) return account.accessPolicy.reason;
+            if (account?.accessIssue) return account.accessIssue.message;
+            if (model.archived) return this.english ? 'This model has been archived.' : 'Questo modello è stato archiviato.';
+            if (model.discoveryStatus === 'missing') return this.english ? 'This model was not found in the latest catalog.' : 'Questo modello non è presente nell’ultimo catalogo.';
+            return this.routeCompatible(model) ? (this.english ? 'Not compatible with this execution class or connection.' : 'Non compatibile con questa classe o connessione.') : this.t('La CLI richiede un workspace locale autorizzato.');
+          },
         }) };
       }
       page.append(this.teamProfileView.element);
