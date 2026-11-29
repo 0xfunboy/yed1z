@@ -328,9 +328,13 @@ export class Application {
 
     activeEngines() {
         const loaded = this.catalog.loadMonitor.snapshot(this.config.providers);
-        return this.config.providers.filter(p => ['local','cluster'].includes(p.tag ?? '') && (this.engineStatus(p.id) === 'ready' || loaded.some(l =>
-            l.providerId === p.id && (l.status === 'available' || l.status === 'busy') && l.expiresAt && Date.parse(l.expiresAt) > Date.now())))
-            .map(p => ({ providerId: p.id, label: p.label }));
+        return this.config.providers.filter(p => {
+            if (p.enabled === false || !['local','cluster'].includes(p.tag ?? '')) return false;
+            if (p.activation) return this.engineStatus(p.id) === 'ready';
+            return loaded.some(load => load.providerId === p.id && (load.status === 'available' || load.status === 'busy') &&
+                Boolean(load.expiresAt && Date.parse(load.expiresAt) > Date.now() && load.residentModel &&
+                    p.models?.some(model => model.model === load.residentModel)));
+        }).map(p => ({ providerId: p.id, label: p.label }));
     }
 
     publicDashboard() {

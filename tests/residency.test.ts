@@ -94,3 +94,22 @@ test('Auto uses an authorized resident alternative; pinned requests retain expli
     finally {explicit.release();}
     assert.equal(getSwitches(),1);
 });
+
+test('public health and legacy telemetry do not infer a resident model from an idle shared bridge',async t=>{
+    const {Application}=await import('../src/server.ts');
+    const {config,chat,encoder,root,control,token}=await cluster(t);
+    const env='YED1Z_TEST_RESIDENCY_LOAD';
+    process.env[env]=token;t.after(()=>{delete process.env[env];});
+    for (const p of config.providers) p.loadProbe={kind:'json',url:control+'/load',secretEnv:env,maxAgeMs:10000};
+    config.port=0;config.publicDashboard=true;
+    const app=new Application({config,directory:path.join(root,'app')});
+    t.after(()=>app.close());const port=await app.listen(),url='http://127.0.0.1:'+port;
+    await app.catalog.loadMonitor.sampleNow(config.providers,AbortSignal.timeout(3000));
+    await app.refreshEngines();
+    assert.equal(app.engineStatus(chat.id),'standby');assert.equal(app.engineStatus(encoder.id),'ready');
+    assert.deepEqual(app.activeEngines().map(p=>p.providerId),[encoder.id]);
+    assert.equal((await (await fetch(url+'/health')).json()).active_model,encoder.label);
+    assert.deepEqual((await (await fetch(url+'/api/telemetry')).json()).activeEngines.map((p:{providerId:string})=>p.providerId),[encoder.id]);
+    app.readiness.clear();
+    assert.equal((await (await fetch(url+'/health')).json()).active_model,null);
+});
