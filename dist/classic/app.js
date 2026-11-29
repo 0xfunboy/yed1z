@@ -751,8 +751,8 @@ function updateHUD(data) {
   setText('control-status-pill', feedConnected ? 'ONLINE' : 'OFFLINE');
   document.getElementById('control-status-pill').className = 'alert-pill-retro alert-'+(feedConnected ? 'healthy' : 'warn');
   ClassicHud.readings(data,currentLang,feedConnected,drawAnalogDial,renderLedBar);
-  updateMatrixButtons(data);
-  setText('cfs-active-summary', engines.map(e=>e.label+' · '+e.status).join(' | ') || '—');
+  updateMatrixButtons(feedConnected ? data : {});
+  setText('cfs-active-summary', engines.map(e=>e.label+' · '+ClassicHud.engineLabel(e,currentLang,feedConnected,data.server_time)).join(' | ') || '—');
   renderTokensChart(data.stats?.daily_tokens || {});
   renderSessionsTable(data.stats?.recent_sessions || []);
 }

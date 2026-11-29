@@ -20,14 +20,14 @@ __export(local_telemetry_exports, {
   gpuSysfs: () => gpuSysfs,
   readHwmon: () => readHwmon
 });
-import { readFile, readdir as readdir3, statfs } from "node:fs/promises";
+import { readFile as readFile2, readdir as readdir3, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 async function value(file, divisor = 1) {
   try {
-    return numeric(await readFile(file, "utf8"), divisor);
+    return numeric(await readFile2(file, "utf8"), divisor);
   } catch {
     return;
   }
@@ -41,7 +41,7 @@ async function dirs(root) {
 }
 async function cpuCounters() {
   try {
-    const fields = (await readFile("/proc/stat", "utf8")).split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
+    const fields = (await readFile2("/proc/stat", "utf8")).split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
     if (fields.length < 8 || fields.some((n) => !Number.isFinite(n))) return;
     return { total: fields.slice(0, 8).reduce((a, b) => a + b, 0), idle: fields[3] + fields[4] };
   } catch {
@@ -54,7 +54,7 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
     const root = join(drmRoot, name, "device");
     let vendor = "";
     try {
-      vendor = (await readFile(join(root, "vendor"), "utf8")).trim();
+      vendor = (await readFile2(join(root, "vendor"), "utf8")).trim();
     } catch {
       continue;
     }
@@ -71,15 +71,15 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
     let clockMHz;
     if (hwmon) {
       for (const label2 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
-        if ((await readFile(join(hwmon, label2), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+        if ((await readFile2(join(hwmon, label2), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
           clockMHz = await value(join(hwmon, label2.replace("_label", "_input")), 1e6);
         if (clockMHz !== void 0) break;
       }
     }
     if (clockMHz === void 0) {
-      const table = await readFile(join(root, "pp_dpm_sclk"), "utf8").catch(() => "");
-      const active3 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
-      if (active3) clockMHz = numeric(active3[1]);
+      const table = await readFile2(join(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const active4 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
+      if (active4) clockMHz = numeric(active4[1]);
     }
     result2.push({ name: `AMD ${name}`, vendor: "amd", utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts, clockMHz });
   }
@@ -89,13 +89,13 @@ async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
   let cpuTempC, nvmeCompositeC, fanRpm;
   for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
     const root = join(hwmonRoot, directory);
-    const sensor = (await readFile(join(root, "name"), "utf8").catch(() => "")).trim();
+    const sensor = (await readFile2(join(root, "name"), "utf8").catch(() => "")).trim();
     if (!sensor) continue;
     const files = await dirs(root);
     if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
       for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
         if (sensor === "nvme") {
-          const label2 = await readFile(join(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          const label2 = await readFile2(join(root, input.replace("_input", "_label")), "utf8").catch(() => "");
           if (label2.trim().toLowerCase() !== "composite") continue;
         }
         const c = await value(join(root, input), 1e3);
@@ -140,7 +140,7 @@ async function network() {
     if (observedAddresses.length) result2.addresses = observedAddresses.slice(0, 32);
     let state = "";
     try {
-      state = (await readFile(join(root, "operstate"), "utf8")).trim();
+      state = (await readFile2(join(root, "operstate"), "utf8")).trim();
     } catch {
     }
     if (state === "up") result2.up = true;
@@ -150,7 +150,7 @@ async function network() {
       if (carrier === 0 || carrier === 1) result2.up = carrier === 1;
     }
     try {
-      const mac = (await readFile(join(root, "address"), "utf8")).trim();
+      const mac = (await readFile2(join(root, "address"), "utf8")).trim();
       if (/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(mac)) result2.mac = mac;
     } catch {
     }
@@ -173,7 +173,7 @@ async function collectLocalTelemetry(signal) {
   const totalBytes = totalmem(), freeBytes = freemem();
   const result2 = { schema: "yed1z.telemetry.v1", hostname: hostname(), observedAt: (/* @__PURE__ */ new Date()).toISOString(), cpu: {}, memory: { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) }, gpus: [], errors: [] };
   try {
-    const info = await readFile("/proc/meminfo", "utf8");
+    const info = await readFile2("/proc/meminfo", "utf8");
     const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available2 = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
     if (total && available2) result2.memory = { totalBytes: Number(total[1]) * 1024, usedBytes: Math.max(0, Number(total[1]) - Number(available2[1])) * 1024 };
   } catch {
@@ -224,11 +224,42 @@ var init_local_telemetry = __esm({
   }
 });
 
+// src/runtime-identity.ts
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+var hash = (value2) => createHash("sha256").update(value2).digest("hex");
+function runtimeIdentity(root) {
+  const files = [];
+  function visit(relative) {
+    for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+      const name = path.posix.join(relative, entry.name);
+      if (name === "build.json") continue;
+      if (entry.isDirectory()) {
+        visit(name);
+        continue;
+      }
+      if (!entry.isFile()) throw new Error("Invalid runtime entry: " + name);
+      const bytes = readFileSync(path.join(root, name));
+      files.push({ name, bytes: bytes.length, sha256: hash(bytes) });
+    }
+  }
+  visit("");
+  return { files, artifactDigest: hash(JSON.stringify(files)) };
+}
+function verifyRuntime(root, version, expected2) {
+  const manifest = JSON.parse(readFileSync(path.join(root, "build.json"), "utf8"));
+  const observed = runtimeIdentity(root);
+  if (manifest.version !== version || manifest.artifactDigest !== observed.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed.files) || expected2 && expected2 !== observed.artifactDigest)
+    throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
+  return observed.artifactDigest;
+}
+
 // src/util.ts
-import { createHash, randomUUID } from "node:crypto";
+import { createHash as createHash2, randomUUID } from "node:crypto";
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 var id = (prefix = "id") => `${prefix}_${randomUUID().replaceAll("-", "")}`;
-var hash = (text) => createHash("sha256").update(text).digest("hex");
+var hash2 = (text) => createHash2("sha256").update(text).digest("hex");
 var AppError = class extends Error {
   status;
   code;
@@ -275,6 +306,482 @@ function textList(value2, max = 50) {
   return [...new Set(value2)];
 }
 
+// src/chat-archive.ts
+var visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
+ WHERE c.kind='conversation' AND c.owner=? AND (p.owner=? OR ?='admin' OR EXISTS
+ (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?))`;
+var args = (user) => [user.id, user.id, user.role, user.id];
+var summary = "json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total";
+function metadata(row) {
+  const total = Number(row.total);
+  return { ...JSON.parse(String(row.metadata)), messages: [], messageWindow: { total, before: total } };
+}
+function archiveIndex(store, user, limit = 24, selected = "") {
+  assert(Number.isSafeInteger(limit) && limit > 0 && limit <= 250, 400, "CHAT_LIMIT", "Dimensione della pagina non valida.");
+  const ids = store.db.prepare("SELECT c.id,c.project " + visible + " ORDER BY c.updated DESC,c.id").all(...args(user));
+  const totals = /* @__PURE__ */ Object.create(null);
+  for (const row of ids) totals[String(row.project)] = (totals[String(row.project)] ?? 0) + 1;
+  const conversations = store.db.prepare(`WITH ranked AS (SELECT c.id,
+        row_number() OVER (PARTITION BY c.project ORDER BY c.updated DESC,c.id) AS n ${visible})
+        SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
+        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user), limit, selected).map(metadata);
+  return { conversations, chatArchive: { ids: ids.map((row) => String(row.id)), totals } };
+}
+function messagePage(store, user, id2, cursor) {
+  if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400, "CURSOR", "Cursore dei messaggi non valido.");
+  const row = store.db.prepare("SELECT " + summary + " " + visible + " AND c.id=?").get(...args(user), id2);
+  assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
+  const chat = metadata(row), total = chat.messageWindow.total;
+  const end = cursor === null ? total : Math.min(Number(cursor), total);
+  const start = Math.max(0, end - 40);
+  const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
+        WHERE c.id=? AND m.key>=? AND m.key<? ORDER BY m.key DESC`);
+  let bytes = 0;
+  for (const item of query.iterate(id2, start, end)) {
+    const json2 = String(item.message), size = Buffer.byteLength(json2);
+    if (bytes && bytes + size > 1024 * 1024) break;
+    bytes += size;
+    chat.messages.unshift(JSON.parse(json2));
+  }
+  chat.messageWindow = { total, before: end - chat.messages.length };
+  return chat;
+}
+function legacyChats(store, user) {
+  return store.db.prepare("SELECT c.data " + visible + " ORDER BY c.rowid").all(...args(user)).map((row) => JSON.parse(String(row.data)));
+}
+
+// src/execution/workspace.ts
+import path3 from "node:path";
+
+// src/output-file.ts
+import path2 from "node:path";
+import { Buffer as Buffer2 } from "node:buffer";
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
+var MAX_DELIVERY_FILES = 256;
+var binaryTypes = {
+  ".pdf": "application/pdf",
+  ".zip": "application/zip",
+  ".gz": "application/gzip",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4"
+};
+var textTypes = {
+  ".csv": "text/csv",
+  ".md": "text/markdown",
+  ".html": "text/html",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".xml": "application/xml",
+  ".css": "text/css"
+};
+function outputMime(name, binary) {
+  const ext = path2.extname(name).toLowerCase();
+  return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
+}
+function describeOutput(name, bytes, sha2562) {
+  const extension = path2.extname(name).toLowerCase();
+  const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
+  if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
+  }
+  if (!binaryTypes[extension]) {
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+    }
+    if (text !== void 0 && !/[\u0000-\u0008\u000e-\u001f]/u.test(text)) return { path: name, sha256: sha2562, content: text };
+  }
+  return { path: name, sha256: sha2562, content: bytes.toString("base64"), encoding: "base64" };
+}
+function decodeOutput(content2, encoding) {
+  if (encoding === "base64" && (content2.length > 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) || content2.length % 4)) {
+    throw new AppError(413, "DELIVERY_LIMIT", "Il file supera il limite per documento oppure contiene dati incompleti.");
+  }
+  const bytes = Buffer2.from(content2, encoding ?? "utf8");
+  if (bytes.length > MAX_OUTPUT_BYTES) throw new AppError(413, "DELIVERY_LIMIT", "Il limite per documento \xE8 8 MiB.");
+  if (encoding === "base64" && bytes.toString("base64") !== content2) throw new AppError(409, "DELIVERY_INTEGRITY", "Rappresentazione binaria del documento non valida.");
+  return bytes;
+}
+
+// src/execution/workspace.ts
+import { constants } from "node:fs";
+import { createHash as createHash3 } from "node:crypto";
+import { lstat, mkdir, open, readdir, readlink, realpath } from "node:fs/promises";
+var MAX_FILE_BYTES = 5e5;
+var WORKTREE_DIRECTORY = "yed1z-worktrees";
+var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
+var sha256 = (value2) => createHash3("sha256").update(value2).digest("hex");
+function protectedPath(relative) {
+  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
+}
+function relativePath(value2, label2 = "path") {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path3.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+    throw new Error(`Invalid ${label2}: it must stay inside the configured workspace and cannot include protected credentials.`);
+  }
+  return value2;
+}
+async function workspaceRoot(configuredRoot, workspace = ".") {
+  if (!path3.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath(configuredRoot), target = path3.resolve(root, workspace);
+  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
+    if (path3.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path3.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+  } else {
+    relativePath(workspace, "workspace");
+    const check = new Workspace(root, new AbortController().signal);
+    await check.resolve(workspace);
+  }
+  if (!(await lstat(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
+  return target;
+}
+var Workspace = class {
+  root;
+  signal;
+  constructor(root, signal) {
+    this.root = root;
+    this.signal = signal;
+  }
+  async resolve(relative, missing = false) {
+    this.signal.throwIfAborted();
+    relativePath(relative);
+    const root = await realpath(this.root), target = path3.resolve(root, relative);
+    if (target !== root && !target.startsWith(root + path3.sep)) throw new Error("Path escapes the workspace.");
+    let cursor = root;
+    for (const part of path3.relative(root, target).split(path3.sep).filter(Boolean)) {
+      cursor = path3.join(cursor, part);
+      try {
+        if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
+      } catch (error) {
+        if (missing && error.code === "ENOENT") break;
+        throw error;
+      }
+    }
+    return target;
+  }
+  async readOutput(relative) {
+    const target = await this.resolve(relative);
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat2 = await handle.stat();
+      if (!stat2.isFile() || stat2.nlink !== 1 || stat2.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
+      const bytes = Buffer.alloc(stat2.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error("File changed during delivery.");
+        offset += bytesRead;
+      }
+      const after = await lstat(await this.resolve(relative));
+      if (after.dev !== stat2.dev || after.ino !== stat2.ino || after.size !== stat2.size || after.ctimeMs !== stat2.ctimeMs) throw new Error("File changed during delivery.");
+      return bytes;
+    } finally {
+      await handle.close();
+    }
+  }
+  async read(relative) {
+    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat2 = await handle.stat();
+      if (!stat2.isFile() || stat2.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
+      const value2 = await handle.readFile("utf8");
+      if (value2.includes("\0")) throw new Error("Binary files are not text context.");
+      return value2;
+    } finally {
+      await handle.close();
+    }
+  }
+  async list(directory = ".") {
+    const start = await this.resolve(directory), files = [];
+    let directories = 0, truncated = false;
+    const visit = async (folder, depth) => {
+      this.signal.throwIfAborted();
+      if (depth > 12 || directories++ >= 2e3 || files.length >= 500) {
+        truncated = true;
+        return;
+      }
+      for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (files.length >= 500) {
+          truncated = true;
+          break;
+        }
+        const absolute = path3.join(folder, entry.name), relative = path3.relative(this.root, absolute).split(path3.sep).join("/");
+        if (entry.isSymbolicLink() || protectedPath(relative)) continue;
+        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
+        else if (entry.isFile()) files.push(relative);
+      }
+    };
+    await visit(start, 0);
+    return { files, truncated };
+  }
+  async write(relative, after, expectedBefore) {
+    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
+    const target = await this.resolve(relative, true);
+    let before;
+    try {
+      before = await this.read(relative);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
+    await mkdir(path3.dirname(target), { recursive: true });
+    await this.resolve(relative, true);
+    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
+    const handle = await open(target, flags, 384);
+    try {
+      const stat2 = await handle.stat();
+      if (!stat2.isFile() || stat2.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
+      if (before !== void 0 && (stat2.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
+      const bytes = Buffer.from(after);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
+        if (!written.bytesWritten) throw new Error("Incomplete write.");
+        offset += written.bytesWritten;
+      }
+      await handle.truncate(bytes.length);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
+};
+async function workspaceDigest(workspace, files) {
+  const manifest = createHash3("sha256");
+  let entries = 0;
+  let bytes = 0;
+  async function visit(directory, depth) {
+    workspace.signal.throwIfAborted();
+    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
+    await workspace.resolve(path3.relative(workspace.root, directory) || ".");
+    const children = (await readdir(directory)).sort();
+    for (const name of children) {
+      const absolute = path3.join(directory, name);
+      const relative = path3.relative(workspace.root, absolute).split(path3.sep).join("/");
+      if (protectedPath(relative)) continue;
+      workspace.signal.throwIfAborted();
+      if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
+      const info = await lstat(absolute);
+      if (info.isDirectory()) {
+        manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
+        await visit(absolute, depth + 1);
+        continue;
+      }
+      if (info.isSymbolicLink()) {
+        manifest.update(JSON.stringify(["symlink", relative, await readlink(absolute)]));
+        continue;
+      }
+      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
+      bytes += info.size;
+      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
+      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const opened = await file.stat();
+        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
+        const content2 = createHash3("sha256");
+        if (info.size > 0) {
+          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
+          for await (const chunk of stream) content2.update(chunk);
+        }
+        const after = await lstat(absolute);
+        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
+        }
+        const digest2 = content2.digest("hex");
+        files?.set(relative, digest2);
+        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest2]));
+      } finally {
+        await file.close();
+      }
+    }
+  }
+  await visit(workspace.root, 0);
+  return manifest.digest("hex");
+}
+
+// src/release-candidates.ts
+function safePath(value2) {
+  const s = str(value2, "Percorso relativo", 300);
+  assert(!s.startsWith("-") && !s.includes(":") && !/[\x00-\x1f\x7f]/u.test(s) && s.split("/").every((part) => part && part !== "." && part !== ".."), 400, "MODULE_PATH", "Percorso relativo non valido.");
+  try {
+    relativePath(s);
+  } catch {
+    assert(false, 400, "MODULE_PATH", "Percorso del modulo protetto o non valido.");
+  }
+  return s;
+}
+function releaseProfile(store, user, project, input) {
+  if (input === null) return void 0;
+  const p = object(input);
+  assert(
+    Array.isArray(p.modules) && p.modules.length <= 24 && Array.isArray(p.reviewPaths) && p.reviewPaths.length <= 24,
+    400,
+    "RELEASE_PROFILE",
+    "Max 24 moduli e 24 percorsi di revisione."
+  );
+  const modules = p.modules.map((raw) => {
+    const m = object(raw), name = str(m.name, "Nome modulo", 80), originProjectId = m.originProjectId ? str(m.originProjectId, "Progetto origine", 100) : project.id;
+    assert(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u.test(name), 400, "MODULE_NAME", "Il nome del modulo ammette lettere, cifre, punti, trattini e underscore.");
+    if (originProjectId !== project.id) store.projectFor(user, originProjectId);
+    return { name, path: safePath(m.path), originProjectId };
+  });
+  assert(new Set(modules.map((m) => m.name)).size === modules.length, 400, "MODULE_NAME", "Ogni modulo deve avere un nome distinto nella RC.");
+  return { label: str(p.label, "RC", 100), modules, reviewPaths: [...new Set(p.reviewPaths.map(safePath))] };
+}
+function reviewEvidence(store, run, expected2) {
+  if (!expected2.size) return [];
+  const task = run.tasks.find((t) => t.id === run.checkpoint?.reviewTaskId && t.role === "reviewer" && t.status === "succeeded");
+  assert(task, 409, "REVIEW_SOURCE_REQUIRED", "Serve la revisione dei sorgenti del candidato.");
+  const evidenceIds = [];
+  const reads = task.evidenceIds.map((id2) => store.get("evidence", id2)).filter((e) => e?.ok && e.kind === "tool" && e.runId === run.id && e.projectId === run.projectId && e.taskId === task.id && e.title === "read_file");
+  for (const [path23, sha2] of expected2) {
+    const ranges = reads.flatMap((e) => {
+      const r = e?.details?.sourceRead;
+      const received = r?.delivered || e && store.get("review-input", "ri_" + e.id);
+      return received && r?.path === path23 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
+    }).sort((a, b) => a.first - b.first);
+    let covered = 0, total = 0;
+    for (const r of ranges) {
+      if (r.first > covered + 1 || r.last <= covered) continue;
+      total = r.lines;
+      covered = r.last;
+      evidenceIds.push(r.evidenceId);
+    }
+    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path23);
+  }
+  return [...new Set(evidenceIds)];
+}
+function observedRead(tool, args2, result2, delivered = false) {
+  if (tool !== "read_file" || !result2.ok || !args2 || typeof args2 !== "object" || !result2.data || typeof result2.data !== "object") return {};
+  const a = args2, r = result2.data;
+  if (typeof a.path !== "string" || typeof r.sha256 !== "string" || !r.completeLines || !Number.isSafeInteger(r.firstLine) || !Number.isSafeInteger(r.lastLine) || !Number.isSafeInteger(r.totalLines) || Number(r.firstLine) < 1 || Number(r.lastLine) < Number(r.firstLine) || Number(r.lastLine) > Number(r.totalLines)) return {};
+  return { sourceRead: { path: a.path, sha256: r.sha256, first: Number(r.firstLine), last: Number(r.lastLine), lines: Number(r.totalLines), delivered } };
+}
+function confirmReviewReads(store, run, taskId, messages) {
+  for (const message of messages) {
+    if (message.role !== "tool") continue;
+    const body2 = JSON.parse(message.content);
+    if (!body2.evidenceId || body2.contextExcerpt) continue;
+    const evidence = store.get("evidence", body2.evidenceId), read = evidence?.details?.sourceRead;
+    if (!evidence || evidence.runId !== run.id || evidence.projectId !== run.projectId || evidence.taskId !== taskId || !read || read.delivered) continue;
+    if (!store.get("review-input", "ri_" + evidence.id)) store.put("review-input", { id: "ri_" + evidence.id, projectId: run.projectId, runId: run.id, taskId, evidenceId: evidence.id });
+  }
+}
+function candidateBill(store, run, receipt2, versions, reads) {
+  const profile2 = run.spec?.releaseProfile, w = run.worktree;
+  assert(profile2 && w?.candidateCommit && receipt2.gitCommit === w.candidateCommit && receipt2.artifactDigest, 409, "RC_WORKTREE", "Serve la verifica del worktree candidato.");
+  const integrationTests = (run.spec?.verifyRecipeIds ?? []).map((recipeId) => {
+    const evidenceId = receipt2.evidenceIds.find((id2) => {
+      const e = store.get("evidence", id2);
+      return e?.kind === "test" && e.ok && e.runId === run.id && e.projectId === run.projectId && e.title === recipeId;
+    });
+    assert(evidenceId, 409, "RC_TEST_REQUIRED", "Manca la prova della ricetta " + recipeId + " sul candidato.");
+    return { recipeId, evidenceId };
+  });
+  assert(integrationTests.length, 409, "RC_TEST_REQUIRED", "La RC richiede almeno una verifica di integrazione.");
+  const content2 = {
+    schema: 1,
+    label: profile2.label,
+    projectId: run.projectId,
+    runId: run.id,
+    repositoryId: w.sourceRepository,
+    baseCommit: w.baseCommit,
+    candidateCommit: w.candidateCommit,
+    modules: versions,
+    integrationTests,
+    artifactDigest: receipt2.artifactDigest,
+    workspaceDigest: receipt2.workspaceDigest,
+    reviewEvidenceIds: reads
+  };
+  return { ...content2, digest: hash2(JSON.stringify(content2)) };
+}
+function visibleProject(store, user, id2) {
+  const p = store.get("project", id2);
+  return !!p && (p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === "admin");
+}
+function promotionKey(projectId, name) {
+  return "mod_" + hash2(JSON.stringify([projectId, name]));
+}
+function summary2(store, user, run) {
+  const bill = run.verification.deliveryBill;
+  return {
+    bill,
+    verifiedAt: run.verification.verifiedAt,
+    promotedRef: run.worktree?.promotedRef,
+    releasedAt: run.releasedAt,
+    moduleStates: bill.modules.map((m) => {
+      if (!visibleProject(store, user, m.originProjectId)) return { module: m.name, state: "origin-inaccessible" };
+      const current = store.get("module-promotion", promotionKey(m.originProjectId, m.name));
+      return {
+        module: m.name,
+        state: current && (current.version.objectId !== m.objectId || current.version.mode !== m.mode) ? "update-available" : "tested",
+        currentRevision: current?.revision ?? 0,
+        availableVersion: current?.version.objectId
+      };
+    })
+  };
+}
+function candidates(store, user, projectId, before = 0) {
+  store.projectFor(user, projectId);
+  assert(Number.isSafeInteger(before) && before >= 0, 400, "CURSOR", "Cursore RC non valido.");
+  const rows = store.db.prepare(`SELECT rowid AS sequence,data FROM entities WHERE kind='run' AND project=?
+        AND json_extract(data,'$.verification.deliveryBill.schema')=1 AND (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 21`).all(projectId, before, before);
+  const page = rows.slice(0, 20);
+  return { items: page.map((row) => summary2(store, user, JSON.parse(String(row.data)))), nextCursor: rows.length > 20 ? Number(page.at(-1).sequence) : null };
+}
+function publishModule(store, user, projectId, input) {
+  const project = store.projectFor(user, projectId);
+  assert((user.role === "operator" || user.role === "admin") && (project.ownerId === user.id || user.role === "admin"), 403, "FORBIDDEN", "La pubblicazione richiede il responsabile operatore o un amministratore.");
+  const run = store.get("run", str(input.runId, "RC", 100)), bill = run?.verification?.deliveryBill;
+  assert(run?.projectId === projectId && bill && run.verificationPassed && run.worktree?.promotedRef && run.worktree.promotedDigest === run.verification?.digest, 409, "RC_UNPROMOTED", "Promuovi prima il candidato Git verificato.");
+  assert(input.billDigest === bill.digest, 409, "RC_CHANGED", "La distinta selezionata \xE8 cambiata.");
+  const version = bill.modules.find((m) => m.name === input.module && m.originProjectId === projectId);
+  assert(version, 400, "MODULE_ORIGIN", "La pubblicazione spetta al progetto origine del modulo.");
+  const key = promotionKey(projectId, version.name);
+  const promoted = store.transaction(() => {
+    const prev = store.get("module-promotion", key);
+    if (prev?.billDigest === bill.digest) return prev;
+    assert(input.expectedRevision === (prev?.revision ?? 0), 409, "MODULE_CHANGED", "Una nuova versione \xE8 stata gi\xE0 pubblicata. Ricarica le RC.");
+    const promotion = { id: key, projectId, module: version.name, revision: (prev?.revision ?? 0) + 1, version, runId: run.id, billDigest: bill.digest, actorId: user.id, promotedAt: now() };
+    store.put("module-promotion-log", { ...promotion, id: key + "_" + promotion.revision });
+    return store.put("module-promotion", promotion);
+  });
+  const impacted = store.db.prepare("SELECT id,data FROM entities WHERE kind='project' AND json_type(data,'$.releaseProfile')='object'").all().filter((row) => visibleProject(store, user, String(row.id))).flatMap((row) => {
+    const other = JSON.parse(String(row.data)), profile2 = other.releaseProfile;
+    const dep = profile2.modules.find((m) => m.originProjectId === projectId && m.name === version.name);
+    if (!dep) return [];
+    const previous = store.db.prepare(`SELECT data FROM entities WHERE kind='run' AND project=?
+                AND json_extract(data,'$.verification.deliveryBill.label')=? ORDER BY rowid DESC LIMIT 1`).get(other.id, profile2.label);
+    const previousRun = previous ? JSON.parse(String(previous.data)) : void 0, verified = previousRun?.verification?.deliveryBill;
+    const spec = previousRun?.spec;
+    const sameConfiguration = spec && spec.targetId === other.targetId && spec.workspace === other.workspace && JSON.stringify(spec.releaseProfile) === JSON.stringify(profile2) && JSON.stringify(spec.verifyRecipeIds) === JSON.stringify(other.verifyRecipeIds);
+    const current = verified?.modules.find((m) => m.name === version.name && m.originProjectId === projectId && m.path === dep.path);
+    return [{
+      projectId: other.id,
+      label: profile2.label,
+      verifiedBill: verified?.digest,
+      candidateCommit: verified?.candidateCommit,
+      integrationTests: verified?.integrationTests,
+      state: sameConfiguration && current?.objectId === version.objectId && current?.mode === version.mode ? "tested" : "pending"
+    }];
+  });
+  return { promotion: promoted, impacted };
+}
+
 // src/project-developers.ts
 var person = ({ id: id2, name, role }) => ({ id: id2, name, role });
 var comparePeople = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
@@ -306,13 +813,13 @@ function projectDevelopers(store, user, projectId) {
   };
 }
 function requireIdleDeveloper(store, projectId, userId) {
-  const active3 = store.db.prepare(`SELECT 1 FROM entities WHERE owner=? AND project=? AND (
+  const active4 = store.db.prepare(`SELECT 1 FROM entities WHERE owner=? AND project=? AND (
         (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
         OR (kind='run' AND (json_extract(data,'$.status') IN ('queued','planning','executing','reviewing','verifying','deploying')
             OR EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
                 WHERE json_extract(op.value,'$.state') IN ('dispatched','running','awaiting_approval','uncertain'))))
         ) LIMIT 1`).get(userId, projectId);
-  assert(!active3, 409, "DEVELOPER_BUSY", "Concludi il lavoro attivo del developer e riconcilia le operazioni incerte prima di rimuoverlo dal progetto.");
+  assert(!active4, 409, "DEVELOPER_BUSY", "Concludi il lavoro attivo del developer e riconcilia le operazioni incerte prima di rimuoverlo dal progetto.");
 }
 function memberList(value2) {
   const ids = textList(value2, Number.MAX_SAFE_INTEGER);
@@ -480,32 +987,32 @@ function estimateRoute(profile2, policy, inputTokens, outputTokens, resident = f
 }
 
 // src/model-accounts.ts
-function accountsForModel(catalog, anchor, visible) {
+function accountsForModel(catalog, anchor, visible2) {
   const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
   const identity = (route) => {
     const provider = providers.get(route.providerId);
     return provider && modelIdentity(route, provider);
   };
   const key = identity(anchor);
-  return key ? Array.from(visible).filter((route) => identity(route) === key) : [];
+  return key ? Array.from(visible2).filter((route) => identity(route) === key) : [];
 }
-function personalModelId(catalog, routeId, visible) {
+function personalModelId(catalog, routeId, visible2) {
   const usable = (model) => model.enabled && !model.archived && model.discoveryStatus !== "missing";
-  if (visible.some((model) => model.id === routeId && usable(model))) return routeId;
+  if (visible2.some((model) => model.id === routeId && usable(model))) return routeId;
   const anchor = catalog.store.get("model", routeId);
-  return (anchor && accountsForModel(catalog, anchor, visible).find(usable)?.id) ?? routeId;
+  return (anchor && accountsForModel(catalog, anchor, visible2).find(usable)?.id) ?? routeId;
 }
 function personalConversationModel(catalog, conversation, models) {
   if (conversation.accountSelection !== "same-model" || !conversation.routeId) return conversation;
   return { ...conversation, routeId: personalModelId(catalog, conversation.routeId, models) };
 }
-function personalProjectModels(catalog, user, project, visible, selection = project.routing) {
-  visible ??= catalog.models(user);
+function personalProjectModels(catalog, user, project, visible2, selection = project.routing) {
+  visible2 ??= catalog.models(user);
   if (project.taskModelPool) {
     const pool = {};
-    const allowed = new Set(visible.map((route) => route.id));
+    const allowed = new Set(visible2.map((route) => route.id));
     for (const role of ["coder", "researcher"]) {
-      if (project.taskModelPool[role]) pool[role] = [...new Set(project.taskModelPool[role].map((id2) => personalModelId(catalog, id2, visible)).filter((id2) => allowed.has(id2)))];
+      if (project.taskModelPool[role]) pool[role] = [...new Set(project.taskModelPool[role].map((id2) => personalModelId(catalog, id2, visible2)).filter((id2) => allowed.has(id2)))];
     }
     project = { ...project, taskModelPool: pool };
   }
@@ -513,7 +1020,7 @@ function personalProjectModels(catalog, user, project, visible, selection = proj
   const routes = { ...project.routes };
   for (const role of ["primary", "coder", "reviewer", "researcher"]) {
     const routeId = routes[role];
-    if (routeId) routes[role] = personalModelId(catalog, routeId, visible);
+    if (routeId) routes[role] = personalModelId(catalog, routeId, visible2);
   }
   return { ...project, routes };
 }
@@ -523,10 +1030,16 @@ function validateModelSelection(catalog, user, routeId, selection) {
     assert(catalog.models(user).some((model) => model.id === routeId), 404, "NOT_FOUND", "Modello non disponibile.");
   } else catalog.resolve(user, routeId);
 }
+function spendableQuota(quota, credit) {
+  if (quota.source !== "observed" || !credit?.length) return quota.remaining;
+  const counters2 = credit.filter((c) => quota.unit === "requests" ? c.dimension === "remainingRequests" : quota.unit === "tokens" && c.dimension !== "remainingRequests");
+  return counters2.length ? Math.min(...counters2.map((c) => c.available)) : quota.remaining;
+}
 function rankModelAccounts(choices, availabilityRank) {
   const at = Date.now();
   const rows = choices.map((choice) => {
     const quota = routeQuotaSignal(choice.account, choice.route, at);
+    quota.remaining = spendableQuota(quota, choice.credit);
     return {
       choice,
       rank: availabilityRank(choice),
@@ -555,8 +1068,12 @@ function rankModelAccounts(choices, availabilityRank) {
 }
 
 // src/config.ts
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { readFileSync as readFileSync2 } from "node:fs";
+import path4 from "node:path";
+
+// src/adapters/lifecycle.ts
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID as randomUUID2 } from "node:crypto";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -842,6 +1359,278 @@ async function checkedJSON(connection, suffix, secret, signal, body2) {
     throw new AdapterError(`Provider returned HTTP ${response.status}.`, response.status, quota);
   }
   return { data: await readJSON(response, signal), quota };
+}
+
+// src/adapters/lifecycle.ts
+function url(value2) {
+  let parsed;
+  try {
+    parsed = new URL(value2);
+  } catch {
+    throw new AdapterError("Invalid engine endpoint.");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
+  return parsed;
+}
+function expected(spec) {
+  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
+  return ids;
+}
+function timeout(spec) {
+  const n = spec.timeoutMs ?? 5 * 6e4;
+  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
+  return n;
+}
+function auth(secret) {
+  return secret ? { authorization: `Bearer ${secret}` } : {};
+}
+function configuredSecret(secret, environment) {
+  if (!environment) return secret;
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
+  return process.env[environment];
+}
+function switchCredential(spec) {
+  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+var ResidencyNotAdmitted = class extends AdapterError {
+};
+async function observeResidencyFence(spec, groups, signal) {
+  if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError("Durable node admission required.");
+  const secret = switchCredential(spec);
+  if (!secret) throw new AdapterError("Authenticated node control required.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(3e3)]);
+  const response = await pinnedFetch(new URL("/health", url(spec.switchUrl)), { headers: auth(secret), signal: scoped });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("Node admission observations unavailable.", response.status);
+  }
+  const state = record(await readJSON(response, scoped, 65536)), resources = Array.isArray(state.resources) ? state.resources.map(record) : [];
+  if (state.scope !== "registered-ingress" || state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1 || !Number.isSafeInteger(state.admissionRevision) || Number(state.admissionRevision) < 0 || state.queuedRequests !== 0 || !groups.length || !groups.every((id2) => resources.some((r) => r.id === id2 && r.capacity === 1 && r.active === 0 && r.quarantined === false))) throw new AdapterError("Physical domain unconfirmed, busy or quarantined.", 409);
+  return { generation: Number(state.generation), revision: Number(state.admissionRevision), groups: [...groups].sort() };
+}
+async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) {
+  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("The node control protocol could not be verified.", response.status);
+  }
+  const state = record(await readJSON(response, signal, 65536));
+  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
+  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
+}
+async function reconcileNodeLifecycle(spec, operationId, input, signal) {
+  if (!spec.switchUrl || !spec.nodeProtocol || !/^[A-Za-z0-9_-]{1,120}$/.test(operationId)) throw new AdapterError("A durable node control endpoint and operation ID are required.");
+  const target = url(spec.switchUrl), secret = switchCredential(spec), headers2 = await nodeHeaders(target, secret, signal, operationId);
+  const receiptUrl = new URL("/node/v1/jobs/" + operationId, target);
+  const observed = await pinnedFetch(receiptUrl, { headers: auth(secret), signal });
+  if (!observed.ok) {
+    await observed.body?.cancel();
+    throw new AdapterError("The node operation receipt is not available; keep the resource quarantined.", observed.status);
+  }
+  let receipt2 = record(record(await readJSON(observed, signal, 65536)).job);
+  if (receipt2.id !== operationId) throw new AdapterError("The node returned a different operation receipt.");
+  if (receipt2.status === "running") throw new AdapterError("The original node operation is still active. Stop its executor before reconciliation.");
+  if (receipt2.status === "uncertain") {
+    if (input.executorStopped !== true) throw new AdapterError("Explicit confirmation that the old executor stopped is required.");
+    const response = await pinnedFetch(new URL(receiptUrl.pathname + "/reconcile", target), { method: "POST", headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, body: JSON.stringify({ outcome: input.outcome === "completed" ? "completed" : "cancelled", actor: input.actorId, evidence: input.note, executorStopped: true }), signal });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new AdapterError("The node did not confirm reconciliation; keep the resource quarantined.", response.status);
+    }
+    receipt2 = record(record(await readJSON(response, signal, 65536)).job);
+  }
+  if (receipt2.id !== operationId || !["completed", "failed", "cancelled"].includes(String(receipt2.status))) throw new AdapterError("The node has not confirmed a terminal receipt.");
+}
+async function observedEngineStatus(spec, signal) {
+  const target = url(spec.modelsUrl), ids = expected(spec);
+  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+  try {
+    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
+      return "unknown";
+    }
+    const payload = record(await readJSON(response, attempt, 1024 * 1024));
+    if (!Array.isArray(payload.data)) return "unknown";
+    const models = payload.data;
+    return models.some((item) => {
+      const model = record(item);
+      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
+    }) ? "ready" : "standby";
+  } catch (error) {
+    signal.throwIfAborted();
+    if (attempt.aborted) return "unknown";
+    const code = record(error).code;
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unknown";
+    throw error;
+  }
+}
+async function isEngineReady(spec, signal) {
+  return await observedEngineStatus(spec, signal) === "ready";
+}
+async function waitEngineReady(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const pollMs = spec.pollMs ?? 1e3;
+  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
+  try {
+    onStatus("loading");
+    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
+    onStatus("ready");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
+    throw error;
+  }
+}
+async function ensureHttpEngine(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
+  const serialized = JSON.stringify(spec.body ?? {});
+  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  try {
+    onStatus("checking");
+    if (await isEngineReady(spec, scoped)) {
+      onStatus("ready");
+      return;
+    }
+    if (switchUrl) {
+      onStatus("switching");
+      const secret = switchCredential(spec);
+      const headers2 = spec.residency ? {
+        "x-yed1z-node-generation": String(spec.residency.generation),
+        "x-yed1z-job-id": spec.operationId ?? randomUUID2(),
+        "x-yed1z-residency-revision": String(spec.residency.revision),
+        "x-yed1z-residency-groups": spec.residency.groups.join(",")
+      } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
+      if (!response.ok) {
+        if (spec.residency && [409, 423, 503].includes(response.status)) {
+          const result2 = record(await readJSON(response, scoped, 65536));
+          const code = record(result2.error).code;
+          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
+            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+        } else await response.body?.cancel();
+        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
+      }
+      if (response.status !== 204) {
+        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
+        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
+        if (spec.nodeProtocol) {
+          const receipt2 = record(result2.job);
+          if (result2.terminationConfirmed !== true || receipt2.status !== "completed" || receipt2.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
+        }
+      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
+    }
+    await waitEngineReady(spec, scoped, onStatus);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
+    throw error;
+  }
+}
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
+}
+async function stopStrataEngine(spec, signal, legacySecret) {
+  const stop2 = url(spec.url), health = url(spec.healthUrl);
+  const scope = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
+  const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
+  const headers2 = spec.nodeProtocol ? await nodeHeaders(stop2, secret, scope, spec.operationId) : {};
+  const response = await pinnedFetch(stop2, { method: "POST", headers: { "content-type": "application/json", ...auth(secret), ...headers2 }, body: "{}", signal: scope });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
+  }
+  const acknowledged = record(await readJSON(response, scope, 65536));
+  if (acknowledged.ok !== true) throw new AdapterError("Arresto non confermato.");
+  if (spec.nodeProtocol) {
+    const receipt2 = record(acknowledged.job);
+    if (acknowledged.terminationConfirmed !== true || receipt2.status !== "completed" || receipt2.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("Il nodo non ha confermato la ricevuta di arresto prevista.");
+    return;
+  }
+  while (true) {
+    const checked2 = await pinnedFetch(health, { signal: scope, headers: auth(healthSecret) });
+    if (checked2.ok) {
+      const data = record(await readJSON(checked2, scope, 65536));
+      if (data.strata_state === "idle" && (data.active_model === null || data.active_model === "none")) return;
+    } else await checked2.body?.cancel();
+    await delay(350, void 0, { signal: scope });
+  }
+}
+
+// src/residency.ts
+function residencyGroups(provider, config2) {
+  return [.../* @__PURE__ */ new Set([...provider.resourceGroupIds, ...config2.resourceGroups.filter((g) => g.nodeIds.some((n) => provider.nodeIds.includes(n))).map((g) => g.id)])].sort();
+}
+function validateResidency(provider, config2) {
+  const p = provider.residency;
+  if (!p) return;
+  const valid = (v) => assert(v, 400, "RESIDENCY_CONFIG", "Inventario di residenza, gruppi o misure non validi.");
+  valid(["guarded", "observe"].includes(p.mode) && ["chat", "embedding", "vision"].includes(p.service) && Number.isInteger(p.priority) && p.priority >= 0 && p.priority <= 100);
+  valid(p.evictable === void 0 || typeof p.evictable === "boolean");
+  const groups = residencyGroups(provider, config2);
+  valid(groups.length > 0 && groups.every((id2) => config2.resourceGroups.some((g) => g.id === id2)));
+  if (p.measured) {
+    valid(Number.isFinite(Date.parse(p.measured.at)) && Number.isSafeInteger(p.measured.reloadMs) && p.measured.reloadMs >= 0);
+    valid(!!p.measured.byGroupMiB && Object.keys(p.measured.byGroupMiB).sort().join(",") === groups.join(","));
+    for (const m of Object.values(p.measured.byGroupMiB)) valid(!!m && Number.isSafeInteger(m.peak) && m.peak > 0 && Number.isSafeInteger(m.reclaimFloor) && m.reclaimFloor >= 0 && m.reclaimFloor <= m.peak);
+  }
+  if (p.mode === "guarded") {
+    const a = p.admissionAudit, activation = provider.activation;
+    valid(Boolean(a && /^[a-f0-9]{64}$/.test(a.digest) && Number.isFinite(Date.parse(a.at)) && Date.parse(a.expiresAt) > Date.parse(a.at) && Date.parse(a.expiresAt) - Date.parse(a.at) <= 30 * 864e5));
+    valid(Boolean(p.measured && Number.isSafeInteger(p.maxReloadMs) && p.maxReloadMs >= 0 && activation?.nodeProtocol && activation.switchUrl && (activation.switchSecretEnv || activation.lifecycleSecretEnv) && /^\/node\/v1\/lifecycle\/[\w-]+$/.test(new URL(activation.switchUrl).pathname)));
+  }
+}
+function wait(message) {
+  throw new AppError(409, "RESIDENCY_WAIT", message);
+}
+function recent(date, now2, age) {
+  const span = now2 - Date.parse(date ?? "");
+  return span >= 0 && span <= age;
+}
+async function residencyFence(provider, config2, telemetry, signal) {
+  const policy = provider.residency;
+  if (!policy) return void 0;
+  const now2 = Date.now(), spec = provider.activation, audit = policy.admissionAudit, measurement = policy.measured;
+  if (policy.mode !== "guarded" || !spec?.nodeProtocol || !audit || !measurement || !recent(audit.at, now2, 30 * 864e5) || Date.parse(audit.expiresAt) <= now2)
+    wait("Residenza in osservazione. Per un cambio automatico occorre un dominio di ammissione verificato.");
+  const groups = residencyGroups(provider, config2);
+  if (!recent(measurement.at, now2, 7 * 864e5) || measurement.reloadMs > policy.maxReloadMs) wait("Caricamento privo di una misura recente entro il budget.");
+  const fence = await observeResidencyFence(spec, groups, signal);
+  const reclaim = /* @__PURE__ */ new Map();
+  for (const other of config2.providers) {
+    if (other.id === provider.id || !residencyGroups(other, config2).some((id2) => groups.includes(id2))) continue;
+    const peer = other.residency, source = other.activation;
+    if (!peer || !source || !source.nodeProtocol || !source.switchUrl || new URL(source.switchUrl).origin !== new URL(spec.switchUrl).origin || peer.admissionAudit?.digest !== audit.digest || peer.mode !== "guarded" || !recent(peer.admissionAudit.at, now2, 30 * 864e5) || Date.parse(peer.admissionAudit.expiresAt) <= now2 || !peer.evictable || peer.priority >= policy.priority || !peer.measured || !recent(peer.measured.at, now2, 7 * 864e5) || peer.measured.reloadMs > policy.maxReloadMs)
+      wait("Il cambio potrebbe rimuovere un servizio protetto o privo di misure attendibili.");
+    if (await isEngineReady(source, signal)) for (const id2 of groups) {
+      const floor = peer.measured.byGroupMiB[id2]?.reclaimFloor ?? 0;
+      reclaim.set(id2, Math.max(reclaim.get(id2) ?? 0, floor));
+    }
+  }
+  for (const id2 of groups) {
+    const group = config2.resourceGroups.find((g) => g.id === id2);
+    if (group?.nodeIds.length !== 1) wait("Serve una misura di memoria distinta per ciascun gruppo fisico.");
+    const host = config2.nodes.find((n) => n.id === group.nodeIds[0]), sample = telemetry.get(group.nodeIds[0]);
+    if (!host || !sample || sample.status !== "online" || sample.quality !== "measured" || !["cuda", "strix"].includes(host.kind)) wait("Telemetria fisica non disponibile.");
+    const [total, used] = host.kind === "cuda" ? ["gpuMemoryTotalBytes", "gpuMemoryUsedBytes"] : ["ramTotalBytes", "ramUsedBytes"];
+    if (![total, used].every((k) => recent(sample.metricObservedAt?.[k] ?? sample.observedAt, now2, 3e4) && Number.isSafeInteger(sample[k]) && sample[k] >= 0) || sample[total] < sample[used])
+      wait("Telemetria della memoria scaduta o incompleta.");
+    if ((sample[total] - sample[used]) / 1048576 + (reclaim.get(id2) ?? 0) < measurement.byGroupMiB[id2].peak) wait("Memoria recuperabile insufficiente per il picco misurato.");
+  }
+  if (Date.parse(audit.expiresAt) <= Date.now()) wait("Attestazione del dominio scaduta durante la verifica.");
+  return fence;
 }
 
 // src/scheduler.ts
@@ -1207,7 +1996,7 @@ var defaultConfig = () => ({ bind: "127.0.0.1", port: 8081, secureCookies: false
   { id: "gemrouter", label: "GemRouter", kind: "cloud", capabilities: ["inference"] }
 ], links: [{ id: "tb", from: "strix01", to: "strix02", label: "Thunderbolt \xB7 alias SSH configurato", address: "10.55.0.2", status: "configured" }, { id: "lan", from: "strix01", to: "aireward", label: "LAN \xB7 stato da verificare", address: "192.168.178.47", status: "configured" }], resourceGroups: [{ id: "strix01-memory", label: "Memoria Strix 01", nodeIds: ["strix01"], capacity: 1 }, { id: "strix02-memory", label: "Memoria Strix 02", nodeIds: ["strix02"], capacity: 1 }, { id: "cuda3090-memory", label: "Memoria RTX 3090", nodeIds: ["aireward"], capacity: 1 }], targets: [], providers: [] });
 function loadConfig(file) {
-  const raw = object(JSON.parse(readFileSync(file, "utf8")));
+  const raw = object(JSON.parse(readFileSync2(file, "utf8")));
   const base = defaultConfig();
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
@@ -1259,7 +2048,7 @@ function loadConfig(file) {
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
   for (const t of cfg.targets) {
-    assert(["local", "ssh"].includes(t.kind) && path.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
+    assert(["local", "ssh"].includes(t.kind) && path4.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
     assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, "CONFIG", "Ricette non valide.");
     unique(t.commands);
     for (const c of t.commands) {
@@ -1268,7 +2057,7 @@ function loadConfig(file) {
     if (t.kind === "ssh") str(t.sshHost, "SSH host", 200);
     if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
     if (t.runnerGeneration !== void 0) t.runnerGeneration = integer(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
-    if (t.runnerStateDirectory !== void 0) assert(path.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
+    if (t.runnerStateDirectory !== void 0) assert(path4.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
     for (const recipe2 of t.deployments ?? []) {
       if (recipe2.artifact) assert(recipe2.artifact.mode === "snapshot", 400, "CONFIG", "Modalit\xE0 artefatto non supportata.");
       if (recipe2.health?.version) {
@@ -1281,6 +2070,7 @@ function loadConfig(file) {
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
+    if (p.residency) validateResidency(p, cfg);
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
@@ -1337,456 +2127,104 @@ function routeResources(model, config2) {
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 
-// src/adapters/lifecycle.ts
-import { setTimeout as delay } from "node:timers/promises";
-import { randomUUID as randomUUID2 } from "node:crypto";
-function url(value2) {
-  let parsed;
+// src/execution/code-intelligence.ts
+import { readFile, stat } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
+var inSource = import.meta.url.endsWith(".ts");
+var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
+var accepted = /\.(?:ts|tsx|cts|mts|js|jsx|mjs|cjs)$/iu;
+var library;
+var active = 0;
+async function queryTypeScript(args2, request) {
+  if (request.target.kind !== "local") throw new Error("TypeScript analysis requires a local workspace.");
+  if (typeof args2.path !== "string" || !accepted.test(args2.path) || !["symbols", "definition", "references", "diagnostics"].includes(String(args2.mode))) throw new Error("Expected a TS/JS source and supported analysis.");
+  const entry = relativePath(args2.path);
+  if (args2.files !== void 0 && (!Array.isArray(args2.files) || args2.files.length > 23 || !args2.files.every((f) => typeof f === "string" && accepted.test(f)))) throw new Error("Supply up to 23 related TS/JS files.");
+  const paths = [.../* @__PURE__ */ new Set([entry, ...(args2.files ?? []).map((f) => relativePath(f))])].sort();
+  if (paths.some((p) => p.split("/").some((s) => !s || s === ".") || /[\x00-\x1f\x7f]/u.test(p))) throw new Error("Non-canonical source path.");
+  const mode = args2.mode;
+  const query = { file: entry, mode };
+  if (mode === "references" || mode === "definition") {
+    if (!Number.isSafeInteger(args2.line) || Number(args2.line) < 1 || !Number.isSafeInteger(args2.column) || Number(args2.column) < 1) throw new Error("Use one-based line and column numbers.");
+    query.line = Number(args2.line);
+    query.column = Number(args2.column);
+  }
+  if (active >= 2) throw new Error("TypeScript analysis is busy. Try again after an active query finishes.");
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6e3)]), start = (/* @__PURE__ */ new Date()).toISOString();
+  active++;
   try {
-    parsed = new URL(value2);
-  } catch {
-    throw new AdapterError("Invalid engine endpoint.");
-  }
-  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
-  return parsed;
-}
-function expected(spec) {
-  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
-  return ids;
-}
-function timeout(spec) {
-  const n = spec.timeoutMs ?? 5 * 6e4;
-  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
-  return n;
-}
-function auth(secret) {
-  return secret ? { authorization: `Bearer ${secret}` } : {};
-}
-function configuredSecret(secret, environment) {
-  if (!environment) return secret;
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
-  return process.env[environment];
-}
-function switchCredential(spec) {
-  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
-}
-async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) {
-  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AdapterError("The node control protocol could not be verified.", response.status);
-  }
-  const state = record(await readJSON(response, signal, 65536));
-  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
-  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
-}
-async function reconcileNodeLifecycle(spec, operationId, input, signal) {
-  if (!spec.switchUrl || !spec.nodeProtocol || !/^[A-Za-z0-9_-]{1,120}$/.test(operationId)) throw new AdapterError("A durable node control endpoint and operation ID are required.");
-  const target = url(spec.switchUrl), secret = switchCredential(spec), headers2 = await nodeHeaders(target, secret, signal, operationId);
-  const receiptUrl = new URL("/node/v1/jobs/" + operationId, target);
-  const observed = await pinnedFetch(receiptUrl, { headers: auth(secret), signal });
-  if (!observed.ok) {
-    await observed.body?.cancel();
-    throw new AdapterError("The node operation receipt is not available; keep the resource quarantined.", observed.status);
-  }
-  let receipt2 = record(record(await readJSON(observed, signal, 65536)).job);
-  if (receipt2.id !== operationId) throw new AdapterError("The node returned a different operation receipt.");
-  if (receipt2.status === "running") throw new AdapterError("The original node operation is still active. Stop its executor before reconciliation.");
-  if (receipt2.status === "uncertain") {
-    if (input.executorStopped !== true) throw new AdapterError("Explicit confirmation that the old executor stopped is required.");
-    const response = await pinnedFetch(new URL(receiptUrl.pathname + "/reconcile", target), { method: "POST", headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, body: JSON.stringify({ outcome: input.outcome === "completed" ? "completed" : "cancelled", actor: input.actorId, evidence: input.note, executorStopped: true }), signal });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new AdapterError("The node did not confirm reconciliation; keep the resource quarantined.", response.status);
-    }
-    receipt2 = record(record(await readJSON(response, signal, 65536)).job);
-  }
-  if (receipt2.id !== operationId || !["completed", "failed", "cancelled"].includes(String(receipt2.status))) throw new AdapterError("The node has not confirmed a terminal receipt.");
-}
-async function isEngineReady(spec, signal) {
-  const target = url(spec.modelsUrl), ids = expected(spec);
-  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
-  try {
-    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return false;
-    }
-    const payload = record(await readJSON(response, attempt, 1024 * 1024));
-    const models = Array.isArray(payload.data) ? payload.data : [];
-    return models.some((item) => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    });
-  } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return false;
-    const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
-    throw error;
-  }
-}
-async function waitEngineReady(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  const pollMs = spec.pollMs ?? 1e3;
-  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
-  try {
-    onStatus("loading");
-    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
-    onStatus("ready");
-  } catch (error) {
-    signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
-    throw error;
-  }
-}
-async function ensureHttpEngine(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
-  const serialized = JSON.stringify(spec.body ?? {});
-  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  try {
-    onStatus("checking");
-    if (await isEngineReady(spec, scoped)) {
-      onStatus("ready");
-      return;
+    await request.assertReadable?.();
+    const workspace = new Workspace(await workspaceRoot(request.target.workspaceRoot, request.workspace), signal);
+    const sources = [];
+    let bytes = 0;
+    for (const file of paths) {
+      signal.throwIfAborted();
+      await request.assertReadable?.();
+      if ((await stat(await workspace.resolve(file))).size > 256e3) throw new Error("Each analysis source must fit within 256 KB.");
+      const blob = await workspace.readOutput(file);
+      bytes += blob.length;
+      if (bytes > 1e6 || blob.length > 256e3 || blob.includes(0)) throw new Error("Analysis supports at most 1 MB of UTF-8 sources.");
+      sources.push({ path: file, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(blob), sha256: sha256(blob) });
     }
-    if (switchUrl) {
-      onStatus("switching");
-      const secret = switchCredential(spec);
-      const headers2 = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
-      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
-      }
-      if (response.status !== 204) {
-        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
-        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
-        if (spec.nodeProtocol) {
-          const receipt2 = record(result2.job);
-          if (result2.terminationConfirmed !== true || receipt2.status !== "completed" || receipt2.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
-        }
-      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
-    }
-    await waitEngineReady(spec, scoped, onStatus);
-  } catch (error) {
+    const libUrl = inSource ? new URL("lib.es5.d.ts", import.meta.resolve("typescript")) : new URL("./typescript-libs/lib.es5.d.ts", import.meta.url);
+    const standardLibrary = await (library ??= readFile(libUrl, "utf8"));
     signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
-    throw error;
-  }
-}
-function lifecycleSecret(name) {
-  if (!name) return;
-  const value2 = process.env[name];
-  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
-  return value2;
-}
-async function stopStrataEngine(spec, signal, legacySecret) {
-  const stop2 = url(spec.url), health = url(spec.healthUrl);
-  const scope = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
-  const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
-  const headers2 = spec.nodeProtocol ? await nodeHeaders(stop2, secret, scope, spec.operationId) : {};
-  const response = await pinnedFetch(stop2, { method: "POST", headers: { "content-type": "application/json", ...auth(secret), ...headers2 }, body: "{}", signal: scope });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
-  }
-  const acknowledged = record(await readJSON(response, scope, 65536));
-  if (acknowledged.ok !== true) throw new AdapterError("Arresto non confermato.");
-  if (spec.nodeProtocol) {
-    const receipt2 = record(acknowledged.job);
-    if (acknowledged.terminationConfirmed !== true || receipt2.status !== "completed" || receipt2.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("Il nodo non ha confermato la ricevuta di arresto prevista.");
-    return;
-  }
-  while (true) {
-    const checked2 = await pinnedFetch(health, { signal: scope, headers: auth(healthSecret) });
-    if (checked2.ok) {
-      const data = record(await readJSON(checked2, scope, 65536));
-      if (data.strata_state === "idle" && (data.active_model === null || data.active_model === "none")) return;
-    } else await checked2.body?.cancel();
-    await delay(350, void 0, { signal: scope });
+    const worker = new Worker(workerUrl, { workerData: { query, sources, standardLibrary }, env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 112, maxYoungGenerationSizeMb: 16, stackSizeMb: 3 } });
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        worker.once("exit", (code) => {
+          signal.removeEventListener("abort", abort);
+          reject(new Error("Language service exited with status " + code));
+        });
+        worker.once("error", reject);
+        worker.once("message", (reply) => reply?.ok ? resolve(reply.data) : reject(new Error(String(reply?.message ?? "Language service failed."))));
+      });
+      signal.throwIfAborted();
+      await request.assertReadable?.();
+      const output = JSON.stringify(data);
+      return { ok: true, data, output, evidence: [{ kind: "query_typescript", targetId: request.target.id, workspace: request.workspace ?? ".", startedAt: start, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output) }] };
+    } finally {
+      await worker.terminate();
+    }
+  } finally {
+    active--;
   }
 }
 
-// src/execution/workspace.ts
-import path3 from "node:path";
-
-// src/output-file.ts
-import path2 from "node:path";
-import { Buffer as Buffer2 } from "node:buffer";
-var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
-var MAX_DELIVERY_FILES = 256;
-var binaryTypes = {
-  ".pdf": "application/pdf",
-  ".zip": "application/zip",
-  ".gz": "application/gzip",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ".odt": "application/vnd.oasis.opendocument.text",
-  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".wasm": "application/wasm",
-  ".mp3": "audio/mpeg",
-  ".mp4": "video/mp4"
-};
-var textTypes = {
-  ".csv": "text/csv",
-  ".md": "text/markdown",
-  ".html": "text/html",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".xml": "application/xml",
-  ".css": "text/css"
-};
-function outputMime(name, binary) {
-  const ext = path2.extname(name).toLowerCase();
-  return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
-}
-function describeOutput(name, bytes, sha2562) {
-  const extension = path2.extname(name).toLowerCase();
-  const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
-  if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
-    throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
+// src/execution/patch.ts
+function applyTextEdits(bytes, expected2, edits) {
+  if (!/^[a-f0-9]{64}$/u.test(expected2) || sha256(bytes) !== expected2) throw new Error("The source hash has changed. Read the file again.");
+  if (bytes.length > MAX_FILE_BYTES || bytes.includes(0)) throw new Error("Patching requires a text file within the size limit.");
+  const content2 = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (!Array.isArray(edits) || !edits.length || edits.length > 32) throw new Error("Provide between one and 32 edits.");
+  const spans = edits.map((edit) => {
+    if (!edit || typeof edit.before !== "string" || !edit.before || typeof edit.after !== "string") throw new Error("Each edit requires exact non-empty source text and its replacement.");
+    const at = content2.indexOf(edit.before);
+    if (at < 0 || content2.indexOf(edit.before, at + 1) >= 0) throw new Error("Source text must have exactly one match. Include more surrounding context.");
+    return { at, end: at + edit.before.length, after: edit.after };
+  }).sort((a, b) => a.at - b.at);
+  let end = 0;
+  const parts = [];
+  for (const span of spans) {
+    if (span.at < end) throw new Error("Patch edits overlap.");
+    parts.push(content2.slice(end, span.at), span.after);
+    end = span.end;
   }
-  if (!binaryTypes[extension]) {
-    let text;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-    }
-    if (text !== void 0 && !/[\u0000-\u0008\u000e-\u001f]/u.test(text)) return { path: name, sha256: sha2562, content: text };
-  }
-  return { path: name, sha256: sha2562, content: bytes.toString("base64"), encoding: "base64" };
-}
-function decodeOutput(content2, encoding) {
-  if (encoding === "base64" && (content2.length > 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) || content2.length % 4)) {
-    throw new AppError(413, "DELIVERY_LIMIT", "Il file supera il limite per documento oppure contiene dati incompleti.");
-  }
-  const bytes = Buffer2.from(content2, encoding ?? "utf8");
-  if (bytes.length > MAX_OUTPUT_BYTES) throw new AppError(413, "DELIVERY_LIMIT", "Il limite per documento \xE8 8 MiB.");
-  if (encoding === "base64" && bytes.toString("base64") !== content2) throw new AppError(409, "DELIVERY_INTEGRITY", "Rappresentazione binaria del documento non valida.");
-  return bytes;
-}
-
-// src/execution/workspace.ts
-import { constants } from "node:fs";
-import { createHash as createHash2 } from "node:crypto";
-import { lstat, mkdir, open, readdir, readlink, realpath } from "node:fs/promises";
-var MAX_FILE_BYTES = 5e5;
-var WORKTREE_DIRECTORY = "yed1z-worktrees";
-var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash2("sha256").update(value2).digest("hex");
-function protectedPath(relative) {
-  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
-}
-function relativePath(value2, label2 = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path3.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
-    throw new Error(`Invalid ${label2}: it must stay inside the configured workspace and cannot include protected credentials.`);
-  }
-  return value2;
-}
-async function workspaceRoot(configuredRoot, workspace = ".") {
-  if (!path3.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath(configuredRoot), target = path3.resolve(root, workspace);
-  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path3.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path3.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath(target) !== target) throw new Error("Managed worktree must not use a symlink.");
-  } else {
-    relativePath(workspace, "workspace");
-    const check = new Workspace(root, new AbortController().signal);
-    await check.resolve(workspace);
-  }
-  if (!(await lstat(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
-  return target;
-}
-var Workspace = class {
-  root;
-  signal;
-  constructor(root, signal) {
-    this.root = root;
-    this.signal = signal;
-  }
-  async resolve(relative, missing = false) {
-    this.signal.throwIfAborted();
-    relativePath(relative);
-    const root = await realpath(this.root), target = path3.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path3.sep)) throw new Error("Path escapes the workspace.");
-    let cursor = root;
-    for (const part of path3.relative(root, target).split(path3.sep).filter(Boolean)) {
-      cursor = path3.join(cursor, part);
-      try {
-        if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
-      } catch (error) {
-        if (missing && error.code === "ENOENT") break;
-        throw error;
-      }
-    }
-    return target;
-  }
-  async readOutput(relative) {
-    const target = await this.resolve(relative);
-    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error("Expected a regular file up to 8 MiB without hard links.");
-      const bytes = Buffer.alloc(stat.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) throw new Error("File changed during delivery.");
-        offset += bytesRead;
-      }
-      const after = await lstat(await this.resolve(relative));
-      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error("File changed during delivery.");
-      return bytes;
-    } finally {
-      await handle.close();
-    }
-  }
-  async read(relative) {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Only text files up to 500 KB are supported.");
-      const value2 = await handle.readFile("utf8");
-      if (value2.includes("\0")) throw new Error("Binary files are not text context.");
-      return value2;
-    } finally {
-      await handle.close();
-    }
-  }
-  async list(directory = ".") {
-    const start = await this.resolve(directory), files = [];
-    let directories = 0, truncated = false;
-    const visit = async (folder, depth) => {
-      this.signal.throwIfAborted();
-      if (depth > 12 || directories++ >= 2e3 || files.length >= 500) {
-        truncated = true;
-        return;
-      }
-      for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-        if (files.length >= 500) {
-          truncated = true;
-          break;
-        }
-        const absolute = path3.join(folder, entry.name), relative = path3.relative(this.root, absolute).split(path3.sep).join("/");
-        if (entry.isSymbolicLink() || protectedPath(relative)) continue;
-        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
-        else if (entry.isFile()) files.push(relative);
-      }
-    };
-    await visit(start, 0);
-    return { files, truncated };
-  }
-  async write(relative, after, expectedBefore) {
-    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
-    const target = await this.resolve(relative, true);
-    let before;
-    try {
-      before = await this.read(relative);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path3.dirname(target), { recursive: true });
-    await this.resolve(relative, true);
-    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
-    const handle = await open(target, flags, 384);
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
-      if (before !== void 0 && (stat.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
-      const bytes = Buffer.from(after);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
-        if (!written.bytesWritten) throw new Error("Incomplete write.");
-        offset += written.bytesWritten;
-      }
-      await handle.truncate(bytes.length);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-};
-async function workspaceDigest(workspace, files) {
-  const manifest = createHash2("sha256");
-  let entries = 0;
-  let bytes = 0;
-  async function visit(directory, depth) {
-    workspace.signal.throwIfAborted();
-    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path3.relative(workspace.root, directory) || ".");
-    const children = (await readdir(directory)).sort();
-    for (const name of children) {
-      const absolute = path3.join(directory, name);
-      const relative = path3.relative(workspace.root, absolute).split(path3.sep).join("/");
-      if (protectedPath(relative)) continue;
-      workspace.signal.throwIfAborted();
-      if (++entries > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
-      const info = await lstat(absolute);
-      if (info.isDirectory()) {
-        manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
-        await visit(absolute, depth + 1);
-        continue;
-      }
-      if (info.isSymbolicLink()) {
-        manifest.update(JSON.stringify(["symlink", relative, await readlink(absolute)]));
-        continue;
-      }
-      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
-      bytes += info.size;
-      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      try {
-        const opened = await file.stat();
-        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content2 = createHash2("sha256");
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) content2.update(chunk);
-        }
-        const after = await lstat(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
-          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
-        }
-        const digest2 = content2.digest("hex");
-        files?.set(relative, digest2);
-        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest2]));
-      } finally {
-        await file.close();
-      }
-    }
-  }
-  await visit(workspace.root, 0);
-  return manifest.digest("hex");
+  const text = parts.join("") + content2.slice(end);
+  if (Buffer.byteLength(text) > MAX_FILE_BYTES || text.includes("\0")) throw new Error("Patched text exceeds the file limit or contains a null byte.");
+  return text;
 }
 
 // src/execution/local.ts
 import { lstat as lstat3, mkdir as mkdir3, realpath as realpath2 } from "node:fs/promises";
-import path5 from "node:path";
+import path6 from "node:path";
 
 // src/execution/process.ts
 import { spawn } from "node:child_process";
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 var MAX_OUTPUT = 96e3;
 var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
@@ -1819,7 +2257,7 @@ async function runProcess(argv, options) {
       stdio: ["pipe", "pipe", "pipe", "pipe"]
     });
     let output = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
-    const digest2 = createHash3("sha256");
+    const digest2 = createHash4("sha256");
     const append2 = (chunk) => {
       size += chunk.length;
       digest2.update(chunk);
@@ -1907,10 +2345,10 @@ async function runProcess(argv, options) {
 }
 
 // src/execution/artifacts.ts
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 import { constants as constants2 } from "node:fs";
 import { chmod, lstat as lstat2, mkdir as mkdir2, mkdtemp, open as open2, readdir as readdir2, rm, writeFile } from "node:fs/promises";
-import path4 from "node:path";
+import path5 from "node:path";
 import os from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
 function excluded(relative) {
@@ -1925,10 +2363,10 @@ async function collect(root, signal, destination) {
     if (depth > 64) throw new Error("Artifact exceeds the maximum directory depth.");
     for (const name of (await readdir2(directory)).sort()) {
       signal.throwIfAborted();
-      const absolute = path4.join(directory, name), relative = path4.relative(root, absolute).split(path4.sep).join("/");
+      const absolute = path5.join(directory, name), relative = path5.relative(root, absolute).split(path5.sep).join("/");
       if (excluded(relative)) continue;
       if (entries.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
-      const before = await lstat2(absolute), copied = destination ? path4.join(destination, relative) : void 0;
+      const before = await lstat2(absolute), copied = destination ? path5.join(destination, relative) : void 0;
       if (before.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link (${relative}); materialize its intended content before verification.`);
       if (before.isDirectory()) {
         entries.push({ path: relative, kind: "directory" });
@@ -1944,7 +2382,7 @@ async function collect(root, signal, destination) {
       try {
         const opened = await source.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
-        const digest3 = createHash4("sha256");
+        const digest3 = createHash5("sha256");
         let readBytes = 0;
         if (before.size) {
           for await (const raw of source.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
@@ -1977,21 +2415,21 @@ async function collect(root, signal, destination) {
     }
   }
   await visit(root, 0);
-  const digest2 = createHash4("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
+  const digest2 = createHash5("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
   return { schema: 1, digest: digest2, entries, bytes };
 }
 async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp(path4.join(os.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp(path5.join(os.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
-  const stagedRoot = path4.join(parent, "content"), manifestPath = path4.join(parent, "manifest.json");
+  const stagedRoot = path5.join(parent, "content"), manifestPath = path5.join(parent, "manifest.json");
   await mkdir2(stagedRoot, { mode: 448 });
   const dispose = async () => {
     async function thaw(directory) {
       await chmod(directory, 448);
-      for (const entry of await readdir2(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path4.join(directory, entry.name));
+      for (const entry of await readdir2(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path5.join(directory, entry.name));
     }
     await thaw(parent).catch(() => {
     });
@@ -2000,7 +2438,7 @@ async function stageArtifact(root, signal) {
   try {
     const manifest = await collect(root, signal, stagedRoot);
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
-    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path4.join(stagedRoot, entry.path), 365);
+    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path5.join(stagedRoot, entry.path), 365);
     await chmod(stagedRoot, 365);
     return { root: stagedRoot, manifestPath, manifest, dispose };
   } catch (error) {
@@ -2032,9 +2470,9 @@ async function runRecipe(request, workspace, command, artifactEnvironment) {
   let cwd;
   if (artifactEnvironment) {
     const relative = command.cwd ?? ".";
-    if (path5.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
-    cwd = await realpath2(path5.resolve(workspace.root, relative));
-    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path5.sep) || !(await lstat3(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
+    if (path6.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
+    cwd = await realpath2(path6.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path6.sep) || !(await lstat3(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
   const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
@@ -2069,7 +2507,7 @@ async function executeLocal(request) {
     return result(request, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path5.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    if (!path6.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
     const base = await realpath2(request.target.workspaceRoot);
     if (!(await lstat3(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
@@ -2120,9 +2558,11 @@ The operator-configured parent must already exist.`;
     const content2 = await workspace.read(op.path), lines2 = content2.split("\n");
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3) throw new Error("Invalid bounded line range.");
-    const output = `SHA256 ${sha256(content2)} \xB7 lines ${start}-${Math.min(end, lines2.length)} / ${lines2.length}
-` + lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n").slice(0, 96e3);
-    return result(request, startedAt, output, { sha256: sha256(content2), totalLines: lines2.length });
+    const selected = lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n");
+    const lastLine = Math.min(end, lines2.length);
+    const output = `SHA256 ${sha256(content2)} \xB7 lines ${start}-${lastLine} / ${lines2.length}
+` + selected.slice(0, 96e3);
+    return result(request, startedAt, output, { sha256: sha256(content2), totalLines: lines2.length, firstLine: start, lastLine, completeLines: selected.length <= 96e3 });
   }
   if (op.kind === "search") {
     if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
@@ -2180,7 +2620,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path22, sha2562]) => ({ path: path22, beforeSha256: before.get(path22) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path23, sha2562]) => ({ path: path23, beforeSha256: before.get(path23) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -2435,10 +2875,10 @@ function sshArguments(target) {
 }
 async function executeRemote(request) {
   request.signal.throwIfAborted();
-  const args = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID3().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
+  const args2 = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID3().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
-    const child = spawn2("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn2("ssh", args2, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated = false;
     const pending = /* @__PURE__ */ new Set();
     const safeCodes = /* @__PURE__ */ new Set(["RUNNER_REQUEST", "RUNNER_GENERATION", "RUNNER_FENCED", "RUNNER_ID_CONFLICT", "RESOURCE_QUARANTINED", "RUNNER_PROTOCOL_REQUIRED", "RUNNER_RECONCILIATION", "RUNNER_STILL_RUNNING", "RUNNER_RECEIPT_STATE", "RUNNER_NOT_FOUND"]);
@@ -2551,10 +2991,10 @@ async function executeRemote(request) {
 }
 
 // src/execution/leases.ts
-import path7 from "node:path";
+import path8 from "node:path";
 
 // src/resource-quarantine.ts
-import path6 from "node:path";
+import path7 from "node:path";
 import os2 from "node:os";
 import { realpath as realpath3 } from "node:fs/promises";
 var WorkspaceQuarantinedError = class extends Error {
@@ -2572,29 +3012,29 @@ async function canonicalLocal(candidate) {
   let current = candidate;
   for (; ; ) {
     try {
-      return path6.join(await realpath3(current), ...missing.reverse());
+      return path7.join(await realpath3(current), ...missing.reverse());
     } catch (error) {
       if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
-      const parent = path6.dirname(current);
+      const parent = path7.dirname(current);
       if (parent === current) throw error;
-      missing.push(path6.basename(current));
+      missing.push(path7.basename(current));
       current = parent;
     }
   }
 }
 async function canonicalWorkspaceResource(target, workspace = ".") {
-  if (!path6.isAbsolute(target.workspaceRoot) || path6.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+  if (!path7.isAbsolute(target.workspaceRoot) || path7.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
     throw new Error("Invalid configured workspace resource.");
   }
-  const root = path6.resolve(target.workspaceRoot), destination = path6.resolve(root, workspace);
-  if (destination !== root && !destination.startsWith(root + path6.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const root = path7.resolve(target.workspaceRoot), destination = path7.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root + path7.sep)) throw new Error("Workspace is outside the configured execution root.");
   const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os2.hostname()}` : `node:${target.nodeId}`);
   if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
-  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path6.posix.normalize(destination) };
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path7.posix.normalize(destination) };
 }
 function workspaceResourcesOverlap(a, b) {
   if (a.machineId !== b.machineId) return false;
-  const left = path6.posix.normalize(a.path), right = path6.posix.normalize(b.path);
+  const left = path7.posix.normalize(a.path), right = path7.posix.normalize(b.path);
   return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
 }
 async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTarget, gitOperations = []) {
@@ -2627,16 +3067,16 @@ async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTar
 }
 
 // src/execution/leases.ts
-var active = /* @__PURE__ */ new Set();
+var active2 = /* @__PURE__ */ new Set();
 var waiters = [];
 var overlaps = (a, b) => workspaceResourcesOverlap({ machineId: a.machine, path: a.workspace }, { machineId: b.machine, path: b.workspace });
-var available = (lease) => ![...active].some((other) => overlaps(lease, other));
+var available = (lease) => ![...active2].some((other) => overlaps(lease, other));
 function releaseFor(lease) {
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    active.delete(lease);
+    active2.delete(lease);
     pump();
   };
 }
@@ -2655,19 +3095,19 @@ function pump() {
     }
     waiters.splice(i, 1);
     waiter.signal.removeEventListener("abort", waiter.onAbort);
-    active.add(waiter);
+    active2.add(waiter);
     waiter.resolve(releaseFor(waiter));
   }
 }
 async function acquireWorkspace(target, workspace = ".", signal) {
   signal.throwIfAborted();
-  const root = path7.resolve(target.workspaceRoot), resolved = path7.resolve(root, workspace);
-  if (resolved !== root && !resolved.startsWith(root + path7.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const root = path8.resolve(target.workspaceRoot), resolved = path8.resolve(root, workspace);
+  if (resolved !== root && !resolved.startsWith(root + path8.sep)) throw new Error("Workspace is outside the configured execution root.");
   const resource = await canonicalWorkspaceResource(target, workspace);
   const lease = { machine: resource.machineId, workspace: resource.path };
   signal.throwIfAborted();
   if (available(lease)) {
-    active.add(lease);
+    active2.add(lease);
     return releaseFor(lease);
   }
   return await new Promise((resolve, reject) => {
@@ -2700,8 +3140,18 @@ function toolDefinitions(target, readOnly = false) {
     { name: "read_file", description: "Read bounded workspace text with its hash and line numbers.", parameters: schema({ path: string("Relative file path"), startLine: { type: "integer", minimum: 1 }, endLine: { type: "integer", minimum: 1 } }, ["path"]) },
     { name: "search_files", description: "Literal text search in a bounded workspace scan, up to 100 matches.", parameters: schema({ query: string("Literal text"), directory: string("Relative directory") }, ["query"]) }
   ];
+  if (target.kind === "local") tools.push({
+    name: "query_typescript",
+    description: "Read-only TS/JS analysis of the explicitly supplied local workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.",
+    parameters: schema({ path: string("TS/JS source path"), mode: { type: "string", enum: ["symbols", "diagnostics", "definition", "references"] }, line: { type: "integer", minimum: 1 }, column: { type: "integer", minimum: 1 }, files: { type: "array", maxItems: 23, items: string("Related TS/JS source path") } }, ["path", "mode"])
+  });
   if (!readOnly) {
     tools.push({ name: "write_file", description: "Propose a text file change. Approval and stale-hash checks occur before the write.", parameters: schema({ path: string("Relative file path"), content: string("Full new text"), expectedSha256: string("Hash from read_file when modifying existing text") }, ["path", "content"]) });
+    tools.push({
+      name: "apply_patch",
+      description: "Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.",
+      parameters: schema({ path: string("Relative file path"), expectedSha256: string("Current hash from read_file"), edits: { type: "array", minItems: 1, maxItems: 32, items: schema({ before: string("Unique exact source fragment"), after: string("Replacement text") }, ["before", "after"]) } }, ["path", "expectedSha256", "edits"])
+    });
     const commands = agentCommandRecipes(target);
     if (commands.length) tools.push({ name: "run_command", description: "Run an operator-defined agent command recipe. Infrastructure, deployment and rollback recipes are reserved for their controllers. No arbitrary shell or arguments are accepted.", parameters: schema({ recipeId: { type: "string", enum: commands.map((item) => item.id) } }, ["recipeId"]) });
   }
@@ -2711,19 +3161,21 @@ async function executeTool(call, request, readOnly = false) {
   if (!toolDefinitions(request.target, readOnly).some((tool) => tool.name === call.name)) throw new Error("Tool is unavailable in this task role.");
   const raw = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Tool arguments must be an object.");
-  const args = raw, str2 = (key, optional2 = false) => {
-    const value2 = args[key];
+  const args2 = raw, str2 = (key, optional2 = false) => {
+    const value2 = args2[key];
     if (optional2 && value2 === void 0) return void 0;
     if (typeof value2 !== "string") throw new Error(`Invalid ${key}.`);
     return value2;
   };
   let operation;
   switch (call.name) {
+    case "query_typescript":
+      return await queryTypeScript(args2, request);
     case "list_files":
       operation = { kind: "list", directory: str2("directory", true) };
       break;
     case "read_file":
-      operation = { kind: "read", path: str2("path"), startLine: args.startLine, endLine: args.endLine };
+      operation = { kind: "read", path: str2("path"), startLine: args2.startLine, endLine: args2.endLine };
       break;
     case "search_files":
       operation = { kind: "search", query: str2("query"), directory: str2("directory", true) };
@@ -2731,6 +3183,14 @@ async function executeTool(call, request, readOnly = false) {
     case "write_file":
       operation = { kind: "write", path: str2("path"), content: str2("content"), expectedSha256: str2("expectedSha256", true) };
       break;
+    case "apply_patch": {
+      const path23 = str2("path"), expectedSha256 = str2("expectedSha256");
+      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path23, raw: true } });
+      const data = original.data;
+      if (!original.ok || data?.encoding !== "base64" || typeof data.content !== "string") throw new Error("Cannot read the original file for patching.");
+      operation = { kind: "write", path: path23, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
+      break;
+    }
     case "run_command": {
       const recipeId = str2("recipeId");
       if (!agentCommandRecipes(request.target).some((command) => command.id === recipeId)) throw new Error("Command is reserved for an infrastructure or release controller, or is not configured.");
@@ -2779,10 +3239,10 @@ var LifecycleJournal = class {
     const at = now();
     return this.store.put("lifecycle-operation", { ...input, resources: [...input.resources], id: "life_" + randomUUID4().replaceAll("-", ""), instanceId: this.instanceId, state: "running", createdAt: at, updatedAt: at });
   }
-  complete(id2) {
+  complete(id2, state = "completed") {
     const current = this.store.require("lifecycle-operation", id2);
     if (current.instanceId !== this.instanceId || current.state !== "running") throw new AppError(409, "LIFECYCLE_FENCED", "La commutazione non appartiene pi\xF9 all\u2019esecutore corrente.");
-    this.store.put("lifecycle-operation", { ...current, state: "completed", updatedAt: now() });
+    this.store.put("lifecycle-operation", { ...current, state, updatedAt: now() });
   }
   uncertain(id2) {
     const current = this.store.require("lifecycle-operation", id2);
@@ -2843,6 +3303,58 @@ async function stopLifecycleOperation(catalog, providerId, signal, actor) {
 
 // src/routing.ts
 import { setTimeout as delay2 } from "node:timers/promises";
+
+// src/quota-lease.ts
+function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal) {
+  const credits = catalog.credits;
+  const id2 = credits.reserve(selected, selected.quota, actorId, routeId, estimate);
+  let pending = id2;
+  let released = false;
+  const invoke = async (tokens, dispatch) => {
+    signal.throwIfAborted();
+    if (released) throw new AppError(409, "CREDIT_STATE", "La prenotazione della rotta \xE8 scaduta.");
+    const actor = catalog.store.require("user", actorId);
+    if (actor.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 inviare richieste.");
+    const { account, route } = catalog.resolve(actor, routeId);
+    const quota = catalog.effectiveQuota(account);
+    if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
+    if (routeQuotaSignal({ ...account, quota }, route).blocked) throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
+    pending ??= credits.reserve(account, quota, actorId, routeId, tokens);
+    const attempt = pending;
+    const order2 = credits.send(attempt, account, quota, tokens);
+    pending = void 0;
+    const record3 = (observation) => catalog.recordQuota(account, observation, order2, attempt);
+    let result2;
+    try {
+      result2 = await dispatch((observation) => catalog.store.transaction(() => record3(observation)));
+    } catch (error) {
+      const failure = error;
+      const observed = failure?.status === 429 ? { ...failure.quota, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
+      catalog.store.transaction(() => {
+        credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
+        if (observed) record3(observed);
+      });
+      throw error;
+    }
+    catalog.store.transaction(() => {
+      const usage = result2.usage;
+      credits.settle(attempt, false, usage ? usage.inputTokens + usage.outputTokens : result2.inputTokens);
+      if (result2.quota) record3(result2.quota);
+      catalog.succeeded(account);
+    });
+    return result2;
+  };
+  return {
+    id: id2,
+    invoke,
+    release() {
+      released = true;
+      if (pending) credits.cancel(pending);
+    }
+  };
+}
+
+// src/routing.ts
 function compatibleModelProfile(original, candidate) {
   if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
   return candidate.mayaAbliteration?.baseModel !== original.model;
@@ -2856,6 +3368,7 @@ var RouteRouter = class {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
+    route = this.catalog.withObservedCapabilities(route);
     const hardware = routeResources({
       ...route,
       nodeIds: [.../* @__PURE__ */ new Set([...route.nodeIds, ...provider.nodeIds])],
@@ -2874,9 +3387,12 @@ var RouteRouter = class {
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
+    candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
     if (routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
+    const blocked = this.catalog.credits.denied(candidate.credit, options.creditTokens ?? 1);
+    if (blocked) return deny("QUOTA", blocked, "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
@@ -2888,9 +3404,9 @@ var RouteRouter = class {
       return deny("QUALITY_TIER", "Livello richiesto non attestato dalla configurazione corrente del modello.");
     const required = new Set(options.requiredCapabilities ?? []);
     if (options.purpose === "embedding") required.add("embedding");
-    else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
+    else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
     if (options.purpose === "coder" && !native) required.add("tools");
-    if ([...required].some((capability) => !route.capabilities.includes(capability))) return deny("CAPABILITY", "Capacit\xE0 necessarie non dichiarate per questo modello.");
+    if ([...required].some((capability) => !(route.effectiveCapabilities ?? route.capabilities).includes(capability))) return deny("CAPABILITY", "Capacit\xE0 necessarie non dichiarate per questo modello.");
     if (options.minimumContextTokens !== void 0 && (route.contextWindow ?? 16384) < options.minimumContextTokens)
       return deny("CONTEXT", "Finestra di contesto insufficiente per questa richiesta.");
     try {
@@ -2939,9 +3455,9 @@ var RouteRouter = class {
   relatedLoadTargets(providerId, hardware) {
     return this.catalog.config.providers.filter((provider) => provider.enabled !== false && provider.loadProbe && (provider.id === providerId || this.catalog.config.resourceGroups.some((group) => hardware.includes(group.id) && (provider.resourceGroupIds.includes(group.id) || group.nodeIds.some((node) => provider.nodeIds.includes(node))))));
   }
-  reconcile(candidates, signal, remainingMs) {
+  reconcile(candidates2, signal, remainingMs) {
     const targets = /* @__PURE__ */ new Map();
-    for (const candidate of candidates) {
+    for (const candidate of candidates2) {
       if (candidate.unavailable && !["EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code)) continue;
       for (const target of this.relatedLoadTargets(candidate.provider.id, candidate.groups))
         if (this.catalog.loadMonitor.needsReconciliation(target.id)) targets.set(target.id, target);
@@ -2959,6 +3475,7 @@ var RouteRouter = class {
     const { route, account, groups, unavailable } = candidate;
     const inspection = this.catalog.scheduler.inspect(groups);
     const base = {
+      ...candidate.credit?.length ? { credit: candidate.credit } : {},
       routeId: route.id,
       status: "unknown",
       activeCount: inspection.activeCount,
@@ -2990,7 +3507,7 @@ var RouteRouter = class {
       status: "busy",
       reason: inspection.busyResourceIds.length ? "Risorse o concorrenza account occupate da richieste in corso." : "Richieste precedenti in attesa sulle stesse risorse."
     };
-    if (!route.capabilities.length && (!route.capabilitySource || route.capabilitySource === "unknown")) return { ...base, reason: "Capacit\xE0 del modello non dichiarate dal provider; la chat pu\xF2 essere provata senza dichiararle verificate." };
+    if (!(route.effectiveCapabilities ?? route.capabilities).length && (!route.capabilitySource || route.capabilitySource === "unknown")) return { ...base, reason: "Capacit\xE0 del modello non dichiarate dal provider; la chat pu\xF2 essere provata senza dichiararle verificate." };
     if (account.status === "ready") return { ...base, status: "available", reason: "Capacit\xE0 del coordinator disponibile. La risposta del provider viene verificata all\u2019invio." };
     return base;
   }
@@ -3014,37 +3531,53 @@ var RouteRouter = class {
     const started = Date.now();
     const family = request.accountSelection === "same-model";
     if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
+    const automaticSwitch = request.automaticSwitch ?? (strategy === "auto" && !family);
     const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
     const options = { ...request, nativeAllowed: request.nativeAllowed ?? false };
     let lastFailure;
     const excluded2 = /* @__PURE__ */ new Set();
     while (true) {
       signal.throwIfAborted();
-      const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
-      const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
-      if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
-      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map((route) => route.id) : ids;
-      let candidates = allowedIds.flatMap((id2) => {
-        const route = visible.get(id2);
+      const visible2 = new Map(this.catalog.models(user).map((route) => [route.id, route]));
+      const original = visible2.get(request.originalRouteId ?? request.preferredRouteId);
+      if (!original || !visible2.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible2.values()).map((route) => route.id) : ids;
+      let candidates2 = allowedIds.flatMap((id2) => {
+        const route = visible2.get(id2);
         if (!route || request.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
         return [this.candidate(user, route, options, true)];
       });
-      const immediate = candidates.some((candidate) => {
+      const immediate = candidates2.some((candidate) => {
         if (candidate.unavailable) return false;
         const inspection = this.catalog.scheduler.inspect(candidate.groups);
         return !inspection.busyResourceIds.length && !inspection.queueCount;
       });
-      const reconciliation = immediate ? void 0 : this.reconcile(candidates, signal, maxWaitMs - (Date.now() - started));
+      const reconciliation = immediate ? void 0 : this.reconcile(candidates2, signal, maxWaitMs - (Date.now() - started));
       if (reconciliation) {
         await reconciliation;
         signal.throwIfAborted();
-        candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options, true));
+        candidates2 = candidates2.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options, true));
       }
-      let eligible = candidates.filter((candidate) => !candidate.unavailable);
+      if (automaticSwitch) {
+        const managed = new Map(this.catalog.config.providers.filter((p) => p.residency && p.activation).map((p) => [p.id, p]));
+        const selected = new Set(candidates2.filter((c) => !c.unavailable && managed.has(c.provider.id)).map((c) => c.provider.id));
+        if (selected.size) await Promise.all([...selected].map(async (id2) => {
+          const p = managed.get(id2);
+          try {
+            if (!await isEngineReady(p.activation, signal)) await residencyFence(p, this.catalog.config, this.catalog.telemetry, signal);
+          } catch (error) {
+            signal.throwIfAborted();
+            const reason = error instanceof AppError ? error.message : "Ammissione del nodo o misura di residenza non disponibile.";
+            for (const candidate of candidates2) if (!candidate.unavailable && candidate.provider.id === id2)
+              candidate.unavailable = { code: "RESIDENCY_WAIT", status: "busy", reason };
+          }
+        }));
+      }
+      let eligible = candidates2.filter((candidate) => !candidate.unavailable);
       if (!eligible.length) {
-        const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-        if (request.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
-          const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? ""));
+        const issue = candidates2.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates2[0]?.unavailable;
+        if (request.waitForExternal && candidates2.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
+          const waiting = candidates2.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
           try {
             request.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
@@ -3060,7 +3593,7 @@ var RouteRouter = class {
           }
           if (Date.now() - started < maxWaitMs) continue;
         }
-        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
       if (family) {
@@ -3101,7 +3634,7 @@ var RouteRouter = class {
         for (const [index, entry] of eligible.entries()) {
           const quota = routeQuotaSignal(entry.account, entry.route, at);
           if (quota.source !== "observed") continue;
-          const budget = quota.remaining;
+          const budget = spendableQuota(quota, entry.credit);
           if (budget === void 0 || !Number.isFinite(budget)) continue;
           const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
           const items = equivalent.get(group) ?? [];
@@ -3141,13 +3674,18 @@ var RouteRouter = class {
         const resolved = this.catalog.resolve(user, lease.choiceId);
         const switched = lease.choiceId !== request.preferredRouteId;
         const estimate = eligible.find((item) => item.route.id === lease.choiceId)?.estimate;
+        const credit = reserveQuotaAttempt(this.catalog, user.id, candidate.account, current.id, request.creditTokens ?? 1, signal);
         let released = false;
         return {
+          automaticSwitch,
+          creditAttemptId: credit.id,
+          invoke: credit.invoke,
           ...resolved,
           release: () => {
             if (released) return;
             released = true;
             try {
+              credit.release();
               this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map((provider) => provider.id));
             } finally {
               lease.release();
@@ -3177,27 +3715,27 @@ var RouteRouter = class {
 // src/task-model-pool.ts
 var roles = ["coder", "researcher"];
 function taskModelKey(role, route, provider) {
-  return "m_" + hash(JSON.stringify([role, modelIdentity(route, provider)])).slice(0, 24);
+  return "m_" + hash2(JSON.stringify([role, modelIdentity(route, provider)])).slice(0, 24);
 }
 function compatible(route, provider, role, local) {
   if (!provider.enabled || !route.enabled || route.archived || route.discoveryStatus === "missing") return false;
   if (provider.kind === "codex" || provider.kind === "antigravity")
     return local && !["", "current", "default"].includes(route.model.toLowerCase()) && (provider.kind !== "antigravity" || role === "coder");
-  return role === "coder" ? route.capabilities.includes("tools") && route.capabilities.includes("chat") : !route.capabilities.length || route.capabilities.includes("chat");
+  return role === "coder" ? (route.effectiveCapabilities ?? route.capabilities).includes("tools") && (route.effectiveCapabilities ?? route.capabilities).includes("chat") : !(route.effectiveCapabilities ?? route.capabilities).length || (route.effectiveCapabilities ?? route.capabilities).includes("chat");
 }
 function configureTaskModelPool(catalog, user, project, value2) {
   const input = object(value2);
   assert(Object.keys(input).every((k) => k === "coder" || k === "researcher"), 400, "TASK_MODEL_POOL", "Ruolo del pool non valido.");
   if (!Object.keys(input).length) return void 0;
   const pool = { ...project.taskModelPool };
-  const visible = catalog.models(user);
+  const visible2 = catalog.models(user);
   const local = catalog.config.targets.some((t) => t.id === project.targetId && t.kind === "local");
   for (const role of roles) {
     if (input[role] === void 0) continue;
     const models = /* @__PURE__ */ new Set();
     const routeIds = textList(input[role], 16);
     pool[role] = routeIds.filter((id2) => {
-      const route = visible.find((r) => r.id === id2);
+      const route = visible2.find((r) => r.id === id2);
       assert(route, 404, "NOT_FOUND", "Uno dei modelli richiesti non \xE8 disponibile.");
       const provider = catalog.store.require("provider", route.providerId);
       assert(compatible(route, provider, role, local), 400, "TASK_MODEL_POOL", "Modello incompatibile con il ruolo o il target del progetto.");
@@ -3221,7 +3759,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
   const current = catalog.store.projectFor(actor, run.projectId);
   if (!current.taskModelPool || current.targetId !== run.spec?.targetId) return [];
   const providers = new Map(catalog.store.all("provider").map((p) => [p.id, p]));
-  const visible = catalog.models(user);
+  const visible2 = catalog.models(user);
   const local = catalog.config.targets.some((t) => t.id === current.targetId && t.kind === "local");
   const router = new RouteRouter(catalog);
   const options = [];
@@ -3241,7 +3779,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
     }).map((report) => [report.routeId, report.status]));
     for (const key of new Set(keys(captured[role]))) {
       if (!allowed.has(key)) continue;
-      const routes = visible.filter((candidate) => {
+      const routes = visible2.filter((candidate) => {
         const provider = providers.get(candidate.providerId);
         return (!concreteRouteId || candidate.id === concreteRouteId) && provider && compatible(candidate, provider, role, local) && taskModelKey(role, candidate, provider) === key && ["available", "unknown", "busy"].includes(observations.get(candidate.id) ?? "");
       });
@@ -3254,7 +3792,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
           const context = candidate.contextWindow;
           return {
             availability: observations.get(candidate.id),
-            capabilities: candidate.capabilities.filter((value2) => ["chat", "tools", "vision", "embedding"].includes(value2)),
+            capabilities: (candidate.effectiveCapabilities ?? candidate.capabilities).filter((value2) => ["chat", "tools", "vision", "embedding"].includes(value2)),
             capabilitySource: candidate.capabilitySource ?? "unknown",
             ...context !== void 0 && Number.isSafeInteger(context) && context > 0 ? { contextWindow: context } : {},
             quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at),
@@ -3325,8 +3863,8 @@ function threadDeliveries(store, user, conversationId) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output && output.sha256 !== artifact.sha256) continue;
       seen.add(key);
-      const path22 = output?.path ?? artifact.path ?? artifact.name;
-      const components = path22.split("/").map(portableName);
+      const path23 = output?.path ?? artifact.path ?? artifact.name;
+      const components = path23.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -3341,7 +3879,7 @@ function threadDeliveries(store, user, conversationId) {
       }
       files.push({
         artifactId: key,
-        path: path22,
+        path: path23,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -3353,7 +3891,7 @@ function threadDeliveries(store, user, conversationId) {
       });
     }
   }
-  return { conversationId, files, unavailableCount, revision: hash(JSON.stringify([conversationId, files, unavailableCount])) };
+  return { conversationId, files, unavailableCount, revision: hash2(JSON.stringify([conversationId, files, unavailableCount])) };
 }
 function deliveryZip(knowledge, user, manifest) {
   assert(manifest.files.length > 0, 404, "NO_DELIVERIES", "Nessun file consegnato disponibile.");
@@ -3394,8 +3932,8 @@ function deliveryZip(knowledge, user, manifest) {
 
 // src/server.ts
 import { createServer as createServer2 } from "node:http";
-import { existsSync as existsSync2, readFileSync as readFileSync5, realpathSync as realpathSync2 } from "node:fs";
-import path21 from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync6, realpathSync as realpathSync2 } from "node:fs";
+import path22 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/delivery-notices.ts
@@ -3567,7 +4105,7 @@ function addJourneyNote(store, user, projectId, threadId, input) {
   assert(user.role !== "viewer", 403, "FORBIDDEN", "Il lettore pu\xF2 consultare le note.");
   const text = str(input.text, "Nota", 8e3).trim();
   const clientId = input.clientId === void 0 ? void 0 : str(input.clientId, "Identificativo invio", 100);
-  const key = clientId ? "jnote_" + hash(JSON.stringify([user.id, projectId, threadId, clientId])) : id("jnote");
+  const key = clientId ? "jnote_" + hash2(JSON.stringify([user.id, projectId, threadId, clientId])) : id("jnote");
   assert(!store.get("journey-note-retired", key), 410, "NOTE_WITHDRAWN", "Questa nota \xE8 gi\xE0 stata ritirata.");
   const prev = store.get("journey-note", key);
   if (prev) {
@@ -3615,11 +4153,11 @@ function journeyContext(store, user, conversation) {
   const sources = [];
   if (publication) {
     const content2 = [publication.title, publication.handoff].filter(Boolean).join("\n");
-    sources.push({ kind: "project-note", id: publication.id, name: "Passaggio pubblicato nel progetto", content: content2, sha256: hash(content2) });
+    sources.push({ kind: "project-note", id: publication.id, name: "Passaggio pubblicato nel progetto", content: content2, sha256: hash2(content2) });
   }
   for (const row of rows) {
     const note = JSON.parse(String(row.data));
-    sources.push({ kind: "project-note", id: note.id, name: "Nota del progetto \xB7 " + note.authorName, content: note.text, sha256: hash(note.text) });
+    sources.push({ kind: "project-note", id: note.id, name: "Nota del progetto \xB7 " + note.authorName, content: note.text, sha256: hash2(note.text) });
   }
   return sources;
 }
@@ -3664,7 +4202,7 @@ function journeyStreamEvent(store, user, event) {
 }
 
 // src/project-workspaces.ts
-import path8 from "node:path";
+import path9 from "node:path";
 
 // src/host-identity.ts
 import { hostname as hostname2, networkInterfaces as networkInterfaces2 } from "node:os";
@@ -3692,11 +4230,11 @@ function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
 }
 function describeWorkspace(project) {
-  const targetId = project.targetId, relative = path8.posix.normalize(project.workspace || ".");
+  const targetId = project.targetId, relative = path9.posix.normalize(project.workspace || ".");
   const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + "/");
   const folder = targetId ? personal ? personalArea(project.ownerId) : relative : void 0;
   return {
-    id: "ws_" + hash(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
+    id: "ws_" + hash2(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
     ownerId: project.ownerId,
     kind: personal ? "personal" : "existing",
     targetId,
@@ -3730,7 +4268,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   } else if (!specified) {
     project.workspace = safeProjectDirectory(project);
   }
-  const normalized2 = (value2) => path8.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const normalized2 = (value2) => path9.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
   const relative = normalized2(project.workspace);
   const unchanged = sameTarget && relative === normalized2(previous?.workspace);
   if (!unchanged) {
@@ -3815,8 +4353,8 @@ async function assertDisjointWorkspace(store, config2, project) {
 
 // src/store.ts
 import { DatabaseSync, backup } from "node:sqlite";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "node:fs";
-import path9 from "node:path";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
+import path10 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 
@@ -4027,20 +4565,20 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path9.resolve(directory);
+    this.directory = path10.resolve(directory);
     mkdirSync(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path9.join(this.directory, "coordinator.lock");
+      this.lock = path10.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
-        const pid = Number(readFileSync2(this.lock, "utf8"));
-        let active3 = true;
+        const pid = Number(readFileSync3(this.lock, "utf8"));
+        let active4 = true;
         try {
           process.kill(pid, 0);
         } catch (e) {
-          active3 = e.code !== "ESRCH";
+          active4 = e.code !== "ESRCH";
         }
-        if (active3)
+        if (active4)
           throw new AppError(409, "LOCKED", "Un coordinator usa gi\xE0 questa directory di stato.");
         rmSync(this.lock);
       }
@@ -4048,14 +4586,14 @@ var Store = class {
       writeFileSync(fd, String(process.pid));
       closeSync(fd);
     }
-    const keyPath = path9.join(this.directory, "master.key");
+    const keyPath = path10.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
-    this.key = readFileSync2(keyPath);
+    this.key = readFileSync3(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path9.join(this.directory, "control.sqlite");
+    const dbPath = path10.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -4140,26 +4678,26 @@ var Store = class {
     const token = randomBytes(32).toString("base64url");
     this.transaction(() => {
       this.put("user", user);
-      this.db.prepare("INSERT INTO auth VALUES (?,?,?,NULL)").run(hash(token), user.id, "key");
+      this.db.prepare("INSERT INTO auth VALUES (?,?,?,NULL)").run(hash2(token), user.id, "key");
     });
     return { user, token };
   }
   authenticate(token, kind) {
     if (token.length > 1024)
       return;
-    const row = this.db.prepare("SELECT user_id,kind,expires FROM auth WHERE hash=?").get(hash(token));
+    const row = this.db.prepare("SELECT user_id,kind,expires FROM auth WHERE hash=?").get(hash2(token));
     if (!row || kind && row.kind !== kind || row.expires !== null && Number(row.expires) < Date.now())
       return;
     return this.get("user", String(row.user_id));
   }
   session(user) {
     const token = randomBytes(32).toString("base64url");
-    this.db.prepare("INSERT INTO auth VALUES (?,?,?,?)").run(hash(token), user.id, "session", Date.now() + 12 * 60 * 60 * 1e3);
+    this.db.prepare("INSERT INTO auth VALUES (?,?,?,?)").run(hash2(token), user.id, "session", Date.now() + 12 * 60 * 60 * 1e3);
     this.db.prepare("DELETE FROM auth WHERE expires IS NOT NULL AND expires<?").run(Date.now());
     return token;
   }
   logout(token) {
-    this.db.prepare("DELETE FROM auth WHERE hash=? AND kind=?").run(hash(token), "session");
+    this.db.prepare("DELETE FROM auth WHERE hash=? AND kind=?").run(hash2(token), "session");
   }
   setSecret(key, value2) {
     const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", this.key, iv);
@@ -4249,9 +4787,9 @@ var Store = class {
       values.push(cursor[6], cursor[6], cursor[7]);
     }
     const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(" AND ")} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
-    const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
+    const hasMore = rows.length > limit, visible2 = rows.slice(0, limit), last = visible2.at(-1);
     const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString("base64url") : null;
-    return { items: visible.map((row) => JSON.parse(String(row.data))), nextCursor, total, hasMore };
+    return { items: visible2.map((row) => JSON.parse(String(row.data))), nextCursor, total, hasMore };
   }
   latestCheckpoint(conversationId) {
     const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);
@@ -4335,14 +4873,14 @@ var Store = class {
     const messages = new Map(conversation.messages.map((message) => [message.id, message]));
     for (const ref of checkpoint.messageRefs) {
       const message = messages.get(ref.id);
-      assert(message && message.status !== "streaming" && message.role === ref.role && hash(message.text) === ref.sha256, 409, "CHECKPOINT_CHANGED", "I messaggi rappresentati dal checkpoint sono cambiati.");
+      assert(message && message.status !== "streaming" && message.role === ref.role && hash2(message.text) === ref.sha256, 409, "CHECKPOINT_CHANGED", "I messaggi rappresentati dal checkpoint sono cambiati.");
     }
     for (const ref of checkpoint.sourceRefs) {
       assert(ref && typeof ref.sourceId === "string" && ref.sourceId.length <= 200 && typeof ref.sourceHash === "string" && /^[a-f0-9]{64}$/.test(ref.sourceHash) && typeof ref.passageId === "string" && ref.passageId.length <= 300 && typeof ref.excerptHash === "string" && /^[a-f0-9]{64}$/.test(ref.excerptHash) && Number.isSafeInteger(ref.start) && Number.isSafeInteger(ref.end) && ref.start >= 0 && ref.end >= ref.start && (ref.scope === "private" || ref.scope === "project"), 400, "CHECKPOINT", "Citazione checkpoint non valida.");
       const memory = this.get("memory", ref.sourceId), artifact = this.get("artifact", ref.sourceId);
       if (memory) {
-        assert(memory.projectId === conversation.projectId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project") && memory.revision === ref.revision && hash(memory.content) === ref.sourceHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Fonte checkpoint non pi\xF9 accessibile alla revisione richiesta.");
-        assert(ref.end <= memory.content.length && hash(memory.content.slice(ref.start, ref.end)) === ref.excerptHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Estratto checkpoint non corrispondente alla fonte.");
+        assert(memory.projectId === conversation.projectId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project") && memory.revision === ref.revision && hash2(memory.content) === ref.sourceHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Fonte checkpoint non pi\xF9 accessibile alla revisione richiesta.");
+        assert(ref.end <= memory.content.length && hash2(memory.content.slice(ref.start, ref.end)) === ref.excerptHash, 409, "CHECKPOINT_SOURCE_CHANGED", "Estratto checkpoint non corrispondente alla fonte.");
       } else assert(artifact && artifact.projectId === conversation.projectId && artifact.ownerId === user.id && artifact.sha256 === ref.sourceHash && ref.revision === void 0, 409, "CHECKPOINT_SOURCE_CHANGED", "Fonte checkpoint non pi\xF9 accessibile.");
     }
   }
@@ -4378,10 +4916,10 @@ var Store = class {
       createdAt: now(),
       assemblerVersion: "context-v3",
       assembledMessages: structuredClone(input.messages),
-      promptDigest: hash(JSON.stringify(input.messages)),
+      promptDigest: hash2(JSON.stringify(input.messages)),
       report: structuredClone(input.report),
       routing: input.routing ? structuredClone(input.routing) : void 0,
-      messages: input.messages.map((message) => ({ role: message.role, sha256: hash(message.content), estimatedTokens: estimateTokens(message.content) }))
+      messages: input.messages.map((message) => ({ role: message.role, sha256: hash2(message.content), estimatedTokens: estimateTokens(message.content) }))
     };
     this.put("context-manifest", manifest);
     return manifest;
@@ -4553,8 +5091,8 @@ var Store = class {
 var reservations = /* @__PURE__ */ new Set();
 async function acquireGitLifecycleFence(target, workspace, caller) {
   const resource = await canonicalWorkspaceResource(target, workspace);
-  for (const active3 of reservations) {
-    if (active3.caller !== caller && workspaceResourcesOverlap(active3.resource, resource)) {
+  for (const active4 of reservations) {
+    if (active4.caller !== caller && workspaceResourcesOverlap(active4.resource, resource)) {
       throw new AppError(409, "GIT_LIFECYCLE_BUSY", "Workspace occupato da una sincronizzazione Git o da una ricetta di avvio modello. Attendi il completamento.");
     }
   }
@@ -4566,7 +5104,129 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 }
 
 // src/catalog.ts
-import path15 from "node:path";
+import path16 from "node:path";
+
+// src/connection-health.ts
+var MAX_AGE = 24 * 60 * 60 * 1e3;
+var ConnectionHealth = class {
+  catalog;
+  constructor(catalog) {
+    this.catalog = catalog;
+  }
+  fingerprint(route) {
+    const provider = this.catalog.store.require("provider", route.providerId);
+    const account = this.catalog.store.require("account", route.accountId);
+    const secret = this.catalog.store.secret(route.accountId);
+    return hash2(JSON.stringify([
+      route.providerId,
+      route.accountId,
+      route.model,
+      provider.kind,
+      provider.baseUrl,
+      provider.command,
+      provider.args,
+      provider.env,
+      route.mayaAbliteration,
+      route.capabilities,
+      route.capabilitySource,
+      route.contextWindow,
+      route.maxOutputTokens,
+      provider.nodeIds,
+      provider.resourceGroupIds,
+      route.nodeIds,
+      route.resourceGroupIds,
+      account.nativeProfile,
+      secret ? hash2(secret) : null
+    ]));
+  }
+  /** A probe response belongs to the credential and model that actually sent it. */
+  begin(route, actorId) {
+    const key = "probe_" + route.id;
+    const nonce = id("probe");
+    this.catalog.store.put("active-model-probe", { id: key, ownerId: actorId, nonce, fingerprint: this.fingerprint(route) });
+    return nonce;
+  }
+  finish(route, nonce, checks, actorId) {
+    const store = this.catalog.store;
+    store.transaction(() => {
+      const active4 = store.get("active-model-probe", "probe_" + route.id);
+      const current = store.require("model", route.id);
+      if (active4?.nonce !== nonce || !current.enabled || current.archived || current.discoveryStatus === "missing" || active4.fingerprint !== this.fingerprint(current))
+        throw new AppError(409, "STALE_PROBE", "La prova \xE8 stata annullata, sostituita o la connessione \xE8 cambiata.");
+      this.record(current, checks, actorId);
+      store.remove("active-model-probe", "probe_" + route.id);
+    });
+  }
+  release(routeId, nonce) {
+    const store = this.catalog.store;
+    if (store.get("active-model-probe", "probe_" + routeId)?.nonce === nonce) store.remove("active-model-probe", "probe_" + routeId);
+  }
+  clear(routeId) {
+    this.catalog.store.remove("active-model-probe", "probe_" + routeId);
+    this.catalog.store.remove("route-health", "route-health_" + routeId);
+  }
+  observed(route) {
+    const saved = this.catalog.store.get("route-health", "route-health_" + route.id);
+    if (!saved || saved.fingerprint !== this.fingerprint(route)) return {};
+    const time = Date.now();
+    return Object.fromEntries(Object.entries(saved.checks).filter(([, check]) => {
+      const age = time - Date.parse(check.observedAt ?? "");
+      return age >= 0 && age <= MAX_AGE;
+    }));
+  }
+  effectiveCapabilities(route) {
+    const checks = this.observed(route);
+    const capabilities = new Set(route.capabilities);
+    for (const cap of ["chat", "tools"]) {
+      const check = checks[cap];
+      if (check?.source !== "generation") continue;
+      if (cap === "tools" && check.state === "failed") capabilities.delete(cap);
+      if (check.state === "verified" && !route.capabilitiesOverridden) capabilities.add(cap);
+    }
+    return [...capabilities];
+  }
+  record(route, checks, actorId) {
+    const id2 = "route-health_" + route.id, fingerprint = this.fingerprint(route);
+    const previous = this.catalog.store.get("route-health", id2);
+    const observedAt = now();
+    const merged = previous?.fingerprint === fingerprint ? { ...previous.checks } : {};
+    for (const [key, value2] of Object.entries(checks)) merged[key] = { ...value2, observedAt };
+    this.catalog.store.put("route-health", { id: id2, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
+  }
+  list(user) {
+    return this.catalog.models(user).map((route) => this.route(route));
+  }
+  route(route) {
+    const account = this.catalog.store.require("account", route.accountId);
+    const provider = this.catalog.store.require("provider", route.providerId);
+    const unknown = () => ({ state: "unknown", detail: "Non ancora verificato" });
+    const checks = {
+      reachability: unknown(),
+      identity: unknown(),
+      catalog: unknown(),
+      chat: unknown(),
+      tools: unknown(),
+      cancellation: unknown(),
+      metrics: unknown(),
+      readOnly: unknown()
+    };
+    if (route.discoveryStatus === "present") {
+      checks.catalog = { state: "verified", detail: "Modello restituito dall\u2019ultima discovery", source: "discovery", observedAt: account.catalogObservedAt };
+      checks.reachability = { state: "declared", detail: "Raggiunto durante la discovery; disponibilit\xE0 corrente nel router", source: "discovery" };
+    }
+    if (route.capabilities.includes("tools")) checks.tools = { state: "declared", detail: "Supporto strumenti dichiarato; da esercitare", source: "configuration" };
+    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Il runtime non garantisce sola lettura; planner, reviewer e chat nativa disabilitati", source: "runtime" };
+    if (provider.kind === "codex") checks.readOnly = { state: "declared", detail: "Policy sandbox del runtime; verificare la CLI installata", source: "runtime" };
+    if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
+    const evidence = this.observed(route);
+    Object.assign(checks, evidence);
+    const checkedAt = Object.values(evidence).map((c) => c.observedAt).filter((at) => !!at).sort().at(-1);
+    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio", source: "runtime" };
+    if (account.status === "error") checks.identity = { state: "failed", detail: "Ripara l\u2019accesso di questo account", source: "runtime" };
+    const stage = !provider.enabled || !route.enabled || account.status === "error" ? "unavailable" : checks.chat.state === "verified" ? checks.tools.state === "verified" ? "tools" : "chat" : checks.catalog.state === "verified" ? "catalog" : "unknown";
+    return { routeId: route.id, accountId: route.accountId, providerId: route.providerId, checks, stage, checkedAt };
+  }
+};
 
 // src/adapters/inference.ts
 import { performance as performance3 } from "node:perf_hooks";
@@ -4591,8 +5251,8 @@ async function enrichOllamaModels(connection, models, secret, signal) {
           model.capabilities = capabilities;
           model.capabilitySource = "provider";
         }
-        const metadata2 = record(info.model_info), architecture = metadata2["general.architecture"];
-        const maximum = typeof architecture === "string" ? integer2(metadata2[`${architecture}.context_length`]) : void 0;
+        const metadata3 = record(info.model_info), architecture = metadata3["general.architecture"];
+        const maximum = typeof architecture === "string" ? integer2(metadata3[`${architecture}.context_length`]) : void 0;
         const parameters = record(info.parameters);
         const configured = integer2(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
         if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
@@ -4610,7 +5270,7 @@ async function enrichOllamaModels(connection, models, secret, signal) {
 }
 
 // src/adapters/vendor/providers/http.ts
-import { createHash as createHash5, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID5 } from "node:crypto";
 
 // src/adapters/vendor/providers/sse.ts
 async function* parseSse(body2, signal, maxEventChars = 4 * 1024 * 1024, maxStreamBytes = 64 * 1024 * 1024) {
@@ -4795,7 +5455,7 @@ function newCallId() {
   return `call_${randomUUID5().replaceAll("-", "")}`;
 }
 function wireId(value2) {
-  return /^[A-Za-z0-9_-]{1,64}$/.test(value2) ? value2 : `call_${createHash5("sha256").update(value2).digest("hex").slice(0, 40)}`;
+  return /^[A-Za-z0-9_-]{1,64}$/.test(value2) ? value2 : `call_${createHash6("sha256").update(value2).digest("hex").slice(0, 40)}`;
 }
 function append(current, delta, max = MAX_TEXT_CHARS) {
   if (current.length + delta.length > max) throw new HttpProviderError("The provider output exceeds the size limit.");
@@ -4865,14 +5525,14 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path22 = url2.pathname.replace(/\/+$/, "");
+  const path23 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path22.endsWith(":streamGenerateContent")) url2.pathname = path22;
-    else url2.pathname = `${path22}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path23.endsWith(":streamGenerateContent")) url2.pathname = path23;
+    else url2.pathname = `${path23}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path22.endsWith(suffix) ? path22 : path22 + suffix;
+    url2.pathname = path23.endsWith(suffix) ? path23 : path23 + suffix;
   }
   return url2;
 }
@@ -4886,7 +5546,7 @@ function requestHeaders(request) {
   }
   return headers2;
 }
-function metadata(request, url2, items) {
+function metadata2(request, url2, items) {
   return { kind: request.profile.kind, model: request.profile.model, profileId: request.profile.id, accountId: request.profile.accountId, endpoint: url2.origin + url2.pathname, items };
 }
 function sameMetadata(value2, request, url2) {
@@ -5051,13 +5711,13 @@ function checkedCalls(calls, finishReason) {
   return calls.map((call) => {
     if (!call.name || call.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
     if (call.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
-    const args = call.arguments.trim() || "{}";
-    const parsed = parseJson(args);
+    const args2 = call.arguments.trim() || "{}";
+    const parsed = parseJson(args2);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call.name} returned arguments that are not a JSON object.`);
     const id2 = call.id || newCallId();
     if (ids.has(id2)) throw new HttpProviderError("The provider returned duplicate tool-call identifiers.");
     ids.add(id2);
-    return { id: id2, name: call.name, arguments: args };
+    return { id: id2, name: call.name, arguments: args2 };
   });
 }
 function chatUsage(value2) {
@@ -5080,9 +5740,9 @@ function responsesUsage(value2) {
 }
 function geminiUsage(value2) {
   const usage = object2(value2);
-  const inputTokens = count3(usage.promptTokenCount), candidates = count3(usage.candidatesTokenCount), total = count3(usage.totalTokenCount);
-  if (inputTokens === void 0 || candidates === void 0 && total === void 0) return;
-  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count3(usage.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count3(usage.cachedContentTokenCount) };
+  const inputTokens = count3(usage.promptTokenCount), candidates2 = count3(usage.candidatesTokenCount), total = count3(usage.totalTokenCount);
+  if (inputTokens === void 0 || candidates2 === void 0 && total === void 0) return;
+  return { inputTokens, outputTokens: candidates2 !== void 0 ? candidates2 + (count3(usage.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count3(usage.cachedContentTokenCount) };
 }
 function contentText(value2) {
   if (typeof value2 === "string") return value2;
@@ -5224,7 +5884,7 @@ function responsesJson(value2, request, url2, streamed = "") {
   const finishReason = status === "incomplete" ? string2(object2(value2.incomplete_details).reason) || "incomplete" : status || "completed";
   const toolCalls = checkedCalls(output.filter((item) => item.type === "function_call").map((item) => ({ id: string2(item.call_id), name: string2(item.name), arguments: string2(item.arguments) })), status === "incomplete" ? "incomplete" : finishReason);
   emitRemainder(text, streamed, request);
-  return { text, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output) };
+  return { text, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata2(request, url2, output) };
 }
 async function responsesStream(events, request, url2) {
   let text = "";
@@ -5269,8 +5929,8 @@ function geminiChunk(value2, state, request) {
   const blocked = string2(object2(value2.promptFeedback).blockReason);
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
   state.usage = geminiUsage(value2.usageMetadata) ?? state.usage;
-  const candidates = array(value2.candidates).map(object2);
-  const candidate = candidates.find((item) => item.index === 0) ?? candidates[0];
+  const candidates2 = array(value2.candidates).map(object2);
+  const candidate = candidates2.find((item) => item.index === 0) ?? candidates2[0];
   if (!candidate) return;
   const finishReason = string2(candidate.finishReason);
   if (finishReason) state.finishReason = finishReason;
@@ -5282,9 +5942,9 @@ function geminiChunk(value2, state, request) {
     const fn = object2(part.functionCall);
     if (Object.keys(fn).length) {
       if (state.calls.length >= MAX_TOOL_CALLS) throw new HttpProviderError("Gemini returned too many tool calls in one turn.");
-      const args = fn.args === void 0 ? {} : fn.args;
-      if (!args || typeof args !== "object" || Array.isArray(args)) throw new HttpProviderError("Gemini returned non-object function arguments.");
-      state.calls.push({ id: string2(fn.id) || newCallId(), name: string2(fn.name), arguments: JSON.stringify(args) });
+      const args2 = fn.args === void 0 ? {} : fn.args;
+      if (!args2 || typeof args2 !== "object" || Array.isArray(args2)) throw new HttpProviderError("Gemini returned non-object function arguments.");
+      state.calls.push({ id: string2(fn.id) || newCallId(), name: string2(fn.name), arguments: JSON.stringify(args2) });
     }
     if (typeof part.text === "string" && part.thought !== true) {
       state.text = append(state.text, part.text);
@@ -5297,7 +5957,7 @@ function finishGemini(state, request, url2) {
   if (!state.finishReason) throw new HttpProviderError("The Gemini response ended before a finish reason. Retry the request.");
   if (!["STOP", "MAX_TOKENS"].includes(state.finishReason)) throw new HttpProviderError(`Gemini stopped the response (${state.finishReason}).`);
   if (Buffer.byteLength(JSON.stringify(state.parts)) > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
-  return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata(request, url2, state.parts) };
+  return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata2(request, url2, state.parts) };
 }
 function geminiJson(value2, request, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
@@ -5351,13 +6011,13 @@ ${outputs.map((output) => output.content).join("\n")}` });
     const result2 = { role: message.role, content: message.content };
     if (message.role === "tool") result2.tool_name = names.get(message.toolCallId ?? "") ?? "tool";
     if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call) => {
-      let args;
+      let args2;
       try {
-        args = JSON.parse(call.arguments);
+        args2 = JSON.parse(call.arguments);
       } catch {
         throw new AdapterError("Invalid canonical tool arguments.");
       }
-      return { function: { name: call.name, arguments: args } };
+      return { function: { name: call.name, arguments: args2 } };
     });
     return result2;
   });
@@ -5443,9 +6103,9 @@ async function completeOllama(request) {
       const fn = record(record(raw).function);
       const name = typeof fn.name === "string" ? fn.name : "";
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== "object" || Array.isArray(fn.arguments)) throw new AdapterError("Ollama returned an invalid tool call.");
-      const args = JSON.stringify(fn.arguments);
-      if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError("Ollama tool arguments exceed the size limit.");
-      calls.push({ id: `call_${randomUUID6().replaceAll("-", "")}`, name, arguments: args });
+      const args2 = JSON.stringify(fn.arguments);
+      if (args2.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError("Ollama tool arguments exceed the size limit.");
+      calls.push({ id: `call_${randomUUID6().replaceAll("-", "")}`, name, arguments: args2 });
     }
     if (chunk.done === true) {
       terminal2 = chunk;
@@ -5618,7 +6278,7 @@ async function embed(request) {
   if (!Number.isInteger(limit) || limit < 32 || limit > 4096) throw new AdapterError("Invalid embedding input character limit.");
   if (request.texts.every((text) => text.length <= limit)) return embedBatch(request, request.texts, signal);
   const vectors = [];
-  let model, dimensions = 0, inputTokens = 0;
+  let model, dimensions2 = 0, inputTokens = 0;
   let batch = [];
   for (const part of embeddingParts(request.texts, limit)) {
     batch.push(part);
@@ -5629,12 +6289,12 @@ async function embed(request) {
   }
   if (batch.length) await consume(batch);
   if (vectors.some((vector) => vector.some((value2) => !Number.isFinite(value2)))) throw new AdapterError("Embedding pooling produced a non-finite value.");
-  return { model: model ?? request.model, dimensions, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { model: model ?? request.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
   async function consume(parts) {
     const result2 = await embedBatch(request, parts.map((part) => part.text), signal);
-    if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
+    if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions2)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
     model = result2.model;
-    dimensions = result2.dimensions;
+    dimensions2 = result2.dimensions;
     inputTokens = inputTokens === void 0 || result2.inputTokens === void 0 ? void 0 : inputTokens + result2.inputTokens;
     for (const [index, part] of parts.entries()) {
       const vector = result2.vectors[index];
@@ -5660,8 +6320,12 @@ function* embeddingParts(texts, limit) {
   }
 }
 async function embedBatch(request, texts, signal) {
+  const send = () => embeddingResponse(request, texts, signal);
+  return request.invokeBatch ? request.invokeBatch(Math.ceil(Buffer.byteLength(JSON.stringify(texts)) / 3), send) : send();
+}
+async function embeddingResponse(request, texts, signal) {
   const ollama = request.connection.kind === "ollama";
-  const { data } = await checkedJSON(
+  const { data, quota } = await checkedJSON(
     request.connection,
     ollama ? "/api/embed" : "/embeddings",
     request.secret,
@@ -5676,16 +6340,16 @@ async function embedBatch(request, texts, signal) {
     if (rows.length !== texts.length || rows.some((row) => integer2(row.index) === void 0) || new Set(rows.map((row) => row.index)).size !== rows.length || rows.some((row) => Number(row.index) >= rows.length)) throw new AdapterError("Embedding response has invalid input indices.");
     vectors = rows.sort((a, b) => Number(a.index) - Number(b.index)).map((row) => row.embedding);
   }
-  const dimensions = Array.isArray(vectors[0]) ? vectors[0].length : 0;
-  if (vectors.length !== texts.length || dimensions < 1 || dimensions > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
+  const dimensions2 = Array.isArray(vectors[0]) ? vectors[0].length : 0;
+  if (vectors.length !== texts.length || dimensions2 < 1 || dimensions2 > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions2 || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
   const usage = record(raw.usage);
   const inputTokens = integer2(ollama ? raw.prompt_eval_count : usage.prompt_tokens ?? usage.total_tokens);
-  return { model: cleanLabel(raw.model, request.model), dimensions, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { ...quota.state !== "unknown" ? { quota } : {}, model: cleanLabel(raw.model, request.model), dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
 }
 
 // src/adapters/native.ts
 import { lstat as lstat6, realpath as realpath6 } from "node:fs/promises";
-import path13 from "node:path";
+import path14 from "node:path";
 
 // src/adapters/antigravity-text.ts
 import { access, lstat as lstat4, mkdir as mkdir4, mkdtemp as mkdtemp2, realpath as realpath4, rm as rm2 } from "node:fs/promises";
@@ -5694,7 +6358,7 @@ import { execFile as execFile2 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
 import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import path10 from "node:path";
+import path11 from "node:path";
 var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
 var inside = "/home/agent";
 var dataDir = inside + "/.gemini/antigravity-cli";
@@ -5772,8 +6436,8 @@ proxy.listen(18189, '127.0.0.1', () => {
 });
 `;
 async function executable(command) {
-  if (path10.basename(command) !== "agy") throw new Error("Il profilo testuale richiede la CLI ufficiale agy.");
-  for (const file of path10.isAbsolute(command) ? [command] : (process.env.PATH ?? "").split(path10.delimiter).filter(path10.isAbsolute).map((dir) => path10.join(dir, command))) {
+  if (path11.basename(command) !== "agy") throw new Error("Il profilo testuale richiede la CLI ufficiale agy.");
+  for (const file of path11.isAbsolute(command) ? [command] : (process.env.PATH ?? "").split(path11.delimiter).filter(path11.isAbsolute).map((dir) => path11.join(dir, command))) {
     try {
       await access(file, constants3.X_OK);
       return await realpath4(file);
@@ -5787,14 +6451,14 @@ async function withAntigravityText(connection, signal, run) {
   signal.throwIfAborted();
   const binary = await executable(connection.command ?? "agy");
   const account = connection.isolatedProfilePath;
-  const profile2 = account ? path10.join(account, "gemini") : path10.join(homedir(), ".gemini");
-  const token = path10.join(profile2, "antigravity-cli/antigravity-oauth-token");
+  const profile2 = account ? path11.join(account, "gemini") : path11.join(homedir(), ".gemini");
+  const token = path11.join(profile2, "antigravity-cli/antigravity-oauth-token");
   const info = await lstat4(token);
   if (!info.isFile() || await realpath4(token) !== token || info.uid !== process.getuid?.() || info.mode & 63)
     throw new Error("Credenziale del profilo Antigravity assente o non privata.");
   await assertAntigravityTextSandbox(signal);
-  const temp = await mkdtemp2(path10.join(tmpdir(), "yed1z-text-"));
-  const channels = path10.join(temp, "channels"), cwd = path10.join(temp, "workspace");
+  const temp = await mkdtemp2(path11.join(tmpdir(), "yed1z-text-"));
+  const channels = path11.join(temp, "channels"), cwd = path11.join(temp, "workspace");
   const servers = [], sockets = /* @__PURE__ */ new Set();
   const track = (socket) => {
     sockets.add(socket);
@@ -5819,7 +6483,7 @@ async function withAntigravityText(connection, signal, run) {
       try {
         await new Promise((resolve, reject) => {
           server.once("error", reject);
-          server.listen(path10.join(channels, String(i)), resolve);
+          server.listen(path11.join(channels, String(i)), resolve);
         });
       } catch (error) {
         signal.throwIfAborted();
@@ -5827,7 +6491,7 @@ async function withAntigravityText(connection, signal, run) {
         throw error;
       }
     }
-    const args = [
+    const args2 = [
       "--die-with-parent",
       "--unshare-all",
       "--new-session",
@@ -5906,7 +6570,7 @@ async function withAntigravityText(connection, signal, run) {
       "antigravity-cli"
     ];
     signal.throwIfAborted();
-    return await run({ command: "/usr/bin/bwrap", args, cwd });
+    return await run({ command: "/usr/bin/bwrap", args: args2, cwd });
   } finally {
     for (const server of servers) server.close();
     for (const socket of sockets) socket.destroy();
@@ -6226,11 +6890,11 @@ var JsonRpcProcess = class _JsonRpcProcess {
 
 // src/adapters/vendor/backends/codex-profile.ts
 function codexArgs(profile2, login = false, workspaceBound = false) {
-  const args = [...profile2.args ?? ["app-server", "--listen", "stdio://"]];
-  if (profile2.env?.CODEX_HOME) args.push("-c", 'cli_auth_credentials_store="file"');
-  if (login) args.push("-c", 'forced_login_method="chatgpt"');
-  if (workspaceBound) args.push("-c", "features.apps=false", "-c", "features.plugins=false");
-  return args;
+  const args2 = [...profile2.args ?? ["app-server", "--listen", "stdio://"]];
+  if (profile2.env?.CODEX_HOME) args2.push("-c", 'cli_auth_credentials_store="file"');
+  if (login) args2.push("-c", 'forced_login_method="chatgpt"');
+  if (workspaceBound) args2.push("-c", "features.apps=false", "-c", "features.plugins=false");
+  return args2;
 }
 async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace) {
   if (!directory || record2(initialized).codexHome !== directory) {
@@ -6837,7 +7501,7 @@ var AntigravityBackend = class {
 
 // src/adapters/vendor/login.ts
 import { lstat as lstat5, realpath as realpath5 } from "node:fs/promises";
-import path11 from "node:path";
+import path12 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
   if (typeof value2 !== "string" || value2.length > 8192) throw new Error("Codex returned an invalid login URL.");
@@ -6854,7 +7518,7 @@ function officialUrl(value2) {
 }
 async function privateHome(profile2) {
   const configured = profile2.env?.CODEX_HOME;
-  if (!configured || !path11.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
+  if (!configured || !path12.isAbsolute(configured)) throw new Error("Device login requires a server-configured absolute CODEX_HOME.");
   let home, info;
   try {
     info = await lstat5(configured);
@@ -6862,7 +7526,7 @@ async function privateHome(profile2) {
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
-  if (!info.isDirectory() || info.isSymbolicLink() || home !== path11.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || home !== path12.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("The isolated Codex directory must be owned by the worker user, private (0700) and not a symlink.");
   }
   return home;
@@ -6934,10 +7598,10 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 // src/adapters/antigravity-inspect.ts
 import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp3(path12.join(tmpdir2(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp3(path13.join(tmpdir2(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -7127,10 +7791,10 @@ async function accountKey(connection) {
   if (connection.kind !== "codex" && connection.kind !== "antigravity") throw new Error("This is not an official CLI connection.");
   if (connection.kind === "antigravity" && !connection.isolatedProfilePath) return "antigravity-global-cli";
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
-  if (!configured || !path13.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
+  if (!configured || !path14.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
   const info = await lstat6(configured);
   const real = await realpath6(configured);
-  if (!info.isDirectory() || info.isSymbolicLink() || real !== path13.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
+  if (!info.isDirectory() || info.isSymbolicLink() || real !== path14.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
 async function nativeAccountBusy(connection) {
@@ -7314,7 +7978,7 @@ async function sampleTelemetry(target, signal) {
 
 // src/adapters/link-telemetry.ts
 import { execFile as execFile3 } from "node:child_process";
-import { readFile as readFile2 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { isIP as isIP3, isIPv4 } from "node:net";
 import { promisify as promisify3 } from "node:util";
 var exec2 = promisify3(execFile3);
@@ -7354,7 +8018,7 @@ async function sampleLink(address, signal) {
       const { stdout } = await exec2("ip", ["-j", "route", "get", address], options);
       const dev = JSON.parse(stdout)?.[0]?.dev;
       if (typeof dev !== "string" || !/^[a-zA-Z0-9_.:@-]{1,64}$/.test(dev) || dev === ".." || dev === ".") return;
-      const value2 = Number((await readFile2(`/sys/class/net/${dev}/speed`, "utf8")).trim());
+      const value2 = Number((await readFile3(`/sys/class/net/${dev}/speed`, "utf8")).trim());
       return Number.isFinite(value2) && value2 > 0 ? value2 : void 0;
     })()
   ]);
@@ -7437,43 +8101,43 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/adapters/antigravity-profile.ts
 import { lstatSync, mkdirSync as mkdirSync2, realpathSync } from "node:fs";
-import path14 from "node:path";
+import path15 from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
 function privateRuntimeDirectory(directory) {
   mkdirSync2(directory, { recursive: true, mode: 448 });
   const info = lstatSync(directory);
   const canonical = realpathSync(directory);
-  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path14.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
+  if (!info.isDirectory() || info.isSymbolicLink() || canonical !== path15.resolve(directory) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
     throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   }
   return canonical;
 }
 function managedFlags(directory) {
-  return ["--gemini-dir", path14.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
+  return ["--gemini-dir", path15.join(directory, "gemini"), "--app-data-dir", "antigravity-cli"];
 }
 function managedEnvironment(directory) {
   return {
     // Override OS credential lookup paths as well as ACP's own data directory.
-    XDG_CONFIG_HOME: privateRuntimeDirectory(path14.join(directory, "config")),
-    XDG_DATA_HOME: privateRuntimeDirectory(path14.join(directory, "data")),
-    XDG_CACHE_HOME: privateRuntimeDirectory(path14.join(directory, "cache")),
-    XDG_STATE_HOME: privateRuntimeDirectory(path14.join(directory, "state")),
-    XDG_RUNTIME_DIR: privateRuntimeDirectory(path14.join(directory, "runtime")),
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path14.join(directory, "runtime", "no-session-bus")
+    XDG_CONFIG_HOME: privateRuntimeDirectory(path15.join(directory, "config")),
+    XDG_DATA_HOME: privateRuntimeDirectory(path15.join(directory, "data")),
+    XDG_CACHE_HOME: privateRuntimeDirectory(path15.join(directory, "cache")),
+    XDG_STATE_HOME: privateRuntimeDirectory(path15.join(directory, "state")),
+    XDG_RUNTIME_DIR: privateRuntimeDirectory(path15.join(directory, "runtime")),
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=" + path15.join(directory, "runtime", "no-session-bus")
   };
 }
 function bindAntigravityProfile(connection, location) {
   const directory = privateRuntimeDirectory(location);
-  const args = connection.args ?? DEFAULT_ARGS;
-  if (args.some((arg) => PROFILE_FLAGS.test(arg))) {
+  const args2 = connection.args ?? DEFAULT_ARGS;
+  if (args2.some((arg) => PROFILE_FLAGS.test(arg))) {
     throw new Error("Antigravity isolated accounts require an ACP launcher without global profile, login or permission overrides.");
   }
-  privateRuntimeDirectory(path14.join(directory, "gemini"));
+  privateRuntimeDirectory(path15.join(directory, "gemini"));
   return {
     ...connection,
     isolatedProfilePath: directory,
-    args: [...args, ...managedFlags(directory)],
+    args: [...args2, ...managedFlags(directory)],
     env: { ...connection.env, ...managedEnvironment(directory) }
   };
 }
@@ -7492,8 +8156,167 @@ function antigravityLoginCommand(connection, executable2 = "agy") {
   ].join(" ");
 }
 
+// src/quota-credit.ts
+var dimensions = [
+  ["remainingRequests", "requestResetAt", "richieste"],
+  ["remainingTokens", "tokenResetAt", "token"],
+  ["remainingProjectTokens", "projectTokenResetAt", "token del progetto"]
+];
+function domain(account) {
+  return JSON.stringify(account.quotaDomain ? ["domain", account.ownerId, account.quotaDomain.toLowerCase().normalize("NFC")] : ["account", account.id]);
+}
+function validAmount(value2) {
+  return typeof value2 === "number" && Number.isSafeInteger(value2) && value2 >= 0;
+}
+function demandTokens(value2) {
+  if (!validAmount(value2)) throw new AppError(400, "CREDIT_ESTIMATE", "Stima di token non valida.");
+  return Math.max(1, value2);
+}
+var QuotaCredits = class {
+  store;
+  db;
+  constructor(store) {
+    this.store = store;
+    this.db = store.db;
+    this.db.exec(`
+          CREATE TABLE IF NOT EXISTS quota_credit_clock(singleton INTEGER PRIMARY KEY CHECK(singleton=1),seq INTEGER NOT NULL);
+          INSERT OR IGNORE INTO quota_credit_clock VALUES(1,0);
+          CREATE TABLE IF NOT EXISTS quota_credit_attempts(
+            id TEXT PRIMARY KEY,domain TEXT NOT NULL,account TEXT NOT NULL,actor TEXT NOT NULL,route TEXT NOT NULL,
+            phase TEXT NOT NULL,estimated_tokens INTEGER NOT NULL,actual_tokens INTEGER,
+            reserved_ms INTEGER NOT NULL,sent_order INTEGER,ended_order INTEGER,ended_ms INTEGER);
+          CREATE INDEX IF NOT EXISTS quota_credit_attempt_domain ON quota_credit_attempts(domain,phase,ended_order);
+          CREATE TABLE IF NOT EXISTS quota_credit_windows(domain TEXT NOT NULL,dimension TEXT NOT NULL,
+            balance INTEGER NOT NULL,observed INTEGER NOT NULL,resets INTEGER,after_ms INTEGER NOT NULL,
+            cutoff INTEGER NOT NULL,covered TEXT,PRIMARY KEY(domain,dimension));`);
+  }
+  tick() {
+    return Number(this.db.prepare("UPDATE quota_credit_clock SET seq=seq+1 WHERE singleton=1 RETURNING seq").get().seq);
+  }
+  /** Capture the outbound request order before issuing a provider catalog/quota probe. */
+  sampling() {
+    return this.tick();
+  }
+  recover() {
+    this.store.transaction(() => {
+      const order2 = this.tick(), time = Date.now();
+      this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled', ended_order=?,ended_ms=? WHERE phase='reserved'").run(order2, time);
+      this.db.prepare("UPDATE quota_credit_attempts SET phase='uncertain', ended_order=?,ended_ms=? WHERE phase='sent'").run(order2, time);
+    });
+  }
+  windows(key, at) {
+    return this.db.prepare("SELECT dimension,balance,observed,resets,after_ms,cutoff,covered FROM quota_credit_windows WHERE domain=? AND (resets IS NULL OR resets>?)").all(key, at);
+  }
+  counters(key, windows, exclude = "") {
+    const sum = this.db.prepare(`SELECT COUNT(*) AS requests, COALESCE(SUM(COALESCE(actual_tokens,estimated_tokens)),0) AS tokens,
+            COUNT(*) FILTER(WHERE phase='reserved') AS reserved_requests,
+            COALESCE(SUM(estimated_tokens) FILTER(WHERE phase='reserved'),0) AS reserved_tokens
+            FROM (
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase IN ('reserved','sent')
+                UNION ALL
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase='uncertain' AND ended_ms>=:since
+                UNION ALL
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase='finished' AND ended_order>:cutoff AND ended_ms>=:since
+            ) WHERE id!=:excluded AND id!=:covered`);
+    return windows.map((w) => {
+      const consumption = sum.get({ domain: key, since: w.after_ms, cutoff: w.cutoff, covered: w.covered ?? "", excluded: exclude });
+      const committed = Number(w.dimension === "remainingRequests" ? consumption.requests : consumption.tokens);
+      const reserved = Number(w.dimension === "remainingRequests" ? consumption.reserved_requests : consumption.reserved_tokens);
+      return {
+        dimension: w.dimension,
+        observed: w.balance,
+        reserved,
+        committed,
+        available: Math.max(0, w.balance - committed),
+        observedAt: new Date(w.observed).toISOString(),
+        ...w.resets === null ? {} : { resetAt: new Date(w.resets).toISOString() }
+      };
+    });
+  }
+  rows(account, quota, at) {
+    const key = domain(account), rows = this.windows(key, at);
+    const time = Date.parse(quota?.observedAt ?? "");
+    if (!quota || !Number.isFinite(time) || time > at + 1e3) return rows;
+    for (const [dimension, reset] of dimensions) {
+      const amount = quota[dimension], raw = quota[reset] ?? quota.resetAt;
+      const expires = raw ? Date.parse(raw) : null;
+      if (!validAmount(amount) || rows.some((w) => w.dimension === dimension) || expires !== null && (!Number.isFinite(expires) || expires <= at) || expires === null && at - time > 3e5) continue;
+      const existing = this.db.prepare("SELECT 1 FROM quota_credit_windows WHERE domain=? AND dimension=?").get(key, dimension);
+      if (!existing) rows.push({ dimension, balance: amount, observed: time, resets: expires, after_ms: 0, cutoff: 0, covered: null });
+    }
+    return rows;
+  }
+  inspect(account, quota) {
+    return this.counters(domain(account), this.rows(account, quota, Date.now()));
+  }
+  denied(counters2, tokens) {
+    const insufficient = counters2.find((counter) => counter.available < (counter.dimension === "remainingRequests" ? 1 : demandTokens(tokens)));
+    return insufficient && "Credito insufficiente dopo le prenotazioni del coordinator (" + dimensions.find(([k]) => k === insufficient.dimension)[2] + "). Attendi il ripristino della quota o scegli un account autorizzato.";
+  }
+  check(account, quota, tokens, exclude = "") {
+    const key = domain(account), rows = this.rows(account, quota, Date.now());
+    for (const w of rows) this.db.prepare("INSERT OR IGNORE INTO quota_credit_windows VALUES (?,?,?,?,?,?,?,?)").run(key, w.dimension, w.balance, w.observed, w.resets, w.after_ms, w.cutoff, w.covered);
+    const message = this.denied(this.counters(key, rows, exclude), tokens);
+    if (message) throw new AppError(429, "QUOTA", message);
+  }
+  reserve(account, quota, actor, route, tokens) {
+    return this.store.transaction(() => {
+      tokens = demandTokens(tokens);
+      this.check(account, quota, tokens);
+      const key = id("credit");
+      this.db.prepare("INSERT INTO quota_credit_attempts(id,domain,account,actor,route,phase,estimated_tokens,reserved_ms) VALUES (?,?,?,?,?,'reserved',?,?)").run(key, domain(account), account.id, actor, route, tokens, Date.now());
+      return key;
+    });
+  }
+  send(key, account, quota, tokens) {
+    return this.store.transaction(() => {
+      tokens = demandTokens(tokens);
+      this.check(account, quota, tokens, key);
+      const order2 = this.tick();
+      const row = this.db.prepare("UPDATE quota_credit_attempts SET phase='sent',estimated_tokens=?,sent_order=? WHERE id=? AND domain=? AND phase='reserved'").run(tokens, order2, key, domain(account));
+      if (row.changes !== 1) throw new AppError(409, "CREDIT_STATE", "La prenotazione \xE8 scaduta o il dominio quota \xE8 cambiato. Ripeti la selezione.");
+      return order2;
+    });
+  }
+  cancel(key) {
+    this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=? WHERE id=? AND phase='reserved'").run(Date.now(), key);
+  }
+  settle(key, uncertain, actual) {
+    this.db.prepare("UPDATE quota_credit_attempts SET phase=?,actual_tokens=?,ended_order=?,ended_ms=? WHERE id=? AND phase='sent'").run(uncertain ? "uncertain" : "finished", validAmount(actual) ? actual : null, this.tick(), Date.now(), key);
+  }
+  receipt(attemptId, actorId) {
+    return this.db.prepare(`SELECT id,account AS accountId,route AS routeId,phase,
+            estimated_tokens AS estimatedTokens,actual_tokens AS actualTokens,reserved_ms AS reservedAtMs,
+            ended_ms AS endedAtMs FROM quota_credit_attempts WHERE id=? AND actor=?`).get(attemptId, actorId);
+  }
+  /** Caller commits each counter independently. Missing dimensions never erase a balance. */
+  observe(account, observation, order2, attempt) {
+    const accepted2 = /* @__PURE__ */ new Set();
+    const at = Date.now(), stamp = Date.parse(observation.observedAt);
+    if (!Number.isFinite(stamp) || stamp > at + 1e3 || observation.state === "unknown") return accepted2;
+    const key = domain(account);
+    for (const [dimension, reset] of dimensions) {
+      const value2 = observation[dimension];
+      if (!validAmount(value2)) continue;
+      const row = this.db.prepare("SELECT * FROM quota_credit_windows WHERE domain=? AND dimension=?").get(key, dimension);
+      if (row && (row.cutoff > order2 || row.observed > stamp)) continue;
+      const explicitReset = observation[reset] ? Date.parse(observation[reset]) : null;
+      const priorReset = row?.resets ?? null;
+      const resets = explicitReset !== null && Number.isFinite(explicitReset) ? explicitReset : priorReset !== null && priorReset > at ? priorReset : null;
+      const after = priorReset !== null && stamp >= priorReset ? priorReset : row?.after_ms ?? 0;
+      this.db.prepare("INSERT OR REPLACE INTO quota_credit_windows(domain,dimension,balance,observed,resets,after_ms,cutoff,covered) VALUES (?,?,?,?,?,?,?,?)").run(key, dimension, value2, stamp, resets, after, order2, attempt ?? null);
+      accepted2.add(dimension);
+    }
+    return accepted2;
+  }
+};
+
 // src/catalog.ts
 var Catalog = class {
+  credits;
   store;
   config;
   scheduler;
@@ -7507,11 +8330,12 @@ var Catalog = class {
   inspectingAccounts = /* @__PURE__ */ new Set();
   constructor(store, config2, scheduler) {
     this.store = store;
+    this.credits = new QuotaCredits(store);
     this.config = config2;
     this.scheduler = scheduler;
     for (const node of config2.nodes.filter((n) => n.telemetry)) {
       const target = config2.targets.find((t) => t.id === node.telemetry?.targetId);
-      const source = hash(JSON.stringify([node.host, node.telemetry, target?.kind, target?.sshHost, target?.sshPort]));
+      const source = hash2(JSON.stringify([node.host, node.telemetry, target?.kind, target?.sshHost, target?.sshPort]));
       this.nodeSources.set(node.id, source);
       const old = this.restore("node", node.id, source);
       if (old) this.telemetry.set(node.id, { ...old, status: "stale" });
@@ -7519,7 +8343,7 @@ var Catalog = class {
     for (const link of config2.links) {
       const local = config2.targets.some((t) => t.nodeId === link.from && t.kind === "local");
       if (!local || !link.address) continue;
-      const source = hash(JSON.stringify([link.from, link.to, link.address]));
+      const source = hash2(JSON.stringify([link.from, link.to, link.address]));
       this.linkSources.set(link.id, source);
       const old = this.restore("link", link.id, source);
       if (old) this.linkTelemetry.set(link.id, { ...old, rttStatus: "stale" });
@@ -7569,7 +8393,7 @@ var Catalog = class {
     }
     for (const seed of this.config.providers) {
       const previous = this.store.get("provider", seed.id);
-      const { models, secretEnv, sharedAccount, activation, loadProbe, maxEmbeddingChars, ...rest } = seed;
+      const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
       this.store.put("provider", p);
       const native = p.kind === "codex" || p.kind === "antigravity";
@@ -7621,9 +8445,14 @@ var Catalog = class {
     const route = this.models(user).find((m) => m.providerId === providerId && m.enabled && m.capabilities.includes("embedding"));
     return route ? { embedding: route.id } : {};
   }
+  withObservedCapabilities(route) {
+    const { effectiveCapabilities: _, ...declared } = route;
+    const effective = new ConnectionHealth(this).effectiveCapabilities(declared);
+    return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
+  }
   models(user) {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
-    return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m);
+    return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
@@ -7638,16 +8467,16 @@ var Catalog = class {
     } else if (configured?.models?.some((m) => m.mayaAbliteration?.baseModel === route.model)) {
       connection.maya = { baseModel: route.model, ablate: false };
     }
-    return { route, provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
+    return { route: this.withObservedCapabilities(route), provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path15.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path16.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path15.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path16.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -7668,20 +8497,23 @@ var Catalog = class {
     });
     return a;
   }
-  quota(account, observation) {
+  quota(account, observation, order2 = this.credits.sampling()) {
+    this.store.transaction(() => this.recordQuota(account, observation, order2));
+  }
+  recordQuota(account, observation, order2, attempt) {
+    const accepted2 = this.credits.observe(account, observation, order2, attempt);
+    const numeric2 = ["remainingRequests", "remainingTokens", "remainingProjectTokens"];
+    if (observation.state === "known" && !observation.buckets?.length && numeric2.some((dimension) => observation[dimension] !== void 0) && !accepted2.size) return;
     if (observation.state === "unknown")
       return;
     const at = Date.now(), observed = Date.parse(observation.observedAt);
     if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
     const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
     let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
-    for (const key of ["remainingRequests", "remainingTokens", "remainingProjectTokens"]) {
-      const value2 = observation[key];
-      if (value2 !== void 0 && Number.isSafeInteger(value2) && value2 >= 0) q[key] = value2;
-    }
-    for (const key of ["requestResetAt", "tokenResetAt", "projectTokenResetAt"]) {
-      const value2 = observation[key];
-      if (value2 && Number.isFinite(Date.parse(value2))) q[key] = new Date(value2).toISOString();
+    const resetFields = { remainingRequests: "requestResetAt", remainingTokens: "tokenResetAt", remainingProjectTokens: "projectTokenResetAt" };
+    for (const counter of this.credits.inspect(account, void 0)) {
+      q[counter.dimension] = counter.observed;
+      if (counter.resetAt) q[resetFields[counter.dimension]] = counter.resetAt;
     }
     const retry = observation.retryAfterMs;
     if (retry !== void 0 && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 864e5)
@@ -7756,6 +8588,7 @@ var Catalog = class {
   }
   async discoverAccount(account, provider, connection, signal) {
     const accountId = account.id;
+    const sampleOrder = this.credits.sampling();
     const seed = this.config.providers.find((p) => p.id === provider.id);
     let discovered;
     try {
@@ -7766,7 +8599,7 @@ var Catalog = class {
       const details = error;
       const limited = details?.status === 429 || details?.quota?.state === "limited";
       if (limited) {
-        this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" });
+        this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" }, sampleOrder);
         throw new AppError(429, "QUOTA", "Limite quota raggiunto sul provider.");
       }
       if (details?.status === 401 || details?.status === 403) {
@@ -7826,7 +8659,7 @@ var Catalog = class {
     }
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
-    this.quota(account, result2.quota);
+    this.quota(account, result2.quota, sampleOrder);
     const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
     const reservedNames = /* @__PURE__ */ new Set([...profiles.map((m) => m.model), ...providerRoutes.filter((m) => m.mayaAbliteration).map((m) => m.model)]);
     result2.models = result2.models.filter((m) => !reservedNames.has(m.id)).flatMap((base) => [
@@ -7885,12 +8718,11 @@ var Catalog = class {
   }
   embedder(user, routeId) {
     return async (texts, signal) => {
-      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", priority: "background", maxWaitMs: 5e3, signal });
+      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", automaticSwitch: true, priority: "background", maxWaitMs: 5e3, signal });
       try {
-        await this.activate(lease.provider.id, signal, void 0, { userId: user.id });
+        await this.activate(lease.provider.id, signal, void 0, { userId: user.id, automaticSwitch: lease.automaticSwitch });
         const maxEmbeddingChars = this.config.providers.find((provider) => provider.id === lease.provider.id)?.maxEmbeddingChars;
-        const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars });
-        this.succeeded(lease.account);
+        const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars, invokeBatch: lease.invoke });
         return result2.vectors;
       } finally {
         lease.release();
@@ -7899,7 +8731,8 @@ var Catalog = class {
   }
   async activate(providerId, signal, onStatus = () => {
   }, actor, lifecycleSignal) {
-    const spec = this.config.providers.find((p) => p.id === providerId)?.activation;
+    const configured = this.config.providers.find((p) => p.id === providerId);
+    const spec = configured?.activation;
     if (!spec)
       return;
     const provider = this.store.require("provider", providerId);
@@ -7907,11 +8740,12 @@ var Catalog = class {
     journal.assertAvailable(resources);
     if (await isEngineReady(spec, signal))
       return;
+    const residency = actor?.automaticSwitch && configured?.residency ? await residencyFence(configured, this.config, this.telemetry, signal) : void 0;
     assert(spec.switchUrl || spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
     const target = spec.targetId ? this.config.targets.find((t) => t.id === spec.targetId) : void 0;
     if (!spec.switchUrl) assert(target, 409, "CONFIG", "Target attivazione non trovato.");
     signal.throwIfAborted();
-    const releaseFence = !spec.switchUrl && target ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
+    const releaseFence = target && spec.recipeId ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
     let operation;
     try {
       if (releaseFence) {
@@ -7919,8 +8753,14 @@ var Catalog = class {
       }
       operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
       const operationId = operation.id;
-      if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
-      else {
+      if (spec.switchUrl) {
+        const delegated = Boolean(target && spec.recipeId && spec.nodeProtocol);
+        const launch = delegated && lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
+        await ensureHttpEngine({ ...spec, residency, operationId: operation.id }, launch, (status) => {
+          if (delegated && status === "switching") onStatus("Attivazione del modello configurato");
+          onStatus(status);
+        });
+      } else {
         const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
         onStatus("Attivazione del modello configurato");
         const result2 = await execute({
@@ -7939,7 +8779,10 @@ var Catalog = class {
       }
       journal.complete(operation.id);
     } catch (error) {
-      if (operation) journal.uncertain(operation.id);
+      if (operation) {
+        if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id, "not_applied");
+        else journal.uncertain(operation.id);
+      }
       throw error;
     } finally {
       releaseFence?.();
@@ -7997,8 +8840,8 @@ function resultMetrics(result2) {
 }
 
 // src/knowledge.ts
-import { closeSync as closeSync2, openSync as openSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path16 from "node:path";
+import { closeSync as closeSync2, openSync as openSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import path17 from "node:path";
 
 // src/knowledge-reader.ts
 var fold = (text) => text.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
@@ -8167,7 +9010,7 @@ var Knowledge = class {
   activeReindex = /* @__PURE__ */ new Set();
   constructor(store) {
     this.store = store;
-    this.blobDir = path16.join(store.directory, "artifacts");
+    this.blobDir = path17.join(store.directory, "artifacts");
     mkdirSync3(this.blobDir, { recursive: true, mode: 448 });
     this.store.db.exec(`CREATE TABLE IF NOT EXISTS knowledge_vectors (
             chunk TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -8194,7 +9037,7 @@ var Knowledge = class {
       const current = source.kind === "memory" ? this.store.get("memory", source.id) : this.store.get("artifact", source.id);
       const allowed = !!current && current.projectId === projectId && (source.kind === "memory" ? current.status === "approved" && (current.ownerId === user.id || current.scope === "project") : current.ownerId === user.id);
       assert(allowed, 409, "CONTEXT_SOURCE_CHANGED", "Una fonte del contesto \xE8 stata ritirata o non \xE8 pi\xF9 accessibile. Riprendi con le fonti correnti.");
-      const digest2 = source.kind === "memory" ? hash(current.content) : current.sha256;
+      const digest2 = source.kind === "memory" ? hash2(current.content) : current.sha256;
       const expected2 = source.citation?.sourceHash ?? source.sha256;
       assert(
         expected2 === digest2 && (source.kind !== "memory" || source.revision === current.revision),
@@ -8205,7 +9048,7 @@ var Knowledge = class {
       if (source.citation && source.kind === "memory") {
         const content2 = current.content, citation = source.citation;
         assert(
-          citation.end <= content2.length && hash(content2.slice(citation.start, citation.end)) === citation.excerptHash,
+          citation.end <= content2.length && hash2(content2.slice(citation.start, citation.end)) === citation.excerptHash,
           409,
           "CONTEXT_SOURCE_CHANGED",
           "L\u2019estratto non corrisponde pi\xF9 alla fonte del contesto."
@@ -8221,8 +9064,8 @@ var Knowledge = class {
     const artifact = this.ownSource(user, "artifact", key);
     this.store.projectFor(user, artifact.projectId);
     assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
-    const bytes = readFileSync3(path16.join(this.blobDir, artifact.sha256));
-    assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
+    const bytes = readFileSync4(path17.join(this.blobDir, artifact.sha256));
+    assert(bytes.length === artifact.bytes && hash2(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
     return { artifact, bytes };
   }
   artifact(user, key) {
@@ -8250,14 +9093,14 @@ var Knowledge = class {
     let total = 0;
     return this.persistFiles((created) => files.map((file) => {
       relativePath(file.path);
-      assert(file.path === path16.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
+      assert(file.path === path17.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
       const bytes = decodeOutput(file.content, file.encoding);
       total += bytes.length;
       assert(total <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB.");
-      assert(hash(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
+      assert(hash2(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
       const existing = previous.find((a) => a.path === file.path && a.sha256 === file.sha256);
       if (existing) this.artifactBytes(user, existing.id);
-      const artifact = existing ?? this.saveArtifact(user, projectId, path16.basename(file.path), bytes, "deliverable", runId, created, file);
+      const artifact = existing ?? this.saveArtifact(user, projectId, path17.basename(file.path), bytes, "deliverable", runId, created, file);
       return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
     }));
   }
@@ -8267,7 +9110,7 @@ var Knowledge = class {
       return this.store.transaction(() => save(created));
     } catch (error) {
       const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
-      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path16.join(this.blobDir, digest2), { force: true });
+      for (const digest2 of created) if (!referenced.get(digest2)) rmSync2(path17.join(this.blobDir, digest2), { force: true });
       throw error;
     }
   }
@@ -8280,7 +9123,7 @@ var Knowledge = class {
       ownerId: user.id,
       name,
       bytes: bytes.length,
-      sha256: hash(bytes),
+      sha256: hash2(bytes),
       mime: file ? outputMime(name, !!file.encoding) : "text/plain; charset=utf-8",
       createdAt: now(),
       kind,
@@ -8288,13 +9131,13 @@ var Knowledge = class {
       ...file ? { path: file.path } : {},
       ...file?.encoding ? { encoding: file.encoding } : {}
     };
-    const destination = path16.join(this.blobDir, artifact.sha256);
+    const destination = path17.join(this.blobDir, artifact.sha256);
     let fd;
     try {
       fd = openSync2(destination, "wx", 384);
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
-      assert(hash(readFileSync3(destination)) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato archiviato non valida.");
+      assert(hash2(readFileSync4(destination)) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato archiviato non valida.");
     }
     if (fd !== void 0) {
       created.add(artifact.sha256);
@@ -8316,7 +9159,7 @@ var Knowledge = class {
       this.store.invalidateSourceCheckpoints(key);
     });
     if (!this.store.all("artifact").some((other) => other.sha256 === a.sha256))
-      rmSync2(path16.join(this.blobDir, a.sha256), { force: true });
+      rmSync2(path17.join(this.blobDir, a.sha256), { force: true });
   }
   addMemory(user, projectId, input) {
     this.store.projectFor(user, projectId);
@@ -8414,7 +9257,7 @@ var Knowledge = class {
       kind: "memory",
       scope: memory.scope,
       revision: memory.revision,
-      sourceHash: hash(memory.content),
+      sourceHash: hash2(memory.content),
       ownerId: memory.ownerId,
       relatedSources: new Set(memory.sourceIds)
     });
@@ -8438,7 +9281,7 @@ var Knowledge = class {
       assert(row, 404, "NOT_FOUND", "Revisione della fonte non pi\xF9 disponibile.");
       const memory = JSON.parse(String(row.data));
       assert(memory.projectId === projectId && memory.ownerId === document.ownerId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project"), 404, "NOT_FOUND", "Revisione non pubblicata o non accessibile.");
-      const sourceHash = hash(memory.content);
+      const sourceHash = hash2(memory.content);
       assert(!expected2.sourceHash || expected2.sourceHash === sourceHash, 409, "SOURCE_CHANGED", "Il digest non corrisponde alla revisione richiesta.");
       return { source: { id: id2, title: memory.title, kind: "memory", scope: memory.scope, revision: memory.revision, sourceHash }, content: memory.content, historical: true, currentRevision: document.revision };
     }
@@ -8524,7 +9367,7 @@ var Knowledge = class {
           scope: source.scope,
           revision: source.revision,
           sourceHash: source.sourceHash,
-          excerptHash: hash(text),
+          excerptHash: hash2(text),
           start,
           end: start + text.length
         },
@@ -8624,90 +9467,7 @@ function storedVector(raw) {
 
 // src/connections.ts
 import { access as access2, constants as constants4 } from "node:fs/promises";
-import path17 from "node:path";
-
-// src/connection-health.ts
-var MAX_AGE = 24 * 60 * 60 * 1e3;
-var ConnectionHealth = class {
-  catalog;
-  constructor(catalog) {
-    this.catalog = catalog;
-  }
-  fingerprint(route) {
-    const provider = this.catalog.store.require("provider", route.providerId);
-    const account = this.catalog.store.require("account", route.accountId);
-    const secret = this.catalog.store.secret(route.accountId);
-    return hash(JSON.stringify([
-      route.providerId,
-      route.accountId,
-      route.model,
-      provider.kind,
-      provider.baseUrl,
-      provider.command,
-      provider.args,
-      provider.env,
-      route.mayaAbliteration,
-      route.capabilities,
-      route.capabilitySource,
-      route.contextWindow,
-      route.maxOutputTokens,
-      provider.nodeIds,
-      provider.resourceGroupIds,
-      route.nodeIds,
-      route.resourceGroupIds,
-      account.nativeProfile,
-      secret ? hash(secret) : null
-    ]));
-  }
-  record(route, checks, actorId) {
-    const id2 = "route-health_" + route.id, fingerprint = this.fingerprint(route);
-    const previous = this.catalog.store.get("route-health", id2);
-    const observedAt = now();
-    const merged = previous?.fingerprint === fingerprint ? { ...previous.checks } : {};
-    for (const [key, value2] of Object.entries(checks)) merged[key] = { ...value2, observedAt };
-    this.catalog.store.put("route-health", { id: id2, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
-  }
-  list(user) {
-    return this.catalog.models(user).map((route) => this.route(route));
-  }
-  route(route) {
-    const account = this.catalog.store.require("account", route.accountId);
-    const provider = this.catalog.store.require("provider", route.providerId);
-    const unknown = () => ({ state: "unknown", detail: "Non ancora verificato" });
-    const checks = {
-      reachability: unknown(),
-      identity: unknown(),
-      catalog: unknown(),
-      chat: unknown(),
-      tools: unknown(),
-      cancellation: unknown(),
-      metrics: unknown(),
-      readOnly: unknown()
-    };
-    if (route.discoveryStatus === "present") {
-      checks.catalog = { state: "verified", detail: "Modello restituito dall\u2019ultima discovery", source: "discovery", observedAt: account.catalogObservedAt };
-      checks.reachability = { state: "declared", detail: "Raggiunto durante la discovery; disponibilit\xE0 corrente nel router", source: "discovery" };
-    }
-    if (route.capabilities.includes("tools")) checks.tools = { state: "declared", detail: "Supporto strumenti dichiarato; da esercitare", source: "configuration" };
-    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Il runtime non garantisce sola lettura; planner, reviewer e chat nativa disabilitati", source: "runtime" };
-    if (provider.kind === "codex") checks.readOnly = { state: "declared", detail: "Policy sandbox del runtime; verificare la CLI installata", source: "runtime" };
-    if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
-    const saved = this.catalog.store.get("route-health", "route-health_" + route.id);
-    let checkedAt;
-    if (saved?.fingerprint === this.fingerprint(route)) {
-      for (const [key, value2] of Object.entries(saved.checks)) if (value2.observedAt && Date.now() >= Date.parse(value2.observedAt) && Date.now() - Date.parse(value2.observedAt) <= MAX_AGE) {
-        checks[key] = value2;
-        if (!checkedAt || value2.observedAt > checkedAt) checkedAt = value2.observedAt;
-      }
-    }
-    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio", source: "runtime" };
-    if (account.status === "error") checks.identity = { state: "failed", detail: "Ripara l\u2019accesso di questo account", source: "runtime" };
-    const stage = !provider.enabled || !route.enabled || account.status === "error" ? "unavailable" : checks.chat.state === "verified" ? checks.tools.state === "verified" ? "tools" : "chat" : checks.catalog.state === "verified" ? "catalog" : "unknown";
-    return { routeId: route.id, accountId: route.accountId, providerId: route.providerId, checks, stage, checkedAt };
-  }
-};
-
-// src/connections.ts
+import path18 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
@@ -8723,7 +9483,7 @@ var NATIVE = /* @__PURE__ */ new Set(["codex", "antigravity"]);
 var allowedFields = /* @__PURE__ */ new Set(["preset", "providerId", "accountId", "label", "accountLabel", "baseUrl", "secret", "shared", "quotaDomain", "requestId", "nodeIds", "resourceGroupIds", "modelIds"]);
 var optional = (value2, name, max = 200) => value2 === void 0 || value2 === "" ? void 0 : str(value2, name, max).trim();
 var operator = (user) => user.role === "admin" || user.role === "operator";
-var publicProvider = ({ command, args, env, ...provider }) => provider;
+var publicProvider = ({ command, args: args2, env, ...provider }) => provider;
 var sameIds = (left, right) => left.length === right.length && left.every((value2) => right.includes(value2));
 var closedRuns = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 function presetId(value2) {
@@ -8743,8 +9503,8 @@ function baseUrl(value2, preset) {
 }
 async function executableAvailable(provider) {
   const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
-  const candidates = path17.isAbsolute(command) || command.includes(path17.sep) ? [path17.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path17.delimiter).filter(Boolean).map((folder) => path17.join(folder, command));
-  for (const candidate of candidates) try {
+  const candidates2 = path18.isAbsolute(command) || command.includes(path18.sep) ? [path18.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path18.delimiter).filter(Boolean).map((folder) => path18.join(folder, command));
+  for (const candidate of candidates2) try {
     await access2(candidate, constants4.X_OK);
     return true;
   } catch {
@@ -8866,11 +9626,11 @@ var Connections = class {
     const requestId = optional(body2.requestId, "Richiesta", 120);
     if (requestId) assert(/^[a-zA-Z0-9_-]+$/.test(requestId), 400, "INVALID", "Identificatore richiesta non valido.");
     const key = requestId ? `${user.id}:${requestId}` : id("connect");
-    const signature = hash(JSON.stringify(body2));
-    const active3 = this.pending.get(key);
-    if (active3) {
-      assert(active3.signature === signature, 409, "IN_PROGRESS", "Questa connessione \xE8 gi\xE0 in verifica. Attendi l\u2019esito prima di modificarla.");
-      return active3.promise;
+    const signature = hash2(JSON.stringify(body2));
+    const active4 = this.pending.get(key);
+    if (active4) {
+      assert(active4.signature === signature, 409, "IN_PROGRESS", "Questa connessione \xE8 gi\xE0 in verifica. Attendi l\u2019esito prima di modificarla.");
+      return active4.promise;
     }
     assert(this.pending.size < 64, 429, "BUSY", "Sono gi\xE0 in corso molte verifiche di connessione. Riprova tra poco.");
     const promise = this.enroll(user, body2, requestId, signal);
@@ -8885,7 +9645,7 @@ var Connections = class {
   async enroll(user, body2, requestId, signal) {
     signal.throwIfAborted();
     const store = this.catalog.store;
-    const receiptId = requestId ? "enroll_" + hash(`${user.id}:${requestId}`) : void 0;
+    const receiptId = requestId ? "enroll_" + hash2(`${user.id}:${requestId}`) : void 0;
     const receipt2 = receiptId ? store.get("connection-enrollment", receiptId) : void 0;
     const requestedProvider = optional(body2.providerId, "Connessione");
     const requestedAccount = optional(body2.accountId, "Account");
@@ -8954,9 +9714,9 @@ var Connections = class {
     }
     if (body2.quotaDomain !== void 0) {
       assert(operator(user), 403, "FORBIDDEN", "Il dominio quota \xE8 configurato dall\u2019operatore proprietario.");
-      const domain = optional(body2.quotaDomain, "Dominio quota", 120)?.normalize("NFC") || void 0;
-      assert(!domain || !/[\x00-\x1f\x7f]/.test(domain), 400, "INVALID", "Dominio quota non valido.");
-      account.quotaDomain = domain;
+      const domain2 = optional(body2.quotaDomain, "Dominio quota", 120)?.normalize("NFC") || void 0;
+      assert(!domain2 || !/[\x00-\x1f\x7f]/.test(domain2), 400, "INVALID", "Dominio quota non valido.");
+      account.quotaDomain = domain2;
     }
     const manualIds = body2.modelIds === void 0 ? [] : textList(body2.modelIds, 32).map((value2) => str(value2.trim(), "Modello", 200));
     if (secret && secret !== store.secret(account.id)) {
@@ -9001,7 +9761,7 @@ var Connections = class {
       if (native && discovered.account.status !== "ready" && discovered.account.status !== "cooldown") {
         disableNative();
         if (discovered.warnings.some((warning) => /Unable to inspect|unsupported|not negotiate/i.test(warning))) return result2("setup-required", "La CLI \xE8 presente ma non ha confermato il protocollo richiesto. Controlla la versione e la configurazione del servizio.", discovered.warnings, { kind: "configure-runtime", label: "Guida al runtime", docsUrl: preset.docsUrl, accountId: account.id });
-        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path17.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
+        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path18.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
@@ -9046,20 +9806,20 @@ var Connections = class {
   }
   async detect(user, signal) {
     assert(operator(user), 403, "FORBIDDEN", "La ricerca dei server locali richiede un operatore.");
-    const candidates = [
+    const candidates2 = [
       { preset: "ollama", label: "Ollama sul coordinator", baseUrl: "http://127.0.0.1:11434" },
       { preset: "lmstudio", label: "LM Studio sul coordinator", baseUrl: "http://127.0.0.1:1234/v1" }
     ];
     for (const provider of this.visible(user).filter((p) => p.enabled && p.baseUrl && !NATIVE.has(p.kind)).slice(0, 10)) {
       const item = { preset: presetFor(provider), label: provider.label, baseUrl: provider.baseUrl, provider, account: this.catalog.accounts(user).find((a) => a.providerId === provider.id) };
-      const existing = candidates.findIndex((c) => c.baseUrl === item.baseUrl && PRESETS.find((p) => p.id === c.preset)?.kind === provider.kind);
-      if (existing >= 0) candidates[existing] = item;
-      else candidates.push(item);
+      const existing = candidates2.findIndex((c) => c.baseUrl === item.baseUrl && PRESETS.find((p) => p.id === c.preset)?.kind === provider.kind);
+      if (existing >= 0) candidates2[existing] = item;
+      else candidates2.push(item);
     }
     const results = [];
-    for (let index = 0; index < candidates.length; index += 4) {
+    for (let index = 0; index < candidates2.length; index += 4) {
       signal.throwIfAborted();
-      const batch = await Promise.all(candidates.slice(index, index + 4).map(async (item) => {
+      const batch = await Promise.all(candidates2.slice(index, index + 4).map(async (item) => {
         const preset = PRESETS.find((p) => p.id === item.preset);
         try {
           const response = await discoverModels({ id: item.provider?.id ?? "probe", label: item.label, kind: item.provider?.kind ?? preset.kind, baseUrl: item.baseUrl }, item.account ? this.catalog.store.secret(item.account.id) : void 0, AbortSignal.any([signal, AbortSignal.timeout(1500)]), { metadata: false });
@@ -9077,6 +9837,46 @@ var Connections = class {
   }
 };
 
+// src/request-policy.ts
+function routingPreferences(user, catalog, value2, defaults) {
+  const input = value2 === void 0 ? {} : object(value2);
+  const strategy = input.strategy ?? defaults?.strategy ?? "auto";
+  assert(strategy === "auto" || strategy === "pinned", 400, "ROUTING", "Strategia di routing non valida.");
+  const accountSelection = input.accountSelection ?? (input.strategy === void 0 ? defaults?.accountSelection : void 0);
+  assert(accountSelection === void 0 || accountSelection === "same-model" && strategy === "auto", 400, "ROUTING", "La selezione automatica degli account richiede il routing Auto.");
+  const explicitAlternatives = input.fallbackRouteIds !== void 0;
+  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : accountSelection ? [] : defaults?.fallbackRouteIds ?? [])];
+  assert(!accountSelection || !requestedAlternatives.length, 400, "ROUTING", "La selezione del modello consente solo account dello stesso modello.");
+  const visible2 = new Set(catalog.models(user).map((route) => route.id));
+  if (explicitAlternatives) assert(requestedAlternatives.every((routeId) => visible2.has(routeId)), 404, "NOT_FOUND", "Una delle alternative di routing non \xE8 disponibile per questo account.");
+  const fallbackRouteIds = requestedAlternatives.filter((routeId) => visible2.has(routeId));
+  const maxWaitMs = input.maxWaitMs === null ? void 0 : input.maxWaitMs === void 0 ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8e3, 0, 12e4);
+  const optimization = input.optimization === null ? void 0 : input.optimization ?? defaults?.optimization;
+  assert(optimization === void 0 || ["ordered", "least-cost", "fastest"].includes(String(optimization)), 400, "ROUTING", "Ottimizzazione del routing non valida.");
+  const inputTokensEstimate = input.inputTokensEstimate === null ? void 0 : input.inputTokensEstimate === void 0 ? defaults?.inputTokensEstimate : integer(input.inputTokensEstimate, 4096, 0, 1e7);
+  const outputTokensEstimate = input.outputTokensEstimate === null ? void 0 : input.outputTokensEstimate === void 0 ? defaults?.outputTokensEstimate : integer(input.outputTokensEstimate, 1024, 0, 1e6);
+  const minimumQualityTier = input.minimumQualityTier === null ? void 0 : input.minimumQualityTier === void 0 ? defaults?.minimumQualityTier : integer(input.minimumQualityTier, 0, 0, 10);
+  return {
+    strategy,
+    fallbackRouteIds,
+    ...accountSelection ? { accountSelection } : {},
+    ...maxWaitMs === void 0 ? {} : { maxWaitMs },
+    ...optimization === void 0 ? {} : { optimization },
+    ...inputTokensEstimate === void 0 ? {} : { inputTokensEstimate },
+    ...outputTokensEstimate === void 0 ? {} : { outputTokensEstimate },
+    ...minimumQualityTier === void 0 ? {} : { minimumQualityTier }
+  };
+}
+function routingInput(user, catalog, value2) {
+  const raw = object(value2);
+  const normalized2 = routingPreferences(user, catalog, raw);
+  const input = {};
+  for (const key of ["strategy", "fallbackRouteIds", "accountSelection", "maxWaitMs", "inputTokensEstimate", "outputTokensEstimate", "minimumQualityTier", "optimization"]) {
+    if (raw[key] !== void 0) input[key] = raw[key] === null ? null : normalized2[key];
+  }
+  return input;
+}
+
 // src/message-limits.ts
 var LARGE_WINDOW_TOKENS = 128e3;
 var MAX_MESSAGE_CHARS = 1e6;
@@ -9089,8 +9889,10 @@ function conversationMessageChars(contextWindow) {
 // src/session-state.ts
 var SessionState = class {
   store;
-  constructor(store) {
+  catalog;
+  constructor(store, catalog) {
     this.store = store;
+    this.catalog = catalog;
   }
   position(user) {
     const value2 = this.store.get("ui-position", "position_" + user.id);
@@ -9131,7 +9933,7 @@ var SessionState = class {
       const conversation = this.store.own(user, "conversation", conversationId);
       assert(conversation.projectId === projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
     }
-    return "draft_" + hash(JSON.stringify([user.id, projectId, conversationId]));
+    return "draft_" + hash2(JSON.stringify([user.id, projectId, conversationId]));
   }
   draft(user, projectId, conversationId) {
     const key = this.draftId(user, projectId, conversationId);
@@ -9143,7 +9945,7 @@ var SessionState = class {
   }
   saveDraft(user, projectId, conversationId, raw) {
     const key = this.draftId(user, projectId, conversationId), b = object(raw);
-    assert(Object.keys(b).every((k) => ["text", "attachmentIds", "routeId", "expectedRevision"].includes(k)), 400, "DRAFT", "Bozza non valida.");
+    assert(Object.keys(b).every((k) => ["text", "attachmentIds", "routeId", "routing", "expectedRevision"].includes(k)), 400, "DRAFT", "Bozza non valida.");
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, "DRAFT_REVISION", "Revisione della bozza richiesta.");
     const text = str(b.text, "Bozza", MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, "Modello", 200) : "";
@@ -9154,52 +9956,20 @@ var SessionState = class {
     return this.store.transaction(() => {
       const current = this.store.get("ui-draft", key);
       assert((current?.revision ?? 0) === b.expectedRevision, 409, "DRAFT_CONFLICT", "La bozza \xE8 stata modificata in un\u2019altra finestra. La tua copia resta disponibile: confronta le due versioni.");
-      const saved = { id: key, ownerId: user.id, projectId, conversationId, text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
+      let routing = current?.routing;
+      if (b.routing === null) routing = void 0;
+      else if (b.routing !== void 0) {
+        assert(this.catalog, 400, "ROUTING", "Catalogo non disponibile.");
+        const policy = routingInput(user, this.catalog, b.routing);
+        assert(policy.strategy && Array.isArray(policy.fallbackRouteIds), 400, "ROUTING", "La preferenza personale richiede strategia e alternative.");
+        routing = policy;
+      }
+      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...routing ? { routing } : {}, text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
       this.store.put("ui-draft", saved);
       return saved;
     });
   }
 };
-
-// src/request-policy.ts
-function routingPreferences(user, catalog, value2, defaults) {
-  const input = value2 === void 0 ? {} : object(value2);
-  const strategy = input.strategy ?? defaults?.strategy ?? "auto";
-  assert(strategy === "auto" || strategy === "pinned", 400, "ROUTING", "Strategia di routing non valida.");
-  const accountSelection = input.accountSelection ?? (input.strategy === void 0 ? defaults?.accountSelection : void 0);
-  assert(accountSelection === void 0 || accountSelection === "same-model" && strategy === "auto", 400, "ROUTING", "La selezione automatica degli account richiede il routing Auto.");
-  const explicitAlternatives = input.fallbackRouteIds !== void 0;
-  const requestedAlternatives = [...new Set(explicitAlternatives ? textList(input.fallbackRouteIds, 32) : accountSelection ? [] : defaults?.fallbackRouteIds ?? [])];
-  assert(!accountSelection || !requestedAlternatives.length, 400, "ROUTING", "La selezione del modello consente solo account dello stesso modello.");
-  const visible = new Set(catalog.models(user).map((route) => route.id));
-  if (explicitAlternatives) assert(requestedAlternatives.every((routeId) => visible.has(routeId)), 404, "NOT_FOUND", "Una delle alternative di routing non \xE8 disponibile per questo account.");
-  const fallbackRouteIds = requestedAlternatives.filter((routeId) => visible.has(routeId));
-  const maxWaitMs = input.maxWaitMs === null ? void 0 : input.maxWaitMs === void 0 ? defaults?.maxWaitMs : integer(input.maxWaitMs, 8e3, 0, 12e4);
-  const optimization = input.optimization === null ? void 0 : input.optimization ?? defaults?.optimization;
-  assert(optimization === void 0 || ["ordered", "least-cost", "fastest"].includes(String(optimization)), 400, "ROUTING", "Ottimizzazione del routing non valida.");
-  const inputTokensEstimate = input.inputTokensEstimate === null ? void 0 : input.inputTokensEstimate === void 0 ? defaults?.inputTokensEstimate : integer(input.inputTokensEstimate, 4096, 0, 1e7);
-  const outputTokensEstimate = input.outputTokensEstimate === null ? void 0 : input.outputTokensEstimate === void 0 ? defaults?.outputTokensEstimate : integer(input.outputTokensEstimate, 1024, 0, 1e6);
-  const minimumQualityTier = input.minimumQualityTier === null ? void 0 : input.minimumQualityTier === void 0 ? defaults?.minimumQualityTier : integer(input.minimumQualityTier, 0, 0, 10);
-  return {
-    strategy,
-    fallbackRouteIds,
-    ...accountSelection ? { accountSelection } : {},
-    ...maxWaitMs === void 0 ? {} : { maxWaitMs },
-    ...optimization === void 0 ? {} : { optimization },
-    ...inputTokensEstimate === void 0 ? {} : { inputTokensEstimate },
-    ...outputTokensEstimate === void 0 ? {} : { outputTokensEstimate },
-    ...minimumQualityTier === void 0 ? {} : { minimumQualityTier }
-  };
-}
-function routingInput(user, catalog, value2) {
-  const raw = object(value2);
-  const normalized2 = routingPreferences(user, catalog, raw);
-  const input = {};
-  for (const key of ["strategy", "fallbackRouteIds", "accountSelection", "maxWaitMs", "inputTokensEstimate", "outputTokensEstimate", "minimumQualityTier", "optimization"]) {
-    if (raw[key] !== void 0) input[key] = raw[key] === null ? null : normalized2[key];
-  }
-  return input;
-}
 
 // src/model-aliases.ts
 var legacy = {
@@ -9465,7 +10235,7 @@ var DashboardUsage = class {
   observations(filter, limit) {
     return this.db.prepare(`SELECT source,receipt,created,total_ms,ttft_ms,decode_tps,prefill_tps
             FROM dashboard_calls WHERE ${filter} ORDER BY created DESC,source,receipt DESC LIMIT ?`).all(limit).map((row) => ({
-      id: hash(row.source + "/" + row.receipt).slice(0, 24),
+      id: hash2(row.source + "/" + row.receipt).slice(0, 24),
       source: row.source,
       created: String(row.created),
       total_ms: row.total_ms,
@@ -9547,9 +10317,9 @@ function speculativeCounts(text) {
     if (samples.has(match[1]) || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(match[2]) || !Number.isSafeInteger(n) || n < 0) return;
     samples.set(match[1], n);
   }
-  const accepted = samples.get("accepted_tokens"), drafted = samples.get("draft_tokens");
-  if (accepted === void 0 || drafted === void 0 || drafted === 0 || accepted > drafted) return;
-  return { accepted, drafted, percent: 100 * accepted / drafted };
+  const accepted2 = samples.get("accepted_tokens"), drafted = samples.get("draft_tokens");
+  if (accepted2 === void 0 || drafted === void 0 || drafted === 0 || accepted2 > drafted) return;
+  return { accepted: accepted2, drafted, percent: 100 * accepted2 / drafted };
 }
 var SpeculativeTelemetry = class {
   db;
@@ -9561,7 +10331,7 @@ var SpeculativeTelemetry = class {
     this.maxAgeMs = intervalMs * 2 + 5e3;
     for (const p of providers) {
       if (!p.enabled || p.sharedAccount === false || !["local", "cluster"].includes(p.tag ?? "") || !p.activation) continue;
-      const source = hash(JSON.stringify([p.activation.modelsUrl, p.activation.expectedModel]));
+      const source = hash2(JSON.stringify([p.activation.modelsUrl, p.activation.expectedModel]));
       this.sources.set(p.id, source);
       const row = db.prepare("SELECT sample FROM hardware_observations WHERE kind='speculative' AND id=? AND source=?").get(p.id, source);
       if (typeof row?.sample === "string") this.readings.set(p.id, { ...JSON.parse(row.sample), status: "stale" });
@@ -9888,17 +10658,17 @@ var SshInspector = class {
 import { spawn as spawn5 } from "node:child_process";
 import { lstat as lstat7, mkdtemp as mkdtemp4, readdir as readdir4, rm as rm4 } from "node:fs/promises";
 import { hostname as hostname3, tmpdir as tmpdir3 } from "node:os";
-import path18 from "node:path";
+import path19 from "node:path";
 
 // src/execution/process-identity.ts
-import { readFileSync as readFileSync4, readdirSync } from "node:fs";
+import { readFileSync as readFileSync5, readdirSync as readdirSync2 } from "node:fs";
 function processGroupStillRunning(groupId) {
   if (process.platform === "linux") {
     try {
-      for (const entry of readdirSync("/proc")) {
+      for (const entry of readdirSync2("/proc")) {
         if (!/^\d+$/u.test(entry)) continue;
         try {
-          const stat = readFileSync4(`/proc/${entry}/stat`, "utf8"), tail = stat.slice(stat.lastIndexOf(") ") + 2).trim().split(/\s+/u);
+          const stat2 = readFileSync5(`/proc/${entry}/stat`, "utf8"), tail = stat2.slice(stat2.lastIndexOf(") ") + 2).trim().split(/\s+/u);
           if (Number(tail[2]) === groupId && tail[0] !== "Z" && tail[0] !== "X") return true;
         } catch {
         }
@@ -9917,10 +10687,10 @@ function processGroupStillRunning(groupId) {
 
 // src/workspace-git.ts
 var trusted = (user) => user.role === "admin" || user.role === "operator";
-var selectionKey = (userId, projectId) => "gitpick_" + hash(JSON.stringify([userId, projectId]));
+var selectionKey = (userId, projectId) => "gitpick_" + hash2(JSON.stringify([userId, projectId]));
 var sha = /^[a-f0-9]{40,64}$/u;
-var active2 = /* @__PURE__ */ new Set();
-async function git(cwd, args, options) {
+var active3 = /* @__PURE__ */ new Set();
+async function git(cwd, args2, options) {
   options.signal.throwIfAborted();
   const auth2 = options.auth;
   const command = [
@@ -9940,7 +10710,7 @@ async function git(cwd, args, options) {
     "-c",
     "http.followRedirects=false",
     ...auth2 ? ["--config-env=http.extraHeader=YED1Z_GIT_HEADER"] : [],
-    ...args
+    ...args2
   ];
   return await new Promise((resolve, reject) => {
     const gated = !!options.onStart;
@@ -10006,8 +10776,8 @@ async function git(cwd, args, options) {
     });
   });
 }
-async function checked(cwd, args, opts) {
-  const result2 = await git(cwd, args, opts);
+async function checked(cwd, args2, opts) {
+  const result2 = await git(cwd, args2, opts);
   assert(result2.code === 0, 409, "GIT_COMMAND", "Operazione Git rifiutata. Controlla accesso al repository, ramo e stato della copia locale.");
   return result2.out;
 }
@@ -10040,7 +10810,7 @@ function endpoint4(raw, origins) {
   return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot2 = await lstat7(path18.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot2 = await lstat7(path19.join(root, ".git")).catch(() => void 0);
   if (!dot2) return (await readdir4(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot2.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config2 = await git(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -10198,13 +10968,13 @@ var WorkspaceGit = class {
       const c = await inspect(root, this.origins, signal), clone = action === "clone";
       const oldReceipt = action === "reconcile" ? this.store.own(user, "git-operation", str(b.operationId, "Operazione")) : void 0;
       if (oldReceipt) {
-        assert(oldReceipt.projectId === project.id && oldReceipt.profileId === profileId && oldReceipt.status === "uncertain" && !active2.has(oldReceipt.id), 409, "GIT_STATE", "Ricevuta non riconciliabile.");
+        assert(oldReceipt.projectId === project.id && oldReceipt.profileId === profileId && oldReceipt.status === "uncertain" && !active3.has(oldReceipt.id), 409, "GIT_STATE", "Ricevuta non riconciliabile.");
         const resource2 = await canonicalWorkspaceResource(target, project.workspace);
         assert(oldReceipt.resource.path === resource2.path && oldReceipt.resource.machineId === resource2.machineId, 409, "GIT_MOVED", "Ripristina il target originale.");
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp4(path18.join(tmpdir3(), "yed1z-git-account-"));
+      temp = await mkdtemp4(path19.join(tmpdir3(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -10256,7 +11026,7 @@ var WorkspaceGit = class {
       validate();
       op = { id: id("gitsync"), ownerId: user.id, projectId: project.id, profileId, action, repository: url2, branch, before, expected: expected2, resource, status: "running", createdAt: now() };
       this.store.put("git-operation", op);
-      active2.add(op.id);
+      active3.add(op.id);
       const onStart = (pid) => {
         if (op) {
           op.pid = pid;
@@ -10291,7 +11061,7 @@ var WorkspaceGit = class {
       }
       throw error;
     } finally {
-      if (op) active2.delete(op.id);
+      if (op) active3.delete(op.id);
       releaseFence?.();
       if (temp) await rm4(temp, { recursive: true, force: true }).catch(() => {
       });
@@ -10301,7 +11071,7 @@ var WorkspaceGit = class {
 };
 
 // src/orchestrator.ts
-import path20 from "node:path";
+import path21 from "node:path";
 import { realpath as realpath8 } from "node:fs/promises";
 
 // src/tool-context.ts
@@ -10328,7 +11098,7 @@ function packToolContext(messages, tools, contextWindow, reservedOutputTokens) {
       const reduction = {
         toolCallId: original.toolCallId,
         ...typeof body2.evidenceId === "string" ? { evidenceId: body2.evidenceId } : {},
-        outputSha256: hash(body2.output),
+        outputSha256: hash2(body2.output),
         originalCharacters: body2.output.length,
         retainedCharacters: maximum
       };
@@ -10428,6 +11198,193 @@ function serialDeliveryPlan(goal, expectsFiles, feedback) {
   return JSON.stringify({ tasks: [{ id: "deliver", title: "Prepara i file richiesti", role: "coder", instruction, dependsOn: [] }] });
 }
 
+// src/execution/worktree.ts
+import path20 from "node:path";
+import { createHash as createHash7 } from "node:crypto";
+import { lstat as lstat8, mkdir as mkdir5, realpath as realpath7 } from "node:fs/promises";
+var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
+async function git2(cwd, args2, signal, input) {
+  return runProcess(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=yed1z", "-c", "user.email=yed1z@localhost", ...args2], { cwd, signal, timeoutMs: 6e4, input });
+}
+async function gitOutput(cwd, args2, signal, errorCode = "WORKTREE") {
+  const result2 = await git2(cwd, args2, signal);
+  signal.throwIfAborted();
+  assert(result2.ok && !result2.truncated, 409, errorCode, result2.truncated ? "Risultato Git troppo grande per questa operazione." : `Git: ${result2.output.trim().slice(-1200)}`);
+  return result2.output;
+}
+async function hasPath(file) {
+  try {
+    await lstat8(file);
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+async function repositoryIdentity(directory, signal) {
+  const commonDir = (await gitOutput(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
+  return sha256(await realpath7(commonDir));
+}
+function managedPath(sourceWorkspace = ".", runId) {
+  assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
+  return path20.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+}
+async function identifyWorktree(target, sourceWorkspace, runId, signal) {
+  assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
+  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
+  assert(await realpath7(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
+  const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
+  assert(await realpath7(commonDir) === path20.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
+  assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
+  const ref = await git2(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
+  const sourceRef = ref.ok && ref.output.trim().startsWith("refs/heads/") ? ref.output.trim() : void 0;
+  return { workspace: managedPath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: "preparing", createdAt: now() };
+}
+async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
+  assert(info.workspace === managedPath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
+  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const root = await realpath7(target.workspaceRoot);
+  const parent = path20.dirname(path20.join(root, info.workspace));
+  await mkdir5(parent, { mode: 448, recursive: true });
+  assert(await realpath7(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
+  const checkout = path20.join(root, info.workspace);
+  if (!await hasPath(checkout)) {
+    assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
+    await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
+  }
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
+}
+async function createCandidate(target, info, runId, signal) {
+  const suffix = managedPath(".", runId);
+  assert(info.workspace === suffix || info.workspace.endsWith("/" + suffix), 409, "WORKTREE", "Percorso del worktree non valido.");
+  const checkout = await workspaceRoot(target.workspaceRoot, info.workspace);
+  assert(await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di lavoro \xE8 cambiato.");
+  const head = (await gitOutput(checkout, ["rev-parse", "--verify", "HEAD"], signal)).trim();
+  const detached = await git2(checkout, ["symbolic-ref", "--quiet", "HEAD"], signal);
+  assert(!detached.ok, 409, "WORKTREE_HEAD", "Il checkout \xE8 passato a un ramo. Consultalo prima di creare una consegna.");
+  if (head !== info.baseCommit && head !== info.candidateCommit) {
+    const priorCandidates = (await gitOutput(checkout, ["for-each-ref", "--format=%(objectname)", `refs/yed1z/runs/${runId}/`], signal)).trim().split("\n");
+    assert(priorCandidates.includes(head), 409, "WORKTREE_HEAD", "Il checkout \xE8 passato a un commit esterno. Consultalo prima di creare una consegna.");
+  }
+  await gitOutput(checkout, ["read-tree", info.baseCommit], signal);
+  const edited = (await gitOutput(checkout, ["ls-files", "-m", "-d", "-z"], signal)).split("\0").filter(Boolean);
+  const untracked = (await gitOutput(checkout, ["ls-files", "-o", "--exclude-standard", "-z"], signal)).split("\0").filter(Boolean);
+  assert(edited.every((file) => !protectedPath(file)), 409, "WORKTREE_PROTECTED", "La modifica contiene file protetti. Riesamina il worktree prima di creare una consegna.");
+  const files = [.../* @__PURE__ */ new Set([...edited, ...untracked.filter((file) => !protectedPath(file))])].sort();
+  for (let start = 0; start < files.length; start += 50) {
+    await gitOutput(checkout, ["--literal-pathspecs", "add", "-A", "--", ...files.slice(start, start + 50)], signal);
+  }
+  const tree = (await gitOutput(checkout, ["write-tree"], signal)).trim();
+  assert(GIT_ID.test(tree), 409, "WORKTREE", "Git non ha restituito un digest valido per la consegna.");
+  const ref = `refs/yed1z/runs/${runId}/${tree}`;
+  const existing = await git2(checkout, ["rev-parse", "--verify", "--quiet", ref], signal);
+  const commit = existing.ok ? existing.output.trim() : (await gitOutput(checkout, ["commit-tree", tree, "-p", info.baseCommit, "-m", `yed1z mission ${runId}`], signal)).trim();
+  const expectedTree = (await gitOutput(checkout, ["rev-parse", `${commit}^{tree}`], signal)).trim();
+  assert(GIT_ID.test(commit) && expectedTree === tree, 409, "WORKTREE", "Il riferimento della consegna non corrisponde ai file staged.");
+  if (!existing.ok) await gitOutput(checkout, ["update-ref", ref, commit, "0".repeat(commit.length)], signal);
+  if (head !== commit) await gitOutput(checkout, ["update-ref", "--no-deref", "HEAD", commit, head], signal);
+  const diff = await git2(checkout, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", info.baseCommit, commit, "--"], signal);
+  signal.throwIfAborted();
+  assert(diff.ok, 409, "WORKTREE", "Git non ha prodotto la revisione del diff.");
+  return { commit, ref, files, diff: diff.output, truncated: diff.truncated };
+}
+function candidateBranch(runId, commit) {
+  return `refs/heads/yed1z/${runId}-${commit.slice(0, 12)}`;
+}
+async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind, signal) {
+  assert(target.kind === "local" && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, "WORKTREE", "Candidato Git non valido.");
+  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const branch = candidateBranch(runId, info.candidateCommit);
+  const ref = await git2(source, ["rev-parse", "--verify", "--quiet", branch], signal);
+  signal.throwIfAborted();
+  const absent = ref.exitCode === 1 && !ref.output.trim() && !ref.timedOut && !ref.cancelled;
+  const matches = ref.ok && ref.output.trim() === info.candidateCommit;
+  assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
+  if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
+  const checkout = path20.join(await realpath7(target.workspaceRoot), info.workspace);
+  const listing = await gitOutput(source, ["worktree", "list", "--porcelain", "-z"], signal);
+  const registered = listing.split("\0").includes("worktree " + checkout);
+  const present = await hasPath(checkout);
+  assert(registered === present, 409, "WORKTREE_CONFLICT", "Il registro Git e il filesystem riportano stati diversi per il worktree.");
+  if (present) assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? "presente e registrato" : "assente dal filesystem e dal registro Git"}; ${branch} = ${info.candidateCommit}` };
+}
+async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
+  assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, "WORKTREE", "Nessun commit candidato per questa missione.");
+  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const branch = candidateBranch(runId, info.candidateCommit);
+  const prior = await git2(source, ["rev-parse", "--verify", "--quiet", branch], signal);
+  if (prior.ok) {
+    assert(prior.output.trim() === info.candidateCommit, 409, "WORKTREE_CONFLICT", "Il branch di consegna esiste gi\xE0 con un commit diverso.");
+    return branch;
+  }
+  const ref = info.sourceRef ?? "HEAD";
+  assert(ref === "HEAD" || ref.startsWith("refs/heads/"), 409, "WORKTREE", "Riferimento Git di origine non valido.");
+  const command = `start
+verify ${ref} ${info.baseCommit}
+create ${branch} ${info.candidateCommit}
+prepare
+commit
+`;
+  const result2 = await git2(source, ["update-ref", "--stdin"], signal, command);
+  signal.throwIfAborted();
+  assert(result2.ok, 409, "WORKTREE_DRIFT", "La base Git \xE8 avanzata o il branch di consegna \xE8 gi\xE0 occupato. Il checkout di origine non \xE8 stato modificato.");
+  return branch;
+}
+async function promotedSource(target, sourceWorkspace, info, signal) {
+  assert(info.promotedRef && info.candidateCommit, 409, "WORKTREE_PROMOTION", "La consegna Git non \xE8 stata promossa.");
+  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const promoted = await git2(source, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
+  assert(promoted.ok && promoted.output.trim() === info.candidateCommit, 409, "WORKTREE_PROMOTION", "Il riferimento promosso non identifica pi\xF9 la consegna.");
+  return source;
+}
+async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
+  assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
+  const source = await promotedSource(target, sourceWorkspace, info, signal);
+  const checkout = path20.join(await realpath7(target.workspaceRoot), info.workspace);
+  if (!await hasPath(checkout)) return;
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
+  assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
+  await gitOutput(source, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
+}
+async function inspectReleaseTree(target, info, profile2, signal) {
+  const commit = info.candidateCommit;
+  assert(target.kind === "local" && commit && GIT_ID.test(commit), 409, "RC_WORKTREE", "Serve un candidato Git verificabile.");
+  const directory = await workspaceRoot(target.workspaceRoot, info.workspace);
+  assert(await repositoryIdentity(directory, signal) === info.sourceRepository, 409, "RC_REPOSITORY", "Il repository candidato \xE8 cambiato.");
+  const paths = [.../* @__PURE__ */ new Set([...profile2.modules.map((m) => m.path), ...profile2.reviewPaths])];
+  const objects = /* @__PURE__ */ new Map();
+  for (const file of paths) {
+    const listing = await gitOutput(directory, ["ls-tree", "-z", "--full-tree", commit, "--", ":(literal)" + relativePath(file)], signal);
+    const m = /^(100644|100755|040000|160000) (blob|tree|commit) ([a-f0-9]{40}(?:[a-f0-9]{24})?)\t([^\0]+)\0$/u.exec(listing);
+    assert(m && m[4] === file, 409, "RC_MODULE", "Percorso assente o tipo di oggetto Git non supportato: " + file);
+    objects.set(file, { mode: m[1], objectType: m[2], objectId: m[3] });
+  }
+  const modules = profile2.modules.map((module) => {
+    const obj = objects.get(module.path);
+    assert(obj, 409, "RC_MODULE", "Modulo assente dal commit candidato: " + module.path);
+    return { ...module, ...obj };
+  });
+  const critical = /* @__PURE__ */ new Map(), workspace = new Workspace(directory, signal);
+  for (const file of profile2.reviewPaths) {
+    const obj = objects.get(file);
+    assert(obj?.objectType === "blob", 409, "RC_REVIEW_PATH", "File critico assente dal candidato: " + file);
+    const bytes = await workspace.readOutput(file);
+    assert(bytes.length <= 5e5 && !bytes.includes(0), 409, "RC_REVIEW_PATH", "La revisione del sorgente richiede un file di testo entro 500 KB.");
+    const gitHash = createHash7(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    assert(gitHash === obj.objectId, 409, "RC_REVIEW_CHANGED", "I byte del file critico differiscono dal commit candidato: " + file);
+    critical.set(file, sha256(bytes));
+  }
+  return { modules, critical };
+}
+
 // src/delivery.ts
 var digest = /^[0-9a-f]{64}$/u;
 function fileChange(value2) {
@@ -10439,7 +11396,7 @@ function requestedNames(goal) {
   const name = "[\\p{L}\\p{N}_.\\/-]+\\.[a-z0-9]{1,10}";
   const item = "(?:`([^`\\n]{1,240}\\.[a-z0-9]{1,10})`|(" + name + "))";
   const separators = "(?:\\s*(?:,|;|\\band\\b|\\be\\b|\\bed\\b|\\+)\\s*)";
-  const start = /\b(?:nel solo|nel file|nei file|in the file|files? (?:named|called)|create|crea|genera|prepara|prepare|generate|build and verify|write|scrivi|modify|modifica|consegna|deliver|produce|esporta|export|salva|save)\s+(?:(?:i (?:due |tre )?file|files?|the files?|il file)\s+)?/giu;
+  const start = /\b(?:nel solo|nel file|nei file|in the file|files? (?:named|called)|create|crea|genera|prepara|prepare|generate|build and verify|write|scrivi|modify|modifica|consegna|deliver|produce|esporta|export|salva|save)\s+(?:(?:i (?:due |tre )?file|(?:un |il )(?:nuovo )?file(?: di testo)?|(?:(?:a |an |the )(?:new )?)?(?:(?:UTF-?8|text) )?files?)\s+)?/giu;
   const out = [];
   for (const m of goal.matchAll(start)) {
     if (/(?:\bnon|\bsenza|\bdo not|\bdon't|\bnever)\s*$/iu.test(goal.slice(Math.max(0, m.index - 12), m.index))) continue;
@@ -10453,7 +11410,7 @@ function hasRequestedOutput(goal, files) {
   const missing = named.filter((name) => !files.some((file) => file.path === name || !name.includes("/") && file.path.endsWith("/" + name)));
   if (missing.length) throw new AppError(409, "DELIVERY_MISSING", "File richiesti assenti dalla consegna: " + missing.join(", ") + ". Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.");
   const counts = { due: 2, two: 2, tre: 3, three: 3, quattro: 4, four: 4 };
-  const count5 = /\b(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
+  const count5 = /(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
   if (count5 && files.length < (counts[count5] ?? Number(count5))) return false;
   const language = /\b(?:in|using|con)\s+(?:linguaggio\s+)?(c\+\+|c#|typescript|javascript|python|rust|golang|java|c)(?=\s|[.,;:!?)]|$)/iu.exec(goal)?.[1]?.toLowerCase();
   const extensions = { c: /\.[ch]$/iu, "c++": /\.(?:cpp|cc|cxx|hpp|hh|hxx|h)$/iu, "c#": /\.cs$/iu, typescript: /\.[mc]?tsx?$/iu, javascript: /\.[mc]?jsx?$/iu, python: /\.py$/iu, rust: /\.rs$/iu, golang: /\.go$/iu, java: /\.java$/iu };
@@ -10539,15 +11496,15 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
   const deliveredRequests = new Set(conversation.messages.filter((m) => m.role === "assistant" && m.source !== "service" && m.attachmentIds?.length && m.runId).map((m) => m.runId));
   const requests = conversation.messages.filter((m) => m.role === "user" && (manual.has(m.id) || deliveredRequests.has(m.runId) || requestsSoftwareDelivery(m.text))).reverse();
   const terms = words2(question.replace(/\b(?:che (?:mi )?(?:hai|avevi)|(?:that )?you (?:promised|created|wrote)).*$/iu, ""));
-  const candidates = requests.map((message) => ({ message, rank: score(message.text, terms) })).sort((a, b) => b.rank - a.rank);
-  const chosen = candidates[0];
+  const candidates2 = requests.map((message) => ({ message, rank: score(message.text, terms) })).sort((a, b) => b.rank - a.rank);
+  const chosen = candidates2[0];
   if (!chosen || terms.length && chosen.rank === 0) return { text: "Non ho trovato una richiesta corrispondente nel registro delle consegne di questa conversazione. Indica il nome del progetto o del file." };
   const source = chosen.message;
   const run = source.runId ? store.get("run", source.runId) : void 0;
   const receipt2 = run?.ownerId === user.id && run.projectId === conversation.projectId && run.sourceMessageId === source.id ? run.verification : void 0;
   const manualKeys = new Set(manual.get(source.id) ?? []);
   const keys = [.../* @__PURE__ */ new Set([...manualKeys, ...receipt2?.outputFiles?.map((file) => file.artifactId) ?? []])];
-  const visible = keys.map((key) => store.get("artifact", key)).filter((a) => {
+  const visible2 = keys.map((key) => store.get("artifact", key)).filter((a) => {
     if (!a || a.ownerId !== user.id || a.projectId !== conversation.projectId || (manualKeys.has(a.id) ? a.kind !== "attachment" : a.kind !== "deliverable" || a.runId !== run?.id)) return false;
     try {
       knowledge.artifactBytes(user, a.id);
@@ -10558,164 +11515,8 @@ function deliveryAnswer(store, knowledge, user, conversation, question) {
     }
   });
   const request = "\u201C" + source.text.slice(0, 150) + "\u201D";
-  if (!visible.length) return { text: keys.length ? "I file registrati per " + request + " non sono pi\xF9 disponibili." : "Per " + request + " il coordinator non ha registrato file consegnati. Questa risposta consulta le ricevute della conversazione." };
-  return { text: "File disponibili per " + request + ":\n" + visible.map((a) => "\u2022 " + a.name).join("\n") + (visible.length < keys.length ? "\nAlcuni file della consegna non sono pi\xF9 disponibili." : ""), attachmentIds: visible.map((a) => a.id) };
-}
-
-// src/execution/worktree.ts
-import path19 from "node:path";
-import { lstat as lstat8, mkdir as mkdir5, realpath as realpath7 } from "node:fs/promises";
-var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
-async function git2(cwd, args, signal, input) {
-  return runProcess(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=yed1z", "-c", "user.email=yed1z@localhost", ...args], { cwd, signal, timeoutMs: 6e4, input });
-}
-async function gitOutput(cwd, args, signal, errorCode = "WORKTREE") {
-  const result2 = await git2(cwd, args, signal);
-  signal.throwIfAborted();
-  assert(result2.ok && !result2.truncated, 409, errorCode, result2.truncated ? "Risultato Git troppo grande per questa operazione." : `Git: ${result2.output.trim().slice(-1200)}`);
-  return result2.output;
-}
-async function hasPath(file) {
-  try {
-    await lstat8(file);
-    return true;
-  } catch (error) {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  }
-}
-async function repositoryIdentity(directory, signal) {
-  const commonDir = (await gitOutput(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  return sha256(await realpath7(commonDir));
-}
-function managedPath(sourceWorkspace = ".", runId) {
-  assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path19.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
-}
-async function identifyWorktree(target, sourceWorkspace, runId, signal) {
-  assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
-  const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
-  assert(await realpath7(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
-  const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath7(commonDir) === path19.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
-  const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
-  assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
-  const ref = await git2(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
-  const sourceRef = ref.ok && ref.output.trim().startsWith("refs/heads/") ? ref.output.trim() : void 0;
-  return { workspace: managedPath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: "preparing", createdAt: now() };
-}
-async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
-  assert(info.workspace === managedPath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const root = await realpath7(target.workspaceRoot);
-  const parent = path19.dirname(path19.join(root, info.workspace));
-  await mkdir5(parent, { mode: 448, recursive: true });
-  assert(await realpath7(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path19.join(root, info.workspace);
-  if (!await hasPath(checkout)) {
-    assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
-    await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
-  }
-  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
-}
-async function createCandidate(target, info, runId, signal) {
-  const suffix = managedPath(".", runId);
-  assert(info.workspace === suffix || info.workspace.endsWith("/" + suffix), 409, "WORKTREE", "Percorso del worktree non valido.");
-  const checkout = await workspaceRoot(target.workspaceRoot, info.workspace);
-  assert(await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di lavoro \xE8 cambiato.");
-  const head = (await gitOutput(checkout, ["rev-parse", "--verify", "HEAD"], signal)).trim();
-  const detached = await git2(checkout, ["symbolic-ref", "--quiet", "HEAD"], signal);
-  assert(!detached.ok, 409, "WORKTREE_HEAD", "Il checkout \xE8 passato a un ramo. Consultalo prima di creare una consegna.");
-  if (head !== info.baseCommit && head !== info.candidateCommit) {
-    const priorCandidates = (await gitOutput(checkout, ["for-each-ref", "--format=%(objectname)", `refs/yed1z/runs/${runId}/`], signal)).trim().split("\n");
-    assert(priorCandidates.includes(head), 409, "WORKTREE_HEAD", "Il checkout \xE8 passato a un commit esterno. Consultalo prima di creare una consegna.");
-  }
-  await gitOutput(checkout, ["read-tree", info.baseCommit], signal);
-  const edited = (await gitOutput(checkout, ["ls-files", "-m", "-d", "-z"], signal)).split("\0").filter(Boolean);
-  const untracked = (await gitOutput(checkout, ["ls-files", "-o", "--exclude-standard", "-z"], signal)).split("\0").filter(Boolean);
-  assert(edited.every((file) => !protectedPath(file)), 409, "WORKTREE_PROTECTED", "La modifica contiene file protetti. Riesamina il worktree prima di creare una consegna.");
-  const files = [.../* @__PURE__ */ new Set([...edited, ...untracked.filter((file) => !protectedPath(file))])].sort();
-  for (let start = 0; start < files.length; start += 50) {
-    await gitOutput(checkout, ["--literal-pathspecs", "add", "-A", "--", ...files.slice(start, start + 50)], signal);
-  }
-  const tree = (await gitOutput(checkout, ["write-tree"], signal)).trim();
-  assert(GIT_ID.test(tree), 409, "WORKTREE", "Git non ha restituito un digest valido per la consegna.");
-  const ref = `refs/yed1z/runs/${runId}/${tree}`;
-  const existing = await git2(checkout, ["rev-parse", "--verify", "--quiet", ref], signal);
-  const commit = existing.ok ? existing.output.trim() : (await gitOutput(checkout, ["commit-tree", tree, "-p", info.baseCommit, "-m", `yed1z mission ${runId}`], signal)).trim();
-  const expectedTree = (await gitOutput(checkout, ["rev-parse", `${commit}^{tree}`], signal)).trim();
-  assert(GIT_ID.test(commit) && expectedTree === tree, 409, "WORKTREE", "Il riferimento della consegna non corrisponde ai file staged.");
-  if (!existing.ok) await gitOutput(checkout, ["update-ref", ref, commit, "0".repeat(commit.length)], signal);
-  if (head !== commit) await gitOutput(checkout, ["update-ref", "--no-deref", "HEAD", commit, head], signal);
-  const diff = await git2(checkout, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", info.baseCommit, commit, "--"], signal);
-  signal.throwIfAborted();
-  assert(diff.ok, 409, "WORKTREE", "Git non ha prodotto la revisione del diff.");
-  return { commit, ref, files, diff: diff.output, truncated: diff.truncated };
-}
-function candidateBranch(runId, commit) {
-  return `refs/heads/yed1z/${runId}-${commit.slice(0, 12)}`;
-}
-async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind, signal) {
-  assert(target.kind === "local" && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, "WORKTREE", "Candidato Git non valido.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const branch = candidateBranch(runId, info.candidateCommit);
-  const ref = await git2(source, ["rev-parse", "--verify", "--quiet", branch], signal);
-  signal.throwIfAborted();
-  const absent = ref.exitCode === 1 && !ref.output.trim() && !ref.timedOut && !ref.cancelled;
-  const matches = ref.ok && ref.output.trim() === info.candidateCommit;
-  assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
-  if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
-  const checkout = path19.join(await realpath7(target.workspaceRoot), info.workspace);
-  const listing = await gitOutput(source, ["worktree", "list", "--porcelain", "-z"], signal);
-  const registered = listing.split("\0").includes("worktree " + checkout);
-  const present = await hasPath(checkout);
-  assert(registered === present, 409, "WORKTREE_CONFLICT", "Il registro Git e il filesystem riportano stati diversi per il worktree.");
-  if (present) assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
-  return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? "presente e registrato" : "assente dal filesystem e dal registro Git"}; ${branch} = ${info.candidateCommit}` };
-}
-async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
-  assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, "WORKTREE", "Nessun commit candidato per questa missione.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const branch = candidateBranch(runId, info.candidateCommit);
-  const prior = await git2(source, ["rev-parse", "--verify", "--quiet", branch], signal);
-  if (prior.ok) {
-    assert(prior.output.trim() === info.candidateCommit, 409, "WORKTREE_CONFLICT", "Il branch di consegna esiste gi\xE0 con un commit diverso.");
-    return branch;
-  }
-  const ref = info.sourceRef ?? "HEAD";
-  assert(ref === "HEAD" || ref.startsWith("refs/heads/"), 409, "WORKTREE", "Riferimento Git di origine non valido.");
-  const command = `start
-verify ${ref} ${info.baseCommit}
-create ${branch} ${info.candidateCommit}
-prepare
-commit
-`;
-  const result2 = await git2(source, ["update-ref", "--stdin"], signal, command);
-  signal.throwIfAborted();
-  assert(result2.ok, 409, "WORKTREE_DRIFT", "La base Git \xE8 avanzata o il branch di consegna \xE8 gi\xE0 occupato. Il checkout di origine non \xE8 stato modificato.");
-  return branch;
-}
-async function promotedSource(target, sourceWorkspace, info, signal) {
-  assert(info.promotedRef && info.candidateCommit, 409, "WORKTREE_PROMOTION", "La consegna Git non \xE8 stata promossa.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const promoted = await git2(source, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
-  assert(promoted.ok && promoted.output.trim() === info.candidateCommit, 409, "WORKTREE_PROMOTION", "Il riferimento promosso non identifica pi\xF9 la consegna.");
-  return source;
-}
-async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
-  assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
-  const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path19.join(await realpath7(target.workspaceRoot), info.workspace);
-  if (!await hasPath(checkout)) return;
-  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
-  const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
-  assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
-  await gitOutput(source, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
+  if (!visible2.length) return { text: keys.length ? "I file registrati per " + request + " non sono pi\xF9 disponibili." : "Per " + request + " il coordinator non ha registrato file consegnati. Questa risposta consulta le ricevute della conversazione." };
+  return { text: "File disponibili per " + request + ":\n" + visible2.map((a) => "\u2022 " + a.name).join("\n") + (visible2.length < keys.length ? "\nAlcuni file della consegna non sono pi\xF9 disponibili." : ""), attachmentIds: visible2.map((a) => a.id) };
 }
 
 // src/orchestrator.ts
@@ -10794,11 +11595,11 @@ var Orchestrator = class {
       assert(project.verifyRecipeIds.length > 0, 409, "VERIFICATION", "Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.");
       if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
         const reviewer = models.find((model) => model.id === (project.routes.reviewer ?? routeId));
-        const candidates = !reviewer ? [] : routing?.accountSelection === "same-model" ? accountsForModel(this.catalog, reviewer, models) : routing?.strategy === "auto" ? models.filter((model) => routing.fallbackRouteIds.includes(model.id)) : [];
+        const candidates2 = !reviewer ? [] : routing?.accountSelection === "same-model" ? accountsForModel(this.catalog, reviewer, models) : routing?.strategy === "auto" ? models.filter((model) => routing.fallbackRouteIds.includes(model.id)) : [];
         const localTarget = this.config.targets.some((target) => target.id === project.targetId && target.kind === "local");
-        const compatible2 = candidates.some((model) => {
+        const compatible2 = candidates2.some((model) => {
           const provider = this.store.get("provider", model.providerId);
-          return reviewer && compatibleModelProfile(reviewer, model) && model.enabled && !model.archived && model.discoveryStatus !== "missing" && provider?.enabled && provider.kind !== "antigravity" && (provider.kind !== "codex" || localTarget) && (model.capabilities.includes("chat") || !model.capabilities.length && (!model.capabilitySource || model.capabilitySource === "unknown"));
+          return reviewer && compatibleModelProfile(reviewer, model) && model.enabled && !model.archived && model.discoveryStatus !== "missing" && provider?.enabled && provider.kind !== "antigravity" && (provider.kind !== "codex" || localTarget) && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === "unknown"));
         });
         assert(compatible2, 409, "ACP_REVIEW", "Apri Agenti \u2192 Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.");
       }
@@ -10887,10 +11688,10 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   launch(user, run) {
     assert(!this.active.has(run.id), 409, "ACTIVE_RUN", "Task gi\xE0 attivo.");
     const controller = new AbortController();
-    const active3 = { run, controller, promise: Promise.resolve() };
-    this.active.set(run.id, active3);
-    active3.promise = this.drive(user, run, controller.signal).catch((error) => {
-      const requested = active3.requested;
+    const active4 = { run, controller, promise: Promise.resolve() };
+    this.active.set(run.id, active4);
+    active4.promise = this.drive(user, run, controller.signal).catch((error) => {
+      const requested = active4.requested;
       const code = String(error.code);
       const uncertain = uncertainCodes.has(code);
       run.status = uncertain ? "interrupted" : requested === "cancel" ? "cancelled" : requested === "pause" || ["TASK_PAUSED", "TASK_CANCELLED"].includes(code) ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
@@ -10942,7 +11743,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   definitionDigest(project) {
     const target = this.config.targets.find((t) => t.id === project.targetId);
     if (!target) return;
-    return sha256(JSON.stringify({ target, workspace: project.workspace ?? ".", verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId }));
+    return sha256(JSON.stringify({ target, workspace: project.workspace ?? ".", verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId, releaseProfile: project.releaseProfile }));
   }
   runSpec(project) {
     return {
@@ -10950,6 +11751,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
       targetId: project.targetId,
       workspace: project.workspace,
       workspaceIsolation: project.workspaceIsolation,
+      releaseProfile: structuredClone(project.releaseProfile),
       routes: structuredClone(project.routes),
       taskModelPool: structuredClone(project.taskModelPool),
       verifyRecipeIds: [...project.verifyRecipeIds],
@@ -10960,7 +11762,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   effectiveProject(user, run) {
     const project = this.store.projectFor(user, run.projectId);
     const spec = run.spec ??= this.runSpec(project);
-    const effective = { ...project, taskModelPool: spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
+    const effective = { ...project, releaseProfile: spec.releaseProfile, taskModelPool: spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
     if (run.mode === "mission") assert(spec.definitionDigest === this.definitionDigest(effective), 409, "CONFIG_CHANGED", "La configurazione del target \xE8 cambiata. Avvia un nuovo run con la configurazione attuale.");
     return effective;
   }
@@ -10991,15 +11793,15 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     const project = this.effectiveProject(user, run);
     let releaseWorkspace;
     const started = Date.now();
-    const active3 = this.active.get(run.id);
-    const abort = () => active3?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti."));
+    const active4 = this.active.get(run.id);
+    const abort = () => active4?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre il limite di 60 minuti."));
     let deadline = setTimeout(abort, run.mode === "chat" ? 12e4 : 60 * 6e4).unref();
-    if (active3 && run.mode === "chat") {
-      active3.extendChatDeadline = () => {
+    if (active4 && run.mode === "chat") {
+      active4.extendChatDeadline = () => {
         const budget = LONG_CHAT_HTTP_MS + Math.max(3e4, run.routing?.maxWaitMs ?? 0);
         clearTimeout(deadline);
         deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
-        active3.extendChatDeadline = void 0;
+        active4.extendChatDeadline = void 0;
       };
     }
     try {
@@ -11192,10 +11994,12 @@ Return JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"resea
       }
       run.status = "reviewing";
       run.phase = "Revisione indipendente";
+      if (project.releaseProfile) await this.captureCandidate(user, project, run, signal);
       let review = run.tasks.find((t) => t.id === checkpoint.reviewTaskId);
       if (!review) {
         review = this.task(run, "Revisore", "reviewer", `${run.goal}
 Inspect actual source and task reports. Return JSON only {"approved":boolean,"issues":["specific issue"],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map((t) => t.id));
+        if (project.releaseProfile?.reviewPaths.length) review.instruction += "\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: " + JSON.stringify(project.releaseProfile.reviewPaths);
         run.tasks.push(review);
         checkpoint.reviewTaskId = review.id;
       }
@@ -11211,6 +12015,19 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         if (run.iteration + 1 < run.maxIterations)
           continue;
         throw error;
+      }
+      if (assessment.approved && project.releaseProfile?.reviewPaths.length) {
+        const tree = await inspectReleaseTree(this.target(project), run.worktree, project.releaseProfile, signal);
+        try {
+          reviewEvidence(this.store, run, tree.critical);
+        } catch (error) {
+          review.status = "failed";
+          review.error = safeError(error);
+          this.evidence(run, review, "review", "Lettura del candidato", false, review.error);
+          feedback = review.error;
+          if (run.iteration + 1 < run.maxIterations) continue;
+          throw error;
+        }
       }
       if (!review.evidenceIds.some((id2) => this.store.get("evidence", id2)?.kind === "review")) this.evidence(run, review, "review", "Revisione del codice", assessment.approved, reviewResult);
       if (!assessment.approved) {
@@ -11292,7 +12109,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       checkpoint.verificationArtifactDigest = verified.artifactDigest;
       run.summary = assessment.summary;
       const conclusion = assessment.summary + "\n\nVerifiche configurate superate. " + (project.deploymentRecipeId ? "Il rilascio ha un gate separato." : "Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.");
-      this.recordVerification(user, project, run, verified, evidenceIds, delivered, conclusion);
+      await this.recordVerification(user, project, run, verified, evidenceIds, signal, delivered, conclusion);
       const candidate = assessment.methodCandidate;
       if (candidate && !this.knowledge.visibleMemory(user, project.id).some((memory) => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
         const sources = [run.id, ...run.verification?.artifactId ? [run.verification.artifactId] : []];
@@ -11417,6 +12234,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
           user,
           preferredRouteId,
           waitForExternal: true,
+          automaticSwitch: run.mode !== "chat" && ["coder", "researcher", "reviewer"].includes(task.role) && task.accountSelection !== "pinned" || run.routing?.strategy === "auto" && !family,
           originalRouteId: initialRouteId,
           accountSelection: allowFallback && family ? "same-model" : void 0,
           excludedAccountIds: exhaustedAccounts,
@@ -11428,15 +12246,16 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
           minimumQualityTier: run.routing?.minimumQualityTier,
           purpose: run.mode === "chat" ? "chat" : task.role === "coder" || task.role === "researcher" || task.role === "reviewer" ? task.role : "primary",
           nativeAllowed: !httpAlternatives && localTarget?.kind === "local" && ["admin", "operator"].includes(user.role),
+          creditTokens: Math.max(1, estimateTokens(task.instruction)),
           minimumContextTokens: estimateTokens(task.instruction) + 1500,
           priority: run.mode === "chat" ? "interactive" : "normal",
           maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === "chat" ? 8e3 : 3e4),
           signal: admissionSignal,
-          onQueued: (wait) => {
+          onQueued: (wait2) => {
             task.status = "queued";
-            run.phase = wait.positionKnown === false ? `Attesa modello \xB7 ${wait.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
+            run.phase = wait2.positionKnown === false ? `Attesa modello \xB7 ${wait2.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait2.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
             this.store.put("run", run);
-            this.emit(run, "route.queued", run.phase, { ...wait }, task.id);
+            this.emit(run, "route.queued", run.phase, { ...wait2 }, task.id);
           }
         });
         try {
@@ -11454,7 +12273,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         if (allowFallback) task.routing = { ...result2.accountDecision ? { accountDecision: result2.accountDecision } : {}, requestedRouteId: initialRouteId, chosenRouteId: result2.chosenRouteId, switched: initialRouteId !== result2.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? "Account alternativo autorizzato dopo un HTTP 429" : result2.reason, ...result2.estimate ? { estimate: result2.estimate } : {} };
         run.phase = run.mode === "chat" ? "Risposta diretta dell\u2019orchestratore" : task.label;
         this.store.put("run", run);
-        this.emit(run, "route.selected", result2.reason, { ...task.routing }, task.id);
+        this.emit(run, "route.selected", result2.reason, { ...task.routing, creditAttemptId: result2.creditAttemptId, attemptId: task.attempts?.at(-1)?.id }, task.id);
         return result2;
       };
       const control = this.taskControls.get(task.id);
@@ -11489,7 +12308,7 @@ ${e.output.slice(0, 2e3)}`).join("\n");
         if (readOnly) instructions.push("Read-only task; do not propose tool side effects.");
         else instructions.push("Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.");
         if (run.mode === "mission" && provider.kind === "codex") instructions.push("For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.");
-        if (run.mode === "mission" && readOnly && !chosen.capabilities.includes("tools") && !["codex", "antigravity"].includes(provider.kind)) {
+        if (run.mode === "mission" && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") && !["codex", "antigravity"].includes(provider.kind)) {
           instructions.push("This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.");
         }
         const assembled = compileContext({
@@ -11506,7 +12325,7 @@ ${task.instruction}`,
           instructions: instructions.join("\n"),
           contextWindow: chosen.contextWindow,
           maxOutputTokens: run.mode === "chat" ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
-          reservedToolTokens: localTarget && run.mode === "mission" && chosen.capabilities.includes("tools") ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
+          reservedToolTokens: localTarget && run.mode === "mission" && (chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
           attachmentText: [...attachmentIds.map((key) => {
             const { artifact, content: content2 } = this.knowledge.artifact(user, key);
             return { id: key, name: artifact.name, content: content2, sha256: artifact.sha256 };
@@ -11544,8 +12363,8 @@ ${task.instruction}`,
         const target2 = this.target(project);
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
         const root = await realpath8(target2.workspaceRoot);
-        const cwd = await realpath8(path20.resolve(root, project.workspace ?? "."));
-        assert(cwd === root || cwd.startsWith(root + path20.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+        const cwd = await realpath8(path21.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path21.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
         this.reserveCall(run);
         const nativeStarted = performance.now();
         let text = "";
@@ -11564,16 +12383,17 @@ ${task.instruction}`,
         const operation = readOnly ? void 0 : this.beginOperation(run, task, "native", provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
         const workspaceTools2 = run.mode === "mission" && provider.kind === "codex" ? {
           definitions: toolDefinitions(target2, true),
-          execute: async (tool, args, toolSignal) => {
+          execute: async (tool, args2, toolSignal) => {
             try {
               this.assertCurrentInputs(user, conversation, compiled.report);
-              const result2 = await executeTool({ name: tool, arguments: args }, {
+              const result2 = await executeTool({ name: tool, arguments: args2 }, {
                 target: target2,
                 workspace: project.workspace,
                 signal: toolSignal,
+                assertReadable: () => this.assertCurrentInputs(user, conversation, compiled.report),
                 approve: async () => false
               }, true);
-              this.evidence(run, task, "tool", tool, result2.ok, result2.output, { execution: result2.evidence, ...typeof args.path === "string" ? { path: args.path } : {} });
+              this.evidence(run, task, "tool", tool, result2.ok, result2.output, { execution: result2.evidence, ...observedRead(tool, args2, result2, result2.output.length <= 96e3), ...typeof args2.path === "string" ? { path: args2.path } : {} });
               return result2;
             } catch (error) {
               toolSignal.throwIfAborted();
@@ -11582,7 +12402,7 @@ ${task.instruction}`,
           }
         } : void 0;
         try {
-          const result2 = await runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
+          const result2 = await reservation.invoke(compiled.report.estimatedTokens + compiled.report.reservedOutputTokens, (onQuota) => runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
 ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, approve: (a) => {
             if (readOnly && (a.kind === "write" || a.kind === "command")) return Promise.resolve(false);
             if (a.kind === "write" && run.permissions.write || a.kind === "command" && run.permissions.commands) {
@@ -11602,10 +12422,10 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
             } else if (event.type === "tool") {
               collectedActions.push({ title: event.name ?? "tool", detail: event.detail, status: "completed" });
               this.emit(run, "task.status", event.detail ?? event.name, { name: event.name }, task.id);
-            } else if (event.type !== "quota")
+            } else if (event.type === "quota") onQuota(normalizeNativeQuota(event.quota));
+            else
               this.emit(run, "task.status", event.text ?? event.detail, { name: event.name }, task.id);
-          } });
-          this.catalog.succeeded(account, result2.quota);
+          } }));
           const durationMs = performance.now() - nativeStarted;
           const usage = result2.usage;
           run.budget.outputTokensUsed += usage?.outputTokens ?? estimateTokens(result2.text);
@@ -11627,7 +12447,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (nativeWorkspace) {
             const after = /* @__PURE__ */ new Map();
             await workspaceDigest(nativeWorkspace, after);
-            const fileChanges = [...after].filter(([file, hash2]) => before.get(file) !== hash2).map(([path22, sha2562]) => ({ path: path22, beforeSha256: before.get(path22) ?? null, sha256: sha2562 }));
+            const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path23, sha2562]) => ({ path: path23, beforeSha256: before.get(path23) ?? null, sha256: sha2562 }));
             this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
           }
           new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno nativo completato", source: "runtime" }, identity: { state: "verified", detail: "Sessione accettata dal runtime", source: "runtime" }, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso riportato dal runtime" : "Uso non riportato", source: "runtime" } }, user.id);
@@ -11656,7 +12476,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
       for (let round = 0; round < 10; round++) {
         signal.throwIfAborted();
         if (!reservation) reservation = await selectRoute(route.id, false);
-        const tools = route.capabilities.includes("tools") ? workspaceTools : [];
+        const tools = (route.effectiveCapabilities ?? route.capabilities).includes("tools") ? workspaceTools : [];
         if (round === 0 && workspaceTools.length && !tools.length) {
           this.emit(run, "capability.text_only", "Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.", { routeId: route.id }, task.id);
         }
@@ -11668,14 +12488,14 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
           if (packed.reductions.length) this.emit(run, "context.tools_compacted", "Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto", { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
           const activationStarted = Date.now();
-          await this.activate(provider.id, signal, run, task);
+          await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
           this.assertCurrentInputs(user, conversation, task.context);
           loadMs += Date.now() - activationStarted;
           checkAssignment(route.id);
           this.reserveCall(run);
           this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
           startedHttp = true;
-          result2 = await this.completion({
+          result2 = await reservation.invoke(packed.inputTokens + maximum, () => this.completion({
             connection,
             model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
             secret,
@@ -11694,13 +12514,12 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
               onText?.(delta);
               this.ephemeral(run, "task.delta", { delta }, task.id);
             }
-          });
+          }));
+          if (task.role === "reviewer" && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store, run, task.id, packed.messages);
         } catch (error) {
           const observation = error;
-          if (observation?.quota) this.catalog.quota(account, observation.quota);
           if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === "pinned" || !family && run.routing?.strategy !== "auto") || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
           exhaustedAccounts.add(account.id);
-          if (!observation.quota) this.catalog.quota(account, { state: "limited", source: "provider-headers", observedAt: now() });
           const original = this.store.require("model", initialRouteId);
           const available2 = new Set(this.catalog.models(user).filter((model) => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map((model) => model.id));
           const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter((model) => {
@@ -11728,7 +12547,6 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           round--;
           continue;
         }
-        this.catalog.succeeded(account, result2.quota);
         new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno di conversazione completato", source: "generation" }, identity: { state: "verified", detail: "Richiesta accettata per questo account", source: "generation" }, ...result2.toolCalls.length ? { tools: { state: "verified", detail: "Tool call osservato durante un turno", source: "generation" } } : {}, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso dichiarato dal provider" : "Uso non riportato", source: "generation" } }, user.id);
         last = { ...resultMetrics(result2), queueMs, contextMs, loadMs };
         this.emit(run, "inference.completed", "Risposta del modello ricevuta", { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
@@ -11765,11 +12583,11 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         for (const call of result2.toolCalls) {
           signal.throwIfAborted();
           this.assertCurrentInputs(user, conversation, task.context);
-          const effect = call.name === "write_file" ? "write" : call.name === "run_command" ? "command" : void 0;
-          const args = canonicalToolArguments(call.arguments);
-          const digest2 = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args])) : void 0;
+          const effect = call.name === "write_file" || call.name === "apply_patch" ? "write" : call.name === "run_command" ? "command" : void 0;
+          const args2 = canonicalToolArguments(call.arguments);
+          const digest2 = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args2])) : void 0;
           const completed = digest2 && run.operations?.find((op) => op.digest === digest2 && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === "succeeded"));
-          const subject = effect === "write" ? args?.path : effect === "command" ? args?.recipeId : void 0;
+          const subject = effect === "write" ? args2?.path : effect === "command" ? args2?.recipeId : void 0;
           const label2 = typeof subject === "string" ? `${call.name} \xB7 ${safeError(subject).slice(0, 300)}` : call.name;
           const operation = effect && !completed ? this.beginOperation(run, task, effect, label2, digest2) : void 0;
           this.emit(run, "tool.started", call.name, { operationId: operation?.id, digest: digest2 }, task.id);
@@ -11783,6 +12601,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
               signal,
               captureOutputs: !readOnly && task.role === "coder",
               operationId: operation?.id,
+              assertReadable: () => this.assertCurrentInputs(user, conversation, task.context),
               assertWritable: async () => {
                 this.assertCurrentInputs(user, conversation, task.context);
                 await this.assertWorkspaceWritable(project);
@@ -11802,11 +12621,12 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (operation) mutatingToolCompleted = true;
           const uncertain = Boolean(operation && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
           action.status = uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed";
-          const fileReceipt = call.name === "write_file" && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
+          const fileReceipt = (call.name === "write_file" || call.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
           const commandChanges = call.name === "run_command" ? resultTool.data?.fileChanges : void 0;
           const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
           const evidence = this.evidence(run, task, "tool", call.name, resultTool.ok, resultTool.output, {
             ...changes.length ? { fileChanges: changes } : {},
+            ...observedRead(call.name, args2, resultTool),
             execution: resultTool.evidence,
             changedFiles: resultTool.changedFiles,
             operationId: operation?.id,
@@ -11879,9 +12699,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
     assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Controllo agenti riservato a operatori.");
     const stored = this.store.all("run").find((r) => r.ownerId === user.id && r.tasks.some((t) => t.id === key));
     assert(stored, 404, "NOT_FOUND", "Agente non trovato.");
-    const active3 = this.active.get(stored.id);
-    assert(active3 && active3.run.mode === "mission", 409, "STATE", "L\u2019agente non appartiene a una missione attiva.");
-    const run = active3.run, task = run.tasks.find((t) => t.id === key);
+    const active4 = this.active.get(stored.id);
+    assert(active4 && active4.run.mode === "mission", 409, "STATE", "L\u2019agente non appartiene a una missione attiva.");
+    const run = active4.run, task = run.tasks.find((t) => t.id === key);
     this.store.projectFor(user, run.projectId);
     assert(["researcher", "coder"].includes(task.role), 409, "STATE", "Per orchestratore, revisione e rilascio usa i controlli della missione.");
     assert(["queued", "running"].includes(task.status) || task.control === "paused", 409, "STATE", "Agente gi\xE0 concluso.");
@@ -11931,8 +12751,8 @@ ${text}`;
     this.outputReservations.set(run.id, (this.outputReservations.get(run.id) ?? 0) + reserved);
     return reserved;
   }
-  async activate(providerId, signal, run, task) {
-    await this.catalog.activate(providerId, signal, (text) => this.emit(run, "engine.status", text, void 0, task.id), { userId: run.ownerId, runId: run.id, taskId: task.id });
+  async activate(providerId, signal, run, task, automaticSwitch) {
+    await this.catalog.activate(providerId, signal, (text) => this.emit(run, "engine.status", text, void 0, task.id), { userId: run.ownerId, runId: run.id, taskId: task.id, automaticSwitch });
   }
   beginAttempt(run, task) {
     const previous = task.attempts?.at(-1);
@@ -12041,10 +12861,16 @@ ${note}${candidate.diff}`;
     this.store.put("run", run);
     this.emit(run, "worktree.candidate", "Diff e commit candidato", { commit: candidate.commit, baseCommit: worktree.baseCommit, ref: candidate.ref, artifactId: worktree.reviewArtifactId, files: candidate.files.slice(0, 200), truncated: candidate.truncated });
   }
-  recordVerification(user, project, run, revision2, evidenceIds, outputFiles, conclusion) {
+  async recordVerification(user, project, run, revision2, evidenceIds, signal, outputFiles, conclusion) {
     const definitionDigest = run.spec?.definitionDigest ?? this.definitionDigest(project);
     const candidateCommit = run.worktree?.candidateCommit;
-    run.verification = { digest: sha256(JSON.stringify([revision2.digest, revision2.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision2.artifactDigest, workspaceDigest: revision2.digest, definitionDigest, gitCommit: revision2.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...outputFiles ? { outputFiles } : {} };
+    const receipt2 = { digest: sha256(JSON.stringify([revision2.digest, revision2.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision2.artifactDigest, workspaceDigest: revision2.digest, definitionDigest, gitCommit: revision2.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...outputFiles ? { outputFiles } : {} };
+    if (run.spec?.releaseProfile) {
+      assert(run.worktree, 409, "RC_WORKTREE", "La distinta richiede un worktree verificato.");
+      const { modules, critical } = await inspectReleaseTree(this.target(project), run.worktree, run.spec.releaseProfile, signal);
+      receipt2.deliveryBill = candidateBill(this.store, run, receipt2, modules, reviewEvidence(this.store, run, critical));
+    }
+    run.verification = receipt2;
     if (run.worktree?.promotedDigest === run.verification.digest) run.worktree.state = "promoted";
     run.verificationPassed = true;
     run.verification.artifactId = this.deliveryReport(user, project, run, "verifica");
@@ -12083,7 +12909,7 @@ Distribuzione verificata: ${run.releasedAt ?? "non eseguita"}
 Target: ${project.targetId ?? "non configurato"}
 Verifica SHA256: ${run.verification?.digest ?? "non registrata"}
 Workspace SHA256: ${run.verification?.workspaceDigest ?? "non registrato"}
-Commit di base: ${run.verification?.gitCommit ?? "non rilevato"}`, `
+Commit verificato: ${run.verification?.gitCommit ?? "non rilevato"}`, ...run.verification?.deliveryBill ? ["\n## Distinta del candidato\n\n```json\n" + JSON.stringify(run.verification.deliveryBill, null, 2) + "\n```"] : [], `
 ## Squadra
 
 | Agente | Ruolo | Modello richiesto dal planner | Rotta richiesta | Rotta effettiva | Stato |
@@ -12166,8 +12992,8 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
   }
   control(user, key, action, steer, attachmentIds) {
     const stored = this.store.own(user, "run", key);
-    const active3 = this.active.get(key);
-    const run = active3?.run ?? stored;
+    const active4 = this.active.get(key);
+    const run = active4?.run ?? stored;
     if (steer) {
       assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di modificare il piano.");
@@ -12187,7 +13013,7 @@ ${steer}`;
       this.emit(run, "user.steer", steer, { messageId, actorId: user.id, supersededPlan: previous });
     }
     if (action === "resume") {
-      assert(!active3 && ["paused", "interrupted"].includes(run.status), 409, "STATE", "Il task non \xE8 riprendibile.");
+      assert(!active4 && ["paused", "interrupted"].includes(run.status), 409, "STATE", "Il task non \xE8 riprendibile.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di riprendere.");
       if (run.mode === "mission") assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "La ripresa richiede un operatore.");
       assert(run.iteration < run.maxIterations, 409, "BUDGET", "Budget di iterazioni esaurito.");
@@ -12205,9 +13031,9 @@ ${steer}`;
       }
       this.save(run);
       this.launch(user, run);
-    } else if (active3) {
-      active3.requested = action;
-      active3.controller.abort(new Error(action));
+    } else if (active4) {
+      active4.requested = action;
+      active4.controller.abort(new Error(action));
     } else {
       assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di chiudere la missione.");
@@ -12420,9 +13246,9 @@ ${steer}`;
     if (run.worktree) assert(run.worktree.state === "promoted" && run.worktree.promotedDigest === run.verification?.digest, 409, "WORKTREE_PROMOTION", "Promuovi il commit candidato prima di rilasciare il worktree.");
     const project = this.executionProject(this.effectiveProject(user, run), run);
     const controller = new AbortController();
-    const active3 = { run, controller, promise: Promise.resolve() };
-    this.active.set(key, active3);
-    active3.promise = (async () => {
+    const active4 = { run, controller, promise: Promise.resolve() };
+    this.active.set(key, active4);
+    active4.promise = (async () => {
       let unlock;
       try {
         unlock = await acquireWorkspace(this.target(project), project.workspace ?? ".", controller.signal);
@@ -12434,7 +13260,7 @@ ${steer}`;
         const code = String(error?.code);
         const uncertain = uncertainCodes.has(code);
         if (code === "VERIFY_CHANGED") run.verificationPassed = false;
-        run.status = uncertain || code === "VERIFY_CHANGED" ? "interrupted" : active3.requested === "cancel" ? "cancelled" : active3.requested === "pause" ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
+        run.status = uncertain || code === "VERIFY_CHANGED" ? "interrupted" : active4.requested === "cancel" ? "cancelled" : active4.requested === "pause" ? "paused" : controller.signal.aborted ? "interrupted" : "failed";
         run.error = safeError(error);
         run.phase = code === "VERIFY_CHANGED" ? "Workspace cambiato: riprendi per verificare la revisione attuale" : "Rilascio non riuscito: controllare evidenze e rollback";
         for (const task of run.tasks) if (task.status === "running") {
@@ -12467,7 +13293,7 @@ ${steer}`;
     task.status = "succeeded";
     task.endedAt = now();
     this.finishAttempt(run, task, attempt, "succeeded");
-    this.recordVerification(user, project, run, revision2, task.evidenceIds);
+    await this.recordVerification(user, project, run, revision2, task.evidenceIds, signal);
     run.status = "awaiting_release";
     run.phase = "Revisione verificata \xB7 autorizza il rilascio di questa consegna";
     this.save(run);
@@ -12543,9 +13369,9 @@ ${steer}`;
 };
 function canonicalToolArguments(value2) {
   try {
-    const args = JSON.parse(value2);
-    if (!args || typeof args !== "object" || Array.isArray(args)) return;
-    return Object.fromEntries(Object.entries(args).sort(([a], [b]) => a.localeCompare(b)));
+    const args2 = JSON.parse(value2);
+    if (!args2 || typeof args2 !== "object" || Array.isArray(args2)) return;
+    return Object.fromEntries(Object.entries(args2).sort(([a], [b]) => a.localeCompare(b)));
   } catch {
     return;
   }
@@ -12598,7 +13424,7 @@ function parseReview(text) {
 }
 
 // src/server.ts
-var VERSION = "1.0.0-rc.3";
+var VERSION = "1.0.0-rc.4";
 var webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 var historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 var closed = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
@@ -12678,6 +13504,7 @@ var Application = class {
   inferenceServer;
   acceptingRequests = false;
   staticDir;
+  runtimeDigest;
   shutdown = new AbortController();
   timer;
   loadTimer;
@@ -12696,16 +13523,14 @@ var Application = class {
     this.samplingEngines = true;
     try {
       await Promise.allSettled(this.config.providers.filter((p) => p.enabled && p.activation).map(async (p) => {
-        let ready;
-        try {
-          ready = await isEngineReady(p.activation, this.shutdown.signal);
-        } catch {
-          this.readiness.delete(p.id);
-          await this.speculativeTelemetry.observe(p, false, this.shutdown.signal);
-          return;
+        const status = await observedEngineStatus(p.activation, this.shutdown.signal).catch(() => "unknown");
+        if (status === "unknown") {
+          const previous = this.readiness.get(p.id);
+          if (previous) previous.unavailable = true;
+        } else {
+          this.readiness.set(p.id, { ready: status === "ready", observedAt: Date.now() });
         }
-        this.readiness.set(p.id, { ready, observedAt: Date.now() });
-        await this.speculativeTelemetry.observe(p, ready, this.shutdown.signal);
+        await this.speculativeTelemetry.observe(p, status === "ready", this.shutdown.signal);
       }));
     } finally {
       this.samplingEngines = false;
@@ -12719,7 +13544,7 @@ var Application = class {
   }
   engineStatus(providerId) {
     const sampled = this.readiness.get(providerId);
-    if (sampled && Date.now() - sampled.observedAt <= this.config.telemetryIntervalMs * 2 + 5e3)
+    if (sampled && !sampled.unavailable && Date.now() - sampled.observedAt <= this.config.telemetryIntervalMs * 2 + 5e3)
       return sampled.ready ? "ready" : "standby";
     return "unknown";
   }
@@ -12731,6 +13556,7 @@ var Application = class {
     this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
     this.scheduler = new Scheduler(this.config.resourceGroups);
     this.catalog = new Catalog(this.store, this.config, this.scheduler);
+    this.catalog.credits.recover();
     lifecycleJournal(this.store);
     this.knowledge = new Knowledge(this.store);
     this.connections = new Connections(this.catalog);
@@ -12742,7 +13568,7 @@ var Application = class {
       scheduler: this.scheduler,
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path21.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path22.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -12795,32 +13621,34 @@ var Application = class {
     if (!session || ["GET", "HEAD"].includes(req.method ?? "")) return;
     assert(this.acceptsOrigin(req), 403, "ORIGIN", "Origine della richiesta non autorizzata.");
   }
-  bootstrap(user) {
+  bootstrap(user, compact = false, limit = 24, selected = "") {
     if (user.id === "guest") return publicBootstrap(VERSION, this.config, this.catalog, this.store);
     const projects = this.store.all("project").filter((p) => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === "admin");
     const ids = new Set(projects.map((p) => p.id));
     const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map((a) => a.providerId));
     const providers = this.store.all("provider").filter((p) => p.ownerId === user.id || providerIds.has(p.id)).map((p) => {
-      const { env, command, args, ...publicProvider2 } = p;
+      const { env, command, args: args2, ...publicProvider2 } = p;
       return publicProvider2;
     });
     const models = this.catalog.models(user);
+    const archive = compact ? archiveIndex(this.store, user, limit, selected || this.store.get("ui-position", "position_" + user.id)?.conversationId) : void 0;
     const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1e3 });
     return {
       version: VERSION,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
-      workbenchFeatures: { projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
+      workbenchFeatures: { releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
       projects: projects.map((project) => personalProjectModels(this.catalog, user, { ...project, workspaceId: describeWorkspace(project).id }, models)),
-      conversations: this.store.all("conversation").filter((c) => c.ownerId === user.id && ids.has(c.projectId)).map((c) => personalConversationModel(this.catalog, c, models)),
+      ...archive && { chatArchive: archive.chatArchive },
+      conversations: (archive?.conversations ?? legacyChats(this.store, user)).map((c) => personalConversationModel(this.catalog, c, models)),
       providers,
       accounts,
       models,
       connectionHealth: new ConnectionHealth(this.catalog).list(user),
       nodes: this.config.nodes.map((n) => {
-        const { telemetry, ...visible } = n;
-        return visible;
+        const { telemetry, ...visible2 } = n;
+        return visible2;
       }),
       links: this.catalog.measuredLinks(),
       resourceGroups: this.config.resourceGroups,
@@ -12842,6 +13670,15 @@ var Application = class {
       })),
       resourceUsage: this.scheduler.snapshot(),
       routeAvailability: new RouteRouter(this.catalog).availability(user),
+      residency: this.config.providers.filter((p) => providerIds.has(p.id) && (p.activation || p.residency)).map((p) => ({
+        providerId: p.id,
+        service: p.residency?.service ?? "chat",
+        priority: p.residency?.priority ?? 0,
+        control: p.residency?.mode ?? "manual",
+        ready: this.engineStatus(p.id),
+        resourceGroupIds: p.resourceGroupIds,
+        ...p.residency?.measured ? { measuredReloadMs: p.residency.measured.reloadMs } : {}
+      })),
       providerLoads: this.catalog.loadMonitor.snapshot(this.config.providers).filter((load) => providerIds.has(load.providerId)),
       ...this.config.demo && this.config.teamControlUrl ? { teamControlUrl: this.config.teamControlUrl } : {},
       demo: this.config.demo
@@ -12849,7 +13686,11 @@ var Application = class {
   }
   activeEngines() {
     const loaded = this.catalog.loadMonitor.snapshot(this.config.providers);
-    return this.config.providers.filter((p) => ["local", "cluster"].includes(p.tag ?? "") && (this.engineStatus(p.id) === "ready" || loaded.some((l) => l.providerId === p.id && (l.status === "available" || l.status === "busy") && l.expiresAt && Date.parse(l.expiresAt) > Date.now()))).map((p) => ({ providerId: p.id, label: p.label }));
+    return this.config.providers.filter((p) => {
+      if (p.enabled === false || !["local", "cluster"].includes(p.tag ?? "")) return false;
+      if (p.activation) return this.engineStatus(p.id) === "ready";
+      return loaded.some((load) => load.providerId === p.id && (load.status === "available" || load.status === "busy") && Boolean(load.expiresAt && Date.parse(load.expiresAt) > Date.now() && load.residentModel && p.models?.some((model) => model.model === load.residentModel)));
+    }).map((p) => ({ providerId: p.id, label: p.label }));
   }
   publicDashboard() {
     const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
@@ -12862,15 +13703,20 @@ var Application = class {
       telemetry: state.telemetry,
       models: state.models,
       resourceUsage: state.resourceUsage,
-      engines: this.config.providers.filter((p) => ["local", "cluster"].includes(p.tag ?? "") && p.enabled).map((p) => ({
-        id: p.id,
-        label: p.label,
-        nodeIds: p.nodeIds,
-        switchable: Boolean(p.activation),
-        canStop: Boolean(p.activation?.stop),
-        status: this.engineStatus(p.id),
-        load: this.catalog.loadMonitor.snapshot(this.config.providers).find((l) => l.providerId === p.id)?.status ?? "unknown"
-      })),
+      engines: this.config.providers.filter((p) => ["local", "cluster"].includes(p.tag ?? "") && p.enabled).map((p) => {
+        const status = this.engineStatus(p.id), sample = this.readiness.get(p.id);
+        const observedAt = sample && new Date(sample.observedAt).toISOString();
+        return {
+          id: p.id,
+          label: p.label,
+          nodeIds: p.nodeIds,
+          switchable: Boolean(p.activation),
+          canStop: Boolean(p.activation?.stop),
+          status,
+          ...observedAt && sample && (status === "unknown" ? { lastReadiness: { status: sample.ready ? "ready" : "standby", observedAt } } : { readinessObservedAt: observedAt }),
+          load: this.catalog.loadMonitor.snapshot(this.config.providers).find((l) => l.providerId === p.id)?.status ?? "unknown"
+        };
+      }),
       speculative: this.speculativeTelemetry.snapshot(),
       stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size)
     };
@@ -12945,7 +13791,8 @@ var Application = class {
     rejectCredentialQuery(url2);
     if ((pathname === "/health" || pathname === "/api/health") && method === "GET") {
       const active_model = this.activeEngines()[0]?.label ?? null;
-      json(res, 200, { ok: true, status: "healthy", version: VERSION, active_model });
+      if (this.runtimeDigest) res.setHeader("X-Yed1z-Artifact", this.runtimeDigest);
+      json(res, 200, { ok: true, status: "healthy", version: VERSION, active_model, ...this.runtimeDigest && { artifactDigest: this.runtimeDigest } });
       return;
     }
     if (pathname === "/api/dashboard" && method === "GET") {
@@ -12956,9 +13803,9 @@ var Application = class {
     if (pathname === "/api/telemetry" && method === "GET") {
       if (this.config.publicDashboard === false) this.user(req);
       const state = this.publicDashboard();
-      const active3 = this.activeEngines();
-      const strix = active3.find((e) => e.providerId.startsWith("strix-"))?.providerId.slice(6);
-      const cuda = active3.find((e) => e.providerId.startsWith("cuda-"))?.providerId.slice(5);
+      const active4 = this.activeEngines();
+      const strix = active4.find((e) => e.providerId.startsWith("strix-"))?.providerId.slice(6);
+      const cuda = active4.find((e) => e.providerId.startsWith("cuda-"))?.providerId.slice(5);
       const { lastMeasured } = state.stats;
       const actor = this.guestOrUser(req);
       const recent_sessions = actor.isGuest ? [] : this.dashboardUsage.sessions(actor.user.id, actor.user.name);
@@ -12967,8 +13814,8 @@ var Application = class {
         ...state,
         links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
         stats: { ...state.stats, recent_sessions, legacy: legacy2 },
-        active_model: strix ?? cuda ?? active3[0]?.label ?? null,
-        activeEngines: active3,
+        active_model: strix ?? cuda ?? active4[0]?.label ?? null,
+        activeEngines: active4,
         active_strix: strix ?? null,
         active_aireward: cuda === "qwen" ? "qwen38-strata" : cuda === "deepseek" ? "ds41-strata" : cuda === "glm" ? "glm-5.3-flash" : null,
         speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
@@ -13010,7 +13857,7 @@ var Application = class {
       return;
     }
     if (pathname === "/api/bootstrap" && method === "GET") {
-      json(res, 200, this.bootstrap(user));
+      json(res, 200, this.bootstrap(user, url2.searchParams.get("threads") === "index", Number(url2.searchParams.get("limit") ?? 24), url2.searchParams.get("selected") ?? ""));
       return;
     }
     if (pathname === "/api/events" && method === "GET") {
@@ -13022,6 +13869,14 @@ var Application = class {
     if (deliveryRead && method === "POST") {
       acknowledgeDelivery(this.store, user, deliveryRead[1], (await body(req)).digest);
       json(res, 200, { ok: true });
+      return;
+    }
+    const creditReceipt = /^\/api\/me\/quota-attempts\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+    if (creditReceipt && method === "GET") {
+      const receipt2 = this.catalog.credits.receipt(creditReceipt[1], user.id);
+      assert(receipt2, 404, "NOT_FOUND", "Tentativo non disponibile.");
+      res.setHeader("Cache-Control", "private, no-store");
+      json(res, 200, receipt2);
       return;
     }
     if (pathname === "/api/me/appearance" && method === "GET") {
@@ -13117,7 +13972,7 @@ var Application = class {
       throw new AppError(404, "NOT_FOUND", "Operazione Git non disponibile.");
     }
     if (segments[1] === "projects" && segments.length === 5 && segments[3] === "drafts" && (method === "GET" || method === "PUT")) {
-      const state = new SessionState(this.store);
+      const state = new SessionState(this.store, this.catalog);
       json(res, 200, method === "GET" ? state.draft(user, key, segments[4]) : state.saveDraft(user, key, segments[4], await body(req)));
       return;
     }
@@ -13170,6 +14025,16 @@ var Application = class {
       }
       json(res, 200, { ok: true, providerId, model: stopping ? null : route.model, stopped: stopping });
       return;
+    }
+    if (segments[1] === "projects" && segments[3] === "candidates" && segments.length === 4) {
+      if (method === "GET") {
+        json(res, 200, candidates(this.store, user, key, Number(url2.searchParams.get("before") ?? 0)));
+        return;
+      }
+      if (method === "POST") {
+        json(res, 200, publishModule(this.store, user, key, await body(req)));
+        return;
+      }
     }
     if (pathname === "/api/projects/developer-candidates" && method === "GET") {
       json(res, 200, { candidates: developerCandidates(this.store, user) });
@@ -13273,11 +14138,15 @@ var Application = class {
       const b = await body(req), project = this.store.projectFor(user, str(b.projectId, "Progetto"));
       assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
       if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection);
-      assert(this.store.all("conversation").filter((c2) => c2.ownerId === user.id).length < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
+      assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
       const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
       this.store.put("conversation", c);
       this.changed(user, c.projectId);
       json(res, 201, c);
+      return;
+    }
+    if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "window" && method === "GET") {
+      json(res, 200, personalConversationModel(this.catalog, messagePage(this.store, user, key, url2.searchParams.get("before")), this.catalog.models(user)));
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "branch" && method === "POST") {
@@ -13288,7 +14157,7 @@ var Application = class {
       assert(index >= 0, 404, "MESSAGE", "Messaggio non trovato in questa conversazione.");
       const messages = parent.messages.slice(0, index + 1);
       assert(messages.every((message) => message.status !== "streaming"), 409, "STREAMING", "Attendi il completamento del turno prima di creare un ramo.");
-      assert(this.store.all("conversation").filter((c) => c.ownerId === user.id && c.projectId === parent.projectId).length < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
+      assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=? AND project=?").get(user.id, parent.projectId)?.n) < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
       const createdAt = now();
       const branch = {
         ...parent,
@@ -13545,18 +14414,30 @@ var Application = class {
       json(res, 200, this.connections.options(user));
       return;
     }
+    if (segments[1] === "models" && segments.length === 4 && segments[3] === "verify" && method === "DELETE") {
+      const route = this.store.require("model", key);
+      this.store.own(user, "account", route.accountId);
+      const health = new ConnectionHealth(this.catalog);
+      this.store.transaction(() => health.clear(key));
+      this.changed(user);
+      json(res, 200, health.route(route));
+      return;
+    }
     if (segments[1] === "models" && segments.length === 4 && segments[3] === "verify" && method === "POST") {
       const input = await body(req);
       assert(Object.keys(input).every((k) => k === "tools"), 400, "INVALID", "Opzione di verifica non valida.");
       assert(input.tools === void 0 || typeof input.tools === "boolean", 400, "INVALID", "Verifica strumenti non valida.");
       const route = this.catalog.resolve(user, key);
       assert(!["codex", "antigravity"].includes(route.provider.kind), 409, "NATIVE_PROBE", "Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.");
-      const scope = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(6e4)]);
-      const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: "pinned", purpose: "chat", priority: "background", maxWaitMs: 8e3, signal: scope, waitForExternal: true });
+      const disconnected = new AbortController();
+      res.once("close", () => disconnected.abort());
+      const scope = AbortSignal.any([disconnected.signal, this.shutdown.signal, AbortSignal.timeout(6e4)]);
+      const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: "pinned", purpose: "chat", creditTokens: 220, priority: "background", maxWaitMs: 8e3, signal: scope, waitForExternal: true });
       const health = new ConnectionHealth(this.catalog);
+      const probe = health.begin(lease.route, user.id);
       try {
         await this.catalog.activate(lease.provider.id, scope, void 0, { userId: user.id });
-        const result2 = await this.orchestrator.completion({
+        const result2 = await lease.invoke(220, () => this.orchestrator.completion({
           connection: lease.connection,
           secret: lease.secret,
           model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
@@ -13566,18 +14447,18 @@ var Application = class {
           timeoutMs: 45e3,
           onText: () => {
           }
-        });
-        this.catalog.succeeded(lease.account, result2.quota);
-        const validCall = result2.toolCalls.some((call) => {
+        }));
+        scope.throwIfAborted();
+        const validCall = result2.toolCalls.length === 1 && result2.toolCalls.some((call) => {
           try {
-            const args = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
-            return call.name === "yed1z_probe_echo" && args?.value === "ready";
+            const args2 = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
+            return call.name === "yed1z_probe_echo" && args2?.value === "ready" && Object.keys(args2).length === 1;
           } catch {
             return false;
           }
         });
         const usable = Boolean(result2.text.trim() || validCall);
-        health.record(lease.route, {
+        health.finish(lease.route, probe, {
           reachability: { state: "verified", detail: "Risposta ricevuta dal servizio", source: "generation" },
           identity: { state: "verified", detail: "Richiesta accettata per questo account", source: "generation" },
           chat: { state: usable ? "verified" : "failed", detail: usable ? "Generazione verificata" : "Risposta vuota", source: "generation" },
@@ -13587,11 +14468,15 @@ var Application = class {
         this.store.emit({ ownerId: user.id, type: "connection.verified", data: { routeId: key, accountId: lease.account.id, inputTokens: result2.usage?.inputTokens, outputTokens: result2.usage?.outputTokens, durationMs: result2.metrics.totalMs } });
         json(res, 200, health.route(lease.route));
       } catch (error) {
-        const detail = error;
-        if (detail.quota) this.catalog.quota(lease.account, detail.quota);
-        health.record(lease.route, { chat: { state: "failed", detail: safeError(error).slice(0, 500), source: "generation" } }, user.id);
+        if (scope.aborted || error instanceof AppError && ["QUOTA", "STALE_PROBE", "FORBIDDEN", "NOT_FOUND"].includes(error.code)) throw error;
+        const upstream = error?.status;
+        health.finish(lease.route, probe, {
+          chat: { state: "failed", detail: safeError(error).slice(0, 500), source: "generation" },
+          ...input.tools && upstream === 400 ? { tools: { state: "failed", detail: "La richiesta di prova con tool \xE8 stata rifiutata dal provider", source: "generation" } } : {}
+        }, user.id);
         throw new AppError(502, "CONNECTION_TEST", "La prova non \xE8 riuscita. Il collegamento \xE8 conservato; controlla disponibilit\xE0 e credenziali.");
       } finally {
+        health.release(key, probe);
         lease.release();
       }
       return;
@@ -13787,8 +14672,8 @@ var Application = class {
       return;
     }
     if (segments[1] === "artifacts" && method === "DELETE") {
-      const active3 = this.store.all("run").some((r) => r.ownerId === user.id && !closed.has(r.status));
-      assert(!active3, 409, "ACTIVE_RUN", "Concludi i task aperti prima di eliminare allegati.");
+      const active4 = this.store.all("run").some((r) => r.ownerId === user.id && !closed.has(r.status));
+      assert(!active4, 409, "ACTIVE_RUN", "Concludi i task aperti prima di eliminare allegati.");
       this.knowledge.removeArtifact(user, key);
       this.changed(user);
       json(res, 200, { ok: true });
@@ -13806,12 +14691,12 @@ var Application = class {
       const b = await body(req), project = this.store.projectFor(user, str(b.projectId, "Progetto")), query = str(b.query, "Ricerca", 12e3);
       const options = project.routes.embedding ? { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: this.shutdown.signal } : {};
       const found = await this.knowledge.retrieve(user, project.id, query, options);
-      const visible = new Map(this.knowledge.visibleMemory(user, project.id).map((m) => [m.id, m]));
+      const visible2 = new Map(this.knowledge.visibleMemory(user, project.id).map((m) => [m.id, m]));
       const seen = /* @__PURE__ */ new Set();
       json(res, 200, { results: found.flatMap((r) => {
-        if (seen.has(r.id) || !visible.has(r.id)) return [];
+        if (seen.has(r.id) || !visible2.has(r.id)) return [];
         seen.add(r.id);
-        return [{ memory: visible.get(r.id), score: r.score, method: r.method, citation: r.citation }];
+        return [{ memory: visible2.get(r.id), score: r.score, method: r.method, citation: r.citation }];
       }) });
       return;
     }
@@ -13880,7 +14765,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path21.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path22.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -13897,6 +14782,16 @@ var Application = class {
         assert(!p.deploymentRecipeId || target?.deployments?.some((d) => d.id === p.deploymentRecipeId), 400, "DEPLOY", "Ricetta rilascio sconosciuta.");
       }
     }
+    if (b.releaseProfile !== void 0) {
+      operator2(user);
+      p.releaseProfile = releaseProfile(this.store, user, p, b.releaseProfile);
+    }
+    if (p.releaseProfile) assert(
+      p.workspaceIsolation === "git-worktree" && p.verifyRecipeIds.length > 0,
+      400,
+      "RC_PROFILE",
+      "Per una RC scegli il worktree Git e almeno una ricetta di integrazione."
+    );
     if (b.taskModelPool !== void 0) {
       operator2(user);
       p.taskModelPool = configureTaskModelPool(this.catalog, user, p, b.taskModelPool);
@@ -13931,9 +14826,9 @@ var Application = class {
       if (res.writableEnded) return;
       const delivery = journeyStreamEvent(this.store, user, event);
       if (!delivery) return;
-      const { ownerId, ...visible } = delivery;
+      const { ownerId, ...visible2 } = delivery;
       const frame = `${delivery.id > 0 ? `id: ${delivery.id}
-` : ""}data: ${JSON.stringify(visible)}
+` : ""}data: ${JSON.stringify(visible2)}
 
 `;
       if (!res.write(frame) && res.writableLength > 1024 * 1024) res.end();
@@ -13967,7 +14862,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path21.resolve(this.staticDir, page);
+      const target = path22.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -13975,7 +14870,7 @@ var Application = class {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": page === "../classic/index.html" ? historicCsp : webCsp
       });
-      res.end(method === "HEAD" ? void 0 : readFileSync5(target));
+      res.end(method === "HEAD" ? void 0 : readFileSync6(target));
       return;
     }
     const files = {
@@ -14004,7 +14899,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path21.join(this.staticDir, file[0]);
+      const target = path22.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -14014,7 +14909,7 @@ var Application = class {
         "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": webCsp
       });
-      res.end(method === "HEAD" ? void 0 : readFileSync5(target));
+      res.end(method === "HEAD" ? void 0 : readFileSync6(target));
       return;
     }
     throw new AppError(404, "NOT_FOUND", "Risorsa non trovata.");
@@ -14056,12 +14951,12 @@ var Application = class {
     const input = await body(req);
     const missingModel = input.model === void 0 || typeof input.model === "string" && !input.model.trim();
     const selected = str(!responses && missingModel ? defaultChatModel : input.model, "Modello"), available2 = this.catalog.models(user);
-    const candidates = matchApiModel(this.config, available2, selected);
-    const httpMatches = candidates.filter((route2) => {
+    const candidates2 = matchApiModel(this.config, available2, selected);
+    const httpMatches = candidates2.filter((route2) => {
       const kind = this.store.require("provider", route2.providerId).kind;
       return kind !== "antigravity" && kind !== "codex";
     });
-    const matches = httpMatches.length ? httpMatches : candidates;
+    const matches = httpMatches.length ? httpMatches : candidates2;
     const preferences = routingPreferences(user, this.catalog, input.routing, { strategy: "pinned", fallbackRouteIds: [] });
     const family = preferences.accountSelection === "same-model";
     assert(matches.length <= 1 || family && accountsForModel(this.catalog, matches[0], matches).length === matches.length, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
@@ -14087,6 +14982,7 @@ var Application = class {
     const limit = local ? Math.max(32e3, route.maxOutputTokens ?? route.contextWindow ?? 32e3) : 32e3;
     const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
     const maxOutputTokens = requestedLimit == null ? void 0 : integer(requestedLimit, 4096, 1, limit);
+    const creditInput = Math.ceil(Buffer.byteLength(JSON.stringify([messages, tools])) / 3);
     const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
     const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || void 0;
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
@@ -14112,6 +15008,7 @@ var Application = class {
         inputTokensEstimate: preferences.inputTokensEstimate,
         outputTokensEstimate: preferences.outputTokensEstimate,
         minimumQualityTier: preferences.minimumQualityTier,
+        creditTokens: creditInput + (maxOutputTokens ?? 1),
         accountSelection: preferences.accountSelection,
         excludedAccountIds: exhaustedAccounts,
         alternativeRouteIds: family ? [] : remaining.slice(1),
@@ -14127,6 +15024,7 @@ var Application = class {
       const route2 = lease.route;
       const release = lease.release;
       res.setHeader("X-Yed1z-Route", route2.id);
+      res.setHeader("X-Yed1z-Credit-Attempt", lease.creditAttemptId);
       res.setHeader("X-Yed1z-Queue-Ms", String(lease.waitMs));
       let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
       let heartbeat;
@@ -14197,7 +15095,7 @@ var Application = class {
             loadingTimer.unref();
             signal.addEventListener("abort", stopLoadingTimer, { once: true });
           }
-        }, { userId: user.id }, this.shutdown.signal);
+        }, { userId: user.id, automaticSwitch: lease.automaticSwitch }, this.shutdown.signal);
         stopLoadingTimer();
         if (repliedLoading) return;
         signal.throwIfAborted();
@@ -14234,15 +15132,18 @@ var Application = class {
             }
           }
         };
+        const invoke = (payload) => lease.invoke(
+          Math.ceil(Buffer.byteLength(JSON.stringify([payload.messages, payload.tools])) / 3) + (payload.model.maxOutputTokens ?? defaultBudget),
+          () => this.orchestrator.completion(payload)
+        );
         let result2;
         try {
-          result2 = await this.orchestrator.completion(inferenceRequest);
+          result2 = await invoke(inferenceRequest);
         } catch (error) {
           if (!hasImages || receivedOutput || streamed || !isPrefixBoundaryFailure(error)) throw error;
           this.store.emit({ ownerId: user.id, type: "inference.vision_degraded", data: { requestId, routeId: route2.id } });
-          result2 = await this.orchestrator.completion({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
+          result2 = await invoke({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
         }
-        this.catalog.succeeded(resolved.account, result2.quota);
         const toolCalls = result2.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } }));
         const usage = result2.usage ? {
           prompt_tokens: result2.usage.inputTokens,
@@ -14282,9 +15183,7 @@ var Application = class {
         if (repliedLoading || res.destroyed) return;
         if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL", "MODEL_VARIANT"].includes(error.code)) throw error;
         const details = error;
-        if (details.status === 429 && inferenceStarted)
-          this.catalog.quota(resolved.account, { ...details.quota, observedAt: details.quota?.observedAt ?? now(), source: details.quota?.source ?? "provider-headers", state: "limited" });
-        else if (details.quota) this.catalog.quota(resolved.account, details.quota);
+        if (error instanceof AppError && ["CREDIT_STATE", "FORBIDDEN"].includes(error.code)) throw error;
         if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
           exhaustedAccounts.add(resolved.account.id);
           remaining = remaining.filter((routeId) => family ? !exhaustedAccounts.has(this.store.require("model", routeId).accountId) : routeId !== route2.id);
@@ -14411,9 +15310,14 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path21.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path21.join(directory, "config.json");
+  const directory = path22.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path22.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const app = new Application({ directory, config: loadConfig(file), staticDir: path21.resolve(process.env.YED1Z_WEB_DIR ?? "dist/web") });
+  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path22.dirname(realpathSync2(process.argv[1]));
+  const staticDir = path22.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path22.join(runtime, "web") : "dist/web"));
+  const digest2 = bundled ? verifyRuntime(runtime, VERSION, process.env.YED1Z_EXPECTED_RUNTIME) : void 0;
+  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync2(staticDir) === realpathSync2(path22.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
+  const app = new Application({ directory, config: loadConfig(file), staticDir });
+  if (digest2 && realpathSync2(staticDir) === realpathSync2(path22.join(runtime, "web"))) app.runtimeDigest = digest2;
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

@@ -1,6 +1,6 @@
 # yed1z Control Room per VS Code
 
-Installa il VSIX 1.0.0-rc.3 insieme al coordinator RC3, poi scegli **yed1z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso l’origine è `https://yed1z.ai`; il collegamento non attesta che il candidato sia già installato.
+Installa il VSIX 1.0.0-rc.4 insieme al coordinator RC4, poi scegli **yed1z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso l’origine è `https://yed1z.ai`; il collegamento non attesta che il candidato sia già installato.
 
 Apri **Percorso del progetto** per seguire i task della squadra, i rami della conversazione e i risultati di test e build. **Account e connessioni** permette di collegare provider, profili e nodi. In **Aspetto** puoi scegliere tema e movimento. Progetti, conversazioni e preferenze sono condivisi con il portale Web. L’identificativo dell’estensione è `funboy.haloforge`.
 

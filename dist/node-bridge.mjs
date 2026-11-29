@@ -1,6 +1,6 @@
 // src/node-bridge.ts
 import { createServer } from "node:http";
-import { timingSafeEqual, createHash } from "node:crypto";
+import { timingSafeEqual, createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync2, readFileSync, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
 import path2 from "node:path";
@@ -404,6 +404,128 @@ async function collectLocalTelemetry(signal) {
   return result;
 }
 
+// src/execution/process.ts
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+var MAX_OUTPUT = 96e3;
+var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
+function cleanEnvironment() {
+  const env = {};
+  for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
+    if (process.env[key] !== void 0) env[key] = process.env[key];
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  return env;
+}
+async function runProcess(argv, options) {
+  if (!argv.length || argv.length > 100 || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
+  options.signal.throwIfAborted();
+  const timeoutMs = options.timeoutMs ?? 9e4;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 18e5) throw new Error("Invalid execution timeout.");
+  return await new Promise((resolve, reject) => {
+    const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const environment = cleanEnvironment();
+    for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
+      if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
+      environment[key] = value2;
+    }
+    const child = spawn(options.onProcess ? process.execPath : argv[0], options.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv)] : argv.slice(1), {
+      cwd: options.cwd,
+      shell: false,
+      env: environment,
+      windowsHide: true,
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe", "pipe"]
+    });
+    let output = "", size = 0, timedOut = false, cancelled = false, stopping = false;
+    const digest2 = createHash("sha256");
+    const append = (chunk) => {
+      size += chunk.length;
+      digest2.update(chunk);
+      const text = chunk.toString("utf8");
+      output = (output + text).slice(-MAX_OUTPUT);
+      options.onData?.(text);
+    };
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      const pid = child.pid;
+      if (pid && process.platform !== "win32") {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+        }
+        const escalation = setTimeout(() => {
+          try {
+            process.kill(-pid, "SIGKILL");
+          } catch {
+          }
+        }, 500);
+        escalation.unref();
+      } else child.kill("SIGKILL");
+    };
+    const onAbort = () => {
+      cancelled = true;
+      stop();
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeoutMs);
+    options.signal.addEventListener("abort", onAbort, { once: true });
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal.removeEventListener("abort", onAbort);
+    };
+    child.on("spawn", () => {
+      const gate = child.stdio[3];
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "started" });
+        gate.end(options.onProcess ? "execute" : void 0);
+      } catch (error) {
+        gate.end();
+        cleanup();
+        stop();
+        reject(error);
+      }
+    });
+    child.stdio[3]?.on("error", () => {
+    });
+    child.stdout.on("data", append);
+    child.stderr.on("data", append);
+    child.stdin.on("error", () => {
+    });
+    child.on("error", (error) => {
+      cleanup();
+      reject(error);
+    });
+    child.on("close", (code, signal) => {
+      cleanup();
+      try {
+        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "closed" });
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      resolve({
+        ok: code === 0 && !timedOut && !cancelled,
+        output,
+        exitCode: code,
+        signal,
+        timedOut,
+        cancelled,
+        truncated: size > MAX_OUTPUT,
+        outputSha256: digest2.digest("hex"),
+        startedAt,
+        finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    });
+    child.stdin.end(options.input ?? "");
+    if (options.signal.aborted) onAbort();
+  });
+}
+
 // src/adapters/lifecycle.ts
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -438,6 +560,8 @@ function configuredSecret(secret, environment) {
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
+var ResidencyNotAdmitted = class extends AdapterError {
+};
 async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
   const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
   if (!response.ok) {
@@ -448,7 +572,7 @@ async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
   if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
   return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
 }
-async function isEngineReady(spec, signal) {
+async function observedEngineStatus(spec, signal) {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
   try {
@@ -456,21 +580,25 @@ async function isEngineReady(spec, signal) {
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return false;
+      return "unknown";
     }
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
-    const models = Array.isArray(payload.data) ? payload.data : [];
+    if (!Array.isArray(payload.data)) return "unknown";
+    const models = payload.data;
     return models.some((item) => {
       const model = record(item);
       return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    });
+    }) ? "ready" : "standby";
   } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return false;
+    if (attempt.aborted) return "unknown";
     const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unknown";
     throw error;
   }
+}
+async function isEngineReady(spec, signal) {
+  return await observedEngineStatus(spec, signal) === "ready";
 }
 async function waitEngineReady(spec, signal, onStatus = () => {
 }) {
@@ -506,10 +634,20 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     if (switchUrl) {
       onStatus("switching");
       const secret = switchCredential(spec);
-      const headers = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const headers = spec.residency ? {
+        "x-yed1z-node-generation": String(spec.residency.generation),
+        "x-yed1z-job-id": spec.operationId ?? randomUUID(),
+        "x-yed1z-residency-revision": String(spec.residency.revision),
+        "x-yed1z-residency-groups": spec.residency.groups.join(",")
+      } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        await response.body?.cancel();
+        if (spec.residency && [409, 423, 503].includes(response.status)) {
+          const result = record(await readJSON(response, scoped, 65536));
+          const code = record(result.error).code;
+          if (result.admitted === false && result.operationId === headers["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
+            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+        } else await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
       if (response.status !== 204) {
@@ -669,6 +807,10 @@ var NodeAdmission = class {
         if (overlapping.length && (input.kind === "lifecycle" || overlapping.some((job2) => job2.kind === "lifecycle")) || overlapping.length >= capacity)
           throw new NodeAdmissionError(503, "NODE_BUSY", "Risorse del nodo occupate. La richiesta pu\xF2 attendere nella coda del coordinator.");
       }
+      const revision = this.admissionRevision();
+      if (input.residency && (input.kind !== "lifecycle" || input.residency.revision !== revision || JSON.stringify(input.residency.groups) !== JSON.stringify(resources)))
+        throw new NodeAdmissionError(409, "RESIDENCY_CHANGED", "Risorse o ammissioni cambiate dopo la verifica di residenza.");
+      this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision + 1));
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
       const job = { id, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
       this.put(job);
@@ -699,11 +841,15 @@ var NodeAdmission = class {
       return result;
     });
   }
+  admissionRevision() {
+    return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='admission_revision'").get()?.value ?? 0);
+  }
   snapshot() {
     this.current();
     const rows = this.db.prepare("SELECT data FROM node_jobs WHERE status IN ('running','uncertain')").all().map((row) => JSON.parse(String(row.data)));
     return {
       protocol: "yed1z-node/1",
+      admissionRevision: this.admissionRevision(),
       generation: this.generation,
       durable: this.durable,
       activeRequests: rows.filter((r) => r.status === "running").length,
@@ -727,8 +873,8 @@ var NodeAdmission = class {
 // src/node-bridge.ts
 var openAI = /* @__PURE__ */ new Map([["/v1/models", "GET"], ["/v1/chat/completions", "POST"], ["/v1/embeddings", "POST"], ["/v1/responses", "POST"]]);
 var ollama = /* @__PURE__ */ new Map([["/api/tags", "GET"], ["/api/show", "POST"], ["/api/chat", "POST"], ["/api/embed", "POST"]]);
-var digest = (input) => createHash("sha256").update(input).digest();
-var hash = (input) => createHash("sha256").update(input).digest("hex");
+var digest = (input) => createHash2("sha256").update(input).digest();
+var hash = (input) => createHash2("sha256").update(input).digest("hex");
 function endpoint(value2) {
   const result = new URL(value2);
   if (!["http:", "https:"].includes(result.protocol) || result.username || result.password || result.search || result.hash) throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
@@ -751,7 +897,7 @@ async function body(req, maximum = 7 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 function completionObserver(route, contentType, httpStatus, completed) {
-  const checksum = createHash("sha256");
+  const checksum = createHash2("sha256");
   const lines = /event-stream|ndjson/.test(contentType);
   let pending = "", json = "", tooLarge = false, terminal = false;
   const inspect = (value2) => {
@@ -820,10 +966,12 @@ function createNodeBridge(options) {
   if (options.token.length < 24) throw new Error("La chiave del nodo deve avere almeno 24 caratteri.");
   if (options.adminToken !== void 0 && (options.adminToken.length < 24 || options.adminToken === options.token)) throw new Error("La chiave di controllo deve essere distinta e avere almeno 24 caratteri.");
   if (Object.keys(options.lifecycleActions ?? {}).some((id) => !/^[A-Za-z0-9_-]{1,80}$/.test(id))) throw new Error("ID ricetta nodo non valido.");
-  for (const item of Object.values(options.modelUpstreams ?? {})) {
+  if (Object.keys(options.engineMounts ?? {}).some((id) => !/^[-a-zA-Z0-9_]{1,80}$/.test(id))) throw new Error("ID mount del nodo non valido.");
+  for (const item of [...Object.values(options.modelUpstreams ?? {}), ...Object.values(options.engineMounts ?? {})]) {
     endpoint(item.upstream);
     if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error("Variabile credenziale non valida.");
   }
+  for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind === "recipe" && (!Array.isArray(action.argv) || !action.argv.length || !path2.isAbsolute(action.argv[0]) || !path2.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error("Ricetta locale e readiness del nodo non valide.");
   const timeoutMs = options.timeoutMs ?? 6e5;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 36e5) throw new Error("Timeout nodo non valido.");
   const expected2 = digest("Bearer " + options.token), admin = options.adminToken ? digest("Bearer " + options.adminToken) : void 0;
@@ -895,7 +1043,13 @@ function createNodeBridge(options) {
         if (!action) throw new NodeAdmissionError(404, "NODE_ACTION", "Ricetta del nodo non registrata.");
         const payload2 = (await body(req, 8192)).toString("utf8");
         if (payload2.trim() && JSON.stringify(JSON.parse(payload2)) !== "{}") throw new NodeAdmissionError(400, "NODE_ACTION", "Il client pu\xF2 selezionare soltanto una ricetta registrata, senza modificarla.");
-        const result = admission.begin({ id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
+        const revision = req.headers["x-yed1z-residency-revision"], scope = req.headers["x-yed1z-residency-groups"];
+        let residency;
+        if (revision !== void 0 || scope !== void 0) {
+          if (typeof revision !== "string" || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope !== "string") throw new NodeAdmissionError(400, "RESIDENCY_FENCE", "Precondizioni residenza non valide.");
+          residency = { revision: Number(revision), groups: scope.split(",").sort() };
+        }
+        const result = admission.begin({ residency, id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
         if (result.duplicate) {
           fail(409, "NODE_JOB_EXISTS", "Operazione gi\xE0 registrata: consulta la ricevuta; nessun reinvio.", { job: result.job });
           return;
@@ -905,23 +1059,33 @@ function createNodeBridge(options) {
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
         if (action.kind === "switch") await ensureHttpEngine(action.spec, signal);
-        else await stopStrataEngine(action.spec, signal);
+        else if (action.kind === "stop") await stopStrataEngine(action.spec, signal);
+        else if (!await isEngineReady(action.readiness, signal)) {
+          const result2 = await runProcess(action.argv, { cwd: action.cwd, signal, timeoutMs: action.readiness.timeoutMs ?? 3e5 });
+          if (!result2.ok) throw new Error("La ricetta registrata del motore non si \xE8 conclusa.");
+          await waitEngineReady(action.readiness, signal);
+        }
         admission.settle(job.id, "completed");
         json({ ok: true, job: admission.get(job.id), terminationConfirmed: true });
         return;
       }
-      const route = req.url ?? "";
+      const mounted = /^\/engines\/([a-zA-Z0-9_-]{1,80})(\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? "");
+      const mount = mounted && options.engineMounts && Object.hasOwn(options.engineMounts, mounted[1]) ? options.engineMounts[mounted[1]] : void 0;
+      const route = mount && mounted ? mounted[2] : req.url ?? "";
       if (routes.get(route) !== req.method || !routes.has(route)) {
         fail(404, "NODE_ENDPOINT", "Endpoint non disponibile.");
         return;
       }
       const payload = await body(req);
       const mutating = req.method === "POST" && route !== "/api/show";
-      let selected = upstream, secret = options.upstreamToken, resources = options.inferenceResources;
+      let selected = mount ? endpoint(mount.upstream) : upstream;
+      let secret = mount ? mount.secretEnv ? process.env[mount.secretEnv] : void 0 : options.upstreamToken;
+      let resources = mount?.resources ?? options.inferenceResources;
+      if (mount?.secretEnv && !secret) throw new NodeAdmissionError(503, "NODE_CONFIG", "Credenziale del motore configurato non disponibile.");
       if (mutating) {
         const parsed = JSON.parse(payload.toString("utf8"));
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new NodeAdmissionError(400, "NODE_BODY", "Richiesta modello non valida.");
-        const configured = typeof parsed.model === "string" && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : void 0;
+        const configured = !mount && typeof parsed.model === "string" && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : void 0;
         if (configured) {
           selected = endpoint(configured.upstream);
           resources = configured.resources ?? resources;
@@ -988,7 +1152,7 @@ function createNodeBridge(options) {
         }
       }
       if (!res.headersSent && !res.destroyed) {
-        if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message);
+        if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message, !job && typeof req.headers["x-yed1z-residency-revision"] === "string" ? { admitted: false, operationId: req.headers["x-yed1z-job-id"] } : void 0);
         else if (error instanceof SyntaxError) fail(400, "NODE_BODY", "JSON non valido.");
         else fail(502, "NODE_UPSTREAM", "Motore del nodo irraggiungibile o risposta interrotta.");
       } else if (!res.destroyed) res.destroy();

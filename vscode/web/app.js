@@ -1202,6 +1202,7 @@
     const t = translator(win.document);
     return {
       native: false,
+      windowedHistory: true,
       async request(method, path, body) {
         assertApiPath(path);
         const response = await win.fetch(path, {
@@ -1315,6 +1316,7 @@
     }
     return {
       native: true,
+      windowedHistory: true,
       getLanguage() {
         const language = host.getState?.()?.language;
         return language === "it" || language === "en" ? language : void 0;
@@ -2116,12 +2118,13 @@
   }
 
   // web/drafts.ts
-  var content = (draft) => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId });
-  var same = (a, b) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+  var content = (draft) => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...draft.routing && { routing: structuredClone(draft.routing) } });
+  var same = (a, b) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
   var DraftSync = class {
     api;
     changed;
     conflict;
+    personalPicker;
     values = /* @__PURE__ */ new Map();
     revisions = /* @__PURE__ */ new Map();
     dirty = /* @__PURE__ */ new Set();
@@ -2139,7 +2142,8 @@
       this.dirty.delete(key);
       this.conflicts.delete(key);
     }
-    constructor(api, changed, conflict) {
+    constructor(api, changed, conflict, personalPicker = false) {
+      this.personalPicker = personalPicker;
       this.api = api;
       this.changed = changed;
       this.conflict = conflict;
@@ -2156,7 +2160,7 @@
         this.revisions.set(key, remote.revision);
         const local = this.values.get(key);
         if (this.dirty.has(key) && local && !same(local, remote)) {
-          if (remote.text || remote.attachmentIds.length) {
+          if (remote.text || remote.attachmentIds.length || remote.routing) {
             this.conflicts.add(key);
             this.conflict(key, remote);
           }
@@ -2196,7 +2200,7 @@
       const sent = this.values.get(key);
       if (!sent) return;
       try {
-        const remote = await this.api.request("PUT", this.path(key), { ...sent, expectedRevision: this.revisions.get(key) });
+        const remote = await this.api.request("PUT", this.path(key), { ...sent, ...this.personalPicker ? { routing: sent.routing ?? null } : {}, expectedRevision: this.revisions.get(key) });
         if (this.unavailable(key) || !remote || !Number.isInteger(remote.revision)) return;
         this.revisions.set(key, remote.revision);
         if (same(this.values.get(key), sent)) this.dirty.delete(key);
@@ -2233,7 +2237,7 @@
       if (this.unavailable(key) || this.conflicts.has(key)) return;
       const current = this.values.get(key);
       if (!current || !same(current, sent)) return;
-      const empty = { text: "", attachmentIds: [], routeId: current.routeId };
+      const empty = { ...current, text: "", attachmentIds: [] };
       this.values.set(key, empty);
       this.dirty.add(key);
       this.changed(key, empty);
@@ -2408,6 +2412,21 @@
       ],
       caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
       check: c("Se il target \xE8 remoto controlla la configurazione e il protocollo del runner SSH col responsabile del nodo. Attivit\xE0 ancora aperte possono impedire un cambio di workspace.", "For a remote target check the SSH runner configuration and protocol with the node owner. Active work can prevent changing the workspace.")
+    },
+    {
+      id: "rc-modules",
+      group: "workspace",
+      destination: "workspace",
+      title: c("Verificare RC e moduli condivisi", "Verify release candidates and shared modules"),
+      action: c("Apri Workspace", "Open Workspace"),
+      keywords: "rc modulo comune module manifest release candidate review critical worktree integration",
+      summary: c("Traccia quali byte del modulo hanno superato le ricette di ciascun progetto. I membri del progetto possono consultare le distinte condivise.", "Track which module bytes passed the integration recipes of each project. Members can inspect shared manifests."),
+      steps: [
+        c("Apri Configura workspace. Scegli il checkout Git separato per missione e una ricetta di integrazione. In RC, moduli e revisione scegli il nome della RC, i moduli e il progetto che pubblica ciascuno.", "Open Configure workspace. Select a separate Git checkout per mission and an integration recipe. Under Release candidates, modules and review choose a candidate name and the module names, paths and publisher projects."),
+        c("Indica i file critici da leggere. Dopo l\u2019esecuzione apri Candidati e moduli condivisi per leggere commit base e candidato, hash artefatto e prove della ricetta.", "Enter any critical files the reviewer must read. After a mission, open Candidates and shared modules to inspect its base and candidate commits, artifact digest and recipe evidence."),
+        c("Promuovi il worktree verificato dal dettaglio missione. Il proprietario operatore o un amministratore pu\xF2 pubblicare il modulo dal Workspace del progetto origine. Per integrare un aggiornamento esegui le prove nella RC dipendente.", "Promote the verified worktree from the mission details. Its operator owner or an administrator can publish the module from the publisher project Workspace. Run the dependent candidate\u2019s own tests to integrate the update.")
+      ],
+      check: c("Controlla gli identificatori delle prove nella distinta della tua RC e lo stato dei moduli prima di procedere al rilascio.", "Before releasing, check the evidence IDs for your own candidate and inspect its module versions.")
     },
     {
       id: "git-account",
@@ -3231,6 +3250,10 @@
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
         fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
+        for (const counter of data.routeAvailability?.find((item) => item.routeId === route.id)?.credit ?? []) {
+          const units = counter.dimension === "remainingRequests" ? t("Richieste", "Requests") : counter.dimension === "remainingTokens" ? t("Token", "Tokens") : t("Token del progetto", "Project tokens");
+          fact2(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : ""));
+        }
         fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
         fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + (policy?.reservePercent ?? 0) + "%");
         card.append(facts);
@@ -3532,6 +3555,161 @@
       info.replaceChildren(message(error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.")), button(t("Riprova", "Retry"), load));
     });
     return panel;
+  }
+
+  // web/release-candidates.ts
+  function releaseProfileEditor(doc, en, project, projects) {
+    const t = (it, english) => en ? english : it;
+    const root = doc.createElement("details");
+    root.className = "advanced rc-profile";
+    const title = doc.createElement("summary");
+    title.textContent = t("RC, moduli e revisione", "Release candidates, modules and review");
+    root.append(title);
+    const field = (name, control) => {
+      const l = doc.createElement("label");
+      l.append(name, control);
+      return l;
+    };
+    const check = doc.createElement("input");
+    check.type = "checkbox";
+    check.checked = !!project?.releaseProfile;
+    root.append(field(t("Condividi la distinta verificata con i membri del progetto", "Share the verified manifest with project members"), check));
+    const body = doc.createElement("div"), label = doc.createElement("input"), critical = doc.createElement("textarea"), rows = doc.createElement("div");
+    label.maxLength = 100;
+    label.value = project?.releaseProfile?.label ?? project?.name ?? "";
+    critical.value = project?.releaseProfile?.reviewPaths.join("\n") ?? "";
+    body.append(field(t("Nome RC", "RC name"), label), field(t("File critici da leggere, uno per riga", "Critical files to read, one per line"), critical), rows);
+    const button = (text, act) => {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "button small subtle";
+      b.textContent = text;
+      b.onclick = act;
+      return b;
+    };
+    function add(m) {
+      const row = doc.createElement("fieldset"), name = doc.createElement("input"), path = doc.createElement("input"), origin = doc.createElement("select");
+      const self = doc.createElement("option");
+      self.textContent = t("Questo progetto", "This project");
+      self.value = "";
+      origin.append(self);
+      for (const p of projects.filter((p2) => p2.id !== project?.id)) {
+        const o = doc.createElement("option");
+        o.value = p.id;
+        o.textContent = p.name;
+        origin.append(o);
+      }
+      name.value = m?.name ?? "";
+      path.value = m?.path ?? "";
+      origin.value = m?.originProjectId === project?.id ? "" : m?.originProjectId ?? "";
+      if (m && m.originProjectId !== project?.id && !projects.some((p) => p.id === m.originProjectId)) {
+        const old = doc.createElement("option");
+        old.value = m.originProjectId;
+        old.textContent = t("Origine non accessibile", "Origin unavailable");
+        origin.append(old);
+        origin.value = old.value;
+      }
+      row.append(
+        field(t("Nome comune del modulo", "Shared module name"), name),
+        field(t("Percorso nel repository", "Path in repository"), path),
+        field(t("Progetto che pubblica il modulo", "Module publisher project"), origin),
+        button(t("Rimuovi modulo", "Remove module"), () => row.remove())
+      );
+      rows.append(row);
+    }
+    project?.releaseProfile?.modules.forEach(add);
+    body.append(button(t("Aggiungi modulo", "Add module"), () => add()));
+    const hint = doc.createElement("p");
+    hint.className = "fine-print";
+    hint.textContent = t("Scegli un worktree Git locale e almeno una ricetta di integrazione. La revisione deve documentare la lettura dei file critici sul candidato.", "Choose a local Git worktree and an integration recipe. Reviewers must record reads of the critical files on that candidate.");
+    body.append(hint);
+    root.append(body);
+    body.hidden = !check.checked;
+    check.onchange = () => {
+      body.hidden = !check.checked;
+    };
+    return { root, value: () => check.checked ? {
+      label: label.value.trim(),
+      reviewPaths: critical.value.split("\n").map((p) => p.trim()).filter(Boolean),
+      modules: [...rows.querySelectorAll("fieldset")].map((row) => {
+        const [name, path] = row.querySelectorAll("input");
+        return { name: name.value.trim(), path: path.value.trim(), originProjectId: row.querySelector("select").value };
+      })
+    } : project?.releaseProfile ? null : void 0 };
+  }
+  function releaseCandidatesPanel(doc, api, project, en, canPublish) {
+    const t = (it, english) => en ? english : it, root = doc.createElement("section");
+    root.className = "git-section rc-ledger";
+    const el = (tag, text) => {
+      const node = doc.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    const button = (label, act) => {
+      const b = el("button", label);
+      b.className = "button small subtle";
+      b.type = "button";
+      b.onclick = act;
+      return b;
+    };
+    const path = "/api/projects/" + encodeURIComponent(project.id) + "/candidates", cards = el("div", ""), status = el("p", "");
+    status.className = "fine-print";
+    status.setAttribute("role", "status");
+    let serial = 0, next = null;
+    const more = button(t("Altre RC", "More candidates"), () => void load(true));
+    function card(item) {
+      const b = item.bill, node = el("article", "");
+      node.className = "git-section";
+      node.append(
+        el("h4", b.label),
+        el("p", t("Base", "Base") + " " + b.baseCommit.slice(0, 12) + " \u2192 " + b.candidateCommit.slice(0, 12)),
+        el("p", t("Artefatto verificato", "Verified artifact") + " \xB7 " + b.artifactDigest),
+        el("p", b.integrationTests.map((test) => test.recipeId).join(" \xB7 ") + " \xB7 " + item.verifiedAt)
+      );
+      for (const m of b.modules) {
+        const state = item.moduleStates.find((s) => s.module === m.name);
+        const text = state.state === "tested" ? t("Testato", "Tested") : state.state === "update-available" ? t("Nuova versione da integrare", "New version pending integration") : t("Origine non accessibile", "Origin unavailable");
+        const row = el("p", m.name + " \xB7 " + m.path + " \xB7 " + m.objectId.slice(0, 12) + " \xB7 " + text);
+        if (canPublish && item.promotedRef && m.originProjectId === project.id) {
+          const action = button(t("Pubblica versione modulo", "Publish module version"), async () => {
+            action.disabled = true;
+            try {
+              const response = await api.request("POST", path, { module: m.name, runId: b.runId, billDigest: b.digest, expectedRevision: state.currentRevision });
+              await load(false);
+              status.textContent = t("RC interessate", "Affected candidates") + " \xB7 " + response.impacted.map((rc) => rc.label + " (" + (rc.state === "tested" ? t("testata", "tested") : t("verifica pendente", "pending verification")) + ")").join(", ");
+            } catch (e) {
+              status.textContent = e instanceof Error ? e.message : String(e);
+            } finally {
+              action.disabled = false;
+            }
+          });
+          row.append(" ", action);
+        }
+        node.append(row);
+      }
+      const details = el("details", "");
+      details.append(el("summary", t("Distinta, commit e prove", "Manifest, commits and evidence")), el("pre", JSON.stringify(b, null, 2)));
+      node.append(details);
+      return node;
+    }
+    async function load(append) {
+      const token = ++serial;
+      try {
+        const result = await api.request("GET", path + (append && next ? "?before=" + next : ""));
+        if (token !== serial) return;
+        if (!append) cards.replaceChildren();
+        cards.append(...result.items.map(card));
+        next = result.nextCursor;
+        more.hidden = !next;
+        status.textContent = cards.childElementCount ? "" : t("Nessun candidato verificato. Configura RC, moduli e revisione nelle impostazioni del progetto.", "No verified candidates. Configure the RC, modules and review in project settings.");
+      } catch (e) {
+        if (token === serial) status.textContent = e instanceof Error ? e.message : String(e);
+      }
+    }
+    more.hidden = true;
+    root.append(el("h3", t("Candidati e moduli condivisi", "Candidates and shared modules")), button(t("Aggiorna candidati", "Refresh candidates"), () => void load(false)), cards, more, status);
+    void load(false);
+    return root;
   }
 
   // web/conversation-history.ts
@@ -4452,7 +4630,7 @@
       <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
       <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
-      <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div>
+      <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
@@ -4667,7 +4845,17 @@
         this.render();
         this.loadJournalIfVisible();
       });
-      this.q("#history-search").addEventListener("input", () => this.renderHistory());
+      this.q("#history-search").addEventListener("input", () => {
+        this.renderHistory();
+        if (this.q("#history-search").value && this.data?.chatArchive && this.threadLimit < (this.data.chatArchive.totals[this.projectId] ?? 0)) {
+          this.threadLimit = 250;
+          void this.refreshThreads();
+        }
+      });
+      this.q("#older-threads").addEventListener("click", () => {
+        this.threadLimit = Math.min(250, this.threadLimit + 24);
+        void this.refreshThreads();
+      });
       this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
       this.q("#new-conversation").addEventListener("click", () => {
@@ -4739,7 +4927,7 @@
         else void this.checkpointDialog().catch((error) => this.showBanner(this.errorMessage(error), true));
       });
       this.q("#export-conversation").addEventListener("click", () => {
-        if (this.conversation) void this.downloadJson(`${safeFilename(this.conversation.title)}.json`, this.conversation).catch((error) => this.showBanner(this.errorMessage(error), true));
+        if (this.conversation) void this.fullChat(this.conversation).then((chat) => this.downloadJson(`${safeFilename(chat.title)}.json`, chat)).catch((error) => this.showBanner(this.errorMessage(error), true));
       });
       this.q("#user-action").addEventListener("click", () => {
         if (this.api.native) this.api.configure?.();
@@ -4867,7 +5055,7 @@
     }
     usableRoute(route, writeRole = false, textOnly = true) {
       const kind = this.provider(route.providerId)?.kind;
-      return route.enabled && !route.archived && route.discoveryStatus !== "missing" && !(route.capabilities.includes("embedding") && !route.capabilities.includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || route.capabilities.includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
+      return route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
     }
     routeCompatible(route) {
       const kind = this.provider(route.providerId)?.kind;
@@ -5085,6 +5273,18 @@
       choices.hidden = strategy.value !== "auto";
       return wrapper;
     }
+    threadLimit = 24;
+    async refreshThreads() {
+      await this.loading;
+      if (!this.disposed) await this.refresh();
+    }
+    get bootstrapPath() {
+      if (!this.api.windowedHistory) return "/api/bootstrap";
+      const params = new URLSearchParams({ threads: "index", limit: String(this.threadLimit) });
+      const selected = this.conversationId || new URLSearchParams(this.win.location.hash.slice(1)).get("conversation");
+      if (selected && /^[a-zA-Z0-9_-]{1,200}$/.test(selected)) params.set("selected", selected);
+      return "/api/bootstrap?" + params;
+    }
     async refresh(initial = false) {
       if (this.disposed) return;
       if (this.loading) return this.loading;
@@ -5092,12 +5292,12 @@
       const appearanceRevision = this.appearanceRevision;
       this.loading = (async () => {
         try {
-          const data = await this.api.request("GET", "/api/bootstrap");
+          const data = await this.api.request("GET", this.bootstrapPath);
           if (this.disposed || epoch !== this.identityEpoch) return;
           const previousUser = this.data?.user.id;
           const wasGuest = previousUser === "guest";
           const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
-          const incomingIds = new Set(data.conversations.map((c2) => c2.id));
+          const incomingIds = new Set(data.chatArchive?.ids ?? data.conversations.map((c2) => c2.id));
           const removed = previousThreads.filter((c2) => !incomingIds.has(c2.id));
           const removedSelection = removed.find((c2) => c2.id === this.conversationId);
           for (const c2 of removed) this.forgetConversation(c2);
@@ -5106,13 +5306,20 @@
             await this.refresh(true);
             return;
           }
-          const allowedProjects = new Set(data.projects.map((project) => project.id)), allowedConversations = new Set(data.conversations.map((conversation) => conversation.id));
+          const allowedProjects = new Set(data.projects.map((project) => project.id)), allowedConversations = incomingIds;
           for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
           for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
           data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map((run) => [run.id, run])).values()];
           data.evidence = [...new Map([...this.historicEvidence.values(), ...data.evidence].map((evidence) => [evidence.id, evidence])).values()];
           if (this.historyCursor === void 0) this.historyCursor = data.history?.runs.nextCursor;
           const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
+          for (const summary of data.conversations) {
+            const previous = previousThreads.find((chat) => chat.id === summary.id);
+            if (summary.messageWindow && previous?.messageWindow && previous.updatedAt === summary.updatedAt && previous.messageWindow.total === summary.messageWindow.total) {
+              summary.messages = previous.messages;
+              summary.messageWindow = previous.messageWindow;
+            }
+          }
           this.data = data;
           if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
@@ -5149,7 +5356,16 @@
             this.clearTeamJourney();
             this.projectId = data.projects[0]?.id ?? "";
           }
+          if (this.conversationId && incomingIds.has(this.conversationId) && !data.conversations.some((c2) => c2.id === this.conversationId)) {
+            const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(this.conversationId) + "/window");
+            if (this.disposed || epoch !== this.identityEpoch) return;
+            data.conversations.push(chat);
+          }
           this.chooseConversation();
+          const selectedChat = this.conversation;
+          if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(() => {
+          });
+          if (this.disposed || epoch !== this.identityEpoch) return;
           if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
           if (previousUser !== data.user.id && data.user.id !== "guest") this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
@@ -5403,6 +5619,17 @@
     }
     openRun(run, view) {
       if (!this.data?.conversations.some((c2) => c2.id === run.conversationId)) {
+        if (this.data?.chatArchive?.ids.includes(run.conversationId)) {
+          const epoch = this.identityEpoch, currentProject = this.projectId, currentChat = this.conversationId;
+          void this.api.request("GET", "/api/conversations/" + encodeURIComponent(run.conversationId) + "/window").then((chat) => {
+            if (this.disposed || epoch !== this.identityEpoch || currentProject !== this.projectId || currentChat !== this.conversationId || !this.data?.chatArchive?.ids.includes(chat.id)) return;
+            if (!this.data.conversations.some((c2) => c2.id === chat.id)) this.data.conversations.push(chat);
+            this.openRun(run, view);
+          }).catch((error) => {
+            if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
+          });
+          return;
+        }
         const { body } = this.modal(this.t("Missione archiviata"), run.goal);
         body.append(this.info(this.t("Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.")), this.pill(run.status));
         for (const task of run.tasks) body.append(this.el("p", "", task.label + " \xB7 " + (this.labels[task.status] ?? task.status)));
@@ -5681,11 +5908,14 @@
     renderHistory() {
       const query = this.q("#history-search").value.trim().toLocaleLowerCase();
       const conversations = this.data?.conversations.filter((item) => item.projectId === this.projectId && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
+      const more = this.q("#older-threads"), total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
+      more.hidden = total <= this.threadLimit;
+      more.textContent = this.english ? "Load earlier conversations" : "Carica conversazioni precedenti";
       this.conversationHistory.update(
         conversations,
         this.conversationId,
         query ? this.t("Nessuna conversazione trovata.") : this.t("Le conversazioni di questo progetto compariranno qui."),
-        (c2) => this.t`${c2.branch ? this.t("Ramo \xB7 ") : ""}${this.relativeTime(c2.updatedAt)} · ${c2.messages.length} messaggi`,
+        (c2) => this.t`${c2.branch ? this.t("Ramo \xB7 ") : ""}${this.relativeTime(c2.updatedAt)} · ${c2.messageWindow?.total ?? c2.messages.length} messaggi`,
         (title) => this.t`Opzioni per “${title}”`
       );
     }
@@ -5827,6 +6057,52 @@
       }
       body.append(actions);
     }
+    pendingWindows = /* @__PURE__ */ new WeakMap();
+    failedWindows = /* @__PURE__ */ new WeakSet();
+    async readPage(chat) {
+      if (!chat.messageWindow?.before) return;
+      const pending = this.pendingWindows.get(chat);
+      if (pending) return pending;
+      const epoch = this.identityEpoch, before = chat.messageWindow.before;
+      const work = this.api.request("GET", "/api/conversations/" + encodeURIComponent(chat.id) + "/window?before=" + before).then((page) => {
+        if (this.disposed || epoch !== this.identityEpoch || !this.data?.conversations.includes(chat)) return;
+        if (!page.messageWindow || page.messageWindow.before >= before) throw new Error(this.english ? "Invalid history cursor" : "Cursore storico non valido");
+        chat.messages = [...page.messages, ...chat.messages];
+        chat.messageWindow = { ...chat.messageWindow, before: page.messageWindow.before };
+        this.failedWindows.delete(chat);
+      }).catch((error) => {
+        this.failedWindows.add(chat);
+        if (epoch === this.identityEpoch && this.conversation === chat) this.showBanner(this.errorMessage(error), true);
+        throw error;
+      }).finally(() => {
+        this.pendingWindows.delete(chat);
+      });
+      this.pendingWindows.set(chat, work);
+      return work;
+    }
+    async expandChat(chat) {
+      try {
+        await this.readPage(chat);
+        if (this.conversation === chat) {
+          this.messageLimit = Math.max(this.messageLimit, chat.messages.length);
+          this.renderMessages();
+        }
+      } catch {
+      }
+    }
+    async fullChat(chat) {
+      const epoch = this.identityEpoch, owner = this.data?.user.id;
+      const full = structuredClone(chat);
+      while (full.messageWindow?.before) {
+        const before = full.messageWindow.before;
+        const page = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(chat.id) + "/window?before=" + before);
+        if (this.disposed || epoch !== this.identityEpoch || this.data?.user.id !== owner || !this.data?.conversations.some((c2) => c2.id === chat.id) || !page.messageWindow || page.messageWindow.before >= before) throw new Error(this.t("Conversazione non disponibile."));
+        full.messages = [...page.messages, ...full.messages];
+        full.messageWindow.before = page.messageWindow.before;
+      }
+      delete full.messageWindow;
+      return full;
+    }
     renderMessages() {
       const messages2 = this.q("#messages");
       const changed = this.renderedConversationId !== this.conversationId;
@@ -5850,7 +6126,11 @@
       );
       if (conversation?.branch) {
         const parent = this.data?.conversations.find((item) => item.id === conversation.branch?.conversationId);
-        if (parent) next.push(this.button(this.t`Origine del ramo · ${parent.title}`, () => {
+        if (parent) next.push(this.button(this.t`Origine del ramo · ${parent.title}`, async () => {
+          const complete = parent.messageWindow?.before ? await this.fullChat(parent) : parent;
+          if (this.conversation !== conversation || !this.data?.conversations.includes(parent)) return;
+          parent.messages = complete.messages;
+          if (parent.messageWindow) parent.messageWindow.before = 0;
           const index = parent.messages.findIndex((message) => message.id === conversation.branch?.messageId);
           this.messageLimit = Math.max(80, parent.messages.length - index);
           this.selectConversation(parent);
@@ -5862,7 +6142,13 @@
           }
         }, { className: "text-button branch-origin", icon: "layers" }));
       }
-      if (!conversation?.messages.length) {
+      if (conversation?.messageWindow?.before && !conversation.messages.length) {
+        if (this.failedWindows.has(conversation)) next.push(this.button(this.english ? "Retry loading messages" : "Riprova a caricare i messaggi", () => this.expandChat(conversation)));
+        else {
+          next.push(this.info(this.english ? "Loading messages\u2026" : "Caricamento messaggi\u2026"));
+          void this.expandChat(conversation);
+        }
+      } else if (!conversation?.messages.length) {
         const welcome = this.el("div", "welcome");
         welcome.append(this.el("h2", "", this.project?.name ?? this.t("Il tuo primo progetto")));
         welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Riunisci conversazioni, fonti e missioni in un progetto.")));
@@ -5885,6 +6171,7 @@
         if (!this.project) welcome.append(this.button(this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
         next.push(welcome);
       } else {
+        if (conversation.messageWindow?.before) next.push(this.button(this.english ? "Load earlier messages" : "Carica messaggi precedenti", () => this.expandChat(conversation), { className: "history-more" }));
         if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
           this.messageLimit += 80;
           this.renderMessages();
@@ -6199,7 +6486,7 @@
         const account = this.account(route.accountId);
         if (!provider?.enabled || !account || account.providerId !== provider.id || account.status === "error") return false;
         if (!this.usableRoute(route, false, false) || !this.routeCompatible(route)) return false;
-        if (route.capabilities.length && !route.capabilities.includes("chat")) return false;
+        if ((route.effectiveCapabilities ?? route.capabilities).length && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) return false;
         return policy.accountSelection === "same-model" ? modelIdentity(route, provider) === modelIdentity(reviewer, source) : policy.fallbackRouteIds.includes(route.id);
       });
     }
@@ -6830,13 +7117,17 @@
           );
           return;
         }
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, language, this.data.user.role, project.ownerId]);
-        if (this.workspacePanel?.key !== key) this.workspacePanel = { key, element: workspaceGitPanel(this.document, this.api, {
-          project,
-          language,
-          canConfigureWorkspace: this.canConfigureTeam(),
-          onConfigureWorkspace: () => this.projectDialog(this.project, "execution")
-        }) };
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId]);
+        if (this.workspacePanel?.key !== key) {
+          const element = workspaceGitPanel(this.document, this.api, {
+            project,
+            language,
+            canConfigureWorkspace: this.canConfigureTeam(),
+            onConfigureWorkspace: () => this.projectDialog(this.project, "execution")
+          });
+          if (this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
+          this.workspacePanel = { key, element };
+        }
         if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
         return;
       }
@@ -7337,6 +7628,19 @@
       }
       page.append(actions);
       page.append(this.createActivity(true));
+      if (this.data?.residency?.length) {
+        const residency = this.el("section", "card");
+        residency.append(this.el("h3", "", this.english ? "Model and service residency" : "Residenza di modelli e servizi"));
+        for (const service of this.data.residency) {
+          const model = this.data.providers.find((p) => p.id === service.providerId);
+          const row = this.el("div", "row spread");
+          const status = service.ready === "ready" ? this.english ? "Resident" : "Residente" : service.ready === "standby" ? "Standby" : this.english ? "Unknown" : "Sconosciuto";
+          const mode = service.control === "guarded" ? this.english ? "Automatic switch requires a fresh admission check" : "Cambio automatico con verifica di ammissione" : service.control === "observe" ? this.english ? "Observe only \xB7 automatic eviction disabled" : "Osservazione \xB7 rimozione automatica disabilitata" : this.english ? "Configured lifecycle \xB7 physical exclusivity unverified" : "Lifecycle configurato \xB7 esclusivit\xE0 fisica non verificata";
+          row.append(this.el("strong", "", model?.label ?? service.providerId), this.el("span", "mono", status), this.el("span", "fine-print", mode));
+          residency.append(row);
+        }
+        page.append(residency);
+      }
       const grid = this.el("div", "cards-grid");
       for (const node of this.data.nodes) {
         const telemetry = this.data.telemetry.find((item) => item.nodeId === node.id);
@@ -7780,7 +8084,7 @@
         const kind = this.provider(route.providerId)?.kind;
         const native = kind === "codex" || kind === "antigravity";
         if (native) return local && !["", "current", "default"].includes(route.model.toLowerCase());
-        return route.capabilities.includes("chat") || role === "researcher" && !route.capabilities.length;
+        return (route.effectiveCapabilities ?? route.capabilities).includes("chat") || role === "researcher" && !(route.effectiveCapabilities ?? route.capabilities).length;
       });
       return modelChoices(this.data, routes, () => true);
     }
@@ -8334,6 +8638,7 @@
       this.historicEvidence.clear();
       this.evidencePages.clear();
       this.historyCursor = void 0;
+      this.threadLimit = 24;
       this.taskProgress.clear();
       this.telemetryHistory.clear();
       this.drafts.clear();
@@ -8463,6 +8768,8 @@
       if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) {
         advanced.append(this.el("p", "field-label", this.t("Verifiche obbligatorie")), recipes, this.field(this.t("Ricetta di rilascio"), deployments));
       }
+      const releaseEditor = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.releaseCandidates ? releaseProfileEditor(this.document, this.english, project, this.data.projects) : void 0;
+      if (releaseEditor) advanced.append(releaseEditor.root);
       const people = !project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
       if (people) form.append(people.root);
       if (project && this.data.workbenchFeatures?.projectDevelopers) form.append(this.button(this.english ? "Project team" : "Team del progetto", () => this.projectPeopleDialog(), { icon: "people" }));
@@ -8484,6 +8791,8 @@
           const routes = { primary: primary.value };
           for (const [role, input] of Object.entries(roleInputs)) routes[role] = input.value;
           const value = { name: name.value.trim(), description: description.value.trim(), routes, routing };
+          const releaseProfile = releaseEditor?.value();
+          if (releaseProfile !== void 0) value.releaseProfile = releaseProfile;
           const poolChange = pool?.changes();
           if (poolChange) value.taskModelPool = poolChange;
           if (this.operator) {
@@ -8495,7 +8804,10 @@
           }
           if (people?.ids().length) value.memberIds = people.ids();
           const saved = await this.api.request(project ? "PATCH" : "POST", project ? `/api/projects/${encodeURIComponent(project.id)}` : "/api/projects", value);
-          if (saved.id === this.projectId) this.routingOverrides.delete(this.routingKey);
+          if (saved.id === this.projectId) {
+            this.routingOverrides.delete(this.routingKey);
+            this.saveDraft();
+          }
           const changed = saved.id !== this.projectId;
           if (changed) this.saveDraft();
           this.projectId = saved.id;
@@ -8607,6 +8919,7 @@
           option.addEventListener("click", () => {
             if (option.disabled) return;
             if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
+            const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
             void this.formAction(option, error, async () => {
               const pinned = Boolean(accountId);
               const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
@@ -8614,6 +8927,7 @@
               else {
                 if (defaultCheck.checked && this.project && this.canWrite) {
                   const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
+                  if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
                   this.project.routes.primary = saved.routes.primary;
                   this.project.routing = saved.routing;
                 }
@@ -8669,7 +8983,7 @@
         data: this.data,
         existing,
         existingAccount,
-        canUse: (model, provider) => !(model.capabilities.includes("embedding") && !model.capabilities.includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true),
+        canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true),
         connected: async (result, routeId) => {
           await this.refresh();
           const route = this.route(routeId);
@@ -8697,7 +9011,7 @@
       body.append(health);
       const provider = this.provider(model.providerId), native = provider && ["codex", "antigravity"].includes(provider.kind);
       if (native) body.append(this.info(provider?.kind === "antigravity" ? this.data?.workbenchFeatures?.isolatedAntigravityText ? this.t("Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.") : this.t("Antigravity \xE8 disponibile per attivit\xE0 con scrittura autorizzata. La sola lettura non \xE8 garantita: questa rotta non viene usata per chat, planner o reviewer.") : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
-      else if (this.canWrite && model.capabilities.includes("chat")) {
+      else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !model.capabilities.length && (!model.capabilitySource || model.capabilitySource === "unknown"))) {
         const probes = this.el("div", "row");
         for (const [tools, label2] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {
           const button = this.button(label2, async () => {
@@ -8706,6 +9020,13 @@
             await this.refresh();
           }, { icon: "check" });
           probes.append(button);
+        }
+        if (this.account(model.accountId)?.ownerId === this.data?.user.id && this.data?.connectionHealth?.find((h) => h.routeId === model.id)?.checkedAt) {
+          probes.append(this.button(this.english ? "Clear verification" : "Azzera verifica", async () => {
+            const value = await this.api.request("DELETE", `/api/models/${encodeURIComponent(model.id)}/verify`);
+            drawHealth(value);
+            await this.refresh();
+          }));
         }
         body.append(this.el("p", "fine-print", this.t("La prova usa il modello e pu\xF2 consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi n\xE9 modifica file.")), probes);
       }
@@ -8958,11 +9279,10 @@
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const routeId = this.routeId, routing = this.routing, autonomy = this.autonomy;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
-      const sentDraft = { text: input.value, attachmentIds, routeId };
+      const sentDraft = { text: input.value, attachmentIds, routeId, ...this.personalPickerDraft() };
       this.saveDraft();
       const branch = this.conversation?.branch;
-      const parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message) => message.id === branch.messageId)?.runId;
-      const parentRunId = parentId && this.data?.runs.some((item) => item.id === parentId) ? parentId : void 0;
+      let parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message) => message.id === branch.messageId)?.runId;
       const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
       const viewing = () => !this.disposed && epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
       let thread = originalThread;
@@ -8970,6 +9290,12 @@
       this.updateComposer();
       try {
         let run;
+        if (branch && !parentId && this.data?.chatArchive?.ids.includes(branch.conversationId)) {
+          const origin = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(branch.conversationId));
+          if (epoch !== this.identityEpoch || !viewing()) return;
+          parentId = origin.messages.find((m) => m.id === branch.messageId)?.runId;
+        }
+        const parentRunId = parentId;
         if (steer) await this.api.request("POST", `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
         else {
           if (!thread) {
@@ -8989,6 +9315,7 @@
           this.runId = run.id;
           this.taskId = "";
         }
+        if (!originalThread && thread && sentDraft.routing) this.routingOverrides.set(projectId + "/" + thread, structuredClone(sentDraft.routing));
         await this.draftSync?.consume(draftKey, sentDraft);
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
@@ -9055,6 +9382,10 @@
       this.draftSync = new DraftSync(this.api, (key, draft) => {
         if (epoch !== this.identityEpoch || this.disposed) return;
         this.drafts.set(key, draft);
+        if (this.data?.workbenchFeatures?.personalPicker) {
+          if (draft.routing) this.routingOverrides.set(key, structuredClone(draft.routing));
+          else this.routingOverrides.delete(key);
+        }
         if (key === `${this.projectId}/${this.conversationId || "new"}`) {
           this.restoreDraft(false);
           this.renderAttachments();
@@ -9064,7 +9395,7 @@
         if (epoch !== this.identityEpoch || this.disposed) return;
         this.draftConflicts.set(key, remote);
         this.renderDraftConflict();
-      });
+      }, this.data?.workbenchFeatures?.personalPicker === true);
       if (!this.root.querySelector("#draft-conflict")) {
         const button = this.button(this.t("Confronta bozze"), () => this.draftConflictDialog(), { className: "text-button" });
         button.id = "draft-conflict";
@@ -9096,10 +9427,14 @@
         dialog.close();
       }, { className: "button full" }));
     }
+    personalPickerDraft() {
+      const routing = this.data?.workbenchFeatures?.personalPicker && this.routingOverrides.get(this.routingKey);
+      return routing ? { routing: structuredClone(routing) } : {};
+    }
     saveDraft() {
       if (!this.projectId || !this.canWrite) return;
       const key = `${this.projectId}/${this.conversationId || "new"}`;
-      const draft = { text: this.q("#message-input").value, attachmentIds: this.selectedAttachments.map((item) => item.id), routeId: this.routeId };
+      const draft = { text: this.q("#message-input").value, attachmentIds: this.selectedAttachments.map((item) => item.id), routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
       this.draftSync?.change(key, draft);
       if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value);

@@ -1528,9 +1528,11 @@ The operator-configured parent must already exist.`;
     const content = await workspace.read(op.path), lines2 = content.split("\n");
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3) throw new Error("Invalid bounded line range.");
-    const output = `SHA256 ${sha256(content)} \xB7 lines ${start}-${Math.min(end, lines2.length)} / ${lines2.length}
-` + lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n").slice(0, 96e3);
-    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines2.length });
+    const selected = lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n");
+    const lastLine = Math.min(end, lines2.length);
+    const output = `SHA256 ${sha256(content)} \xB7 lines ${start}-${lastLine} / ${lines2.length}
+` + selected.slice(0, 96e3);
+    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines2.length, firstLine: start, lastLine, completeLines: selected.length <= 96e3 });
   }
   if (op.kind === "search") {
     if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
@@ -1832,6 +1834,128 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 // src/catalog.ts
 import path12 from "node:path";
 
+// src/connection-health.ts
+var MAX_AGE = 24 * 60 * 60 * 1e3;
+var ConnectionHealth = class {
+  catalog;
+  constructor(catalog) {
+    this.catalog = catalog;
+  }
+  fingerprint(route) {
+    const provider = this.catalog.store.require("provider", route.providerId);
+    const account = this.catalog.store.require("account", route.accountId);
+    const secret = this.catalog.store.secret(route.accountId);
+    return hash(JSON.stringify([
+      route.providerId,
+      route.accountId,
+      route.model,
+      provider.kind,
+      provider.baseUrl,
+      provider.command,
+      provider.args,
+      provider.env,
+      route.mayaAbliteration,
+      route.capabilities,
+      route.capabilitySource,
+      route.contextWindow,
+      route.maxOutputTokens,
+      provider.nodeIds,
+      provider.resourceGroupIds,
+      route.nodeIds,
+      route.resourceGroupIds,
+      account.nativeProfile,
+      secret ? hash(secret) : null
+    ]));
+  }
+  /** A probe response belongs to the credential and model that actually sent it. */
+  begin(route, actorId) {
+    const key = "probe_" + route.id;
+    const nonce = id("probe");
+    this.catalog.store.put("active-model-probe", { id: key, ownerId: actorId, nonce, fingerprint: this.fingerprint(route) });
+    return nonce;
+  }
+  finish(route, nonce, checks, actorId) {
+    const store = this.catalog.store;
+    store.transaction(() => {
+      const active = store.get("active-model-probe", "probe_" + route.id);
+      const current = store.require("model", route.id);
+      if (active?.nonce !== nonce || !current.enabled || current.archived || current.discoveryStatus === "missing" || active.fingerprint !== this.fingerprint(current))
+        throw new AppError(409, "STALE_PROBE", "La prova \xE8 stata annullata, sostituita o la connessione \xE8 cambiata.");
+      this.record(current, checks, actorId);
+      store.remove("active-model-probe", "probe_" + route.id);
+    });
+  }
+  release(routeId, nonce) {
+    const store = this.catalog.store;
+    if (store.get("active-model-probe", "probe_" + routeId)?.nonce === nonce) store.remove("active-model-probe", "probe_" + routeId);
+  }
+  clear(routeId) {
+    this.catalog.store.remove("active-model-probe", "probe_" + routeId);
+    this.catalog.store.remove("route-health", "route-health_" + routeId);
+  }
+  observed(route) {
+    const saved = this.catalog.store.get("route-health", "route-health_" + route.id);
+    if (!saved || saved.fingerprint !== this.fingerprint(route)) return {};
+    const time = Date.now();
+    return Object.fromEntries(Object.entries(saved.checks).filter(([, check]) => {
+      const age = time - Date.parse(check.observedAt ?? "");
+      return age >= 0 && age <= MAX_AGE;
+    }));
+  }
+  effectiveCapabilities(route) {
+    const checks = this.observed(route);
+    const capabilities = new Set(route.capabilities);
+    for (const cap of ["chat", "tools"]) {
+      const check = checks[cap];
+      if (check?.source !== "generation") continue;
+      if (cap === "tools" && check.state === "failed") capabilities.delete(cap);
+      if (check.state === "verified" && !route.capabilitiesOverridden) capabilities.add(cap);
+    }
+    return [...capabilities];
+  }
+  record(route, checks, actorId) {
+    const id2 = "route-health_" + route.id, fingerprint = this.fingerprint(route);
+    const previous = this.catalog.store.get("route-health", id2);
+    const observedAt = now();
+    const merged = previous?.fingerprint === fingerprint ? { ...previous.checks } : {};
+    for (const [key, value2] of Object.entries(checks)) merged[key] = { ...value2, observedAt };
+    this.catalog.store.put("route-health", { id: id2, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
+  }
+  list(user) {
+    return this.catalog.models(user).map((route) => this.route(route));
+  }
+  route(route) {
+    const account = this.catalog.store.require("account", route.accountId);
+    const provider = this.catalog.store.require("provider", route.providerId);
+    const unknown = () => ({ state: "unknown", detail: "Non ancora verificato" });
+    const checks = {
+      reachability: unknown(),
+      identity: unknown(),
+      catalog: unknown(),
+      chat: unknown(),
+      tools: unknown(),
+      cancellation: unknown(),
+      metrics: unknown(),
+      readOnly: unknown()
+    };
+    if (route.discoveryStatus === "present") {
+      checks.catalog = { state: "verified", detail: "Modello restituito dall\u2019ultima discovery", source: "discovery", observedAt: account.catalogObservedAt };
+      checks.reachability = { state: "declared", detail: "Raggiunto durante la discovery; disponibilit\xE0 corrente nel router", source: "discovery" };
+    }
+    if (route.capabilities.includes("tools")) checks.tools = { state: "declared", detail: "Supporto strumenti dichiarato; da esercitare", source: "configuration" };
+    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Il runtime non garantisce sola lettura; planner, reviewer e chat nativa disabilitati", source: "runtime" };
+    if (provider.kind === "codex") checks.readOnly = { state: "declared", detail: "Policy sandbox del runtime; verificare la CLI installata", source: "runtime" };
+    if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
+    const evidence = this.observed(route);
+    Object.assign(checks, evidence);
+    const checkedAt = Object.values(evidence).map((c) => c.observedAt).filter((at) => !!at).sort().at(-1);
+    if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio", source: "runtime" };
+    if (account.status === "error") checks.identity = { state: "failed", detail: "Ripara l\u2019accesso di questo account", source: "runtime" };
+    const stage = !provider.enabled || !route.enabled || account.status === "error" ? "unavailable" : checks.chat.state === "verified" ? checks.tools.state === "verified" ? "tools" : "chat" : checks.catalog.state === "verified" ? "catalog" : "unknown";
+    return { routeId: route.id, accountId: route.accountId, providerId: route.providerId, checks, stage, checkedAt };
+  }
+};
+
 // src/model-identity.ts
 function localModel(provider) {
   return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
@@ -1885,10 +2009,16 @@ function accountsForModel(catalog, anchor, visible) {
   const key = identity(anchor);
   return key ? Array.from(visible).filter((route) => identity(route) === key) : [];
 }
+function spendableQuota(quota, credit) {
+  if (quota.source !== "observed" || !credit?.length) return quota.remaining;
+  const counters2 = credit.filter((c) => quota.unit === "requests" ? c.dimension === "remainingRequests" : quota.unit === "tokens" && c.dimension !== "remainingRequests");
+  return counters2.length ? Math.min(...counters2.map((c) => c.available)) : quota.remaining;
+}
 function rankModelAccounts(choices, availabilityRank) {
   const at = Date.now();
   const rows = choices.map((choice) => {
     const quota = routeQuotaSignal(choice.account, choice.route, at);
+    quota.remaining = spendableQuota(quota, choice.credit);
     return {
       choice,
       rank: availabilityRank(choice),
@@ -1919,6 +2049,10 @@ function rankModelAccounts(choices, availabilityRank) {
 // src/config.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import path7 from "node:path";
+
+// src/adapters/lifecycle.ts
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID as randomUUID2 } from "node:crypto";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -2204,6 +2338,229 @@ async function checkedJSON(connection, suffix, secret, signal, body) {
     throw new AdapterError(`Provider returned HTTP ${response.status}.`, response.status, quota);
   }
   return { data: await readJSON(response, signal), quota };
+}
+
+// src/adapters/lifecycle.ts
+function url(value2) {
+  let parsed;
+  try {
+    parsed = new URL(value2);
+  } catch {
+    throw new AdapterError("Invalid engine endpoint.");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
+  return parsed;
+}
+function expected(spec) {
+  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
+  return ids;
+}
+function timeout(spec) {
+  const n = spec.timeoutMs ?? 5 * 6e4;
+  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
+  return n;
+}
+function auth(secret) {
+  return secret ? { authorization: `Bearer ${secret}` } : {};
+}
+function configuredSecret(secret, environment) {
+  if (!environment) return secret;
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
+  return process.env[environment];
+}
+function switchCredential(spec) {
+  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+var ResidencyNotAdmitted = class extends AdapterError {
+};
+async function observeResidencyFence(spec, groups, signal) {
+  if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError("Durable node admission required.");
+  const secret = switchCredential(spec);
+  if (!secret) throw new AdapterError("Authenticated node control required.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(3e3)]);
+  const response = await pinnedFetch(new URL("/health", url(spec.switchUrl)), { headers: auth(secret), signal: scoped });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("Node admission observations unavailable.", response.status);
+  }
+  const state = record(await readJSON(response, scoped, 65536)), resources = Array.isArray(state.resources) ? state.resources.map(record) : [];
+  if (state.scope !== "registered-ingress" || state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1 || !Number.isSafeInteger(state.admissionRevision) || Number(state.admissionRevision) < 0 || state.queuedRequests !== 0 || !groups.length || !groups.every((id2) => resources.some((r) => r.id === id2 && r.capacity === 1 && r.active === 0 && r.quarantined === false))) throw new AdapterError("Physical domain unconfirmed, busy or quarantined.", 409);
+  return { generation: Number(state.generation), revision: Number(state.admissionRevision), groups: [...groups].sort() };
+}
+async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) {
+  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AdapterError("The node control protocol could not be verified.", response.status);
+  }
+  const state = record(await readJSON(response, signal, 65536));
+  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
+  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
+}
+async function observedEngineStatus(spec, signal) {
+  const target = url(spec.modelsUrl), ids = expected(spec);
+  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+  try {
+    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
+      return "unknown";
+    }
+    const payload = record(await readJSON(response, attempt, 1024 * 1024));
+    if (!Array.isArray(payload.data)) return "unknown";
+    const models = payload.data;
+    return models.some((item) => {
+      const model = record(item);
+      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
+    }) ? "ready" : "standby";
+  } catch (error) {
+    signal.throwIfAborted();
+    if (attempt.aborted) return "unknown";
+    const code = record(error).code;
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unknown";
+    throw error;
+  }
+}
+async function isEngineReady(spec, signal) {
+  return await observedEngineStatus(spec, signal) === "ready";
+}
+async function waitEngineReady(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const pollMs = spec.pollMs ?? 1e3;
+  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
+  try {
+    onStatus("loading");
+    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
+    onStatus("ready");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
+    throw error;
+  }
+}
+async function ensureHttpEngine(spec, signal, onStatus = () => {
+}) {
+  url(spec.modelsUrl);
+  expected(spec);
+  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
+  const serialized = JSON.stringify(spec.body ?? {});
+  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
+  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  try {
+    onStatus("checking");
+    if (await isEngineReady(spec, scoped)) {
+      onStatus("ready");
+      return;
+    }
+    if (switchUrl) {
+      onStatus("switching");
+      const secret = switchCredential(spec);
+      const headers2 = spec.residency ? {
+        "x-yed1z-node-generation": String(spec.residency.generation),
+        "x-yed1z-job-id": spec.operationId ?? randomUUID2(),
+        "x-yed1z-residency-revision": String(spec.residency.revision),
+        "x-yed1z-residency-groups": spec.residency.groups.join(",")
+      } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
+      if (!response.ok) {
+        if (spec.residency && [409, 423, 503].includes(response.status)) {
+          const result2 = record(await readJSON(response, scoped, 65536));
+          const code = record(result2.error).code;
+          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
+            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+        } else await response.body?.cancel();
+        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
+      }
+      if (response.status !== 204) {
+        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
+        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
+        if (spec.nodeProtocol) {
+          const receipt = record(result2.job);
+          if (result2.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
+        }
+      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
+    }
+    await waitEngineReady(spec, scoped, onStatus);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
+    throw error;
+  }
+}
+function lifecycleSecret(name) {
+  if (!name) return;
+  const value2 = process.env[name];
+  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
+  return value2;
+}
+
+// src/residency.ts
+function residencyGroups(provider, config2) {
+  return [.../* @__PURE__ */ new Set([...provider.resourceGroupIds, ...config2.resourceGroups.filter((g) => g.nodeIds.some((n) => provider.nodeIds.includes(n))).map((g) => g.id)])].sort();
+}
+function validateResidency(provider, config2) {
+  const p = provider.residency;
+  if (!p) return;
+  const valid = (v) => assert(v, 400, "RESIDENCY_CONFIG", "Inventario di residenza, gruppi o misure non validi.");
+  valid(["guarded", "observe"].includes(p.mode) && ["chat", "embedding", "vision"].includes(p.service) && Number.isInteger(p.priority) && p.priority >= 0 && p.priority <= 100);
+  valid(p.evictable === void 0 || typeof p.evictable === "boolean");
+  const groups = residencyGroups(provider, config2);
+  valid(groups.length > 0 && groups.every((id2) => config2.resourceGroups.some((g) => g.id === id2)));
+  if (p.measured) {
+    valid(Number.isFinite(Date.parse(p.measured.at)) && Number.isSafeInteger(p.measured.reloadMs) && p.measured.reloadMs >= 0);
+    valid(!!p.measured.byGroupMiB && Object.keys(p.measured.byGroupMiB).sort().join(",") === groups.join(","));
+    for (const m of Object.values(p.measured.byGroupMiB)) valid(!!m && Number.isSafeInteger(m.peak) && m.peak > 0 && Number.isSafeInteger(m.reclaimFloor) && m.reclaimFloor >= 0 && m.reclaimFloor <= m.peak);
+  }
+  if (p.mode === "guarded") {
+    const a = p.admissionAudit, activation = provider.activation;
+    valid(Boolean(a && /^[a-f0-9]{64}$/.test(a.digest) && Number.isFinite(Date.parse(a.at)) && Date.parse(a.expiresAt) > Date.parse(a.at) && Date.parse(a.expiresAt) - Date.parse(a.at) <= 30 * 864e5));
+    valid(Boolean(p.measured && Number.isSafeInteger(p.maxReloadMs) && p.maxReloadMs >= 0 && activation?.nodeProtocol && activation.switchUrl && (activation.switchSecretEnv || activation.lifecycleSecretEnv) && /^\/node\/v1\/lifecycle\/[\w-]+$/.test(new URL(activation.switchUrl).pathname)));
+  }
+}
+function wait(message) {
+  throw new AppError(409, "RESIDENCY_WAIT", message);
+}
+function recent(date2, now2, age) {
+  const span = now2 - Date.parse(date2 ?? "");
+  return span >= 0 && span <= age;
+}
+async function residencyFence(provider, config2, telemetry, signal) {
+  const policy = provider.residency;
+  if (!policy) return void 0;
+  const now2 = Date.now(), spec = provider.activation, audit = policy.admissionAudit, measurement = policy.measured;
+  if (policy.mode !== "guarded" || !spec?.nodeProtocol || !audit || !measurement || !recent(audit.at, now2, 30 * 864e5) || Date.parse(audit.expiresAt) <= now2)
+    wait("Residenza in osservazione. Per un cambio automatico occorre un dominio di ammissione verificato.");
+  const groups = residencyGroups(provider, config2);
+  if (!recent(measurement.at, now2, 7 * 864e5) || measurement.reloadMs > policy.maxReloadMs) wait("Caricamento privo di una misura recente entro il budget.");
+  const fence = await observeResidencyFence(spec, groups, signal);
+  const reclaim = /* @__PURE__ */ new Map();
+  for (const other of config2.providers) {
+    if (other.id === provider.id || !residencyGroups(other, config2).some((id2) => groups.includes(id2))) continue;
+    const peer = other.residency, source = other.activation;
+    if (!peer || !source || !source.nodeProtocol || !source.switchUrl || new URL(source.switchUrl).origin !== new URL(spec.switchUrl).origin || peer.admissionAudit?.digest !== audit.digest || peer.mode !== "guarded" || !recent(peer.admissionAudit.at, now2, 30 * 864e5) || Date.parse(peer.admissionAudit.expiresAt) <= now2 || !peer.evictable || peer.priority >= policy.priority || !peer.measured || !recent(peer.measured.at, now2, 7 * 864e5) || peer.measured.reloadMs > policy.maxReloadMs)
+      wait("Il cambio potrebbe rimuovere un servizio protetto o privo di misure attendibili.");
+    if (await isEngineReady(source, signal)) for (const id2 of groups) {
+      const floor = peer.measured.byGroupMiB[id2]?.reclaimFloor ?? 0;
+      reclaim.set(id2, Math.max(reclaim.get(id2) ?? 0, floor));
+    }
+  }
+  for (const id2 of groups) {
+    const group = config2.resourceGroups.find((g) => g.id === id2);
+    if (group?.nodeIds.length !== 1) wait("Serve una misura di memoria distinta per ciascun gruppo fisico.");
+    const host = config2.nodes.find((n) => n.id === group.nodeIds[0]), sample = telemetry.get(group.nodeIds[0]);
+    if (!host || !sample || sample.status !== "online" || sample.quality !== "measured" || !["cuda", "strix"].includes(host.kind)) wait("Telemetria fisica non disponibile.");
+    const [total, used] = host.kind === "cuda" ? ["gpuMemoryTotalBytes", "gpuMemoryUsedBytes"] : ["ramTotalBytes", "ramUsedBytes"];
+    if (![total, used].every((k) => recent(sample.metricObservedAt?.[k] ?? sample.observedAt, now2, 3e4) && Number.isSafeInteger(sample[k]) && sample[k] >= 0) || sample[total] < sample[used])
+      wait("Telemetria della memoria scaduta o incompleta.");
+    if ((sample[total] - sample[used]) / 1048576 + (reclaim.get(id2) ?? 0) < measurement.byGroupMiB[id2].peak) wait("Memoria recuperabile insufficiente per il picco misurato.");
+  }
+  if (Date.parse(audit.expiresAt) <= Date.now()) wait("Attestazione del dominio scaduta durante la verifica.");
+  return fence;
 }
 
 // src/scheduler.ts
@@ -2697,6 +3054,7 @@ function loadConfig(file) {
   }
   for (const p of cfg.providers) {
     if (p.loadProbe) validateLoadProbe(p.loadProbe);
+    if (p.residency) validateResidency(p, cfg);
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
@@ -2753,136 +3111,9 @@ function routeResources(model, config2) {
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 
-// src/adapters/lifecycle.ts
-import { setTimeout as delay } from "node:timers/promises";
-import { randomUUID as randomUUID2 } from "node:crypto";
-function url(value2) {
-  let parsed;
-  try {
-    parsed = new URL(value2);
-  } catch {
-    throw new AdapterError("Invalid engine endpoint.");
-  }
-  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || parsed.search) throw new AdapterError("Engine endpoint must be HTTP(S) without embedded credentials or query parameters.");
-  return parsed;
-}
-function expected(spec) {
-  const ids = typeof spec.expectedModel === "string" ? [spec.expectedModel] : spec.expectedModel;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 32 || ids.some((id2) => typeof id2 !== "string" || !id2.trim() || id2.length > 1e3)) throw new AdapterError("Readiness requires explicit expected engine model identifiers.");
-  return ids;
-}
-function timeout(spec) {
-  const n = spec.timeoutMs ?? 5 * 6e4;
-  if (!Number.isSafeInteger(n) || n < 100 || n > 60 * 6e4) throw new AdapterError("Invalid engine readiness timeout.");
-  return n;
-}
-function auth(secret) {
-  return secret ? { authorization: `Bearer ${secret}` } : {};
-}
-function configuredSecret(secret, environment) {
-  if (!environment) return secret;
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
-  return process.env[environment];
-}
-function switchCredential(spec) {
-  return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
-}
-async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) {
-  const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AdapterError("The node control protocol could not be verified.", response.status);
-  }
-  const state = record(await readJSON(response, signal, 65536));
-  if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
-  return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
-}
-async function isEngineReady(spec, signal) {
-  const target = url(spec.modelsUrl), ids = expected(spec);
-  const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
-  try {
-    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return false;
-    }
-    const payload = record(await readJSON(response, attempt, 1024 * 1024));
-    const models = Array.isArray(payload.data) ? payload.data : [];
-    return models.some((item) => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    if (attempt.aborted) return false;
-    const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return false;
-    throw error;
-  }
-}
-async function waitEngineReady(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  const pollMs = spec.pollMs ?? 1e3;
-  if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
-  try {
-    onStatus("loading");
-    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
-    onStatus("ready");
-  } catch (error) {
-    signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("The expected engine model did not become ready before the deadline.");
-    throw error;
-  }
-}
-async function ensureHttpEngine(spec, signal, onStatus = () => {
-}) {
-  url(spec.modelsUrl);
-  expected(spec);
-  const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
-  const serialized = JSON.stringify(spec.body ?? {});
-  if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
-  try {
-    onStatus("checking");
-    if (await isEngineReady(spec, scoped)) {
-      onStatus("ready");
-      return;
-    }
-    if (switchUrl) {
-      onStatus("switching");
-      const secret = switchCredential(spec);
-      const headers2 = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
-      const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
-      }
-      if (response.status !== 204) {
-        const result2 = record(await readJSON(response, scoped, 1024 * 1024));
-        if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
-        if (spec.nodeProtocol) {
-          const receipt = record(result2.job);
-          if (result2.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
-        }
-      } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
-    }
-    await waitEngineReady(spec, scoped, onStatus);
-  } catch (error) {
-    signal.throwIfAborted();
-    if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
-    throw error;
-  }
-}
-function lifecycleSecret(name) {
-  if (!name) return;
-  const value2 = process.env[name];
-  if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
-  return value2;
-}
+// src/execution/code-intelligence.ts
+var inSource = import.meta.url.endsWith(".ts");
+var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
 
 // src/execution/remote.ts
 import { spawn as spawn2 } from "node:child_process";
@@ -3072,10 +3303,10 @@ var LifecycleJournal = class {
     const at = now();
     return this.store.put("lifecycle-operation", { ...input, resources: [...input.resources], id: "life_" + randomUUID4().replaceAll("-", ""), instanceId: this.instanceId, state: "running", createdAt: at, updatedAt: at });
   }
-  complete(id2) {
+  complete(id2, state = "completed") {
     const current = this.store.require("lifecycle-operation", id2);
     if (current.instanceId !== this.instanceId || current.state !== "running") throw new AppError(409, "LIFECYCLE_FENCED", "La commutazione non appartiene pi\xF9 all\u2019esecutore corrente.");
-    this.store.put("lifecycle-operation", { ...current, state: "completed", updatedAt: now() });
+    this.store.put("lifecycle-operation", { ...current, state, updatedAt: now() });
   }
   uncertain(id2) {
     const current = this.store.require("lifecycle-operation", id2);
@@ -3094,6 +3325,58 @@ var LifecycleJournal = class {
 
 // src/routing.ts
 import { setTimeout as delay2 } from "node:timers/promises";
+
+// src/quota-lease.ts
+function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal) {
+  const credits = catalog.credits;
+  const id2 = credits.reserve(selected, selected.quota, actorId, routeId, estimate);
+  let pending = id2;
+  let released = false;
+  const invoke = async (tokens, dispatch) => {
+    signal.throwIfAborted();
+    if (released) throw new AppError(409, "CREDIT_STATE", "La prenotazione della rotta \xE8 scaduta.");
+    const actor = catalog.store.require("user", actorId);
+    if (actor.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 inviare richieste.");
+    const { account, route } = catalog.resolve(actor, routeId);
+    const quota = catalog.effectiveQuota(account);
+    if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
+    if (routeQuotaSignal({ ...account, quota }, route).blocked) throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
+    pending ??= credits.reserve(account, quota, actorId, routeId, tokens);
+    const attempt = pending;
+    const order = credits.send(attempt, account, quota, tokens);
+    pending = void 0;
+    const record3 = (observation) => catalog.recordQuota(account, observation, order, attempt);
+    let result2;
+    try {
+      result2 = await dispatch((observation) => catalog.store.transaction(() => record3(observation)));
+    } catch (error) {
+      const failure = error;
+      const observed = failure?.status === 429 ? { ...failure.quota, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
+      catalog.store.transaction(() => {
+        credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
+        if (observed) record3(observed);
+      });
+      throw error;
+    }
+    catalog.store.transaction(() => {
+      const usage2 = result2.usage;
+      credits.settle(attempt, false, usage2 ? usage2.inputTokens + usage2.outputTokens : result2.inputTokens);
+      if (result2.quota) record3(result2.quota);
+      catalog.succeeded(account);
+    });
+    return result2;
+  };
+  return {
+    id: id2,
+    invoke,
+    release() {
+      released = true;
+      if (pending) credits.cancel(pending);
+    }
+  };
+}
+
+// src/routing.ts
 function compatibleModelProfile(original, candidate) {
   if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
   return candidate.mayaAbliteration?.baseModel !== original.model;
@@ -3107,6 +3390,7 @@ var RouteRouter = class {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
+    route = this.catalog.withObservedCapabilities(route);
     const hardware = routeResources({
       ...route,
       nodeIds: [.../* @__PURE__ */ new Set([...route.nodeIds, ...provider.nodeIds])],
@@ -3125,9 +3409,12 @@ var RouteRouter = class {
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
+    candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
     if (routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
+    const blocked = this.catalog.credits.denied(candidate.credit, options.creditTokens ?? 1);
+    if (blocked) return deny("QUOTA", blocked, "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
@@ -3139,9 +3426,9 @@ var RouteRouter = class {
       return deny("QUALITY_TIER", "Livello richiesto non attestato dalla configurazione corrente del modello.");
     const required = new Set(options.requiredCapabilities ?? []);
     if (options.purpose === "embedding") required.add("embedding");
-    else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
+    else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === "unknown"))) required.add("chat");
     if (options.purpose === "coder" && !native) required.add("tools");
-    if ([...required].some((capability) => !route.capabilities.includes(capability))) return deny("CAPABILITY", "Capacit\xE0 necessarie non dichiarate per questo modello.");
+    if ([...required].some((capability) => !(route.effectiveCapabilities ?? route.capabilities).includes(capability))) return deny("CAPABILITY", "Capacit\xE0 necessarie non dichiarate per questo modello.");
     if (options.minimumContextTokens !== void 0 && (route.contextWindow ?? 16384) < options.minimumContextTokens)
       return deny("CONTEXT", "Finestra di contesto insufficiente per questa richiesta.");
     try {
@@ -3210,6 +3497,7 @@ var RouteRouter = class {
     const { route, account, groups, unavailable } = candidate;
     const inspection = this.catalog.scheduler.inspect(groups);
     const base = {
+      ...candidate.credit?.length ? { credit: candidate.credit } : {},
       routeId: route.id,
       status: "unknown",
       activeCount: inspection.activeCount,
@@ -3241,7 +3529,7 @@ var RouteRouter = class {
       status: "busy",
       reason: inspection.busyResourceIds.length ? "Risorse o concorrenza account occupate da richieste in corso." : "Richieste precedenti in attesa sulle stesse risorse."
     };
-    if (!route.capabilities.length && (!route.capabilitySource || route.capabilitySource === "unknown")) return { ...base, reason: "Capacit\xE0 del modello non dichiarate dal provider; la chat pu\xF2 essere provata senza dichiararle verificate." };
+    if (!(route.effectiveCapabilities ?? route.capabilities).length && (!route.capabilitySource || route.capabilitySource === "unknown")) return { ...base, reason: "Capacit\xE0 del modello non dichiarate dal provider; la chat pu\xF2 essere provata senza dichiararle verificate." };
     if (account.status === "ready") return { ...base, status: "available", reason: "Capacit\xE0 del coordinator disponibile. La risposta del provider viene verificata all\u2019invio." };
     return base;
   }
@@ -3265,6 +3553,7 @@ var RouteRouter = class {
     const started = Date.now();
     const family = request.accountSelection === "same-model";
     if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
+    const automaticSwitch = request.automaticSwitch ?? (strategy === "auto" && !family);
     const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
     const options = { ...request, nativeAllowed: request.nativeAllowed ?? false };
     let lastFailure;
@@ -3291,11 +3580,26 @@ var RouteRouter = class {
         signal.throwIfAborted();
         candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options, true));
       }
+      if (automaticSwitch) {
+        const managed = new Map(this.catalog.config.providers.filter((p) => p.residency && p.activation).map((p) => [p.id, p]));
+        const selected = new Set(candidates.filter((c) => !c.unavailable && managed.has(c.provider.id)).map((c) => c.provider.id));
+        if (selected.size) await Promise.all([...selected].map(async (id2) => {
+          const p = managed.get(id2);
+          try {
+            if (!await isEngineReady(p.activation, signal)) await residencyFence(p, this.catalog.config, this.catalog.telemetry, signal);
+          } catch (error) {
+            signal.throwIfAborted();
+            const reason = error instanceof AppError ? error.message : "Ammissione del nodo o misura di residenza non disponibile.";
+            for (const candidate of candidates) if (!candidate.unavailable && candidate.provider.id === id2)
+              candidate.unavailable = { code: "RESIDENCY_WAIT", status: "busy", reason };
+          }
+        }));
+      }
       let eligible = candidates.filter((candidate) => !candidate.unavailable);
       if (!eligible.length) {
         const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-        if (request.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
-          const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY"].includes(candidate.unavailable?.code ?? ""));
+        if (request.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
+          const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
           try {
             request.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
@@ -3311,7 +3615,7 @@ var RouteRouter = class {
           }
           if (Date.now() - started < maxWaitMs) continue;
         }
-        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
       if (family) {
@@ -3352,7 +3656,7 @@ var RouteRouter = class {
         for (const [index, entry] of eligible.entries()) {
           const quota = routeQuotaSignal(entry.account, entry.route, at);
           if (quota.source !== "observed") continue;
-          const budget = quota.remaining;
+          const budget = spendableQuota(quota, entry.credit);
           if (budget === void 0 || !Number.isFinite(budget)) continue;
           const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
           const items = equivalent.get(group) ?? [];
@@ -3392,13 +3696,18 @@ var RouteRouter = class {
         const resolved = this.catalog.resolve(user, lease.choiceId);
         const switched = lease.choiceId !== request.preferredRouteId;
         const estimate = eligible.find((item) => item.route.id === lease.choiceId)?.estimate;
+        const credit = reserveQuotaAttempt(this.catalog, user.id, candidate.account, current.id, request.creditTokens ?? 1, signal);
         let released = false;
         return {
+          automaticSwitch,
+          creditAttemptId: credit.id,
+          invoke: credit.invoke,
           ...resolved,
           release: () => {
             if (released) return;
             released = true;
             try {
+              credit.release();
               this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map((provider) => provider.id));
             } finally {
               lease.release();
@@ -4475,7 +4784,7 @@ async function embed(request) {
   if (!Number.isInteger(limit) || limit < 32 || limit > 4096) throw new AdapterError("Invalid embedding input character limit.");
   if (request.texts.every((text2) => text2.length <= limit)) return embedBatch(request, request.texts, signal);
   const vectors = [];
-  let model, dimensions = 0, inputTokens = 0;
+  let model, dimensions2 = 0, inputTokens = 0;
   let batch = [];
   for (const part of embeddingParts(request.texts, limit)) {
     batch.push(part);
@@ -4486,12 +4795,12 @@ async function embed(request) {
   }
   if (batch.length) await consume(batch);
   if (vectors.some((vector) => vector.some((value2) => !Number.isFinite(value2)))) throw new AdapterError("Embedding pooling produced a non-finite value.");
-  return { model: model ?? request.model, dimensions, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { model: model ?? request.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
   async function consume(parts) {
     const result2 = await embedBatch(request, parts.map((part) => part.text), signal);
-    if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
+    if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions2)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
     model = result2.model;
-    dimensions = result2.dimensions;
+    dimensions2 = result2.dimensions;
     inputTokens = inputTokens === void 0 || result2.inputTokens === void 0 ? void 0 : inputTokens + result2.inputTokens;
     for (const [index, part] of parts.entries()) {
       const vector = result2.vectors[index];
@@ -4517,8 +4826,12 @@ function* embeddingParts(texts, limit) {
   }
 }
 async function embedBatch(request, texts, signal) {
+  const send = () => embeddingResponse(request, texts, signal);
+  return request.invokeBatch ? request.invokeBatch(Math.ceil(Buffer.byteLength(JSON.stringify(texts)) / 3), send) : send();
+}
+async function embeddingResponse(request, texts, signal) {
   const ollama = request.connection.kind === "ollama";
-  const { data } = await checkedJSON(
+  const { data, quota } = await checkedJSON(
     request.connection,
     ollama ? "/api/embed" : "/embeddings",
     request.secret,
@@ -4533,11 +4846,11 @@ async function embedBatch(request, texts, signal) {
     if (rows.length !== texts.length || rows.some((row) => integer2(row.index) === void 0) || new Set(rows.map((row) => row.index)).size !== rows.length || rows.some((row) => Number(row.index) >= rows.length)) throw new AdapterError("Embedding response has invalid input indices.");
     vectors = rows.sort((a, b) => Number(a.index) - Number(b.index)).map((row) => row.embedding);
   }
-  const dimensions = Array.isArray(vectors[0]) ? vectors[0].length : 0;
-  if (vectors.length !== texts.length || dimensions < 1 || dimensions > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
+  const dimensions2 = Array.isArray(vectors[0]) ? vectors[0].length : 0;
+  if (vectors.length !== texts.length || dimensions2 < 1 || dimensions2 > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions2 || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
   const usage2 = record(raw.usage);
   const inputTokens = integer2(ollama ? raw.prompt_eval_count : usage2.prompt_tokens ?? usage2.total_tokens);
-  return { model: cleanLabel(raw.model, request.model), dimensions, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { ...quota.state !== "unknown" ? { quota } : {}, model: cleanLabel(raw.model, request.model), dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
 }
 
 // src/adapters/native.ts
@@ -5586,8 +5899,167 @@ function bindAntigravityProfile(connection, location) {
   };
 }
 
+// src/quota-credit.ts
+var dimensions = [
+  ["remainingRequests", "requestResetAt", "richieste"],
+  ["remainingTokens", "tokenResetAt", "token"],
+  ["remainingProjectTokens", "projectTokenResetAt", "token del progetto"]
+];
+function domain(account) {
+  return JSON.stringify(account.quotaDomain ? ["domain", account.ownerId, account.quotaDomain.toLowerCase().normalize("NFC")] : ["account", account.id]);
+}
+function validAmount(value2) {
+  return typeof value2 === "number" && Number.isSafeInteger(value2) && value2 >= 0;
+}
+function demandTokens(value2) {
+  if (!validAmount(value2)) throw new AppError(400, "CREDIT_ESTIMATE", "Stima di token non valida.");
+  return Math.max(1, value2);
+}
+var QuotaCredits = class {
+  store;
+  db;
+  constructor(store) {
+    this.store = store;
+    this.db = store.db;
+    this.db.exec(`
+          CREATE TABLE IF NOT EXISTS quota_credit_clock(singleton INTEGER PRIMARY KEY CHECK(singleton=1),seq INTEGER NOT NULL);
+          INSERT OR IGNORE INTO quota_credit_clock VALUES(1,0);
+          CREATE TABLE IF NOT EXISTS quota_credit_attempts(
+            id TEXT PRIMARY KEY,domain TEXT NOT NULL,account TEXT NOT NULL,actor TEXT NOT NULL,route TEXT NOT NULL,
+            phase TEXT NOT NULL,estimated_tokens INTEGER NOT NULL,actual_tokens INTEGER,
+            reserved_ms INTEGER NOT NULL,sent_order INTEGER,ended_order INTEGER,ended_ms INTEGER);
+          CREATE INDEX IF NOT EXISTS quota_credit_attempt_domain ON quota_credit_attempts(domain,phase,ended_order);
+          CREATE TABLE IF NOT EXISTS quota_credit_windows(domain TEXT NOT NULL,dimension TEXT NOT NULL,
+            balance INTEGER NOT NULL,observed INTEGER NOT NULL,resets INTEGER,after_ms INTEGER NOT NULL,
+            cutoff INTEGER NOT NULL,covered TEXT,PRIMARY KEY(domain,dimension));`);
+  }
+  tick() {
+    return Number(this.db.prepare("UPDATE quota_credit_clock SET seq=seq+1 WHERE singleton=1 RETURNING seq").get().seq);
+  }
+  /** Capture the outbound request order before issuing a provider catalog/quota probe. */
+  sampling() {
+    return this.tick();
+  }
+  recover() {
+    this.store.transaction(() => {
+      const order = this.tick(), time = Date.now();
+      this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled', ended_order=?,ended_ms=? WHERE phase='reserved'").run(order, time);
+      this.db.prepare("UPDATE quota_credit_attempts SET phase='uncertain', ended_order=?,ended_ms=? WHERE phase='sent'").run(order, time);
+    });
+  }
+  windows(key, at) {
+    return this.db.prepare("SELECT dimension,balance,observed,resets,after_ms,cutoff,covered FROM quota_credit_windows WHERE domain=? AND (resets IS NULL OR resets>?)").all(key, at);
+  }
+  counters(key, windows, exclude = "") {
+    const sum = this.db.prepare(`SELECT COUNT(*) AS requests, COALESCE(SUM(COALESCE(actual_tokens,estimated_tokens)),0) AS tokens,
+            COUNT(*) FILTER(WHERE phase='reserved') AS reserved_requests,
+            COALESCE(SUM(estimated_tokens) FILTER(WHERE phase='reserved'),0) AS reserved_tokens
+            FROM (
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase IN ('reserved','sent')
+                UNION ALL
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase='uncertain' AND ended_ms>=:since
+                UNION ALL
+                SELECT id,phase,actual_tokens,estimated_tokens FROM quota_credit_attempts
+                WHERE domain=:domain AND phase='finished' AND ended_order>:cutoff AND ended_ms>=:since
+            ) WHERE id!=:excluded AND id!=:covered`);
+    return windows.map((w) => {
+      const consumption = sum.get({ domain: key, since: w.after_ms, cutoff: w.cutoff, covered: w.covered ?? "", excluded: exclude });
+      const committed = Number(w.dimension === "remainingRequests" ? consumption.requests : consumption.tokens);
+      const reserved = Number(w.dimension === "remainingRequests" ? consumption.reserved_requests : consumption.reserved_tokens);
+      return {
+        dimension: w.dimension,
+        observed: w.balance,
+        reserved,
+        committed,
+        available: Math.max(0, w.balance - committed),
+        observedAt: new Date(w.observed).toISOString(),
+        ...w.resets === null ? {} : { resetAt: new Date(w.resets).toISOString() }
+      };
+    });
+  }
+  rows(account, quota, at) {
+    const key = domain(account), rows = this.windows(key, at);
+    const time = Date.parse(quota?.observedAt ?? "");
+    if (!quota || !Number.isFinite(time) || time > at + 1e3) return rows;
+    for (const [dimension, reset] of dimensions) {
+      const amount = quota[dimension], raw = quota[reset] ?? quota.resetAt;
+      const expires = raw ? Date.parse(raw) : null;
+      if (!validAmount(amount) || rows.some((w) => w.dimension === dimension) || expires !== null && (!Number.isFinite(expires) || expires <= at) || expires === null && at - time > 3e5) continue;
+      const existing = this.db.prepare("SELECT 1 FROM quota_credit_windows WHERE domain=? AND dimension=?").get(key, dimension);
+      if (!existing) rows.push({ dimension, balance: amount, observed: time, resets: expires, after_ms: 0, cutoff: 0, covered: null });
+    }
+    return rows;
+  }
+  inspect(account, quota) {
+    return this.counters(domain(account), this.rows(account, quota, Date.now()));
+  }
+  denied(counters2, tokens) {
+    const insufficient = counters2.find((counter) => counter.available < (counter.dimension === "remainingRequests" ? 1 : demandTokens(tokens)));
+    return insufficient && "Credito insufficiente dopo le prenotazioni del coordinator (" + dimensions.find(([k]) => k === insufficient.dimension)[2] + "). Attendi il ripristino della quota o scegli un account autorizzato.";
+  }
+  check(account, quota, tokens, exclude = "") {
+    const key = domain(account), rows = this.rows(account, quota, Date.now());
+    for (const w of rows) this.db.prepare("INSERT OR IGNORE INTO quota_credit_windows VALUES (?,?,?,?,?,?,?,?)").run(key, w.dimension, w.balance, w.observed, w.resets, w.after_ms, w.cutoff, w.covered);
+    const message = this.denied(this.counters(key, rows, exclude), tokens);
+    if (message) throw new AppError(429, "QUOTA", message);
+  }
+  reserve(account, quota, actor, route, tokens) {
+    return this.store.transaction(() => {
+      tokens = demandTokens(tokens);
+      this.check(account, quota, tokens);
+      const key = id("credit");
+      this.db.prepare("INSERT INTO quota_credit_attempts(id,domain,account,actor,route,phase,estimated_tokens,reserved_ms) VALUES (?,?,?,?,?,'reserved',?,?)").run(key, domain(account), account.id, actor, route, tokens, Date.now());
+      return key;
+    });
+  }
+  send(key, account, quota, tokens) {
+    return this.store.transaction(() => {
+      tokens = demandTokens(tokens);
+      this.check(account, quota, tokens, key);
+      const order = this.tick();
+      const row = this.db.prepare("UPDATE quota_credit_attempts SET phase='sent',estimated_tokens=?,sent_order=? WHERE id=? AND domain=? AND phase='reserved'").run(tokens, order, key, domain(account));
+      if (row.changes !== 1) throw new AppError(409, "CREDIT_STATE", "La prenotazione \xE8 scaduta o il dominio quota \xE8 cambiato. Ripeti la selezione.");
+      return order;
+    });
+  }
+  cancel(key) {
+    this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=? WHERE id=? AND phase='reserved'").run(Date.now(), key);
+  }
+  settle(key, uncertain, actual) {
+    this.db.prepare("UPDATE quota_credit_attempts SET phase=?,actual_tokens=?,ended_order=?,ended_ms=? WHERE id=? AND phase='sent'").run(uncertain ? "uncertain" : "finished", validAmount(actual) ? actual : null, this.tick(), Date.now(), key);
+  }
+  receipt(attemptId, actorId) {
+    return this.db.prepare(`SELECT id,account AS accountId,route AS routeId,phase,
+            estimated_tokens AS estimatedTokens,actual_tokens AS actualTokens,reserved_ms AS reservedAtMs,
+            ended_ms AS endedAtMs FROM quota_credit_attempts WHERE id=? AND actor=?`).get(attemptId, actorId);
+  }
+  /** Caller commits each counter independently. Missing dimensions never erase a balance. */
+  observe(account, observation, order, attempt) {
+    const accepted = /* @__PURE__ */ new Set();
+    const at = Date.now(), stamp = Date.parse(observation.observedAt);
+    if (!Number.isFinite(stamp) || stamp > at + 1e3 || observation.state === "unknown") return accepted;
+    const key = domain(account);
+    for (const [dimension, reset] of dimensions) {
+      const value2 = observation[dimension];
+      if (!validAmount(value2)) continue;
+      const row = this.db.prepare("SELECT * FROM quota_credit_windows WHERE domain=? AND dimension=?").get(key, dimension);
+      if (row && (row.cutoff > order || row.observed > stamp)) continue;
+      const explicitReset = observation[reset] ? Date.parse(observation[reset]) : null;
+      const priorReset = row?.resets ?? null;
+      const resets = explicitReset !== null && Number.isFinite(explicitReset) ? explicitReset : priorReset !== null && priorReset > at ? priorReset : null;
+      const after = priorReset !== null && stamp >= priorReset ? priorReset : row?.after_ms ?? 0;
+      this.db.prepare("INSERT OR REPLACE INTO quota_credit_windows(domain,dimension,balance,observed,resets,after_ms,cutoff,covered) VALUES (?,?,?,?,?,?,?,?)").run(key, dimension, value2, stamp, resets, after, order, attempt ?? null);
+      accepted.add(dimension);
+    }
+    return accepted;
+  }
+};
+
 // src/catalog.ts
 var Catalog = class {
+  credits;
   store;
   config;
   scheduler;
@@ -5601,6 +6073,7 @@ var Catalog = class {
   inspectingAccounts = /* @__PURE__ */ new Set();
   constructor(store, config2, scheduler) {
     this.store = store;
+    this.credits = new QuotaCredits(store);
     this.config = config2;
     this.scheduler = scheduler;
     for (const node of config2.nodes.filter((n) => n.telemetry)) {
@@ -5663,7 +6136,7 @@ var Catalog = class {
     }
     for (const seed of this.config.providers) {
       const previous = this.store.get("provider", seed.id);
-      const { models, secretEnv, sharedAccount, activation, loadProbe, maxEmbeddingChars, ...rest } = seed;
+      const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
       this.store.put("provider", p);
       const native = p.kind === "codex" || p.kind === "antigravity";
@@ -5715,9 +6188,14 @@ var Catalog = class {
     const route = this.models(user).find((m) => m.providerId === providerId && m.enabled && m.capabilities.includes("embedding"));
     return route ? { embedding: route.id } : {};
   }
+  withObservedCapabilities(route) {
+    const { effectiveCapabilities: _, ...declared } = route;
+    const effective = new ConnectionHealth(this).effectiveCapabilities(declared);
+    return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
+  }
   models(user) {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
-    return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m);
+    return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
@@ -5732,7 +6210,7 @@ var Catalog = class {
     } else if (configured?.models?.some((m) => m.mayaAbliteration?.baseModel === route.model)) {
       connection.maya = { baseModel: route.model, ablate: false };
     }
-    return { route, provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
+    return { route: this.withObservedCapabilities(route), provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
@@ -5762,20 +6240,23 @@ var Catalog = class {
     });
     return a;
   }
-  quota(account, observation) {
+  quota(account, observation, order = this.credits.sampling()) {
+    this.store.transaction(() => this.recordQuota(account, observation, order));
+  }
+  recordQuota(account, observation, order, attempt) {
+    const accepted = this.credits.observe(account, observation, order, attempt);
+    const numeric2 = ["remainingRequests", "remainingTokens", "remainingProjectTokens"];
+    if (observation.state === "known" && !observation.buckets?.length && numeric2.some((dimension) => observation[dimension] !== void 0) && !accepted.size) return;
     if (observation.state === "unknown")
       return;
     const at = Date.now(), observed = Date.parse(observation.observedAt);
     if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
     const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
     let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
-    for (const key of ["remainingRequests", "remainingTokens", "remainingProjectTokens"]) {
-      const value2 = observation[key];
-      if (value2 !== void 0 && Number.isSafeInteger(value2) && value2 >= 0) q[key] = value2;
-    }
-    for (const key of ["requestResetAt", "tokenResetAt", "projectTokenResetAt"]) {
-      const value2 = observation[key];
-      if (value2 && Number.isFinite(Date.parse(value2))) q[key] = new Date(value2).toISOString();
+    const resetFields = { remainingRequests: "requestResetAt", remainingTokens: "tokenResetAt", remainingProjectTokens: "projectTokenResetAt" };
+    for (const counter of this.credits.inspect(account, void 0)) {
+      q[counter.dimension] = counter.observed;
+      if (counter.resetAt) q[resetFields[counter.dimension]] = counter.resetAt;
     }
     const retry = observation.retryAfterMs;
     if (retry !== void 0 && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 864e5)
@@ -5850,6 +6331,7 @@ var Catalog = class {
   }
   async discoverAccount(account, provider, connection, signal) {
     const accountId = account.id;
+    const sampleOrder = this.credits.sampling();
     const seed = this.config.providers.find((p) => p.id === provider.id);
     let discovered;
     try {
@@ -5860,7 +6342,7 @@ var Catalog = class {
       const details = error;
       const limited = details?.status === 429 || details?.quota?.state === "limited";
       if (limited) {
-        this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" });
+        this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" }, sampleOrder);
         throw new AppError(429, "QUOTA", "Limite quota raggiunto sul provider.");
       }
       if (details?.status === 401 || details?.status === 403) {
@@ -5920,7 +6402,7 @@ var Catalog = class {
     }
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
-    this.quota(account, result2.quota);
+    this.quota(account, result2.quota, sampleOrder);
     const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
     const reservedNames = /* @__PURE__ */ new Set([...profiles.map((m) => m.model), ...providerRoutes.filter((m) => m.mayaAbliteration).map((m) => m.model)]);
     result2.models = result2.models.filter((m) => !reservedNames.has(m.id)).flatMap((base) => [
@@ -5979,12 +6461,11 @@ var Catalog = class {
   }
   embedder(user, routeId) {
     return async (texts, signal) => {
-      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", priority: "background", maxWaitMs: 5e3, signal });
+      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", automaticSwitch: true, priority: "background", maxWaitMs: 5e3, signal });
       try {
-        await this.activate(lease.provider.id, signal, void 0, { userId: user.id });
+        await this.activate(lease.provider.id, signal, void 0, { userId: user.id, automaticSwitch: lease.automaticSwitch });
         const maxEmbeddingChars = this.config.providers.find((provider) => provider.id === lease.provider.id)?.maxEmbeddingChars;
-        const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars });
-        this.succeeded(lease.account);
+        const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars, invokeBatch: lease.invoke });
         return result2.vectors;
       } finally {
         lease.release();
@@ -5993,7 +6474,8 @@ var Catalog = class {
   }
   async activate(providerId, signal, onStatus = () => {
   }, actor, lifecycleSignal) {
-    const spec = this.config.providers.find((p) => p.id === providerId)?.activation;
+    const configured = this.config.providers.find((p) => p.id === providerId);
+    const spec = configured?.activation;
     if (!spec)
       return;
     const provider = this.store.require("provider", providerId);
@@ -6001,11 +6483,12 @@ var Catalog = class {
     journal.assertAvailable(resources);
     if (await isEngineReady(spec, signal))
       return;
+    const residency = actor?.automaticSwitch && configured?.residency ? await residencyFence(configured, this.config, this.telemetry, signal) : void 0;
     assert(spec.switchUrl || spec.targetId && spec.recipeId, 409, "ENGINE", "Motore non pronto e attivazione non configurata.");
     const target = spec.targetId ? this.config.targets.find((t) => t.id === spec.targetId) : void 0;
     if (!spec.switchUrl) assert(target, 409, "CONFIG", "Target attivazione non trovato.");
     signal.throwIfAborted();
-    const releaseFence = !spec.switchUrl && target ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
+    const releaseFence = target && spec.recipeId ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
     let operation;
     try {
       if (releaseFence) {
@@ -6013,8 +6496,14 @@ var Catalog = class {
       }
       operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
       const operationId = operation.id;
-      if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
-      else {
+      if (spec.switchUrl) {
+        const delegated = Boolean(target && spec.recipeId && spec.nodeProtocol);
+        const launch = delegated && lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
+        await ensureHttpEngine({ ...spec, residency, operationId: operation.id }, launch, (status2) => {
+          if (delegated && status2 === "switching") onStatus("Attivazione del modello configurato");
+          onStatus(status2);
+        });
+      } else {
         const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
         onStatus("Attivazione del modello configurato");
         const result2 = await execute({
@@ -6033,7 +6522,10 @@ var Catalog = class {
       }
       journal.complete(operation.id);
     } catch (error) {
-      if (operation) journal.uncertain(operation.id);
+      if (operation) {
+        if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id, "not_applied");
+        else journal.uncertain(operation.id);
+      }
       throw error;
     } finally {
       releaseFence?.();
@@ -6448,7 +6940,7 @@ async function main() {
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
   const directory = path14.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
-    process.stdout.write(`yed1z Control Room 1.0.0-rc.3
+    process.stdout.write(`yed1z Control Room 1.0.0-rc.4
 
 node dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]
 node dist/cli.mjs user-add --name cooper --role operator

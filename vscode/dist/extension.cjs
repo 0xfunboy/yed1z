@@ -110,6 +110,8 @@ function apiPath(raw) {
     const uniqueKeys = new Set(fields).size === fields.length;
     const params = url.searchParams;
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
+    const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
+    const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
     const history = (url.pathname === "/api/runs" || url.pathname === "/api/evidence") && uniqueKeys && fields.every((field) => {
       const value = params.get(field);
       if (field === "cursor") return /^[a-zA-Z0-9_-]+$/.test(value);
@@ -120,7 +122,8 @@ function apiPath(raw) {
       const value = params.get(field);
       return field === "limit" && /^\d{1,3}$/.test(value) && Number(value) > 0 && Number(value) <= 100 || field === "cursor" && /^[a-zA-Z0-9_-]{1,1600}$/.test(value);
     });
-    if (!eventCursor && !sourceHash && !history && !journey && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
+    const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields.length === 1 && fields[0] === "before" && /^[1-9]\d{0,14}$/.test(params.get("before") ?? "");
+    if (!chatIndex && !messagePage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
