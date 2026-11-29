@@ -1,0 +1,32 @@
+/** Shared, secret-free workbench contracts. Registered targets remain coordinator authority. */
+export interface WorkbenchServer {
+    id: string; label: string; ownerId?: string; memberIds: string[]; developerIds?: string[];
+    targetId?: string; kind: 'local' | 'ssh'; source: 'configured' | 'manual' | 'ssh-import';
+    sshAlias?: string; hostname?: string; username?: string; port?: number;
+    rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
+    version: number; canManage: boolean; canBrowse: boolean; canBind: boolean;
+    diagnostics: string[]; observation?: ServerAttestation;
+}
+export interface WorkbenchServersView { servers: WorkbenchServer[]; canManage: boolean; sshSource: 'coordinator'; }
+export interface ServerAttestation {
+    schema: 'yed1z.workspace.v1'; targetId: string; machineIdentity: string;
+    hostname: string; rootPath: string; path: string; relativePath: string;
+    checkedAt: string; directoryIdentity: string;
+}
+export interface WorkbenchDirectoryEntry { name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string; }
+export interface DirectoryListing {
+    serverId?: string; rootPath: string; path: string; parent?: string;
+    entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
+}
+export interface WorkspaceFile { path: string; content: string; sha256: string; bytes: number; }
+export interface SshAliasPreview {
+    alias: string; hostname?: string; username?: string; port?: number;
+    identityConfigured: boolean; proxyJump?: string; supported: boolean; diagnostics: string[];
+}
+export interface SshImportPreview { aliases: SshAliasPreview[]; diagnostics: string[]; }
+export interface WorkspaceEditorProposal { machineIdentity: string; path: string; }
+export interface WorkspaceBindingPreview {
+    id: string; projectId: string; serverId: string; targetId: string;
+    absolutePath: string; relativePath: string; machineIdentity: string;
+    editorMatch?: boolean; expiresAt: string; currentProjectUpdatedAt: string;
+}

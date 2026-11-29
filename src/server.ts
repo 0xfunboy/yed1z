@@ -35,6 +35,8 @@ import { body,hasJsonBody,json,sendHttpError } from './server/http.ts';
 import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
+import { workbenchRoutes } from './server/routes/workbench.ts';
+import { WorkbenchServers } from './workbench-servers.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -56,6 +58,7 @@ export class Application {
     catalog: Catalog;
     knowledge: Knowledge;
     connections: Connections;
+    workbench: WorkbenchServers;
     scheduler: Scheduler;
     orchestrator: Orchestrator;
     server: Server;
@@ -126,6 +129,7 @@ export class Application {
         lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);
         this.connections = new Connections(this.catalog);
+        this.workbench = new WorkbenchServers(this.store, this.config);
         this.orchestrator = new Orchestrator({
             store: this.store,
             config: this.config,
@@ -203,7 +207,7 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { serverExplorer:true, conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
@@ -512,6 +516,9 @@ export class Application {
 
         if (await teamRoutes({store:this.store, catalog:this.catalog, orchestrator:this.orchestrator,
             changed:(actor, projectId) => this.changed(actor, projectId)}, req, res, user, url)) return;
+
+        if (await workbenchRoutes({workbench:this.workbench,changed:(actor,projectId)=>this.changed(actor,projectId),
+            serializeWorkspaceEdit:action=>this.serializeWorkspaceEdit(action)},req,res,user,url)) return;
 
         if (method === 'POST' && segments.length === 4 && segments[1] === 'targets' && segments[3] === 'inspect-ssh') {
             assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'La verifica SSH richiede un operatore.');

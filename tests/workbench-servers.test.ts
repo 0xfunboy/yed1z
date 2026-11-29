@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, rename } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Store } from '../src/store.ts';
+import { defaultConfig } from '../src/config.ts';
+import type { Project, Run, User } from '../src/contracts.ts';
+import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation } from '../src/workbench-types.ts';
+import { WorkbenchServers } from '../src/workbench-servers.ts';
+import { workbenchRoutes } from '../src/server/routes/workbench.ts';
+import { sendHttpError } from '../src/server/http.ts';
+import { previewSshImport } from '../src/workbench-server-import.ts';
+import { machineFingerprint } from '../src/execution/workbench-fs.ts';
+import { id, now } from '../src/util.ts';
+
+async function fixture(t:test.TestContext) {
+    const directory=await mkdtemp(path.join(tmpdir(),'yed1z-workbench-')),root=path.join(directory,'home');await mkdir(root);
+    await mkdir(path.join(root,'repo'));await mkdir(path.join(root,'empty'));await mkdir(path.join(root,'.ssh'));await mkdir(path.join(root,'.local'));
+    await writeFile(path.join(root,'repo','main.ts'),'export const answer = 42;\n');await writeFile(path.join(root,'.ssh','config'),'secret');
+    await writeFile(path.join(root,'.bash_history'),'export TOKEN=secret');await symlink(path.join(root,'.ssh'),path.join(root,'innocent'));
+    const store=new Store(path.join(directory,'state'));
+    const config={...defaultConfig(),targets:[{id:'local',kind:'local' as const,nodeId:'one',workspaceRoot:root,commands:[]}],nodes:[]};
+    const workbench=new WorkbenchServers(store,config),admin=store.createUser('Admin','admin'),owner=store.createUser('Funboy','operator'),viewer=store.createUser('Cooper','viewer'),other=store.createUser('Other','operator');
+    const tokens=new Map([admin,owner,viewer,other].map(x=>[x.token,x.user]));let serial=Promise.resolve();
+    const context={workbench,changed:()=>{},serializeWorkspaceEdit:<T>(action:()=>Promise<T>)=>{const next=serial.then(action,action);serial=next.then(()=>{},()=>{});return next;}};
+    const server=createServer((req,res)=>{void(async()=>{try{const user=tokens.get(req.headers.authorization?.replace('Bearer ','')||'');if(!user){res.writeHead(401).end();return;}
+        if(!await workbenchRoutes(context,req,res,user,new URL(req.url!,'http://localhost')))res.writeHead(404).end();}catch(error){sendHttpError(res,error);}})();});
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
+    t.after(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve()));store.close();await rm(directory,{recursive:true,force:true});});
+    async function api<T=Record<string,unknown>>(token:string,route:string,method='GET',body?:unknown){const response=await fetch(base+route,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return{status:response.status,data:await response.json() as T};}
+    function project(user=owner.user):Project { const p:Project={id:id('prj'),ownerId:user.id,memberIds:[viewer.user.id],name:'Project',description:'',routes:{},verifyRecipeIds:[],createdAt:now(),updatedAt:now()};store.put('project',p);return p; }
+    async function grant(extra:Record<string,unknown>={}) {return api(admin.token,'/api/workbench/servers/configured%3Alocal','PATCH',{expectedVersion:1,ownerId:owner.user.id,...extra});}
+    return {directory,root,store,config,workbench,admin,owner,viewer,other,api,project,grant};
+}
+
+test('SSH import is metadata only, preserves first-match rules and never executes Include or ProxyCommand',()=>{
+    const result=previewSshImport('Host *\n User funboy\nHost production\n HostName 192.0.2.1\n User ignored\n IdentityFile ~/.ssh/private\n ProxyCommand touch /tmp/must-not-execute\n Include ~/.ssh/secret\nHost dev\n HostName dev.example\n Port 2222\nHost bad\n HostName $(touch /tmp/injected)');
+    assert.equal(result.aliases[0].username,'funboy');assert.equal(result.aliases[0].identityConfigured,true);assert.equal(result.aliases[0].supported,false);
+    assert.ok(result.aliases[0].diagnostics.some(x=>x.includes('proxycommand')));assert.ok(result.diagnostics.some(x=>x.includes('Include')));
+    assert.equal(result.aliases[1].port,2222);assert.equal(result.aliases[2].hostname,undefined);
+    assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('touch'));
+    assert.throws(()=>previewSshImport('-----BEGIN OPENSSH PRIVATE KEY-----'));
+});
+
+test('HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants',async t=>{
+    const f=await fixture(t),server='/api/workbench/servers/configured%3Alocal';
+    assert.equal((await f.api(f.owner.token,server+'/tree')).status,404);
+    assert.equal((await f.grant({memberIds:[f.viewer.user.id]})).status,200);
+    const listing=await f.api<DirectoryListing>(f.viewer.token,server+'/tree');assert.equal(listing.status,200);
+    assert.deepEqual(listing.data.entries.map(x=>x.name),['empty','repo']);assert.equal(listing.data.omitted,4);
+    for(const blocked of ['.ssh','.local','innocent','../state']) assert.notEqual((await f.api(f.owner.token,server+'/tree?path='+encodeURIComponent(path.join(f.root,blocked)))).status,200);
+    const file=await f.api<{content:string}>(f.owner.token,server+'/file?path='+encodeURIComponent(path.join(f.root,'repo','main.ts')));assert.equal(file.status,200);assert.equal(file.data.content,'export const answer = 42;\n');
+    assert.equal((await f.api(f.viewer.token,server+'/file?path='+encodeURIComponent(path.join(f.root,'.bash_history')))).status,403);
+    const project=f.project();project.targetId='local';project.workspace='repo';f.store.put('project',project);
+    const ownFiles=await f.api<DirectoryListing>(f.viewer.token,`/api/projects/${project.id}/files`);assert.equal(ownFiles.status,200);assert.equal(ownFiles.data.parent,undefined);
+    assert.equal((await f.api(f.other.token,`/api/projects/${project.id}/files`)).status,404);
+    assert.equal((await f.api(f.viewer.token,`/api/projects/${project.id}/file?path=../../state/master.key`)).status,403);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
+});
+
+test('durable server import repairs the same alias, uses optimistic edits and keeps read and developer sharing distinct',async t=>{
+    const f=await fixture(t),input={text:'Host dev\n HostName dev.example',aliases:['dev']};
+    const first=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input),second=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input);
+    assert.equal(first.data.servers.length,1);assert.equal(second.data.servers.length,1);assert.equal(first.data.servers[0].id,second.data.servers[0].id);
+    assert.equal(first.data.servers[0].state,'pending');assert.equal(new WorkbenchServers(f.store,f.config).list(f.owner.user).servers[0].id,first.data.servers[0].id);
+    await f.grant({memberIds:[f.other.user.id],developerIds:[f.owner.user.id]});
+    const project=f.project(f.other.user);
+    const preview=()=>f.api(f.other.token,`/api/projects/${project.id}/workspace/preview`,'POST',{serverId:'configured:local',path:path.join(f.root,'repo')});
+    assert.equal((await preview()).status,403);
+    assert.equal((await f.api(f.admin.token,'/api/workbench/servers/configured%3Alocal','PATCH',{expectedVersion:1,label:'stale'})).status,409);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/configured%3Alocal','PATCH',{expectedVersion:2,developerIds:[f.other.user.id]})).status,200);
+    assert.equal((await preview()).status,200);
+});
+
+test('binding attests physical machine and folder, rejects stale directory or editor, enforces overlap and revocation',async t=>{
+    const f=await fixture(t);await f.grant();const project=f.project(),route=`/api/projects/${project.id}/workspace`;
+    const proposed={serverId:'configured:local',path:path.join(f.root,'repo')};
+    const observed=await f.api<ServerAttestation>(f.owner.token,'/api/workbench/servers/configured%3Alocal/verify','POST',{path:proposed.path});assert.equal(observed.data.machineIdentity,await machineFingerprint());
+    assert.equal((await f.api(f.owner.token,route+'/preview','POST',{...proposed,editor:{machineIdentity:'wrong-machine',path:proposed.path}})).status,409);
+    const preview=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',{...proposed,editor:{machineIdentity:observed.data.machineIdentity,path:proposed.path}});assert.equal(preview.status,200);
+    await rename(proposed.path,proposed.path+'-old');await mkdir(proposed.path);
+    assert.equal((await f.api(f.owner.token,route+'/bind','POST',{previewId:preview.data.id})).status,409);
+    const fresh=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',proposed);
+    const bound=await f.api<Project>(f.owner.token,route+'/bind','POST',{previewId:fresh.data.id});assert.equal(bound.status,200);assert.equal(bound.data.workspace,'repo');assert.equal(bound.data.workspaceIsolation,'shared');
+    assert.equal((await f.api(f.owner.token,route+'/bind','POST',{previewId:fresh.data.id})).status,404);
+    const second=f.project(),overlap=await f.api<WorkspaceBindingPreview>(f.owner.token,`/api/projects/${second.id}/workspace/preview`,'POST',proposed);
+    assert.equal((await f.api(f.owner.token,`/api/projects/${second.id}/workspace/bind`,'POST',{previewId:overlap.data.id})).status,409);
+    const revoked=await f.api<WorkspaceBindingPreview>(f.owner.token,`/api/projects/${second.id}/workspace/preview`,'POST',{...proposed,path:path.join(f.root,'empty')});
+    f.store.put<User>('user',{...f.owner.user,role:'viewer'});
+    assert.equal((await f.api(f.owner.token,`/api/projects/${second.id}/workspace/bind`,'POST',{previewId:revoked.data.id})).status,403);
+});
+
+test('uncertain effects block a new binding but never prevent authorized inspection, including after reconstruction',async t=>{
+    const f=await fixture(t);await f.grant();const project=f.project();
+    f.store.put<Run>('run',{id:'run-uncertain',ownerId:f.owner.user.id,projectId:'old-project',status:'interrupted',operations:[{id:'operation',state:'uncertain',resource:{machineId:'local:'+ (await import('node:os')).hostname(),path:path.join(f.root,'repo')}}]} as Run);
+    const input={serverId:'configured:local',path:path.join(f.root,'repo')},route=`/api/projects/${project.id}/workspace`;
+    const preview=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',input);assert.equal(preview.status,200);
+    await assert.rejects(new WorkbenchServers(f.store,f.config).bind(f.owner.user,project.id,preview.data.id),{code:'RESOURCE_QUARANTINED'});
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/configured%3Alocal/tree?path='+encodeURIComponent(input.path))).status,200);
+    const disjoint=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',{...input,path:path.join(f.root,'empty')});
+    assert.equal((await f.api(f.owner.token,route+'/bind','POST',{previewId:disjoint.data.id})).status,200);
+    assert.equal(await readFile(path.join(f.root,'repo','main.ts'),'utf8'),'export const answer = 42;\n');
+});

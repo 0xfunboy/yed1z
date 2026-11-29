@@ -741,7 +741,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { serverExplorer?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];
@@ -796,3 +796,5 @@ export interface ConversationDeliveries {
 }
 
 export type { GitCheckout, GitProfile, GitSyncReceipt, WorkspaceGitState } from './git-contracts.ts';
+
+export type { WorkbenchServer, WorkbenchServersView, ServerAttestation, DirectoryListing, WorkspaceFile, WorkspaceEditorProposal, WorkspaceBindingPreview, SshImportPreview } from './workbench-types.ts';
