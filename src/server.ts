@@ -1,3 +1,6 @@
+import { verifyRuntime } from './runtime-identity.ts';
+import { archiveIndex, legacyChats, messagePage } from './chat-archive.ts';
+import { candidates, publishModule, releaseProfile } from './release-candidates.ts';
 import { developerCandidates, editProjectDevelopers, notifyProjectMembers, projectDevelopers, replaceProjectMembers } from './project-developers.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
 import { accountsForModel, personalConversationModel, personalProjectModels, validateModelSelection } from './model-accounts.ts';
@@ -42,7 +45,7 @@ import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { acquireWorkspace, execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
 
-const VERSION = '1.0.0-rc.3';
+const VERSION = '1.0.0-rc.4';
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
@@ -138,6 +141,7 @@ export class Application {
     inferenceServer?: Server;
     private acceptingRequests = false;
     staticDir: string;
+    runtimeDigest?: string;
     shutdown = new AbortController();
     timer?: NodeJS.Timeout;
     loadTimer?: NodeJS.Timeout;
@@ -198,6 +202,7 @@ export class Application {
         this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
         this.scheduler = new Scheduler(this.config.resourceGroups);
         this.catalog = new Catalog(this.store, this.config, this.scheduler);
+        this.catalog.credits.recover();
         lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);
         this.connections = new Connections(this.catalog);
@@ -266,22 +271,24 @@ export class Application {
         assert(this.acceptsOrigin(req), 403, 'ORIGIN', 'Origine della richiesta non autorizzata.');
     }
 
-    bootstrap(user: User): Bootstrap {
+    bootstrap(user: User, compact = false, limit=24, selected=''): Bootstrap {
         if (user.id === 'guest') return publicBootstrap(VERSION, this.config, this.catalog, this.store);
         const projects = this.store.all<Project>('project').filter(p => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === 'admin');
         const ids = new Set(projects.map(p => p.id));
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
         const providers = this.store.all<Provider>('provider').filter(p => p.ownerId === user.id || providerIds.has(p.id)).map(p => { const { env, command, args, ...publicProvider } = p; return publicProvider; });
         const models = this.catalog.models(user);
+        const archive=compact ? archiveIndex(this.store,user,limit,selected || this.store.get<{id:string;conversationId?:string}>('ui-position','position_'+user.id)?.conversationId) : undefined;
         const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
-            conversations: this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && ids.has(c.projectId))
+            ...(archive && {chatArchive:archive.chatArchive}),
+            conversations: (archive?.conversations ?? legacyChats(this.store,user))
                 .map(c => personalConversationModel(this.catalog, c, models)),
             providers,
             accounts,
@@ -308,6 +315,11 @@ export class Application {
             })),
             resourceUsage: this.scheduler.snapshot(),
             routeAvailability: new RouteRouter(this.catalog).availability(user),
+            residency: this.config.providers.filter(p=>providerIds.has(p.id) && (p.activation || p.residency)).map(p=>({
+                providerId:p.id, service:p.residency?.service ?? 'chat', priority:p.residency?.priority ?? 0,
+                control:p.residency?.mode ?? 'manual', ready:this.engineStatus(p.id), resourceGroupIds:p.resourceGroupIds,
+                ...(p.residency?.measured ? {measuredReloadMs:p.residency.measured.reloadMs} : {})
+            })),
             providerLoads: this.catalog.loadMonitor.snapshot(this.config.providers).filter(load => providerIds.has(load.providerId)),
             ...(this.config.demo && this.config.teamControlUrl ? { teamControlUrl: this.config.teamControlUrl } : {}),
             demo: this.config.demo
@@ -413,7 +425,8 @@ export class Application {
         rejectCredentialQuery(url);
         if ((pathname === '/health' || pathname === '/api/health') && method === 'GET') {
             const active_model = this.activeEngines()[0]?.label ?? null;
-            json(res, 200, { ok: true, status: 'healthy', version: VERSION, active_model });
+            if (this.runtimeDigest) res.setHeader('X-Yed1z-Artifact',this.runtimeDigest);
+            json(res, 200, { ok: true, status: 'healthy', version: VERSION, active_model, ...(this.runtimeDigest && {artifactDigest:this.runtimeDigest}) });
             return;
         }
 
@@ -477,7 +490,7 @@ export class Application {
         }
 
         if (pathname === '/api/bootstrap' && method === 'GET') {
-            json(res, 200, this.bootstrap(user));
+            json(res, 200, this.bootstrap(user, url.searchParams.get('threads') === 'index', Number(url.searchParams.get('limit') ?? 24),url.searchParams.get('selected') ?? ''));
             return;
         }
 
@@ -491,6 +504,14 @@ export class Application {
         if (deliveryRead && method === 'POST') {
             acknowledgeDelivery(this.store,user,deliveryRead[1],(await body(req)).digest);
             json(res,200,{ok:true}); return;
+        }
+        const creditReceipt = /^\/api\/me\/quota-attempts\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+        if (creditReceipt && method === 'GET') {
+            const receipt = this.catalog.credits.receipt(creditReceipt[1],user.id);
+            assert(receipt,404,'NOT_FOUND','Tentativo non disponibile.');
+            res.setHeader('Cache-Control','private, no-store');
+            json(res,200,receipt);
+            return;
         }
         if (pathname === '/api/me/appearance' && method === 'GET') {
             json(res, 200, user.appearance ?? {});
@@ -566,7 +587,7 @@ export class Application {
             throw new AppError(404,'NOT_FOUND','Operazione Git non disponibile.');
         }
         if (segments[1] === 'projects' && segments.length === 5 && segments[3] === 'drafts' && (method === 'GET' || method === 'PUT')) {
-            const state = new SessionState(this.store);
+            const state = new SessionState(this.store,this.catalog);
             json(res, 200, method === 'GET' ? state.draft(user, key, segments[4]) : state.saveDraft(user, key, segments[4], await body(req)));
             return;
         }
@@ -619,6 +640,10 @@ export class Application {
             return;
         }
 
+        if (segments[1]==='projects' && segments[3]==='candidates' && segments.length===4) {
+            if(method==='GET') { json(res,200,candidates(this.store,user,key,Number(url.searchParams.get('before')??0)));return; }
+            if(method==='POST') { json(res,200,publishModule(this.store,user,key,await body(req)));return; }
+        }
         if (pathname === '/api/projects/developer-candidates' && method === 'GET') {
             json(res,200,{candidates:developerCandidates(this.store,user)}); return;
         }
@@ -719,7 +744,7 @@ export class Application {
             const b = await body(req), project = this.store.projectFor(user, str(b.projectId, 'Progetto'));
             assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
             if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection);
-            assert(this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id).length < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
+            assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
             const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
             this.store.put('conversation', c);
             this.changed(user, c.projectId);
@@ -727,6 +752,9 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'window' && method === 'GET') {
+            json(res,200,personalConversationModel(this.catalog,messagePage(this.store,user,key,url.searchParams.get('before')),this.catalog.models(user))); return;
+        }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'branch' && method === 'POST') {
             const input = await body(req);
             const parent = this.store.own<Conversation>(user, 'conversation', key);
@@ -735,7 +763,7 @@ export class Application {
             assert(index >= 0, 404, 'MESSAGE', 'Messaggio non trovato in questa conversazione.');
             const messages = parent.messages.slice(0, index + 1);
             assert(messages.every(message => message.status !== 'streaming'), 409, 'STREAMING', 'Attendi il completamento del turno prima di creare un ramo.');
-            assert(this.store.all<Conversation>('conversation').filter(c => c.ownerId === user.id && c.projectId === parent.projectId).length < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
+            assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=? AND project=?").get(user.id,parent.projectId)?.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
             const createdAt = now();
             const branch: Conversation = { ...parent, id: id('conv'), createdAt, updatedAt: createdAt, messages,
                 title: input.title === undefined ? ('Ramo · ' + parent.title).slice(0, 200) : str(input.title, 'Titolo', 200),
@@ -966,15 +994,14 @@ export class Application {
             const route = this.catalog.resolve(user, key);
             assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
             const scope = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(60000)]);
-            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
+            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
             const health = new ConnectionHealth(this.catalog);
             try {
                 await this.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
-                const result = await this.orchestrator.completion({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
+                const result = await lease.invoke(220,()=>this.orchestrator.completion({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
                     messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
                     tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
-                    signal: scope, timeoutMs: 45000, onText: () => {} });
-                this.catalog.succeeded(lease.account, result.quota);
+                    signal: scope, timeoutMs: 45000, onText: () => {} }));
                 const validCall = result.toolCalls.some(call => {
                     try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready'; } catch { return false; }
                 });
@@ -989,8 +1016,7 @@ export class Application {
                 this.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
                 json(res, 200, health.route(lease.route));
             } catch (error) {
-                const detail = error as { quota?: import('./adapters/types.ts').QuotaObservation };
-                if (detail.quota) this.catalog.quota(lease.account, detail.quota);
+                if (error instanceof AppError && error.code==='QUOTA') throw error;
                 health.record(lease.route, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' } }, user.id);
                 throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
             } finally { lease.release(); }
@@ -1314,6 +1340,12 @@ export class Application {
                 assert(!p.deploymentRecipeId || target?.deployments?.some(d => d.id === p.deploymentRecipeId), 400, 'DEPLOY', 'Ricetta rilascio sconosciuta.');
             }
         }
+        if (b.releaseProfile !== undefined) {
+            operator(user);
+            p.releaseProfile=releaseProfile(this.store,user,p,b.releaseProfile);
+        }
+        if (p.releaseProfile) assert(p.workspaceIsolation==='git-worktree' && p.verifyRecipeIds.length>0,400,'RC_PROFILE',
+            'Per una RC scegli il worktree Git e almeno una ricetta di integrazione.');
         if (b.taskModelPool !== undefined) {
             operator(user);
             p.taskModelPool = configureTaskModelPool(this.catalog,user,p,b.taskModelPool);
@@ -1497,6 +1529,9 @@ export class Application {
         const limit = local ? Math.max(32000, route.maxOutputTokens ?? route.contextWindow ?? 32000) : 32000;
         const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
         const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
+        // Admission can exclude an underfunded account before switching hardware.
+        // Each individual adapter call is priced again with its selected model.
+        const creditInput = Math.ceil(Buffer.byteLength(JSON.stringify([messages,tools])) / 3);
         const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
         const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
         const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
@@ -1517,12 +1552,14 @@ export class Application {
         while (remaining.length) {
             const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
                 optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
+                creditTokens: creditInput + (maxOutputTokens ?? 1),
                 accountSelection: preferences.accountSelection, excludedAccountIds: exhaustedAccounts,
                 alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
                 minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
             const resolved = lease; const route = lease.route;
             const release = lease.release;
             res.setHeader('X-Yed1z-Route', route.id);
+            res.setHeader('X-Yed1z-Credit-Attempt',lease.creditAttemptId);
             res.setHeader('X-Yed1z-Queue-Ms', String(lease.waitMs));
             let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
             let heartbeat: NodeJS.Timeout | undefined;
@@ -1583,7 +1620,7 @@ export class Application {
                         loadingTimer.unref();
                         signal.addEventListener('abort', stopLoadingTimer, { once: true });
                     }
-                }, { userId: user.id }, this.shutdown.signal);
+                }, { userId: user.id, automaticSwitch:lease.automaticSwitch }, this.shutdown.signal);
                 stopLoadingTimer();
                 if (repliedLoading) return;
                 signal.throwIfAborted();
@@ -1611,9 +1648,12 @@ export class Application {
                             sentToolDeltas = true;
                         }
                     } };
+                const invoke = (payload: InferenceRequest) => lease.invoke(
+                    Math.ceil(Buffer.byteLength(JSON.stringify([payload.messages,payload.tools]))/3)+(payload.model.maxOutputTokens ?? defaultBudget),
+                    ()=>this.orchestrator.completion(payload));
                 let result: InferenceResult;
                 try {
-                    result = await this.orchestrator.completion(inferenceRequest);
+                    result = await invoke(inferenceRequest);
                 }
                 catch (error) {
                     // The engine vision shared-prefix cache can fail deterministically on
@@ -1621,9 +1661,8 @@ export class Application {
                     // answer once from the text context instead of killing the turn.
                     if (!hasImages || receivedOutput || streamed || !isPrefixBoundaryFailure(error)) throw error;
                     this.store.emit({ ownerId: user.id, type: 'inference.vision_degraded', data: { requestId, routeId: route.id } });
-                    result = await this.orchestrator.completion({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
+                    result = await invoke({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
                 }
-                this.catalog.succeeded(resolved.account, result.quota);
                 const toolCalls = result.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } }));
                 const usage = result.usage ? { prompt_tokens: result.usage.inputTokens, completion_tokens: result.usage.outputTokens, total_tokens: result.usage.inputTokens + result.usage.outputTokens,
                     ...(result.usage.cachedInputTokens !== undefined ? {prompt_tokens_details:{cached_tokens:result.usage.cachedInputTokens}} : {}),
@@ -1655,9 +1694,7 @@ export class Application {
                     status?: number;
                     quota?: import('./adapters/types.ts').QuotaObservation;
                 };
-                if (details.status === 429 && inferenceStarted)
-                    this.catalog.quota(resolved.account, { ...details.quota, observedAt:details.quota?.observedAt ?? now(), source:details.quota?.source ?? 'provider-headers', state:'limited' });
-                else if (details.quota) this.catalog.quota(resolved.account, details.quota);
+                if (error instanceof AppError && ['CREDIT_STATE','FORBIDDEN'].includes(error.code)) throw error;
                 if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
                     exhaustedAccounts.add(resolved.account.id);
                     remaining = remaining.filter(routeId => family ? !exhaustedAccounts.has(this.store.require<ModelRoute>('model', routeId).accountId) : routeId !== route.id);
@@ -1786,7 +1823,12 @@ export class Application {
 async function main(): Promise<void> {
     const directory = path.resolve(process.env.YED1Z_STATE_DIR ?? 'state'), file = process.env.YED1Z_CONFIG ?? path.join(directory, 'config.json');
     assert(existsSync(file), 500, 'SETUP', 'Esegui prima node dist/cli.mjs init.');
-    const app = new Application({ directory, config: loadConfig(file), staticDir: path.resolve(process.env.YED1Z_WEB_DIR ?? 'dist/web') });
+    const bundled = process.argv[1]?.endsWith('.mjs'), runtime = path.dirname(realpathSync(process.argv[1]!));
+    const staticDir=path.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path.join(runtime,'web') : 'dist/web'));
+    const digest=bundled ? verifyRuntime(runtime,VERSION,process.env.YED1Z_EXPECTED_RUNTIME) : undefined;
+    if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web')),500,'SETUP','Il client web deve appartenere al runtime approvato.');
+    const app = new Application({ directory, config: loadConfig(file), staticDir });
+    if (digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web'))) app.runtimeDigest=digest;
     assert(app.store.all<User>('user').length, 500, 'SETUP', 'Nessun utente: esegui setup.');
     const port = await app.listen().catch(async error => {
         await app.close();

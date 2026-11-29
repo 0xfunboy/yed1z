@@ -217,7 +217,7 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
 });
 
-async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean}={}){
+async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean;critical?:boolean}={}){
   const calls:Array<{model:string;role:string}>=[];let deploymentDirectory='';
   const endpoint=await httpFixture(t,(req,res)=>{
     if(req.url==='/health'){void(async()=>{const identity=await readFile(path.join(deploymentDirectory,'identity.json'),'utf8').then(text=>JSON.parse(text)).catch(()=>({artifactDigest:'0'.repeat(64)}));res.statusCode=identity.artifactDigest==='0'.repeat(64)?200:options.healthStatus??200;res.setHeader('X-Yed1z-Artifact',identity.artifactDigest);res.end(res.statusCode===200?'healthy':'down');})();return;}
@@ -239,7 +239,7 @@ async function missionFixture(t:test.TestContext,options:{healthStatus?:number;b
     await writeFile(path.join(f.workspace, 'README.md'), '# Source fixture\n');
     await gitFixture(f.workspace, 'add', 'README.md');
     await gitFixture(f.workspace, 'commit', '-qm', 'Initial fixture');
-    assert.equal((await f.api(`/api/projects/${f.project.id}`, { method: 'PATCH', body: { workspaceIsolation: 'git-worktree' } })).status, 200);
+    assert.equal((await f.api(`/api/projects/${f.project.id}`, { method: 'PATCH', body: { workspaceIsolation: 'git-worktree', ...(options.critical ? {releaseProfile:{label:'Team RC',modules:[{name:'core',path:'product.ts'}],reviewPaths:['product.ts']}} : {}) } })).status, 200);
   }
   const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:options.claimOnly ? 'scrivi un sofware in C tipo minecraft' : 'Build and verify product.ts. Stop before release.',routeId:f.routes.planner.id,mode:'mission',permissions:{write:true,commands:true,deploy:false},maxIterations:1,maxParallel:3}});assert.equal(response.status,202);await f.app.orchestrator.idle(response.data.id);
   return{...f,runId:response.data.id as string,calls};
@@ -716,4 +716,53 @@ test('the delivery inbox survives a disconnected client, checks ownership and co
   f.app.orchestrator.save(run); assert.deepEqual(await inbox(),[]);
   run.verification!.digest='f'.repeat(64); f.app.orchestrator.save(run); assert.equal((await inbox()).length,1);
   run.verificationPassed=false; f.app.orchestrator.save(run); assert.deepEqual(await inbox(),[]);
+});
+
+test('a critical candidate requires direct reads and its own executable integration evidence before a module is published',async t=>{
+  const f=await missionFixture(t,{worktree:true,reviewReads:true,critical:true});
+  const run=f.app.store.require<Run>('run',f.runId),bill=run.verification?.deliveryBill;
+  assert.ok(bill,JSON.stringify({status:run.status,phase:run.phase,error:run.error}));
+  assert.equal(bill.candidateCommit,run.worktree!.candidateCommit);
+  assert.equal(bill.modules[0].objectId,await gitFixture(f.workspace,'rev-parse',bill.candidateCommit+':product.ts'));
+  assert.equal(bill.integrationTests[0].recipeId,'verify');
+  assert.equal(f.app.store.require<Evidence>('evidence',bill.integrationTests[0].evidenceId).runId,run.id);
+  assert.equal(f.app.store.require<Evidence>('evidence',bill.reviewEvidenceIds[0]).details?.sourceRead !== undefined,true);
+  const endpoint='/api/projects/'+run.projectId+'/candidates';
+  const body={runId:run.id,billDigest:bill.digest,module:'core',expectedRevision:0};
+  assert.equal((await f.api(endpoint,{body})).status,409);
+  assert.equal((await f.api('/api/runs/'+run.id+'/promote',{body:{verificationDigest:run.verification!.digest}})).status,200);
+  assert.equal((await f.api(endpoint,{token:f.viewer.token})).data.items[0].bill.digest,bill.digest);
+  assert.equal((await f.api(endpoint,{token:f.viewer.token,body})).status,403);
+  assert.ok([403,404].includes((await f.api(endpoint,{token:f.carol.token})).status));
+  const second=path.join(f.root,'other-repo');await mkdir(second);
+  await gitFixture(second,'init','-q');await gitFixture(second,'commit','--allow-empty','-qm','RC B base');
+  f.app.config.targets.push({...f.config.targets[0],id:'other-target',workspaceRoot:second});
+  const dependent=await f.api('/api/projects',{body:{name:'Separate RC',routes:f.project.routes,targetId:'other-target',workspace:'.',workspaceIsolation:'git-worktree',verifyRecipeIds:['verify'],releaseProfile:{label:'RC B',reviewPaths:[],modules:[{name:'core',path:'product.ts',originProjectId:run.projectId}]}}});
+  assert.equal(dependent.status,201,JSON.stringify(dependent.data));
+  const stale=await f.api(endpoint,{body:{...body,expectedRevision:10}});assert.equal(stale.data.code,'MODULE_CHANGED');
+  const published=await f.api(endpoint,{body});assert.equal(published.status,200,JSON.stringify(published.data));
+  assert.deepEqual(published.data.impacted.map((rc:{label:string;state:string})=>[rc.label,rc.state]).sort(),[['RC B','pending'],['Team RC','tested']]);
+  assert.equal((await f.api(endpoint,{body})).data.promotion.revision,1);
+  assert.equal((await f.api(endpoint,{body:{...body,billDigest:'wrong'}})).data.code,'RC_CHANGED');
+  const profile=dependent.data.releaseProfile,projectId=dependent.data.id;
+  const conversation=await f.api('/api/conversations',{body:{projectId}});
+  assert.equal(conversation.status,201,JSON.stringify(conversation.data));
+  const started=await f.api('/api/conversations/'+conversation.data.id+'/messages',{body:{text:'Build and verify product.ts for the second RC.',mode:'mission',routeId:f.routes.planner.id,permissions:{write:true,commands:true,deploy:false}}});
+  assert.equal(started.status,202,JSON.stringify(started.data));await f.app.orchestrator.idle(started.data.id);
+  const other=f.app.store.require<Run>('run',started.data.id);
+  const otherBill=other.verification?.deliveryBill;assert.ok(otherBill,JSON.stringify(other.error));
+  assert.notEqual(otherBill.repositoryId,bill.repositoryId);assert.notEqual(otherBill.digest,bill.digest);
+  assert.notEqual(otherBill.integrationTests[0].evidenceId,bill.integrationTests[0].evidenceId);
+  assert.equal((await f.api(endpoint,{body})).data.impacted.find((p:{projectId:string})=>p.projectId===projectId).state,'tested');
+  assert.equal((await f.api('/api/projects/'+projectId,{method:'PATCH',body:{releaseProfile:{...profile,reviewPaths:['product.ts']}}})).status,200);
+  assert.equal((await f.api(endpoint,{body})).data.impacted.find((p:{projectId:string})=>p.projectId===projectId).state,'pending');
+
+});
+
+test('a positive review without reading the file on a critical candidate cannot reach verification',async t=>{
+  const f=await missionFixture(t,{worktree:true,critical:true});
+  const run=f.app.store.require<Run>('run',f.runId);
+  assert.equal(run.status,'failed',JSON.stringify(run.error));assert.ok(!run.verification);
+  assert.match(String(run.error),/leggere|revisione/iu);
+  assert.deepEqual((await f.api('/api/projects/'+run.projectId+'/candidates')).data.items,[]);
 });

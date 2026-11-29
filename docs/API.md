@@ -760,3 +760,16 @@ I percorsi seguenti sono relativi a `/api/projects/:projectId/journey`. Le pagin
 Al successivo invio il coordinator rilegge il passaggio pubblicato e le 20 note più recenti del thread di origine. Li presenta al modello come documenti del progetto, secondo il budget, con ID e digest nel rendiconto del contesto. L’esecuzione usa l’identità del developer e le sue route autorizzate. Il ritiro di una fonte la esclude dalle nuove compilazioni. I riscontri e le risposte già recapitati restano nelle conversazioni personali che li hanno ricevuti.
 
 Lo stream `GET /api/events` avvisa i colleghi con un evento `project.journey.updated` contenente il progetto interessato e la data. Il client ricarica la relativa pagina. L’autorizzazione viene verificata anche sulle connessioni già aperte. Il ricaricamento HTTP recupera lo stato corrente dopo una disconnessione.
+
+### Ricevuta di quota per invio
+
+La facciata Chat Completions e Responses restituisce l'header
+`X-Yed1z-Credit-Attempt`. L'evento `route.selected` di un task include
+`creditAttemptId` per correlare run, task, tentativo e prenotazione.
+`GET /api/me/quota-attempts/{id}` richiede l'identità che ha inviato la
+richiesta e restituisce 404 per un ID estraneo. I campi comprendono
+`id`, `routeId`, `accountId`, `phase`, `estimatedTokens`, `actualTokens`,
+`reservedAtMs` e `endedAtMs`. Un valore `null` indica assenza della misura.
+Nel bootstrap, `routeAvailability[].credit[]` presenta separatamente
+dimensione, saldo osservato, importo prenotato, totale ancora da detrarre,
+disponibilità, istante dell'osservazione e reset quando noto.

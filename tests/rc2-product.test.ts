@@ -386,3 +386,59 @@ test('coordinator recovery preserves deployment step provenance and makes unfini
     }
     assert.equal(f.app.store.recover(), 0, 'Repeated recovery must not generate a new event for the same uncertain step.');
 });
+
+test('private chat index and cursor traverse 121 messages exactly once and immediately enforce membership', async t => {
+    const f=await fixture(t);
+    const messages=Array.from({length:121},(_,i)=>({...f.conversation.messages[0]!,id:'message-'+i,text:'record '+i+' '+ 'x'.repeat(1600)}));
+    f.app.store.put('conversation',{...f.conversation,messages});
+    const index=await f.request('GET','/api/bootstrap?threads=index');
+    assert.equal(index.status,200);
+    assert.equal(index.data.conversations[0].messageWindow.total,121);
+    assert.deepEqual(index.data.conversations[0].messages,[]);
+    assert.equal((await f.request('GET','/api/bootstrap')).data.conversations[0].messages.length,121);
+    let before=121,ids:string[]=[];
+    while(before>0) {
+        const reply=await f.request('GET','/api/conversations/c/window?before='+before);
+        assert.equal(reply.status,200);
+        assert.ok(reply.data.messages.length<=40 && reply.data.messageWindow.before<before);
+        before=reply.data.messageWindow.before; ids=[...reply.data.messages.map((m:{id:string})=>m.id),...ids];
+    }
+    assert.deepEqual(ids,messages.map(m=>m.id));
+    for(const actor of [f.viewer,f.colleague]) {
+        assert.deepEqual((await f.request('GET','/api/bootstrap?threads=index',undefined,actor.token)).data.conversations,[]);
+        assert.equal((await f.request('GET','/api/conversations/c/window',undefined,actor.token)).status,404);
+    }
+    assert.equal((await f.request('GET','/api/conversations/c/window?before=-5')).status,400);
+    f.app.store.put('project',{...f.project,ownerId:f.colleague.user.id,memberIds:[]});
+    assert.equal((await f.request('GET','/api/conversations/c/window')).status,404);
+});
+
+test('personal picker follows a private draft across Web and editor, old clients preserve it, reset is explicit',async t=>{
+    const f=await fixture(t), web=browser(t,f,f.owner.token), editor=browser(t,f,f.owner.token,true);
+    const route='/api/projects/p/drafts/c';
+    const value={text:'nota',routeId:'',attachmentIds:[],routing:{strategy:'auto',fallbackRouteIds:[],preference:'ordered'},expectedRevision:0};
+    const saved=await web.api.request<any>('PUT',route,value);
+    assert.equal(saved.routing.strategy,'auto');
+    assert.deepEqual((await editor.api.request<any>('GET',route)).routing,saved.routing);
+    const older=await f.request('PUT',route,{text:'nota 2',attachmentIds:[],expectedRevision:saved.revision});
+    assert.deepEqual(older.data.routing,saved.routing);
+    const stale=await f.request('PUT',route,{...value,expectedRevision:0});assert.equal(stale.status,409);
+    assert.equal((await f.request('GET',route,undefined,f.colleague.token)).status,404);
+    const cleared=await editor.api.request<any>('PUT',route,{text:'nota 2',attachmentIds:[],routing:null,expectedRevision:older.data.revision});
+    assert.equal(cleared.routing,undefined);
+});
+
+test('SQL chat index admits older selected threads independently of page size', async t=>{
+    const f=await fixture(t);
+    for(let i=0;i<32;i++) f.app.store.put('conversation',{...f.conversation,id:'t'+i,title:'Thread '+i,messages:[]});
+    const page=await f.request('GET','/api/bootstrap?threads=index&limit=8');
+    const first=page.data.conversations.map((c:Conversation)=>c.id);
+    assert.equal(first.length,8);assert.equal(page.data.chatArchive.totals.p,33);
+    const off=page.data.chatArchive.ids.find((id:string)=>!first.includes(id));
+    const deep=await f.request('GET','/api/bootstrap?threads=index&limit=8&selected='+off);
+    assert.equal(deep.data.conversations.length,9);
+    assert.ok(deep.data.conversations.some((c:Conversation)=>c.id===off));
+    const end=await f.request('GET','/api/bootstrap?threads=index&limit=40');
+    assert.deepEqual(new Set(end.data.conversations.map((c:Conversation)=>c.id)),new Set(page.data.chatArchive.ids));
+    assert.equal((await f.request('GET','/api/bootstrap?threads=index&limit=0')).status,400);
+});

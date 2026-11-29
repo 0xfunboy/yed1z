@@ -19,12 +19,14 @@ import { compatibleModelProfile, RouteRouter, type RouteReservation } from './ro
 import { conversationMessageChars, LARGE_WINDOW_TOKENS } from './message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery, type ServiceIntent } from './intent.ts';
 import { routingPreferences } from './request-policy.ts';
-import { complete, runNativeAgent } from './adapters/index.ts';
+import { complete, runNativeAgent, normalizeNativeQuota } from './adapters/index.ts';
 import { serialDeliveryPlan } from './adapters/planner-policy.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from './adapters/types.ts';
 import { acquireWorkspace, execute, executeTool, recipeDigest, toolDefinitions } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
+import { candidateBill, confirmReviewReads, observedRead, reviewEvidence } from './release-candidates.ts';
+import { inspectReleaseTree } from './execution/worktree.ts';
 import { sha256, Workspace, workspaceDigest } from './execution/workspace.ts';
 import { candidateOutput, deliveryAnswer, fileChange, type DeliveredFiles, type OutputFile } from './delivery.ts';
 import { createCandidate, ensureWorktree, identifyWorktree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './execution/worktree.ts';
@@ -241,12 +243,12 @@ export class Orchestrator {
     definitionDigest(project: Project): string | undefined {
         const target = this.config.targets.find(t => t.id === project.targetId);
         if (!target) return;
-        return sha256(JSON.stringify({ target, workspace: project.workspace ?? '.', verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId }));
+        return sha256(JSON.stringify({ target, workspace: project.workspace ?? '.', verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId, releaseProfile:project.releaseProfile }));
     }
     runSpec(project: Project): RunSpec {
         return {
             capturedAt: now(), targetId: project.targetId, workspace: project.workspace,
-            workspaceIsolation: project.workspaceIsolation,
+            workspaceIsolation: project.workspaceIsolation, releaseProfile:structuredClone(project.releaseProfile),
             routes: structuredClone(project.routes), taskModelPool: structuredClone(project.taskModelPool), verifyRecipeIds: [...project.verifyRecipeIds],
             deploymentRecipeId: project.deploymentRecipeId, definitionDigest: this.definitionDigest(project)
         };
@@ -254,7 +256,7 @@ export class Orchestrator {
     effectiveProject(user: User, run: Run): Project {
         const project = this.store.projectFor(user, run.projectId);
         const spec = run.spec ??= this.runSpec(project);
-        const effective = { ...project, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
+        const effective = { ...project, releaseProfile:spec.releaseProfile, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
         if (run.mode === 'mission') assert(spec.definitionDigest === this.definitionDigest(effective), 409, 'CONFIG_CHANGED', 'La configurazione del target è cambiata. Avvia un nuovo run con la configurazione attuale.');
         return effective;
     }
@@ -471,9 +473,11 @@ export class Orchestrator {
             }
             run.status = 'reviewing';
             run.phase = 'Revisione indipendente';
+            if(project.releaseProfile) await this.captureCandidate(user,project,run,signal);
             let review = run.tasks.find(t => t.id === checkpoint.reviewTaskId);
             if (!review) {
                 review = this.task(run, 'Revisore', 'reviewer', `${run.goal}\nInspect actual source and task reports. Return JSON only {"approved":boolean,"issues":["specific issue"],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map(t => t.id));
+                if(project.releaseProfile?.reviewPaths.length) review.instruction += '\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: '+JSON.stringify(project.releaseProfile.reviewPaths);
                 run.tasks.push(review);
                 checkpoint.reviewTaskId = review.id;
             }
@@ -490,6 +494,17 @@ export class Orchestrator {
                 if (run.iteration + 1 < run.maxIterations)
                     continue;
                 throw error;
+            }
+            if(assessment.approved && project.releaseProfile?.reviewPaths.length) {
+                const tree=await inspectReleaseTree(this.target(project),run.worktree!,project.releaseProfile,signal);
+                try { reviewEvidence(this.store,run,tree.critical); }
+                catch (error) {
+                    review.status='failed';review.error=safeError(error);
+                    this.evidence(run,review,'review','Lettura del candidato',false,review.error);
+                    feedback=review.error;
+                    if(run.iteration+1<run.maxIterations)continue;
+                    throw error;
+                }
             }
             if (!review.evidenceIds.some(id => this.store.get<Evidence>('evidence', id)?.kind === 'review')) this.evidence(run, review, 'review', 'Revisione del codice', assessment.approved, reviewResult);
             if (!assessment.approved) {
@@ -571,7 +586,7 @@ export class Orchestrator {
             checkpoint.verificationArtifactDigest = verified.artifactDigest;
             run.summary = assessment.summary;
             const conclusion = assessment.summary + '\n\nVerifiche configurate superate. ' + (project.deploymentRecipeId ? 'Il rilascio ha un gate separato.' : 'Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
-            this.recordVerification(user, project, run, verified, evidenceIds, delivered, conclusion);
+            await this.recordVerification(user, project, run, verified, evidenceIds, signal, delivered, conclusion);
             const candidate = assessment.methodCandidate;
             if (candidate && !this.knowledge.visibleMemory(user, project.id).some(memory => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
                 const sources = [run.id, ...(run.verification?.artifactId ? [run.verification.artifactId] : [])];
@@ -691,13 +706,15 @@ export class Orchestrator {
                 }
                 const result = await router.reserve({
                     ...(assigned ? plannedTaskRequirements(run) : {}),
-                    user, preferredRouteId, waitForExternal: true, originalRouteId:initialRouteId,
+                    user, preferredRouteId, waitForExternal: true,
+                    automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
                     accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
                     alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
                     strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
                     optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
                     purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
                     nativeAllowed: !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
+                    creditTokens: Math.max(1, estimateTokens(task.instruction)),
                     minimumContextTokens: estimateTokens(task.instruction) + 1500,
                     priority: run.mode === 'chat' ? 'interactive' : 'normal',
                     maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
@@ -725,7 +742,7 @@ export class Orchestrator {
                 if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
                 run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
                 this.store.put('run', run);
-                this.emit(run, 'route.selected', result.reason, { ...task.routing }, task.id);
+                this.emit(run, 'route.selected', result.reason, { ...task.routing, creditAttemptId:result.creditAttemptId, attemptId:task.attempts?.at(-1)?.id }, task.id);
                 return result;
             };
             const control = this.taskControls.get(task.id);
@@ -820,9 +837,9 @@ export class Orchestrator {
                         try {
                             this.assertCurrentInputs(user, conversation, compiled.report);
                             const result = await executeTool({ name: tool, arguments: args }, {
-                                target, workspace: project.workspace, signal: toolSignal, approve: async () => false
+                                target, workspace: project.workspace, signal: toolSignal, assertReadable:()=>this.assertCurrentInputs(user,conversation,compiled.report), approve: async () => false
                             }, true);
-                            this.evidence(run, task, 'tool', tool, result.ok, result.output, { execution: result.evidence, ...(typeof args.path === 'string' ? { path: args.path } : {}) });
+                            this.evidence(run, task, 'tool', tool, result.ok, result.output, { execution: result.evidence, ...observedRead(tool,args,result,result.output.length<=96000), ...(typeof args.path === 'string' ? { path: args.path } : {}) });
                             return result;
                         } catch (error) {
                             toolSignal.throwIfAborted();
@@ -831,7 +848,7 @@ export class Orchestrator {
                     }
                 } : undefined;
                 try {
-                    const result = await runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: a => {
+                    const result = await reservation.invoke(compiled.report.estimatedTokens+compiled.report.reservedOutputTokens,onQuota=>runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: a => {
                         if (readOnly && (a.kind === 'write' || a.kind === 'command')) return Promise.resolve(false);
                         if ((a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands)) {
                             this.emit(run, 'approval.granted', a.title, {kind:a.kind,source:'run-grant'}, task.id);return Promise.resolve(true);
@@ -852,10 +869,10 @@ export class Orchestrator {
                             collectedActions.push({ title: event.name ?? 'tool', detail: event.detail, status: 'completed' });
                             this.emit(run, 'task.status', event.detail ?? event.name, { name: event.name }, task.id);
                         }
-                        else if (event.type !== 'quota')
+                        else if (event.type === 'quota') onQuota(normalizeNativeQuota(event.quota));
+                        else
                             this.emit(run, 'task.status', event.text ?? event.detail, { name: event.name }, task.id);
-                    } });
-                    this.catalog.succeeded(account, result.quota);
+                    } }));
                     const durationMs = performance.now() - nativeStarted;
                     const usage = result.usage;
                     run.budget.outputTokensUsed += usage?.outputTokens ?? estimateTokens(result.text);
@@ -920,24 +937,23 @@ export class Orchestrator {
                     const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
                     if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
                     const activationStarted = Date.now();
-                    await this.activate(provider.id, signal, run, task);
+                    await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
                     this.assertCurrentInputs(user, conversation, task.context!);
                     loadMs += Date.now() - activationStarted;
                     checkAssignment(route.id);
                     this.reserveCall(run);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                     startedHttp = true;
-                    result = await this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+                    result = await reservation.invoke(packed.inputTokens+maximum,()=>this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
                         secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                         onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
-                        onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } });
+                        onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }));
+                    if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
                 }
                 catch (error) {
                     const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
-                    if (observation?.quota) this.catalog.quota(account, observation.quota);
                     if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
                     exhaustedAccounts.add(account.id);
-                    if (!observation.quota) this.catalog.quota(account, { state: 'limited', source: 'provider-headers', observedAt: now() });
                     const original = this.store.require<ModelRoute>('model', initialRouteId);
                     const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
                     const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter(model => {
@@ -966,7 +982,6 @@ export class Orchestrator {
                     round--;
                     continue;
                 }
-                this.catalog.succeeded(account, result.quota);
                 new ConnectionHealth(this.catalog).record(route, { chat: { state: 'verified', detail: 'Turno di conversazione completato', source: 'generation' }, identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(result.toolCalls.length ? { tools: { state: 'verified' as const, detail: 'Tool call osservato durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
                 last = { ...resultMetrics(result), queueMs, contextMs, loadMs };
                 this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
@@ -1004,7 +1019,7 @@ export class Orchestrator {
                 for (const call of result.toolCalls) {
                     signal.throwIfAborted();
                     this.assertCurrentInputs(user, conversation, task.context!);
-                    const effect = call.name === 'write_file' ? 'write' : call.name === 'run_command' ? 'command' : undefined;
+                    const effect = (call.name === 'write_file' || call.name === 'apply_patch') ? 'write' : call.name === 'run_command' ? 'command' : undefined;
                     const args = canonicalToolArguments(call.arguments);
                     const digest = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args])) : undefined;
                     const completed = digest && run.operations?.find(op => op.digest === digest && (op.reconciliation?.outcome === 'applied' || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === 'succeeded'));
@@ -1019,6 +1034,7 @@ export class Orchestrator {
                         resultTool = completed
                             ? { ok: true, output: 'This operation was already performed in a previous attempt. Inspect the workspace before taking further action.', evidence: [] }
                             : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
+                                assertReadable:()=>this.assertCurrentInputs(user,conversation,task.context!),
                                 assertWritable: async () => { this.assertCurrentInputs(user, conversation, task.context!); await this.assertWorkspaceWritable(project); },
                                 approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly);
                     }
@@ -1034,10 +1050,10 @@ export class Orchestrator {
                     if (operation) mutatingToolCompleted = true;
                     const uncertain = Boolean(operation && resultTool.evidence.some(e => e.cancelled || e.timedOut));
                     action.status = uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed';
-                    const fileReceipt = call.name === 'write_file' && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
+                    const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
                     const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
                     const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
-                    const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                    const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                         outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                     if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                     if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
@@ -1122,8 +1138,8 @@ export class Orchestrator {
         return structuredClone(run);
     }
     reserveOutput(run: Run, requested: number): number { const available = run.budget.maxOutputTokens - run.budget.outputTokensUsed - (this.outputReservations.get(run.id) ?? 0); assert(available >= 128, 409, 'BUDGET', 'Budget output impegnato o esaurito.'); const reserved = Math.min(requested, available); this.outputReservations.set(run.id, (this.outputReservations.get(run.id) ?? 0) + reserved); return reserved; }
-    async activate(providerId: string, signal: AbortSignal, run: Run, task: AgentTask): Promise<void> {
-        await this.catalog.activate(providerId, signal, text => this.emit(run, 'engine.status', text, undefined, task.id), { userId: run.ownerId, runId: run.id, taskId: task.id });
+    async activate(providerId: string, signal: AbortSignal, run: Run, task: AgentTask, automaticSwitch?:boolean): Promise<void> {
+        await this.catalog.activate(providerId, signal, text => this.emit(run, 'engine.status', text, undefined, task.id), { userId: run.ownerId, runId: run.id, taskId: task.id, automaticSwitch });
     }
     beginAttempt(run: Run, task: AgentTask): TaskAttempt {
         const previous = task.attempts?.at(-1);
@@ -1222,10 +1238,16 @@ export class Orchestrator {
         this.store.put('run', run);
         this.emit(run, 'worktree.candidate', 'Diff e commit candidato', { commit: candidate.commit, baseCommit: worktree.baseCommit, ref: candidate.ref, artifactId: worktree.reviewArtifactId, files: candidate.files.slice(0, 200), truncated: candidate.truncated });
     }
-    recordVerification(user: User, project: Project, run: Run, revision: WorkspaceRevision, evidenceIds: string[], outputFiles?: DeliveredFiles, conclusion?: string): void {
+    async recordVerification(user: User, project: Project, run: Run, revision: WorkspaceRevision, evidenceIds: string[], signal:AbortSignal, outputFiles?: DeliveredFiles, conclusion?: string): Promise<void> {
         const definitionDigest = run.spec?.definitionDigest ?? this.definitionDigest(project)!;
         const candidateCommit = run.worktree?.candidateCommit;
-        run.verification = { digest: sha256(JSON.stringify([revision.digest, revision.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision.artifactDigest, workspaceDigest: revision.digest, definitionDigest, gitCommit: revision.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...(outputFiles ? { outputFiles } : {}) };
+        const receipt: NonNullable<Run['verification']> = { digest: sha256(JSON.stringify([revision.digest, revision.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision.artifactDigest, workspaceDigest: revision.digest, definitionDigest, gitCommit: revision.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...(outputFiles ? { outputFiles } : {}) };
+        if(run.spec?.releaseProfile){
+            assert(run.worktree,409,'RC_WORKTREE','La distinta richiede un worktree verificato.');
+            const {modules,critical}=await inspectReleaseTree(this.target(project),run.worktree,run.spec.releaseProfile,signal);
+            receipt.deliveryBill=candidateBill(this.store,run,receipt,modules,reviewEvidence(this.store,run,critical));
+        }
+        run.verification=receipt;
         if (run.worktree?.promotedDigest === run.verification.digest) run.worktree.state = 'promoted';
         run.verificationPassed = true;
         run.verification.artifactId = this.deliveryReport(user, project, run, 'verifica');
@@ -1247,7 +1269,7 @@ export class Orchestrator {
     deliveryReport(user:User,project:Project,run:Run,stage:'verifica'|'rilascio'):string | undefined {
         const evidence=this.store.all<Evidence>('evidence').filter(e=>e.runId===run.id);
         const cell=(value:string)=>value.replaceAll('|','\\|').replace(/[\r\n]+/g,' ');
-        const text=[`# ${project.name} · ${stage}`,`\nMissione: ${run.id}\nMessaggio di origine: ${run.sourceMessageId??'non registrato'}\nData: ${now()}`,`\n## Obiettivo\n\n${run.goal}`,`\n## Risultato\n\n${run.summary??''}`,`\nDistribuzione verificata: ${run.releasedAt??'non eseguita'}\nTarget: ${project.targetId??'non configurato'}\nVerifica SHA256: ${run.verification?.digest??'non registrata'}\nWorkspace SHA256: ${run.verification?.workspaceDigest??'non registrato'}\nCommit di base: ${run.verification?.gitCommit??'non rilevato'}`,`\n## Squadra\n\n| Agente | Ruolo | Modello richiesto dal planner | Rotta richiesta | Rotta effettiva | Stato |\n|---|---|---|---|---|---|`,...run.tasks.map(t=>`| ${cell(t.label)} | ${t.role} | ${cell(t.plannerModel?.label ?? 'Default')} | ${cell(t.routing?.requestedRouteId ?? t.plannerModel?.requestedRouteId ?? t.routeId)} | ${cell(t.routing?.chosenRouteId ?? '—')} | ${t.status} |`),`\n## Evidenze osservate\n`,...evidence.filter(e=>['test','review','deployment'].includes(e.kind)).map(e=>`### ${e.title}\n\nID: ${e.id}\nEsito: ${e.ok?'positivo':'negativo'}\nData: ${e.createdAt}\n\n\`\`\`text\n${e.output.slice(0,6000).replaceAll('```','~~~')}\n\`\`\``),`\n## Limite della verifica\n\nIl risultato attesta le ricette e il controllo health configurati, dalla macchina di esecuzione. Non certifica ogni possibile comportamento o la raggiungibilità da qualsiasi rete.`].join('\n');
+        const text=[`# ${project.name} · ${stage}`,`\nMissione: ${run.id}\nMessaggio di origine: ${run.sourceMessageId??'non registrato'}\nData: ${now()}`,`\n## Obiettivo\n\n${run.goal}`,`\n## Risultato\n\n${run.summary??''}`,`\nDistribuzione verificata: ${run.releasedAt??'non eseguita'}\nTarget: ${project.targetId??'non configurato'}\nVerifica SHA256: ${run.verification?.digest??'non registrata'}\nWorkspace SHA256: ${run.verification?.workspaceDigest??'non registrato'}\nCommit verificato: ${run.verification?.gitCommit??'non rilevato'}`,...(run.verification?.deliveryBill ? ['\n## Distinta del candidato\n\n'+'```json\n'+JSON.stringify(run.verification.deliveryBill,null,2)+'\n```'] : []),`\n## Squadra\n\n| Agente | Ruolo | Modello richiesto dal planner | Rotta richiesta | Rotta effettiva | Stato |\n|---|---|---|---|---|---|`,...run.tasks.map(t=>`| ${cell(t.label)} | ${t.role} | ${cell(t.plannerModel?.label ?? 'Default')} | ${cell(t.routing?.requestedRouteId ?? t.plannerModel?.requestedRouteId ?? t.routeId)} | ${cell(t.routing?.chosenRouteId ?? '—')} | ${t.status} |`),`\n## Evidenze osservate\n`,...evidence.filter(e=>['test','review','deployment'].includes(e.kind)).map(e=>`### ${e.title}\n\nID: ${e.id}\nEsito: ${e.ok?'positivo':'negativo'}\nData: ${e.createdAt}\n\n\`\`\`text\n${e.output.slice(0,6000).replaceAll('```','~~~')}\n\`\`\``),`\n## Limite della verifica\n\nIl risultato attesta le ricette e il controllo health configurati, dalla macchina di esecuzione. Non certifica ogni possibile comportamento o la raggiungibilità da qualsiasi rete.`].join('\n');
         try { const artifact=this.knowledge.addArtifact(user,project.id,`${stage}-${run.id}.md`,text.slice(0,250000),'deliverable',run.id);this.emit(run,'artifact.created',artifact.name,{artifactId:artifact.id, verificationDigest: run.verification?.digest}); return artifact.id; }
         catch(error){this.emit(run,'artifact.warning','Report non salvato; evidenze conservate nel registro.',{error:safeError(error)});}
     }
@@ -1570,7 +1592,7 @@ export class Orchestrator {
         task.status = 'succeeded';
         task.endedAt = now();
         this.finishAttempt(run, task, attempt, 'succeeded');
-        this.recordVerification(user, project, run, revision, task.evidenceIds);
+        await this.recordVerification(user, project, run, revision, task.evidenceIds, signal);
         run.status = 'awaiting_release';
         run.phase = 'Revisione verificata · autorizza il rilascio di questa consegna';
         this.save(run);

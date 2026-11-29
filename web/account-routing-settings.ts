@@ -107,6 +107,15 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             const facts=el('dl','account-policy-facts');
             function fact(name:string,value:string){facts.append(el('dt','',name),el('dd','',value));}
             fact(t('Quota del provider','Provider quota'),evidence+(quota?.observedAt ? ' · '+date(quota.observedAt) : ''));
+            for (const counter of data.routeAvailability?.find(item => item.routeId === route.id)?.credit ?? []) {
+                const units = counter.dimension === 'remainingRequests' ? t('Richieste','Requests')
+                    : counter.dimension === 'remainingTokens' ? t('Token','Tokens') : t('Token del progetto','Project tokens');
+                fact(units, t('Osservati ','Observed ') + counter.observed.toLocaleString(language)
+                    + t(' · prenotati ',' · reserved ') + counter.reserved.toLocaleString(language)
+                    + t(' · inviati ',' · dispatched ') + (counter.committed-counter.reserved).toLocaleString(language)
+                    + t(' · disponibili ',' · available ') + counter.available.toLocaleString(language)
+                    + ' · ' + date(counter.observedAt) + (counter.resetAt ? t(' · reset ',' · resets ') + date(counter.resetAt) : ''));
+            }
             fact(t('Stima manuale','Manual estimate'),policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent,'percent')} · ${Date.parse(policy.estimate.validUntil)>Date.now()?t('fino a ','until '):t('scaduta ','expired ')}${date(policy.estimate.validUntil)}` : t('Non impostata','Not set'));
             fact(t('Priorità · riserva','Priority · reserve'),(policy?.priority ?? 50)+' · '+(policy?.reservePercent ?? 0)+'%');
             card.append(facts);

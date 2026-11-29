@@ -46,3 +46,5 @@ Il repository deve appartenere all’host del profilo. Il trasporto usa Git smar
 | `DELETE /api/git-profiles/:id` | Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte. |
 | `POST /api/projects/:id/git/profile` | Imposta la selezione personale con `profileId`. Una stringa vuota la azzera. |
 | `POST /api/projects/:id/git/sync` | `action` accetta `inspect`, `clone`, `pull`, `push`, `reconcile`. Ogni richiesta identifica il `profileId` scelto. Clone richiede `repository` e `branch`. Pull e push includono anche `expectedHead`. Push richiede `expectedRemoteHead` e `confirm:true`. La riconciliazione usa `operationId`, `executorStopped:true` e `note`. |
+
+Per tracciare la versione dei moduli, pubblicare un candidato o consultare le sue prove, apri **Candidati e moduli condivisi**. [Guida alle RC e alle verifiche](RC-MODULI.md)
