@@ -1049,7 +1049,7 @@ test('a planner delegates two serial writers to authorized models and the receip
     f.app.store.put('account',{...account,status:'ready'});
     const twin=f.app.store.put<ModelRoute>('model',{...other,id:id('mdl'),accountId:account.id});
     f.app.catalog.quota(account,{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:90});
-    const update=await f.api('/api/projects/'+f.project.id,{taskModelPool:{coder:[old.id,other.id,twin.id]}},f.owner.token,'PATCH');
+    const update=await f.api('/api/projects/'+f.project.id,{teamModelGuidance:true,taskModelPool:{coder:[old.id,other.id,twin.id]}},f.owner.token,'PATCH');
     assert.equal(update.status,200);
     assert.deepEqual(update.data.taskModelPool,{coder:[old.id,other.id]});
     const submitted=await f.send(await f.conversation(),{mode:'mission',text:'Implementa due file nel progetto',routeId:old.id,routing:{strategy:'pinned',fallbackRouteIds:[]},permissions:{write:true,commands:true},maxIterations:1});
@@ -1064,6 +1064,7 @@ test('a planner delegates two serial writers to authorized models and the receip
     assert.deepEqual(roles,['primary','coder','coder','coder','coder','reviewer']);
     for(const model of [old,other])assert.equal(await readFile(path.join(f.workspace,model.model+'.txt'),'utf8'),model.model);
     assert.deepEqual(run.spec?.taskModelPool,{coder:[old.id,other.id]});
+    assert.equal(run.spec?.teamModelGuidance,true);
     assert.equal(f.app.store.replay(f.owner.user.id).filter(e=>e.type==='plan.created')[0].data?.assignments instanceof Array,true);
 });
 

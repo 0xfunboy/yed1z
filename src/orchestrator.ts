@@ -249,7 +249,7 @@ export class Orchestrator {
         return {
             capturedAt: now(), targetId: project.targetId, workspace: project.workspace,
             workspaceIsolation: project.workspaceIsolation, releaseProfile:structuredClone(project.releaseProfile),
-            routes: structuredClone(project.routes), taskModelPool: structuredClone(project.taskModelPool), verifyRecipeIds: [...project.verifyRecipeIds],
+            routes: structuredClone(project.routes), teamModelGuidance: project.teamModelGuidance, taskModelPool: structuredClone(project.taskModelPool), verifyRecipeIds: [...project.verifyRecipeIds],
             deploymentRecipeId: project.deploymentRecipeId, definitionDigest: this.definitionDigest(project)
         };
     }

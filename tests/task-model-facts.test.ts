@@ -19,7 +19,7 @@ test('planner receives useful current model facts without account identifiers, h
     const config = defaultConfig();
     config.targets = [{ id: 'local', kind: 'local', workspaceRoot: directory, commands: [], deployments: [] }];
     config.providers = [{ id: 'cloud-private-endpoint', label: 'Provider', kind: 'openai-compatible', tag: 'cloud', enabled: true, baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [],
-        models: [{ model: 'coder', label: 'Coder', capabilities: ['chat', 'tools'], contextWindow: 32768 }] }];
+        models: [{ model: 'gemini-4-hydrogen', label: 'Coder', capabilities: ['chat', 'tools'], contextWindow: 32768 }] }];
     const catalog = new Catalog(store, config, new Scheduler(config.resourceGroups));
     catalog.seed(user);
     const model = catalog.models(user)[0], account = store.require<Account>('account', model.accountId);
@@ -48,6 +48,15 @@ test('planner receives useful current model facts without account identifiers, h
     const prompt = offeredTaskModels(options);
     assert.match(prompt, /Missing cost, speed, context or quality is unknown/);
     for (const secret of [account.id, twinAccount.id, twinAccount.label, hidden.id, model.id, 'another-route-id', 'hidden-route-id', '127.0.0.1', 'requestedRouteId']) assert.ok(!prompt.includes(secret), secret);
+    assert.ok(!prompt.includes('teamPreference'));
+    store.put('project', { ...project, teamModelGuidance:true });
+    assert.ok(!offeredTaskModels(availableTaskModels(catalog,user,run)).includes('teamPreference'));
+    const optedIn = {...run,spec:{...run.spec!,teamModelGuidance:true}};
+    const guided = offeredTaskModels(availableTaskModels(catalog,user,optedIn));
+    assert.match(guided, /"teamPreference":"Prefer for frontend implementation/);
+    assert.ok(!guided.includes('gpt-6.2-astra'));
+    store.put('project', project);
+    assert.ok(!offeredTaskModels(availableTaskModels(catalog,user,optedIn)).includes('teamPreference'));
     store.put('project', { ...project, taskModelPool: undefined });
     assert.deepEqual(availableTaskModels(catalog, user, run), []);
 });

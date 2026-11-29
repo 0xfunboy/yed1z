@@ -1179,7 +1179,7 @@ test('un pin rimane nella conversazione originaria, anche dopo un cambio di conv
 
 test('il planner riceve modelli logici autorizzati per ruolo e conserva i predefiniti del progetto', async t => {
   const api = new FixtureApi();
-  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,taskModelPool:true};
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,taskModelPool:true,teamModelGuidance:true};
   const http = api.state.models[1]!, account = api.state.accounts[1]!, provider = api.state.providers[1]!;
   api.state.accounts.push({...account,id:'another'}, {...account,id:'native',providerId:'acp'});
   api.state.providers.push({...provider,id:'acp',tag:undefined,kind:'antigravity'});
@@ -1198,10 +1198,13 @@ test('il planner riceve modelli logici autorizzati per ruolo e conserva i predef
   const ids=(el:Element)=>[...el.querySelectorAll('input')].map(i=>i.value).sort();
   assert.deepEqual(ids(coder),['qwen','remote','sonnet']);assert.deepEqual(ids(researcher),['qwen','remote','text']);
   assert.equal(researcher.querySelector<HTMLInputElement>('input[value=text]')!.checked,true);
+  const guidance=[...root.querySelectorAll<HTMLLabelElement>('dialog label')].find(label=>label.textContent?.includes('preferenze di lavoro del team'))!.querySelector('input')!;
+  assert.equal(guidance.checked,false);
+  guidance.click();
   coder.querySelector<HTMLInputElement>('input[value=remote]')!.click();
   buttonText('Salva progetto').click();await flush();
   const patch=api.calls.find(c=>c.method==='PATCH'&&c.path==='/api/projects/p1')!;
-  assert.deepEqual(patch.body,{taskModelPool:{coder:['remote']}});assert.equal(api.state.projects[0]!.routes.primary,'qwen');
+  assert.deepEqual(patch.body,{taskModelPool:{coder:['remote']},teamModelGuidance:true});assert.equal(api.state.projects[0]!.routes.primary,'qwen');
   click('#project-settings');
   const formPool=root.querySelector<HTMLDetailsElement>('dialog .task-model-pool')!; formPool.open=true;
   assert.ok(formPool.querySelector('[data-task-pool-role=coder] input[value=sonnet]'));

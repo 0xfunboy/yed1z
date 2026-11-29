@@ -196,6 +196,7 @@ export interface PlannedModel {
     key: string;
     label: string;
     requestedRouteId: string;
+    workloadPreference?: string;
     /** Snapshot for the planner; identities and credentials stay in the coordinator. */
     facts?: {
         observedAt: string;
@@ -231,6 +232,7 @@ export interface Project {
     releaseProfile?: import('./release-candidates.ts').ReleaseProfile;
     workspaceId?: string;
     membershipRevision?: number;
+    teamModelGuidance?: boolean;
     taskModelPool?: {coder?: string[]; researcher?: string[]};
     id: string;
     ownerId: string;
@@ -371,6 +373,7 @@ export interface RunOperation {
 }
 export interface RunSpec {
     releaseProfile?: Project['releaseProfile'];
+    teamModelGuidance?: boolean;
     taskModelPool?: Project['taskModelPool'];
     capturedAt: string;
     resource?: { machineId: string; path: string };
@@ -706,7 +709,7 @@ export interface DeliveryNotice { runId: string; projectId: string; goal: string
 export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

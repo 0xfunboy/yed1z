@@ -282,7 +282,7 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
@@ -1368,6 +1368,12 @@ export class Application {
         }
         if (p.releaseProfile) assert(p.workspaceIsolation==='git-worktree' && p.verifyRecipeIds.length>0,400,'RC_PROFILE',
             'Per una RC scegli il worktree Git e almeno una ricetta di integrazione.');
+        if (b.teamModelGuidance !== undefined) {
+            operator(user);
+            assert(typeof b.teamModelGuidance === 'boolean', 400, 'MODEL_GUIDANCE', 'Preferenza del team non valida.');
+            if (b.teamModelGuidance) p.teamModelGuidance = true;
+            else delete p.teamModelGuidance;
+        }
         if (b.taskModelPool !== undefined) {
             operator(user);
             p.taskModelPool = configureTaskModelPool(this.catalog,user,p,b.taskModelPool);

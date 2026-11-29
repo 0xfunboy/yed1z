@@ -2687,13 +2687,26 @@ export class ControlRoom {
     const save = this.el('button','button primary full',this.t('Salva progetto'));
     save.type = 'submit';
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
-    form.append(pool.root,error,save); body.append(form);
+    form.append(pool.root);
+    const guidance = this.el('input');
+    guidance.type = 'checkbox'; guidance.checked = project.teamModelGuidance === true;
+    if (this.data.workbenchFeatures.teamModelGuidance) {
+      const label = this.el('label','fallback-choice');
+      label.append(guidance,this.document.createTextNode(this.english ? 'Use team workload preferences' : 'Usa le preferenze di lavoro del team'));
+      form.append(label,this.el('p','fine-print',this.english
+        ? 'Reserve Astra for complex decisions, use Sol for scoped implementation, Hydrogen for frontend and copy, and Gemma for low-impact batch work. Applies to authorized models.'
+        : 'Riserva Astra alle decisioni complesse, Sol all’implementazione circoscritta, Hydrogen a frontend e testi, Gemma alle elaborazioni massive a basso impatto. Vale per i modelli autorizzati.'));
+    }
+    form.append(error,save); body.append(form);
     form.addEventListener('submit',event => {
       event.preventDefault();
       void this.formAction(save,error,async () => {
         const taskModelPool = pool.changes();
-        if (taskModelPool) {
-          await this.api.request('PATCH',`/api/projects/${encodeURIComponent(project.id)}`,{taskModelPool});
+        const guidanceChanged = guidance.checked !== (project.teamModelGuidance === true);
+        if (taskModelPool || guidanceChanged) {
+          await this.api.request('PATCH',`/api/projects/${encodeURIComponent(project.id)}`,{
+            ...(taskModelPool ? {taskModelPool} : {}), ...(guidanceChanged ? {teamModelGuidance:guidance.checked} : {})
+          });
           await this.refresh();
         }
         dialog.close();
