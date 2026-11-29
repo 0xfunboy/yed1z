@@ -599,6 +599,34 @@ try {
             return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
         } finally {await ui.close();}
     });
+    await check('workspace-logout-clears-private-server-and-directory',async()=>{
+        const ui=await context.newPage();observe(ui,'workspace-logout');
+        try{
+            await ui.setViewportSize({width:480,height:900});
+            await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
+            await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            const strip=ui.locator('#execution-location');await strip.waitFor({state:'visible'});
+            assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
+            assert.ok((await strip.getAttribute('data-execution-key'))?.includes('/projects/team/Eliza/nested-checkout'));
+            assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
+            const logout=ui.locator('#user-action');
+            if(!await logout.isVisible())await ui.locator('#mobile-menu').click();
+            const loggedOut=ui.waitForResponse((response:any)=>response.url().endsWith('/api/logout')&&response.request().method()==='POST');
+            await logout.click();assert.equal((await loggedOut).status(),200);
+            await ui.locator('.login-dialog').waitFor({state:'visible'});
+            const cleared=await ui.evaluate(()=>{
+                const strip=document.querySelector<HTMLElement>('#execution-location')!,scope=document.querySelector<HTMLElement>('#project-workspace')!;
+                return {stripHidden:strip.hidden,stripText:strip.textContent,stripChildren:strip.childElementCount,
+                    hasExecutionKey:Object.hasOwn(strip.dataset,'executionKey'),scopeHidden:scope.hidden,scopeText:scope.textContent,
+                    scopeTitle:scope.getAttribute('title'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
+                    privateMetadataInDom:['/projects/team/Eliza/nested-checkout','team/Eliza/nested-checkout','unused-fixture'].filter(value=>document.body.outerHTML.includes(value))};
+            });
+            assert.deepEqual(cleared,{stripHidden:true,stripText:'',stripChildren:0,hasExecutionKey:false,scopeHidden:true,scopeText:'',
+                scopeTitle:null,manageHidden:true,privateMetadataInDom:[]});
+            await layout(ui,'workspace-logout-480');
+            return {width:480,logoutHttpStatus:200,loginVisible:true,privateMetadataCleared:true,executionCacheCleared:true,modelCalls};
+        }finally{await ui.close();}
+    });
     assert.equal(modelCalls, 0);
 } catch (error) { fatal = errorText(error); }
 finally {
