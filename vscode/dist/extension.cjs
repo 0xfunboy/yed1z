@@ -48,6 +48,7 @@ function gatewayTimeoutMs(method, path2) {
 // vscode/src/extension.ts
 var vscode = __toESM(require("vscode"), 1);
 var import_node_crypto = require("node:crypto");
+var import_node_os = require("node:os");
 var import_node_path = __toESM(require("node:path"), 1);
 
 // web/download.ts
@@ -236,8 +237,12 @@ var CommandView = class {
   stream;
   configurePromise;
   context;
+  hostSubscription;
   constructor(context) {
     this.context = context;
+    this.hostSubscription = vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      void this.postHost();
+    });
   }
   endpoint() {
     return this.context.globalState.get("yed1z.endpoint", "http://127.0.0.1:8081");
@@ -246,9 +251,28 @@ var CommandView = class {
     return this.view?.webview.postMessage(message);
   }
   postHost() {
-    const workspace2 = vscode.workspace.workspaceFolders?.map((folder) => folder.name).join(", ");
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
+      name: folder.name,
+      path: ["file", "vscode-remote"].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
+      scheme: folder.uri.scheme
+    }));
+    const workspace2 = folders.map((folder) => folder.name).join(", ");
     const host = vscode.env.remoteName ? `Host remoto (${vscode.env.remoteName})` : "Host locale";
-    return this.post({ type: "host-context", endpoint: this.endpoint(), host, workspace: workspace2 });
+    let machine;
+    try {
+      machine = (0, import_node_os.hostname)();
+    } catch {
+    }
+    const context = {
+      endpoint: this.endpoint(),
+      host,
+      workspace: workspace2,
+      scope: "editor",
+      folders,
+      ...machine ? { machine } : {},
+      ...vscode.env.remoteName ? { remoteName: vscode.env.remoteName } : {}
+    };
+    return this.post({ type: "host-context", ...context });
   }
   async resolveWebviewView(view) {
     this.view = view;
@@ -524,6 +548,7 @@ var CommandView = class {
     await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + "/control"));
   }
   dispose() {
+    this.hostSubscription.dispose();
     this.abortAll();
   }
 };

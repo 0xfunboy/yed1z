@@ -227,7 +227,7 @@ var init_local_telemetry = __esm({
 // src/server.ts
 import { existsSync as existsSync2, readFileSync as readFileSync6, realpathSync as realpathSync2 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
-import path22 from "node:path";
+import path23 from "node:path";
 import { Readable as Readable2 } from "node:stream";
 import { pathToFileURL } from "node:url";
 
@@ -1364,14 +1364,14 @@ function endpoint2(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path23 = url2.pathname.replace(/\/+$/, "");
+  const path24 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path23.endsWith(":streamGenerateContent")) url2.pathname = path23;
-    else url2.pathname = `${path23}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path24.endsWith(":streamGenerateContent")) url2.pathname = path24;
+    else url2.pathname = `${path24}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
-    url2.pathname = path23.endsWith(suffix) ? path23 : path23 + suffix;
+    url2.pathname = path24.endsWith(suffix) ? path24 : path24 + suffix;
   }
   return url2;
 }
@@ -4784,7 +4784,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path23, sha2562]) => ({ path: path23, beforeSha256: before.get(path23) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path24, sha2562]) => ({ path: path24, beforeSha256: before.get(path24) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -5273,11 +5273,11 @@ async function executeTool(call, request, readOnly = false) {
       operation = { kind: "write", path: str2("path"), content: str2("content"), expectedSha256: str2("expectedSha256", true) };
       break;
     case "apply_patch": {
-      const path23 = str2("path"), expectedSha256 = str2("expectedSha256");
-      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path23, raw: true } });
+      const path24 = str2("path"), expectedSha256 = str2("expectedSha256");
+      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path24, raw: true } });
       const data = original.data;
       if (!original.ok || data?.encoding !== "base64" || typeof data.content !== "string") throw new Error("Cannot read the original file for patching.");
-      operation = { kind: "write", path: path23, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
+      operation = { kind: "write", path: path24, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
       break;
     }
     case "run_command": {
@@ -10369,8 +10369,8 @@ function threadDeliveries(store, user, conversationId) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output2 && output2.sha256 !== artifact.sha256) continue;
       seen.add(key2);
-      const path23 = output2?.path ?? artifact.path ?? artifact.name;
-      const components = path23.split("/").map(portableName);
+      const path24 = output2?.path ?? artifact.path ?? artifact.name;
+      const components = path24.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -10385,7 +10385,7 @@ function threadDeliveries(store, user, conversationId) {
       }
       files.push({
         artifactId: key2,
-        path: path23,
+        path: path24,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -10578,11 +10578,11 @@ function reviewEvidence(store, run, expected2) {
   const evidenceIds = [];
   const attemptId = task.attempts?.at(-1)?.id;
   const reads = task.evidenceIds.map((id2) => store.get("evidence", id2)).filter((e) => e?.ok && e.kind === "tool" && e.runId === run.id && e.projectId === run.projectId && e.taskId === task.id && e.title === "read_file" && (!attemptId || e.details?.attemptId === attemptId));
-  for (const [path23, sha2] of expected2) {
+  for (const [path24, sha2] of expected2) {
     const ranges = reads.flatMap((e) => {
       const r = e?.details?.sourceRead;
       const received = r?.delivered || e && store.get("review-input", "ri_" + e.id);
-      return received && r?.path === path23 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
+      return received && r?.path === path24 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
     }).sort((a, b) => a.first - b.first);
     let covered = 0, total = 0;
     for (const r of ranges) {
@@ -10591,7 +10591,7 @@ function reviewEvidence(store, run, expected2) {
       covered = r.last;
       evidenceIds.push(r.evidenceId);
     }
-    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path23);
+    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path24);
   }
   return [...new Set(evidenceIds)];
 }
@@ -10947,7 +10947,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         if (nativeWorkspace) {
           const after = /* @__PURE__ */ new Map();
           await workspaceDigest(nativeWorkspace, after);
-          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path23, sha2562]) => ({ path: path23, beforeSha256: before.get(path23) ?? null, sha256: sha2562 }));
+          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path24, sha2562]) => ({ path: path24, beforeSha256: before.get(path24) ?? null, sha256: sha2562 }));
           this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
         }
         new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno nativo completato", source: "runtime" }, identity: { state: "verified", detail: "Sessione accettata dal runtime", source: "runtime" }, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso riportato dal runtime" : "Uso non riportato", source: "runtime" } }, user.id);
@@ -12986,8 +12986,36 @@ function editProjectDevelopers(store, user, projectId, input) {
   return projectDevelopers(store, user, projectId);
 }
 
-// src/project-workspaces.ts
+// src/project-execution-context.ts
 import path18 from "node:path";
+function projectExecutionContext(config2, project, inspection) {
+  const context = { projectId: project.id, configured: false, commands: [], deployments: [] };
+  const target = config2.targets.find((item) => item.id === project.targetId);
+  if (!target) return context;
+  const node = config2.nodes.find((item) => item.id === target.nodeId);
+  context.target = {
+    id: target.id,
+    nodeId: target.nodeId,
+    label: node?.label ?? target.id,
+    kind: target.kind,
+    host: target.kind === "ssh" ? target.sshHost : node?.host
+  };
+  const paths = target.kind === "ssh" ? path18.posix : path18;
+  const relative = project.workspace || ".";
+  if (!paths.isAbsolute(target.workspaceRoot) || paths.isAbsolute(relative) || relative.includes("\0")) return context;
+  const directory = paths.resolve(target.workspaceRoot, relative), within = paths.relative(target.workspaceRoot, directory);
+  if (within === ".." || within.startsWith(".." + paths.sep)) return context;
+  context.configured = true;
+  context.directory = directory;
+  context.relativeDirectory = relative;
+  context.commands = agentCommandRecipes(target).map((command) => ({ id: command.id, label: command.label, verification: command.verification === true }));
+  context.deployments = (target.deployments ?? []).map((recipe2) => ({ id: recipe2.id, label: recipe2.label }));
+  if (target.kind === "ssh" && inspection?.targetId === target.id) context.inspection = inspection;
+  return context;
+}
+
+// src/project-workspaces.ts
+import path19 from "node:path";
 
 // src/host-identity.ts
 import { hostname as hostname2, networkInterfaces as networkInterfaces2 } from "node:os";
@@ -13015,7 +13043,7 @@ function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
 }
 function describeWorkspace(project) {
-  const targetId = project.targetId, relative = path18.posix.normalize(project.workspace || ".");
+  const targetId = project.targetId, relative = path19.posix.normalize(project.workspace || ".");
   const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + "/");
   const folder = targetId ? personal ? personalArea(project.ownerId) : relative : void 0;
   return {
@@ -13053,7 +13081,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   } else if (!specified) {
     project.workspace = safeProjectDirectory(project);
   }
-  const normalized2 = (value2) => path18.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const normalized2 = (value2) => path19.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
   const relative = normalized2(project.workspace);
   const unchanged = sameTarget && relative === normalized2(previous?.workspace);
   if (!unchanged) {
@@ -13199,20 +13227,20 @@ function publicBootstrap(version, config2, catalog, store) {
 // src/runtime-identity.ts
 import { createHash as createHash7 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import path19 from "node:path";
+import path20 from "node:path";
 var hash2 = (value2) => createHash7("sha256").update(value2).digest("hex");
 function runtimeIdentity(root) {
   const files = [];
   function visit(relative) {
-    for (const entry of readdirSync(path19.join(root, relative), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
-      const name = path19.posix.join(relative, entry.name);
+    for (const entry of readdirSync(path20.join(root, relative), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+      const name = path20.posix.join(relative, entry.name);
       if (name === "build.json") continue;
       if (entry.isDirectory()) {
         visit(name);
         continue;
       }
       if (!entry.isFile()) throw new Error("Invalid runtime entry: " + name);
-      const bytes = readFileSync3(path19.join(root, name));
+      const bytes = readFileSync3(path20.join(root, name));
       files.push({ name, bytes: bytes.length, sha256: hash2(bytes) });
     }
   }
@@ -13220,7 +13248,7 @@ function runtimeIdentity(root) {
   return { files, artifactDigest: hash2(JSON.stringify(files)) };
 }
 function verifyRuntime(root, version, expected2) {
-  const manifest = JSON.parse(readFileSync3(path19.join(root, "build.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync3(path20.join(root, "build.json"), "utf8"));
   const observed = runtimeIdentity(root);
   if (manifest.version !== version || manifest.artifactDigest !== observed.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed.files) || expected2 && expected2 !== observed.artifactDigest)
     throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
@@ -14731,7 +14759,7 @@ var SshInspector = class {
 // src/store.ts
 import { DatabaseSync, backup } from "node:sqlite";
 import { chmodSync, closeSync as closeSync2, existsSync, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path20 from "node:path";
+import path21 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 var Store = class {
@@ -14741,11 +14769,11 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path20.resolve(directory);
+    this.directory = path21.resolve(directory);
     mkdirSync3(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path20.join(this.directory, "coordinator.lock");
+      this.lock = path21.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync4(this.lock, "utf8"));
         let active4 = true;
@@ -14762,14 +14790,14 @@ var Store = class {
       writeFileSync2(fd, String(process.pid));
       closeSync2(fd);
     }
-    const keyPath = path20.join(this.directory, "master.key");
+    const keyPath = path21.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync2(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync4(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path20.join(this.directory, "control.sqlite");
+    const dbPath = path21.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -15347,7 +15375,7 @@ function accountUsage(store, user) {
 import { spawn as spawn5 } from "node:child_process";
 import { lstat as lstat8, mkdtemp as mkdtemp4, readdir as readdir4, rm as rm4 } from "node:fs/promises";
 import { hostname as hostname3, tmpdir as tmpdir3 } from "node:os";
-import path21 from "node:path";
+import path22 from "node:path";
 
 // src/execution/process-identity.ts
 import { readFileSync as readFileSync5, readdirSync as readdirSync2 } from "node:fs";
@@ -15499,7 +15527,7 @@ function endpoint4(raw, origins) {
   return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot2 = await lstat8(path21.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot2 = await lstat8(path22.join(root, ".git")).catch(() => void 0);
   if (!dot2) return (await readdir4(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot2.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config2 = await git3(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -15663,7 +15691,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp4(path21.join(tmpdir3(), "yed1z-git-account-"));
+      temp = await mkdtemp4(path22.join(tmpdir3(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -15839,7 +15867,7 @@ var Application = class {
       scheduler: this.scheduler,
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path22.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path23.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -15910,6 +15938,7 @@ var Application = class {
       workbenchFeatures: { conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
+      executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
       projects: projects.map((project) => personalProjectModels(this.catalog, user, { ...project, workspaceId: describeWorkspace(project).id }, models)),
       ...archive && { chatArchive: archive.chatArchive },
       conversations: (archive?.conversations ?? legacyChats(this.store, user)).map((c) => personalConversationModel(this.catalog, c, models)),
@@ -16237,6 +16266,12 @@ var Application = class {
       assert(target, 404, "TARGET", "Target SSH non configurato.");
       assert(Object.keys(await body(req)).length === 0, 400, "INVALID", "La verifica accetta solo la destinazione registrata.");
       json(res, 200, await this.sshInspector.inspect(target, this.shutdown.signal));
+      return;
+    }
+    if (method === "GET" && segments.length === 4 && segments[1] === "projects" && segments[3] === "execution-context") {
+      const project = this.store.projectFor(user, key2);
+      res.setHeader("Cache-Control", "private, no-store");
+      json(res, 200, projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? "")));
       return;
     }
     if (segments[1] === "git-profiles" || segments[1] === "projects" && segments[3] === "git") {
@@ -16856,7 +16891,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path22.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path23.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -16923,7 +16958,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path22.resolve(this.staticDir, page);
+      const target = path23.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -16963,7 +16998,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path22.join(this.staticDir, file[0]);
+      const target = path23.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -17090,14 +17125,14 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path22.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path22.join(directory, "config.json");
+  const directory = path23.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path23.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path22.dirname(realpathSync2(process.argv[1]));
-  const staticDir = path22.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path22.join(runtime, "web") : "dist/web"));
+  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path23.dirname(realpathSync2(process.argv[1]));
+  const staticDir = path23.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path23.join(runtime, "web") : "dist/web"));
   const digest2 = bundled ? verifyRuntime(runtime, VERSION, process.env.YED1Z_EXPECTED_RUNTIME) : void 0;
-  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync2(staticDir) === realpathSync2(path22.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
+  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync2(staticDir) === realpathSync2(path23.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
   const app = new Application({ directory, config: loadConfig(file), staticDir });
-  if (digest2 && realpathSync2(staticDir) === realpathSync2(path22.join(runtime, "web"))) app.runtimeDigest = digest2;
+  if (digest2 && realpathSync2(staticDir) === realpathSync2(path23.join(runtime, "web"))) app.runtimeDigest = digest2;
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

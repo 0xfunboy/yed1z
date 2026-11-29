@@ -1096,7 +1096,12 @@
     "Osservazione {0}": "Observed {0}",
     "Caricamento e generazione stimati: {0}. Coda e strumenti esclusi.": "Estimated loading and generation: {0}. Queue and tools excluded.",
     "Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.": "Catalog category, not a measured quality or speed rating. The router uses only available explicit estimates.",
-    "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools."
+    "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools.",
+    "Gestisci server e cartella": "Manage server and directory",
+    "Server di esecuzione": "Execution server",
+    "Server e cartella": "Server and directory",
+    "Cartella relativa sul server": "Relative directory on server",
+    "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server."
   };
 
   // web/language.ts
@@ -1193,6 +1198,22 @@
       this.code = code;
     }
   };
+  function editorHostContext(value) {
+    const text = (entry, maximum) => typeof entry === "string" && entry.length <= maximum && !entry.includes("\0");
+    if (!text(value.host, 512) || !text(value.endpoint, 8192)) return;
+    const result = { endpoint: value.endpoint, host: value.host, scope: "editor" };
+    if (text(value.workspace, 8192)) result.workspace = value.workspace;
+    if (text(value.machine, 256)) result.machine = value.machine;
+    if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
+    if (Array.isArray(value.folders) && value.folders.length <= 256) {
+      result.folders = value.folders.flatMap((folder) => {
+        if (!folder || typeof folder !== "object" || Array.isArray(folder)) return [];
+        const entry = folder;
+        return text(entry.name, 1024) && text(entry.path, 8192) && text(entry.scheme, 128) ? [{ name: entry.name, path: entry.path, scheme: entry.scheme }] : [];
+      });
+    }
+    return result;
+  }
   function createApi(win = window) {
     const nativeWindow = win;
     if (typeof nativeWindow.acquireVsCodeApi === "function") return createNativeApi(win, nativeWindow.acquireVsCodeApi());
@@ -1292,9 +1313,11 @@
         for (const handler of selections) handler({ name: value.name, content: value.content });
       } else if (value.type === "connection" && typeof value.connected === "boolean") {
         for (const handler of states) handler(value.connected);
-      } else if (value.type === "host-context" && typeof value.host === "string" && typeof value.endpoint === "string") {
-        hostContext = { endpoint: value.endpoint, host: value.host, ...typeof value.workspace === "string" ? { workspace: value.workspace } : {} };
-        for (const handler of hosts) handler(hostContext);
+      } else if (value.type === "host-context") {
+        const context = editorHostContext(value);
+        if (!context) return;
+        hostContext = context;
+        for (const handler of hosts) handler(context);
       } else if (value.type === "savedFile" && saving) {
         const pending = saving;
         saving = void 0;
@@ -2463,14 +2486,14 @@
       title: c("Verificare e usare un server SSH", "Check and use an SSH server"),
       destination: "servers",
       action: c("Apri Server SSH", "Open SSH servers"),
-      keywords: "target host runner remote console terminal shell server ssh remoto server connessione",
-      summary: c("Il coordinator si collega ai target configurati. Browser e VS Code usano la stessa identit\xE0 del gateway.", "The coordinator connects to configured targets. The browser and VS Code use the same gateway identity."),
+      keywords: "target host runner remote console terminal shell server ssh remoto server connessione Windows editor configurazione",
+      summary: c("Gli agenti usano il collegamento dal coordinator al server assegnato al progetto. Il server aperto nel tuo editor pu\xF2 essere diverso.", "Agents use the connection from the coordinator to the project\u2019s assigned server. The server open in your editor may be different."),
       steps: [
-        c("Da Server SSH scegli il nodo. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria.", "Choose a node under SSH servers. As an operator, choose Check SSH. The timestamp and elapsed time identify the runner telemetry request."),
-        c("Premi Usa nel progetto. Controlla cartella relativa e verifiche autorizzate, poi salva. Il salvataggio prepara il workspace sul target selezionato.", "Choose Use in project. Review the relative directory and approved checks, then save. Saving prepares the workspace on that target."),
-        c("Dalla chat avvia una missione, controlla task e approvazioni in Agenti e apri le prove nel percorso del progetto. Per un terminale interattivo usa il tuo client SSH con un account abilitato sul server.", "Start a mission in chat, inspect tasks and approvals under Agents and open evidence from the project journey. For an interactive terminal, use your SSH client with an account authorized on the server.")
+        c("Dalla chat apri Server e cartella, poi Configura workspace per scegliere il target registrato e il percorso relativo. Controlla la cartella completa mostrata nella scheda. Da Server SSH puoi anche usare Usa nel progetto; il salvataggio prepara il workspace sul target selezionato.", "From chat open Server and directory, then Configure workspace to choose the registered target and relative path. Review the full directory shown in the card. Under SSH servers you can also choose Use in project; saving prepares the workspace on that target."),
+        c("Apri Server SSH. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria. Leggere la cartella configurata non avvia questo controllo; una risposta del runner non prova ancora lettura dei file o permessi di scrittura.", "Open SSH servers. As an operator, choose Check SSH: the timestamp and duration identify the runner telemetry response. Reading the configured directory does not start this check; a runner response does not yet prove file access or write permissions."),
+        c("Controlla i Comandi autorizzati nella scheda del workspace prima di chiedere build o test. Avvia una missione dalla chat e segui task e approvazioni in Agenti. Per un terminale interattivo o un explorer completo usa il tuo editor o client SSH con un account abilitato sul server.", "Check Authorized commands in the workspace card before requesting builds or tests. Start a mission from chat and follow tasks and approvals under Agents. For an interactive terminal or full file explorer, use your editor or SSH client with an account authorized on the server.")
       ],
-      check: c("Il controllo prova la connessione dal coordinator e la risposta del runner. Le ricette e i permessi di scrittura richiedono una verifica separata.", "The check tests the coordinator connection and a runner response. Recipes and write access need separate verification.")
+      check: c("Gli alias e le chiavi del file SSH di Windows non vengono importati automaticamente. Il coordinator usa la propria configurazione SSH e verifica la chiave del server. Il contesto mostrato da VS Code descrive l\u2019editor: non cambia il server di esecuzione del progetto.", "Aliases and keys from your Windows SSH configuration are not imported automatically. The coordinator uses its own SSH configuration and verifies the server host key. The context shown by VS Code describes the editor; it does not change the project\u2019s execution server.")
     },
     {
       id: "project",
@@ -2480,14 +2503,14 @@
       destination: "workspace",
       action: c("Apri Workspace", "Open Workspace"),
       keywords: "target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot",
-      summary: c("Il workspace \xE8 la cartella in cui operano gli agenti. Pu\xF2 trovarsi su una macchina diversa da quella del modello.", "The workspace is the directory where agents work. It can be on a different machine from the model."),
+      summary: c("Il workspace \xE8 una cartella su un server assegnata al progetto. Quel server pu\xF2 essere diverso sia dal PC o server aperto nell\u2019editor sia dalla macchina che ospita il modello.", "A workspace is a directory on a server assigned to the project. That server may differ from both the computer or server open in your editor and the machine hosting the model."),
       steps: [
-        c("Crea o seleziona un progetto. Nelle impostazioni indica l\u2019obiettivo e i modelli per orchestratore, sviluppo e revisione. Apri le impostazioni di esecuzione del progetto.", "Create or select a project. Set its goal and the models for orchestration, development and review. Open the project\u2019s execution settings."),
-        c("Scegli il server e lascia vuota la cartella per creare una directory dedicata nel tuo workspace. Un amministratore pu\xF2 associare un checkout esistente indicando un percorso relativo disgiunto da quello degli altri progetti.", "Choose the server and leave the directory blank to create a dedicated folder in your workspace. An administrator can bind an existing checkout with a relative path that stays separate from other projects."),
-        c("Per un repository Git locale, valuta un worktree separato per la missione. Dopo il salvataggio, apri Workspace e controlla checkout, ramo e commit prima di assegnare un task di scrittura.", "For a local Git repository consider a separate worktree for the mission. After saving, open Workspace and inspect the checkout, branch and commit before assigning a writing task.")
+        c("Crea o seleziona il progetto. Dalla chat apri Server e cartella, poi Configura workspace. Qui gestisci la destinazione del lavoro anche se il sync Git non \xE8 disponibile; obiettivo e modelli restano nelle impostazioni del progetto.", "Create or select the project. From chat open Server and directory, then Configure workspace. Manage the execution location here even when Git sync is unavailable; the goal and models remain in project settings."),
+        c("Per un nuovo progetto scegli il server e lascia vuota la cartella per ottenere una directory personale dedicata. Su un progetto gi\xE0 configurato il campo vuoto pu\xF2 conservare la cartella esistente. Un amministratore pu\xF2 associare un checkout con un percorso relativo disgiunto. Dopo il salvataggio rileggi il percorso completo: cambiare target non trasferisce i file.", "For a new project choose the server and leave the directory blank to obtain a dedicated personal folder. On an already configured project, an empty field can preserve the existing directory. An administrator can bind a checkout with a separate relative path. After saving, review the full path: changing targets does not transfer files."),
+        c("Leggi server, cartella, ultima verifica SSH e Comandi autorizzati. Per un repository locale al coordinator puoi usare un worktree separato e verificare ramo e commit nel pannello Git. Il sync Git del pannello non \xE8 ancora disponibile per SSH; gli agenti usano solo le ricette configurate sul target.", "Read the server, directory, last SSH check and Authorized commands. For a coordinator-local repository you can use a separate worktree and inspect its branch and commit in the Git panel. Panel-based Git sync is not yet available over SSH; agents use only the target\u2019s configured recipes.")
       ],
       caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
-      check: c("Se il target \xE8 remoto controlla la configurazione e il protocollo del runner SSH col responsabile del nodo. Attivit\xE0 ancora aperte possono impedire un cambio di workspace.", "For a remote target check the SSH runner configuration and protocol with the node owner. Active work can prevent changing the workspace.")
+      check: c("Il percorso mostrato deriva dalla configurazione; Verifica SSH controlla separatamente il runner, non i permessi sui file. La cartella aperta in VS Code non viene associata automaticamente al progetto. Attivit\xE0 aperte o effetti incerti possono impedire un cambio di workspace.", "The displayed path comes from configuration; Check SSH separately tests the runner, not filesystem permissions. The folder open in VS Code is not automatically bound to the project. Active work or uncertain effects can prevent changing the workspace.")
     },
     {
       id: "rc-modules",
@@ -3486,10 +3509,10 @@
       return node;
     }
     const panel = el("section", void 0, "workspace-git");
-    const info = el("div", void 0, "git-section"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
+    const execution = el("div", void 0, "git-section workspace-execution"), info = el("div", void 0, "git-section"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    panel.append(info, accounts, feedback);
+    panel.append(execution, info, accounts, feedback);
     const project = options.project;
     const path = project ? "/api/projects/" + encodeURIComponent(project.id) + "/git" : "";
     let state, observation;
@@ -3520,6 +3543,45 @@
       return { wrap, input };
     }
     const message = (text) => el("p", text, "git-note");
+    function renderExecution() {
+      execution.hidden = !project;
+      if (!project) return;
+      const context = options.execution?.projectId === project.id ? options.execution : void 0, target = context?.target;
+      const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
+      if (options.canConfigureWorkspace === true) toolbar.append(button(t("Configura workspace", "Configure workspace"), options.onConfigureWorkspace));
+      if (options.onOpenServers) toolbar.append(button(t("Apri server", "Open servers"), options.onOpenServers));
+      heading.append(el("h2", t("Server e cartella del progetto", "Project server and directory")), toolbar);
+      const list = el("dl", void 0, "git-details");
+      function metric(label, value) {
+        const box = el("div"), valueNode = el("dd", value);
+        valueNode.title = value;
+        box.append(el("dt", label), valueNode);
+        list.append(box);
+      }
+      metric(t("Server di esecuzione", "Execution server"), target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : context ? t("Non configurato", "Not configured") : project.targetId || t("Non configurato", "Not configured"));
+      metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")));
+      if (target?.kind === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
+      else if (target?.kind === "ssh") {
+        const observation2 = context?.inspection?.targetId === target.id ? context.inspection : void 0;
+        const status = !observation2 ? t("SSH non ancora verificato", "SSH has not been checked yet") : (observation2.issue ? t("Verifica SSH non riuscita", "SSH check failed") : t("Runner SSH raggiunto", "SSH runner reached")) + " \xB7 " + new Date(observation2.checkedAt).toLocaleString(options.language) + " \xB7 " + observation2.durationMs + " ms";
+        metric(t("Ultima verifica del collegamento", "Last connection check"), status);
+      }
+      execution.append(heading, list);
+      if (target?.kind === "ssh") execution.append(message(t(
+        "Gli agenti usano la connessione SSH del coordinator verso questo server. La cartella indicata \xE8 quella configurata; la verifica SSH non certifica accesso ai file o permessi di scrittura.",
+        "Agents use the coordinator SSH connection to this server. The directory shown is configured; an SSH check does not certify file access or write permissions."
+      )));
+      if (context) {
+        const commands = el("details");
+        commands.append(el("summary", t("Comandi autorizzati", "Authorized commands") + " \xB7 " + context.commands.length));
+        if (context.commands.length) {
+          const items = el("ul");
+          for (const command of context.commands) items.append(el("li", command.label + (command.verification ? " \xB7 " + t("Ricetta di verifica", "Verification recipe") : "")));
+          commands.append(items);
+        } else commands.append(message(t("Nessun comando o ricetta di verifica configurato per questo server.", "No commands or verification recipes are configured for this server.")));
+        execution.append(commands);
+      }
+    }
     function profileForm(profile) {
       const details = el("details");
       details.append(el("summary", profile ? t("Modifica o rimuovi il profilo", "Edit or remove profile") : t("Aggiungi un account Git", "Add Git account")));
@@ -3628,8 +3690,7 @@
         observation = void 0;
         await load();
       }));
-      if (s.canSync && options.canConfigureWorkspace === true) toolbar.append(button(t("Configura workspace", "Configure workspace"), options.onConfigureWorkspace));
-      heading.append(el("h2", t("Workspace e repository", "Workspace and repository")), toolbar);
+      heading.append(el("h2", t("Repository Git", "Git repository")), toolbar);
       const list = el("dl", void 0, "git-details");
       function metric(label, value) {
         const box = el("div");
@@ -3637,8 +3698,6 @@
         list.append(box);
       }
       const c2 = s.checkout;
-      metric(t("Target", "Target"), project?.targetId);
-      metric(t("Cartella", "Directory"), project?.workspace ?? (project?.targetId ? "." : void 0));
       if (c2.state === "repository") {
         metric(t("Ramo", "Branch"), c2.branch);
         metric("HEAD", c2.head?.slice(0, 12));
@@ -3733,6 +3792,7 @@
         info.append(history);
       }
     }
+    renderExecution();
     info.append(message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
     accounts.hidden = true;
     void load().catch((error) => {
@@ -4743,7 +4803,7 @@
       <div class="shell control-room-shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
       <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
+      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
       <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
       <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
@@ -4752,7 +4812,7 @@
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      <div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      <div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
@@ -6267,6 +6327,7 @@
       });
       this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
+      this.q("#manage-workspace").addEventListener("click", () => this.setView("workspace"));
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
@@ -7273,7 +7334,7 @@
       scope.hidden = !this.project;
       for (const project of this.data.projects) {
         const location = this.workspaceLabel(project);
-        const key = project.workspaceId ?? JSON.stringify([project.ownerId, project.targetId, project.workspace]);
+        const key = this.data.executionContexts ? JSON.stringify([project.ownerId, project.targetId]) : project.workspaceId ?? JSON.stringify([project.ownerId, project.targetId, project.workspace]);
         let group = groups2.get(key);
         if (!group) {
           group = this.el("optgroup");
@@ -7292,6 +7353,8 @@
         }
       }
       projectSelect.value = this.projectId;
+      this.q("#manage-workspace").hidden = !this.project;
+      this.renderExecutionLocation();
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
       this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials2(this.data.user.name);
@@ -7328,7 +7391,30 @@
     renderHost() {
       const context = this.q("#host-context");
       context.hidden = !this.host;
-      if (this.host) context.textContent = `VS Code \xB7 ${this.host.host} \xB7 Gateway ${this.host.endpoint}${this.host.workspace ? ` \xB7 Workspace ${this.host.workspace}` : ""}`;
+      if (this.host) {
+        const folders = this.host.folders?.map((folder) => (folder.scheme === "file" || folder.scheme === "vscode-remote" ? "" : folder.scheme + ": ") + folder.path).join(" \xB7 ") || this.host.workspace;
+        context.textContent = `VS Code \xB7 Editor: ${this.host.machine || this.host.host}${folders ? " \xB7 " + folders : ""} \xB7 Gateway ${this.host.endpoint}. ` + (this.english ? "Agent execution uses the project server below." : "Gli agenti eseguono sul server configurato nel progetto.");
+      }
+    }
+    renderExecutionLocation() {
+      const strip = this.q("#execution-location");
+      strip.hidden = !this.project;
+      if (!this.project) {
+        strip.replaceChildren();
+        delete strip.dataset.executionKey;
+        return;
+      }
+      const context = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
+      const heading = this.english ? "Execution" : "Esecuzione";
+      const label = context?.target ? `${heading} \xB7 ${context.target.label} \xB7 ${context.target.kind === "ssh" ? "SSH" : "coordinator"}` : this.workspaceLabel(this.project);
+      const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
+      if (strip.dataset.executionKey === key) return;
+      strip.dataset.executionKey = key;
+      strip.replaceChildren();
+      const copy = this.el("div", "execution-copy");
+      copy.append(this.el("strong", "", label));
+      if (context) copy.append(this.el("code", "", context.directory ?? (this.english ? "No execution directory configured" : "Cartella di esecuzione non configurata")));
+      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.setView("workspace"), { icon: "settings" }));
     }
     renderConnection() {
       const target = this.q("#connection-state");
@@ -8186,6 +8272,8 @@
     }
     workspaceLabel(project, includeProject = false) {
       const workspace = this.data?.workspaces?.find((item) => item.id === project.workspaceId);
+      const execution = this.data?.executionContexts?.find((item) => item.projectId === project.id);
+      if (execution) return [workspace?.ownerName, execution.target?.label ?? (this.english ? "Chat only" : "Solo chat"), includeProject ? execution.directory : void 0].filter(Boolean).join(" \xB7 ");
       const server = this.data?.targets.find((item) => item.id === project.targetId)?.label;
       if (workspace) return [workspace.ownerName, server ?? (this.english ? "Chat workspace" : "Workspace chat"), (includeProject ? project.workspace : void 0) || workspace.path].filter(Boolean).join(" \xB7 ");
       return server ? [server, project.workspace || "."].join(" / ") : this.t("Workspace da configurare");
@@ -8430,13 +8518,16 @@
           );
           return;
         }
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId]);
+        const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution]);
         if (this.workspacePanel?.key !== key) {
           const element = workspaceGitPanel(this.document, this.api, {
             project,
             language,
+            execution,
             canConfigureWorkspace: this.canConfigureTeam(),
-            onConfigureWorkspace: () => this.projectDialog(this.project, "execution")
+            onConfigureWorkspace: () => this.projectDialog(this.project, "execution"),
+            onOpenServers: () => this.setView("servers")
           });
           if (this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
           this.workspacePanel = { key, element };
@@ -10111,12 +10202,12 @@
         routing = value;
       }));
       const advanced = this.el("details", "advanced");
-      advanced.append(this.el("summary", "", this.t("Workspace, verifiche e destinazione")));
+      advanced.append(this.el("summary", "", this.t("Server e cartella")));
       advanced.open = focus === "execution";
       advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
       const currentArea = this.data.workspaces?.find((area) => area.id === this.project?.workspaceId && area.ownerId === this.data.user.id && area.kind === "personal");
-      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: item.label }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : "") ?? "");
+      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : "") ?? "");
       if (newPersonal) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
         form.insertBefore(choice, form.firstElementChild);
@@ -10124,13 +10215,16 @@
       const workspace = this.input("text", suggestedTarget && suggestedTarget !== project?.targetId ? "" : project?.workspace ?? "", this.t("Percorso relativo alla radice autorizzata"));
       const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
       if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
-      if (this.operator) advanced.append(this.field("Workspace", workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")), this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
+      if (this.operator) advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")), this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
       else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
+      const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
+      if (currentExecution?.directory) advanced.append(this.info((this.english ? "Currently configured directory: " : "Cartella attualmente configurata: ") + currentExecution.directory));
       const recipes = this.el("div");
       const deployments = this.select([{ value: "", label: this.t("Nessun rilascio configurato") }], project?.deploymentRecipeId ?? "");
       const renderRecipes = () => {
         recipes.replaceChildren();
         const targetConfig = this.data.targets.find((item) => item.id === target.value);
+        if (targetConfig && !targetConfig.commands.length) recipes.append(this.info(this.t("Nessuna ricetta di verifica configurata su questo server.")));
         for (const recipe of targetConfig?.commands ?? []) {
           const label = this.el("label", "row fine-print");
           const checkbox = this.input("checkbox");
