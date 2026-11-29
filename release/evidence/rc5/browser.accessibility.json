@@ -1,0 +1,257 @@
+[
+  {
+    "view": "control",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 28,
+    "manual": [
+      "aria-prohibited-attr",
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "agents",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "journey",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "knowledge",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "releases",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "models",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "connections",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "workspace",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 29,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "servers",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "infrastructure",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 30,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "manual",
+    "width": 1366,
+    "theme": "light",
+    "engine": "4.14.1",
+    "passed": 32,
+    "manual": [
+      "color-contrast",
+      "label-content-name-mismatch"
+    ],
+    "issues": []
+  },
+  {
+    "view": "control",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 27,
+    "manual": [
+      "aria-prohibited-attr",
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "agents",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 25,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "journey",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 25,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "knowledge",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 23,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "releases",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 23,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "models",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "connections",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 25,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "workspace",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 28,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "servers",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 23,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "infrastructure",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 26,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  },
+  {
+    "view": "manual",
+    "width": 390,
+    "theme": "dark",
+    "engine": "4.14.1",
+    "passed": 31,
+    "manual": [
+      "color-contrast"
+    ],
+    "issues": []
+  }
+]

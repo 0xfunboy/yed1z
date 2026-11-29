@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "baselineImport": "5c05af8819aac5eb4d21adc9a6cbddfe585062a4",
+  "revision": "e292a4234f04daa86fd76e644a804839ceb38011",
+  "gitBundleVerified": true,
+  "gitBundleCloned": true,
+  "patchAppliesToBaselineImport": true,
+  "historicalEvidenceAndCorpusFilesUnchanged": 73,
+  "originalRc4ReleaseIdentityFilesUnchanged": 4,
+  "attachedHandoffCopiedExactly": true
+}

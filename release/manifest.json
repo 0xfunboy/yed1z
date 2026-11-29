@@ -1,0 +1,84 @@
+{
+  "schema": 2,
+  "version": "1.0.0-rc.5",
+  "generatedAt": "2026-11-29T12:09:19.923745+01:00",
+  "revision": "e292a4234f04daa86fd76e644a804839ceb38011",
+  "sourceTree": "10a1872c1393d6af758de9126e27a9a5096f5b61",
+  "inputZipSha256": "87da4c7c15db9c4729b9befc664e52362b82ea6aebd26c34cadd9bd8e8c15806",
+  "inputVersion": "1.0.0-rc.4",
+  "inputRemoteRevision": "136e7d9893ea0cee9c8d2401174c992cee46fa59",
+  "baselineImport": "5c05af8819aac5eb4d21adc9a6cbddfe585062a4",
+  "sourceHistory": {
+    "kind": "local-import-and-four-rc5-commits",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "9e9c56b3e48c6e3dec950675c968bf1ad09ef682a487c81eef997595387d083e",
+    "originalIncrementalBundle": "release/history/rc4/source.bundle",
+    "isRemoteFullHistory": false
+  },
+  "patch": "release/changes-from-rc4.patch",
+  "patchSha256": "a80f901418b75c164fdc981ff4f06ac8570345f997221fbd247916fdf127c3fa",
+  "node": "v24.22.3",
+  "npm": "11.19.1",
+  "runtimeArtifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "buildManifest": "dist/build.json",
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.5.vsix",
+  "vsixSha256": "bee19216911c876a1e1ae4f0b3ce0ac762221d0dec65e81a42139469e454970a",
+  "vsixBytes": 538281,
+  "validation": {
+    "version": "1.0.0-rc.5",
+    "baselineVersion": "1.0.0-rc.4",
+    "runtime": {
+      "node": "v24.22.3",
+      "npm": "11.19.1"
+    },
+    "baselineTests": {
+      "total": 544,
+      "passed": 543,
+      "failed": 0,
+      "skipped": 1
+    },
+    "candidateTests": {
+      "total": 588,
+      "passed": 587,
+      "failed": 0,
+      "skipped": 1
+    },
+    "newTests": 44,
+    "negativeBaselineScenarios": 28,
+    "browser": {
+      "version": "158.0.8127.0",
+      "checks": 42,
+      "ok": true,
+      "modelCalls": 0,
+      "clientErrors": 0,
+      "networkFailures": 0
+    },
+    "upgrade": {
+      "status": "passed",
+      "invariants": 227
+    },
+    "liveRc5ProviderOrClusterValidation": false,
+    "nativeVsCodeRc5Validation": false,
+    "nativeNamespaceIsolationExecuted": false
+  },
+  "evidence": [
+    "release/evidence/rc5/summary.json",
+    "release/evidence/rc5/provenance.json",
+    "release/evidence/rc5/asset-identity.json",
+    "release/evidence/rc5/vsix-identity.json",
+    "release/evidence/rc5-upgrade-from-rc4.json"
+  ],
+  "handoff": "docs/HANDOFF-RC5.md",
+  "audit": "docs/AUDIT-RC5.md",
+  "architecture": "docs/ARCHITETTURA-RC5.md",
+  "completeHashes": "release/SHA256SUMS",
+  "limits": [
+    "No RC5 production deployment or live provider/cluster validation in this session.",
+    "Native namespace isolation test skipped because prerequisites were unavailable.",
+    "Native VS Code and Remote SSH require a canary on the actual installation.",
+    "Least-cost ranking is not a demonstrated optimum for team deliveries.",
+    "Physical eviction requires an exclusive, verified admission domain."
+  ],
+  "preservedHistoricalEvidenceAndCorpusFiles": 73,
+  "excludedSupersededArtifact": "artifacts/yed1z-control-room-1.0.0-rc.4.vsix"
+}

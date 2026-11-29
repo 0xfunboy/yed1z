@@ -1,0 +1,3489 @@
+{
+  "schema": 1,
+  "startedAt": "2026-11-29T10:49:07.633Z",
+  "finishedAt": "2026-11-29T10:49:38.901Z",
+  "runtime": "v24.22.3",
+  "chromiumVersion": "158.0.8127.0",
+  "environment": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+  "ok": true,
+  "assets": {
+    "app.js": "db7b29142e1d34c29894c771f80f25f68062cfdad61fc0398eff9a1ad231e75a",
+    "style.css": "201561d52aafe405333f3973429da4a3a54a7b7855db9ff7cb556aa2adc4452b",
+    "index.html": "8c0b4abc2e6d087a579c14fb7b3efc81df7a44d6ca0ebf9daafc71f077b25465"
+  },
+  "modelCalls": 0,
+  "checks": [
+    {
+      "name": "login-and-private-project",
+      "ok": true,
+      "durationMs": 48,
+      "details": {
+        "role": "operator",
+        "otherOperatorCannotReadConversation": true,
+        "viewerFixturePresent": true
+      }
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "ok": true,
+      "durationMs": 95,
+      "details": {
+        "intent": "service",
+        "status": "succeeded",
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "ok": true,
+      "durationMs": 271,
+      "details": {
+        "deltaEvents": 20,
+        "earlierTurnKeptMounted": true,
+        "expandedActionsPreserved": true,
+        "focusPreserved": true,
+        "textSelectionPreserved": true
+      }
+    },
+    {
+      "name": "chat-1366-dark",
+      "ok": true,
+      "durationMs": 255,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-1366-light",
+      "ok": true,
+      "durationMs": 236,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-1366",
+      "ok": true,
+      "durationMs": 461,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 618,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 303,
+            "right": 1063,
+            "top": 20,
+            "bottom": 880,
+            "height": 900
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-1366",
+      "ok": true,
+      "durationMs": 332,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 403,
+            "right": 963,
+            "top": 69.59375,
+            "bottom": 830.390625,
+            "height": 900
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "ok": true,
+      "durationMs": 645,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "ok": true,
+      "durationMs": 702,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-1366",
+      "ok": true,
+      "durationMs": 157,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-390-dark",
+      "ok": true,
+      "durationMs": 3113,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-390-light",
+      "ok": true,
+      "durationMs": 214,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "picker-routing-390",
+      "ok": true,
+      "durationMs": 224,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 330,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 373,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "readiness-390",
+      "ok": true,
+      "durationMs": 272,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 373,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "ok": true,
+      "durationMs": 660,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "ok": true,
+      "durationMs": 800,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-390",
+      "ok": true,
+      "durationMs": 193,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-320-dark",
+      "ok": true,
+      "durationMs": 3623,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini",
+            "left": 297,
+            "right": 377
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-320-light",
+      "ok": true,
+      "durationMs": 203,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini",
+            "left": 297,
+            "right": 377
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "picker-routing-320",
+      "ok": true,
+      "durationMs": 221,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 334,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 303,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini",
+            "left": 297,
+            "right": 377
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          }
+        ]
+      }
+    },
+    {
+      "name": "readiness-320",
+      "ok": true,
+      "durationMs": 263,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 303,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini",
+            "left": 297,
+            "right": 377
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "article",
+            "id": "",
+            "className": "card connection-card",
+            "left": 14,
+            "right": 331
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "ok": true,
+      "durationMs": 646,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "ok": true,
+      "durationMs": 810,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-320",
+      "ok": true,
+      "durationMs": 175,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini",
+            "left": 297,
+            "right": 377
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 302,
+            "right": 360
+          },
+          {
+            "element": "button",
+            "id": "",
+            "className": "fleet-mini badged",
+            "left": 377,
+            "right": 457
+          },
+          {
+            "element": "div",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "strong",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "p",
+            "id": "",
+            "className": "",
+            "left": 382,
+            "right": 453
+          },
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 242,
+            "right": 349
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-480-dark",
+      "ok": true,
+      "durationMs": 3608,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-480-light",
+      "ok": true,
+      "durationMs": 228,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-480",
+      "ok": true,
+      "durationMs": 214,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 337,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 463,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-480",
+      "ok": true,
+      "durationMs": 249,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 17,
+            "right": 463,
+            "top": 38.09375,
+            "bottom": 805.890625,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "ok": true,
+      "durationMs": 663,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "ok": true,
+      "durationMs": 818,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-480",
+      "ok": true,
+      "durationMs": 181,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 432,
+            "right": 613
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 613,
+            "right": 697
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 697,
+            "right": 784
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 432,
+            "right": 613
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 613,
+            "right": 697
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 697,
+            "right": 784
+          }
+        ]
+      }
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "ok": true,
+      "durationMs": 208,
+      "details": {
+        "expandedNetworkPreserved": true,
+        "keyboardFocusOnScrollableTable": true
+      }
+    },
+    {
+      "name": "accessibility-automatic-rules",
+      "ok": true,
+      "durationMs": 0,
+      "details": {
+        "engine": "4.14.1",
+        "viewports": 2,
+        "viewsPerViewport": 11,
+        "violations": 0,
+        "manualRules": [
+          "aria-prohibited-attr",
+          "color-contrast",
+          "label-content-name-mismatch"
+        ]
+      }
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "ok": true,
+      "durationMs": 475,
+      "details": {
+        "reducedMotion": true,
+        "runningAnimations": 0
+      }
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "ok": true,
+      "durationMs": 1061,
+      "details": {
+        "oldestRunReached": true,
+        "historyRows": 206,
+        "pages": 7,
+        "dossierContainsRunAndEvidence": true
+      }
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "ok": true,
+      "durationMs": 821,
+      "details": {
+        "sameUser": true,
+        "canonicalServerDraft": true,
+        "nativeVSCodeHost": false
+      }
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "ok": true,
+      "durationMs": 463,
+      "details": {
+        "messages": 121,
+        "displayed": 81,
+        "earlierTurnKeptMounted": true,
+        "transport": "HTTP + SSE + SQLite"
+      }
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "ok": true,
+      "durationMs": 213,
+      "details": {
+        "originalDraftRetainedAttachment": true,
+        "nextRcAttachmentCount": 0,
+        "transport": "HTTP + SQLite with delayed upload response"
+      }
+    }
+  ],
+  "layouts": [
+    {
+      "name": "chat-1366-dark",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-1366-light",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 403,
+          "right": 963,
+          "top": 31.890625,
+          "bottom": 868.09375,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 303,
+          "right": 1063,
+          "top": 20,
+          "bottom": 880,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 403,
+          "right": 963,
+          "top": 69.59375,
+          "bottom": 830.390625,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "releases-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-390-dark",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "chat-390-light",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "picker-routing-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 373,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "wizard-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 373,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "readiness-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 373,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "catalog-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "agents-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "workspace-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "guide-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "servers-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "knowledge-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "releases-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "journey-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "infrastructure-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tbody",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        }
+      ]
+    },
+    {
+      "name": "chat-320-dark",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "chat-320-light",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "picker-routing-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 303,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "wizard-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 303,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "readiness-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 303,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "article",
+          "id": "",
+          "className": "card connection-card",
+          "left": 14,
+          "right": 331
+        }
+      ]
+    },
+    {
+      "name": "catalog-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "agents-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "workspace-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "guide-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "servers-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "knowledge-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "",
+          "left": 237,
+          "right": 341
+        }
+      ]
+    },
+    {
+      "name": "releases-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "journey-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        }
+      ]
+    },
+    {
+      "name": "infrastructure-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 242,
+          "right": 349
+        }
+      ]
+    },
+    {
+      "name": "chat-480-dark",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-480-light",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 463,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 463,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 17,
+          "right": 463,
+          "top": 38.09375,
+          "bottom": 805.890625,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "releases-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 432,
+          "right": 613
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 613,
+          "right": 697
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 697,
+          "right": 784
+        },
+        {
+          "element": "tbody",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 432,
+          "right": 613
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 613,
+          "right": 697
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 697,
+          "right": 784
+        }
+      ]
+    },
+    {
+      "name": "journey-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 372,
+          "right": 461
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 382,
+          "right": 399
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 383,
+          "right": 397
+        }
+      ]
+    },
+    {
+      "name": "journey-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini",
+          "left": 297,
+          "right": 377
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 302,
+          "right": 360
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "fleet-mini badged",
+          "left": 377,
+          "right": 457
+        },
+        {
+          "element": "div",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "strong",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "p",
+          "id": "",
+          "className": "",
+          "left": 382,
+          "right": 453
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 267,
+          "right": 364
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 372,
+          "right": 461
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 382,
+          "right": 399
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 383,
+          "right": 397
+        }
+      ]
+    },
+    {
+      "name": "journey-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    }
+  ],
+  "clientErrors": [],
+  "networkFailures": [],
+  "limitations": [
+    "320/480px are browser viewport checks, not a native VS Code host session.",
+    "OAuth completion, external providers, physical GPUs, production deployment and real collaboration accounts were not exercised.",
+    "Screenshots, when enabled, are local inspection artifacts and are not included in release evidence.",
+    "Visual smoke checks do not certify accessibility conformance or every user workflow."
+  ]
+}

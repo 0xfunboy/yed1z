@@ -1,0 +1,847 @@
+[
+  {
+    "path": "AGENTS.md",
+    "sha256": "cc0b4242acfba086f3d6131b37bb608c8dcf824013406263f1ea3aee3703db0a",
+    "bytes": 1849,
+    "headings": [
+      "# yed1z contributor instructions"
+    ]
+  },
+  {
+    "path": "CHANGELOG.md",
+    "sha256": "439297202806e78e212e1939742180d836c933b55a7907e6387f38ff149bfaf0",
+    "bytes": 10648,
+    "headings": [
+      "# Changelog",
+      "## 1.0.0-rc.4 · 29 novembre 2026",
+      "## 1.0.0-rc.3 · 28 novembre 2026",
+      "## 1.0.0-rc.2 · 28 novembre 2026",
+      "## 1.0.0-rc.1 · 18 novembre 2026",
+      "### Ripristino della home hardware",
+      "## 0.4.0 · 17 novembre 2026",
+      "### Base della modifica",
+      "### Esperienza d'uso",
+      "### Connessioni e catalogo",
+      "### Routing e tempi",
+      "### Monitor e rilascio",
+      "### Stato di verifica",
+      "## 0.3.0 · 16 novembre 2026"
+    ]
+  },
+  {
+    "path": "HANDOFF.md",
+    "sha256": "da558d7fbcf8206ca42d8d86121216cf2a673e58d496fb1a38b8c670b66dde60",
+    "bytes": 28146,
+    "headings": [
+      "# Handoff · yed1z Control Room 0.4.0",
+      "## 1. Che cosa viene consegnato",
+      "## 2. Base, differenze e compatibilità",
+      "## 3. Problemi corretti e comportamento atteso",
+      "### Collegare modelli",
+      "### Rispondere subito alle domande semplici",
+      "### Occupazione, alternative e quote",
+      "### Effetti, interruzioni e recupero",
+      "## 4. Aggiornamento dell'installazione",
+      "### Prima del cutover",
+      "### Riferimenti della topologia allegata",
+      "### Cutover e rollback",
+      "## 5. Verifiche automatiche ripetibili",
+      "## 6. Collaudo sul cluster: criteri di accettazione",
+      "### Configurare i probe senza introdurre un blocco permanente",
+      "## 7. Gate grafico e di esperienza d'uso",
+      "## 8. Implementazioni future, ordinate per impatto",
+      "## 9. Mappa dei file per chi prosegue"
+    ]
+  },
+  {
+    "path": "LICENSE.md",
+    "sha256": "ab5670a28b88c4a1020d4fb2a9a2b6d0121193fc957f0a0128eb0d14ba06fb0d",
+    "bytes": 6429,
+    "headings": [
+      "# 0xfunboy Non-Commercial License",
+      "## 1. Scope and Existing Rights",
+      "## 2. Permission for Non-Commercial Use",
+      "## 3. Commercial Use and Separate Permission",
+      "## 4. Redistribution and Modification",
+      "## 5. Models, Data, Services, and Output",
+      "## 6. Ownership and Reserved Rights",
+      "## 7. Termination",
+      "## 8. Disclaimer of Warranty and Limitation of Liability"
+    ]
+  },
+  {
+    "path": "README.md",
+    "sha256": "e6ed969714f9b723a57fd6eed666a1dff204c535897c6d40d626060b13e9bc25",
+    "bytes": 23392,
+    "headings": [
+      "# yed1z · Control Room",
+      "## Scegli da dove entrare",
+      "## Indice del prodotto",
+      "## Una missione con tre fonti di inferenza",
+      "## Cosa mostra la dashboard hardware",
+      "## Account, quote e scelta del motore",
+      "## Dalla conversazione alla consegna",
+      "## Conoscenza e contesto",
+      "## Prestazioni misurate",
+      "### Collaudo RC4 sul coordinator del team",
+      "### Misure storiche RC1",
+      "## Installazione e primo progetto",
+      "### Avvio locale dai bundle",
+      "### Prima chat e prima missione",
+      "### VS Code",
+      "## Collegare hardware e client",
+      "## Esercizio, dati e licenza"
+    ]
+  },
+  {
+    "path": "docs/ADAPTERS.md",
+    "sha256": "b5990c34692b749b6b9da74ba59c29446708a4dd5194d85055f489d1de790ba5",
+    "bytes": 13627,
+    "headings": [
+      "# Adapter di inferenza, runtime e nodi",
+      "## Tre identità diverse",
+      "## Contratto inferenza",
+      "### Misure",
+      "### Quote",
+      "### Embedding",
+      "## Runtime ufficiali",
+      "### Antigravity come orchestratore testuale su Linux",
+      "## Telemetria multi-macchina",
+      "## Caricamento e commutazione engine",
+      "## Fonti primarie e verifica"
+    ]
+  },
+  {
+    "path": "docs/API.md",
+    "sha256": "347497ad6d192d7e0f2cce3bb026a7203d9d339c29fab69daae2a5c14d579912",
+    "bytes": 64495,
+    "headings": [
+      "# API di yed1z Control Room 1.0 RC3",
+      "## Convenzioni, autenticazione e ruoli",
+      "## Bootstrap ed eventi",
+      "### Contratto del monitor ospite",
+      "### Stream SSE",
+      "## Progetti e workspace",
+      "## Disponibilità e preferenze di routing",
+      "## Conversazioni e avvio del lavoro",
+      "## Controlli del run",
+      "## Controlli del singolo agente",
+      "## Approvazioni",
+      "## Provider, account e modelli",
+      "### Percorso guidato di collegamento",
+      "### Endpoint di catalogo e gestione account",
+      "## Allegati, memoria, telemetria e utenti",
+      "## Facade di inferenza `/v1/`",
+      "## Bridge webview VS Code",
+      "## Percorso e integrazioni nella 1.0 RC1",
+      "## Preferenze personali",
+      "## Nuove API RC2",
+      "## Avvisi di consegna",
+      "### Journey del progetto",
+      "### Ricevuta di quota per invio",
+      "### Verifica comportamentale degli strumenti"
+    ]
+  },
+  {
+    "path": "docs/APP-MOBILE.md",
+    "sha256": "4c58319d18702ee2fcaac4da7f8e432d855d3a2d84f7d858e07393814cd3ef78",
+    "bytes": 3308,
+    "headings": [
+      "# Control Room mobile · proposta di prodotto",
+      "## Tre schermate",
+      "## Prima verticale da collaudare",
+      "## Distribuzione e identità"
+    ]
+  },
+  {
+    "path": "docs/ARCHITETTURA.md",
+    "sha256": "e2e4207c7e97b1bb07f0bffde7450350b0e4596b22f232b04609fc154639d5ef",
+    "bytes": 33511,
+    "headings": [
+      "# Architettura di yed1z Control Room 0.4",
+      "## 1. Il prodotto parte dal progetto dell'utente",
+      "## 2. La distribuzione fisica è parte del modello dati",
+      "### Topologia da preservare",
+      "## 3. Un unico servizio di coordinamento, scritto in TypeScript",
+      "### Confini dei moduli",
+      "### Persistenza e disponibilità",
+      "## 4. Come si assegnano le risorse",
+      "## 5. Il ciclo completo di una missione",
+      "### Interventi dell'utente",
+      "### Riavvio ed esiti incerti",
+      "## 6. La memoria del progetto",
+      "### Quattro livelli distinti",
+      "### Ricerca lessicale e vettoriale nello stesso servizio",
+      "### Il compilatore del contesto",
+      "## 7. Un cockpit comune a web e VS Code",
+      "## 8. Telemetria, prestazioni e quote",
+      "## 9. Utenti, identità e confini di esecuzione",
+      "## 10. Provider e runtime: capacità effettive",
+      "## 11. API e integrazioni",
+      "## 12. Migrazione e percorso verso l'uso operativo",
+      "### Evoluzioni successive, non presenti nella release",
+      "## Riferimenti e provenienza"
+    ]
+  },
+  {
+    "path": "docs/AUDIT-RC3.md",
+    "sha256": "1b4ac89a178c2509c4d40375f00899c32263a6186ae05cc141f5e2041215f96e",
+    "bytes": 19351,
+    "headings": [
+      "# Audit e revisione 1.0.0-rc.3",
+      "## Esito",
+      "## Base e metodo",
+      "## Difetti corretti nel candidato",
+      "## Quanto è vicino al piano originale",
+      "## Qualità del coding harness",
+      "### Punti solidi da mantenere",
+      "### Limiti da trattare come requisiti di qualità",
+      "## Le tre ottimizzazioni che contano di più ora",
+      "### 1. Prenotare il credito oltre alle risorse fisiche",
+      "### 2. Minimizzare il costo per una consegna accettata",
+      "### 3. Fare delle RC e dei moduli oggetti del prodotto",
+      "## Confronto con riferimenti esterni",
+      "## Perimetro della verifica e prossimo rilascio"
+    ]
+  },
+  {
+    "path": "docs/AUDIT-UX-CONVERSAZIONI.md",
+    "sha256": "434249a25b94ac9eceb93fe9afc69ed1bdd0c9a9aec4c8e3242a7927a80293a3",
+    "bytes": 5378,
+    "headings": [
+      "# Audit UX · Web e VS Code · 28 novembre 2026",
+      "## Difetti riprodotti e correzioni",
+      "## Copertura",
+      "## Cosa resta da misurare",
+      "## Ripetizione"
+    ]
+  },
+  {
+    "path": "docs/BROWSER-QA.md",
+    "sha256": "dd6638e3a0ddf870b52cc06b8f4354be4029200856aba2f7afa6f95ca12744d1",
+    "bytes": 4237,
+    "headings": [
+      "# Verifica nel browser reale",
+      "## Cosa viene verificato"
+    ]
+  },
+  {
+    "path": "docs/CONNECTIONS.md",
+    "sha256": "3c4b1e67b96d0f29181e9314d1054d9072f35d93b0c5715f462c0c1e4b0c23e4",
+    "bytes": 11935,
+    "headings": [
+      "# Collegare modelli e account",
+      "## Percorso ordinario",
+      "## Contratto HTTP",
+      "## Stati osservabili",
+      "## Risorse distribuite",
+      "## Codex",
+      "## Antigravity",
+      "## Verifiche e handoff operativo"
+    ]
+  },
+  {
+    "path": "docs/CONSEGNA-1.0-RC1.md",
+    "sha256": "485276e0935956d44e3996ace291d19bfb2e228f24bf4b87f9c177a64f4e9389",
+    "bytes": 20134,
+    "headings": [
+      "# yed1z Control Room 1.0.0-rc.1",
+      "## Entrare nel progetto",
+      "## Login, quote e selezione del modello",
+      "## Memoria e prove del lavoro",
+      "## Collaudo sui servizi reali",
+      "## Installazione, diagnosi e rollback",
+      "## Encoder locale in esercizio",
+      "## Consegna sulla porta 8081",
+      "## Stato delle prove del piano",
+      "## Interfaccia e misure",
+      "## Missione finale con tre fonti",
+      "## Aggiornamento della home hardware · 18 novembre 2026"
+    ]
+  },
+  {
+    "path": "docs/CONSEGNA-RC4.md",
+    "sha256": "32e72a96c357fc6fe8c8cdc53c9c10be0fa0390de9279622595eff0d87dd266e",
+    "bytes": 17080,
+    "headings": [
+      "# yed1z Control Room 1.0.0-rc.4",
+      "## Iniziare dal progetto",
+      "## Quote, modelli e misure",
+      "## Consegna del codice e confini operativi",
+      "## Identità, aggiornamento e ripristino",
+      "## Matrice di accettazione",
+      "### Interpretare le due rotte Hydrogen",
+      "### Preferenze attive nel progetto personale",
+      "## Ripetere le misure",
+      "### Verifica pratica del client API",
+      "### Storico Git distribuito",
+      "### Ventole e telemetria storica"
+    ]
+  },
+  {
+    "path": "docs/ENCODER-LOCALE.md",
+    "sha256": "c4cbb4d8f65301d2d6e6e42c28097df52ed209274c46add07928b422eefdc667",
+    "bytes": 7630,
+    "headings": [
+      "# Encoder locale per Knowledge",
+      "## Origine e installazione di riferimento",
+      "## Riprodurre o spostare il servizio",
+      "## Risultati osservati sul coordinator"
+    ]
+  },
+  {
+    "path": "docs/EXECUTION.md",
+    "sha256": "adf0880cceac754f525e1e5a375ab91f9092b57884702f0a362f6d13331fc0eb",
+    "bytes": 11682,
+    "headings": [
+      "# Esecuzione distribuita e client VS Code",
+      "## Inferenza ed esecuzione sono risorse distinte",
+      "## Target locali e SSH",
+      "## Tool e policy",
+      "## Rilascio: verifiche, approvazione ed evidenza",
+      "## Client VS Code",
+      "## Verifiche e stato"
+    ]
+  },
+  {
+    "path": "docs/FLUSSO-ORCHESTRATORE.md",
+    "sha256": "3d77b9a06398cd0e8a006fa7bcf4307e7029cc2983fcc09f2d7705269d1ace1b",
+    "bytes": 10133,
+    "headings": [
+      "# Una giornata di lavoro con l’orchestratore",
+      "## 1. Apri il progetto e scegli il workspace",
+      "### Lavorare con un collega",
+      "## 2. Scegli il modello e controlla la disponibilità",
+      "## 3. Scrivi in chat o consegna un piano",
+      "### Autorizza i modelli che il planner può assegnare",
+      "## 4. Segui piano, esecuzione e verifiche",
+      "## 5. Ricevi il risultato e provalo"
+    ]
+  },
+  {
+    "path": "docs/GAP_AUDIT.md",
+    "sha256": "a11e74033918dccb20af3df3e3f31971b063ba5f5f450a16aa0d631790e51dc4",
+    "bytes": 17650,
+    "headings": [
+      "# Gap audit: dalla 0.2 a yed1z Control Room 0.3",
+      "## Obiettivo e criterio di valutazione",
+      "## Matrice delle capacità",
+      "## Che cosa dimostrano i test",
+      "## Cosa serve per la consegna operativa sulla vostra infrastruttura",
+      "### 1. Stabilire una mappa certa",
+      "### 2. Dare al coordinator l'autorità giusta",
+      "### 3. Collaudare i percorsi utente essenziali",
+      "### 4. Collegare una produzione concreta",
+      "## Evoluzione del prodotto dopo la 0.3",
+      "## Sorgenti dell'audit"
+    ]
+  },
+  {
+    "path": "docs/GUIDA-PRODOTTO.md",
+    "sha256": "f4f601a07ee1bc5fd857ecce67560f6f316e558f5058e24c5760fda6eb96b57a",
+    "bytes": 42166,
+    "headings": [
+      "# Manuale d’uso di yed1z Control Room",
+      "## Gli ingressi al servizio",
+      "## Dashboard hardware storica",
+      "### Leggere il monitor",
+      "### Cambiare motore",
+      "### Analitiche e aspetto dell’HUD",
+      "## Accesso, utenti e ruoli",
+      "## Creare e configurare un progetto",
+      "## Collegare un modello con il wizard",
+      "### Login Codex",
+      "### Login Antigravity",
+      "## Account, deleghe e quote",
+      "## Scegliere una rotta e autorizzare le alternative",
+      "## Chat, contesto e allegati",
+      "### Scaricare tutti i documenti della conversazione",
+      "### Creare e riaprire un ramo",
+      "## Autonomia e prima missione",
+      "## Controllare squadra, task e approvazioni",
+      "## Leggere graficamente il percorso di un progetto",
+      "### Riprendere dopo una disconnessione o un’interruzione",
+      "## Conoscenza del progetto",
+      "### Documenti e allegati",
+      "### Metodi, decisioni, brief e revisioni",
+      "### Cercare, citare e aggiornare l’indice",
+      "## Dashboard cluster, Fleet e nodi remoti",
+      "## Consumi e prestazioni osservabili",
+      "## Consegne, Git e rilascio applicativo",
+      "## Pannello VS Code e Remote SSH",
+      "## Usare il gateway da altri client",
+      "## Diagnosi per sintomo"
+    ]
+  },
+  {
+    "path": "docs/HANDOFF-RC2.md",
+    "sha256": "2e1d8309f3c53a7b42d4e5c017d6c1920336ee2f5f5057192b4f0dcbfa433ed9",
+    "bytes": 17474,
+    "headings": [
+      "# yed1z Control Room 1.0.0-rc.2 — handoff operativo",
+      "## Stato della consegna",
+      "## Esiti della consegna locale",
+      "## Cosa cambia per chi lavora",
+      "## Modifiche di compatibilità da applicare",
+      "## Installazione pulita su ambiente isolato",
+      "## Aggiornamento della vostra installazione RC1",
+      "## Ripetere le prove locali",
+      "## Gate sul cluster — risultati da registrare",
+      "## Rollback",
+      "## Limiti e prossime implementazioni"
+    ]
+  },
+  {
+    "path": "docs/HANDOFF-RC3.md",
+    "sha256": "f5dfe9134fd4d7463dc3c1ca0fd4d67b2b36d3820cb654273d978dc8d3c1dadb",
+    "bytes": 11372,
+    "headings": [
+      "# Handoff operativo · yed1z 1.0.0-rc.3",
+      "## Cosa contiene la confezione",
+      "## Compatibilità e cambi di comportamento",
+      "## Verificare il pacchetto e ricostruire",
+      "## Aggiornamento RC2 → RC3",
+      "## Prova di migrazione ripetibile",
+      "## Gate sul cluster",
+      "## Rollback",
+      "## Passo successivo"
+    ]
+  },
+  {
+    "path": "docs/INTEGRAZIONE-GATEWAY-RC2.md",
+    "sha256": "e89856de4e8f2114b078211610f8237b05b893f60d41ad563e07de56aa9fd73b",
+    "bytes": 6779,
+    "headings": [
+      "# Provare la RC2 integrata sul Gateway",
+      "## Revisione del codice",
+      "## Accessi",
+      "## Esiti del 28 novembre 2026",
+      "## Integrazione",
+      "## Stato dei gate di promozione"
+    ]
+  },
+  {
+    "path": "docs/KNOWLEDGE-MEMORILLA.md",
+    "sha256": "726292428962e8af4b75bbe8a0abde1c291038f0010d47b25ca7291020eb86a4",
+    "bytes": 6186,
+    "headings": [
+      "# Memoria di progetto e recupero delle fonti",
+      "## Come viene generato il contesto",
+      "## Pubblicazione, aggiornamento e ritiro",
+      "## API",
+      "## Verifiche e limiti"
+    ]
+  },
+  {
+    "path": "docs/MIGRATION.md",
+    "sha256": "dd7c83272740ed783a7023b5f7f627d17071e50fbd2de82f33dbc5a5729ae10b",
+    "bytes": 12030,
+    "headings": [
+      "# Migrazione e aggiornamento a yed1z Control Room 0.4",
+      "## Aggiornamento dalla tua 0.3 modificata",
+      "## Migrazione storica dalla 0.2 / gateway Python",
+      "## Che cosa si migra automaticamente",
+      "## Preparazione dello stato",
+      "## Selezione esplicita dell'utente precedente",
+      "## Ripetibilità e conservazione dei dati",
+      "## Mappare l'infrastruttura senza perdere la distribuzione",
+      "## Passaggio del servizio e confine API",
+      "## Rollback operativo"
+    ]
+  },
+  {
+    "path": "docs/NODO-INFERENZA.md",
+    "sha256": "39a5e37166d850c2ca287212886056f7338996ef40cbf5c9b605cab61914a993",
+    "bytes": 2444,
+    "headings": [
+      "# Rendere un motore disponibile al coordinator"
+    ]
+  },
+  {
+    "path": "docs/OPERAZIONI-CUDA-8090.md",
+    "sha256": "1331a52c5efeac18b7bc7a21557e48a89d8972d5f59f1b02a2fda24927fc0ac9",
+    "bytes": 6542,
+    "headings": [
+      "# Servizio di controllo condiviso sul nodo RTX 3090",
+      "## Installazione del team · RC4 · 29 novembre 2026",
+      "## Installazione storica del 18 novembre",
+      "### Client del gateway e della LAN",
+      "### Verificare dopo un riavvio",
+      "### Recupero operativo"
+    ]
+  },
+  {
+    "path": "docs/PIANO-PRODOTTO-1.0.md",
+    "sha256": "4ff9ba778171c2f1a0d530df775ce749e30492d9a847dd6665285a291a18d580",
+    "bytes": 34065,
+    "headings": [
+      "# yed1z 1.0 — Il progetto, l’orchestratore e il percorso fino alla produzione",
+      "## 1. L’esperienza che deve riuscire",
+      "## 2. Da dove viene ciascun requisito",
+      "### L’evoluzione da cui ripartire",
+      "## 3. La schermata principale è il progetto",
+      "### La mappa del lavoro deve raccontare ciò che è successo",
+      "### Direzione artistica e movimento",
+      "## 4. I percorsi che l’harness deve sostenere",
+      "### Entrare, collegare e scegliere",
+      "### Parlare e proseguire lo stesso lavoro",
+      "### Distribuire inferenza ed esecuzione",
+      "### Orchestrare fino a un esito verificabile",
+      "## 5. Dal checkout installato all’implementazione",
+      "### Ordine di lavoro e responsabilità",
+      "## 6. Collaudo e definizione di completamento",
+      "## Esiti del candidato attivo"
+    ]
+  },
+  {
+    "path": "docs/PROSSIMO-CICLO-RC4.md",
+    "sha256": "00211d6ff9fb7087f03956407208f626672c866bf71d5560fc163d41fd35fee6",
+    "bytes": 7122,
+    "headings": [
+      "# Prossimo incremento · efficienza misurata e consegne fra RC",
+      "## Obiettivo di prodotto",
+      "## Istruzioni per chi implementa",
+      "### Incremento A · credito e ammissione",
+      "### Incremento B · valutare la scelta del modello",
+      "### Incremento C · residenza e memoria hardware",
+      "### Incremento D · qualità del codice e RC",
+      "### Incremento E · continuità della UX e scala",
+      "## Consegna e gate finale"
+    ]
+  },
+  {
+    "path": "docs/PROVA-MODELLI.md",
+    "sha256": "a6b9f12ed8d6833c34514909fea8f6218920bcdc3be37e007877e5bb79b2baae",
+    "bytes": 10606,
+    "headings": [
+      "# Provare i modelli nella Control Room",
+      "## Quali modelli sono esposti dalla RTX 3090",
+      "## Client API Qwen",
+      "## Profili locali in VS Code"
+    ]
+  },
+  {
+    "path": "docs/RC-MODULI.md",
+    "sha256": "d40b5ed20c371f8b77ef81cc61d361a3286a6bb351a9a06e025e47e57ab202ca",
+    "bytes": 12442,
+    "headings": [
+      "# Verificare un candidato e aggiornare un modulo condiviso",
+      "## Strumenti disponibili all’agente",
+      "## Prove ripetibili",
+      "## Canary su Dual Strix e sul secondo host via SSH",
+      "## Contesa dalla configurazione pubblica di Cooper"
+    ]
+  },
+  {
+    "path": "docs/RC2-CONTINUITY.md",
+    "sha256": "2c39ddad56e2d5ae97bfa7376f145ba2afbd8eb33edd716641614389b9ef6613",
+    "bytes": 8125,
+    "headings": [
+      "# RC2 · Continuità, storico e prove del contesto",
+      "## Comportamento implementato",
+      "## Revoche e revisione delle fonti",
+      "## Pagine di storico",
+      "## Migrazione e rollback",
+      "## Prove ripetibili",
+      "## Limiti dichiarati"
+    ]
+  },
+  {
+    "path": "docs/RC2-EXECUTION.md",
+    "sha256": "7edfde0acf83dd44fda845e5f32a683deed068eaae3432199f56cf9c5f20ac89",
+    "bytes": 12966,
+    "headings": [
+      "# RC2 · execution, quarantine and artifact delivery",
+      "## 1. Workspace quarantine uses the existing durable journal",
+      "## 2. Source identity and artifact identity are separate",
+      "### Snapshot deployment recipe",
+      "### Health and rollback",
+      "## 3. SSH runner protocol 2 and durable receipts",
+      "### Controller generations",
+      "### Inspect or reconcile a receipt",
+      "## 4. Migration and rollback",
+      "## 5. Automated evidence and cluster gates"
+    ]
+  },
+  {
+    "path": "docs/RC2-NODES.md",
+    "sha256": "3ae0f757df57fb6817685e370bccbb326329e0d534a452b44c81079290d2a890",
+    "bytes": 13892,
+    "headings": [
+      "# RC2 · Ammissione dei nodi, routing e runtime nativi",
+      "## Cambiamenti consegnati",
+      "## Dominio della garanzia",
+      "## Installazione del nodo",
+      "### Migrazione dell’agente CUDA legacy",
+      "## API del bridge",
+      "## Costo e qualità delle rotte",
+      "## Verifiche ripetibili",
+      "### Gate da ripetere sul cluster"
+    ]
+  },
+  {
+    "path": "docs/RC3-ORCHESTRATION.md",
+    "sha256": "c23465ec7bb45d5410fdffd11fa745011deeb24f8e8647ad79a4c672141c38b6",
+    "bytes": 8849,
+    "headings": [
+      "# RC3 · Intento, contesto e verifica della squadra",
+      "## Difetti riprodotti e correzioni",
+      "## Budget effettivo dei tool",
+      "## Fonti revocate durante il lavoro",
+      "## Team, RC e qualità del risultato",
+      "## Prove ripetibili",
+      "## Riferimenti usati per la revisione"
+    ]
+  },
+  {
+    "path": "docs/RC3-ROUTING.md",
+    "sha256": "dabdc7f7af4a0bf47c4c3bae30ca1f5345c0eb24138b3aee3d9ae4b9224aab04",
+    "bytes": 10482,
+    "headings": [
+      "# RC3 · Quote, rotazione degli account e scelta dei modelli",
+      "## Problemi riprodotti e correzioni",
+      "## Contratto delle quote",
+      "## Che cosa può sapere il planner",
+      "## Prenotazione del credito nel coordinator",
+      "## Confini che restano da collaudare o sviluppare",
+      "## Ripetere le prove",
+      "## Riferimenti primari confrontati"
+    ]
+  },
+  {
+    "path": "docs/RC4-CONTROLLO-NODO.md",
+    "sha256": "233fd2a37d0bdcd345a55a4b0efde951aa41b7b44a87e3a4dfcdb74585b6b7c6",
+    "bytes": 6950,
+    "headings": [
+      "# Controllo condiviso della RTX 3090",
+      "## Porte e ricevute",
+      "## Installazione sul nodo",
+      "## Ripristino",
+      "## Limiti di esclusività"
+    ]
+  },
+  {
+    "path": "docs/RC4-RESIDENZA.md",
+    "sha256": "b08fdeb4e280ef3f2b8959b42a509ceb669146469d8b80a1f1cba5360b6b6915",
+    "bytes": 4598,
+    "headings": [
+      "# Residenza e ammissione di servizi GPU",
+      "## Regole degli ingressi",
+      "## Abilitare la commutazione automatica verificata"
+    ]
+  },
+  {
+    "path": "docs/README.md",
+    "sha256": "a5f81e6ce9af89260dc059ba0c2e5e412896caadf901a154b36893d2c5889dc1",
+    "bytes": 14225,
+    "headings": [
+      "# Documentazione di yed1z",
+      "## Consegna corrente — RC4",
+      "## Consegna di partenza — RC3",
+      "## Contratti e consegne precedenti",
+      "## Indice delle funzioni",
+      "### Monitor e accesso",
+      "### Progetti, modelli e account",
+      "### Conversazioni, harness e consegna",
+      "### Knowledge, risorse e misurazione",
+      "## Integrazione e amministrazione",
+      "## Indice delle API",
+      "## Architettura, evoluzione e collaudi precedenti",
+      "### File del Gateway Python conservati in main"
+    ]
+  },
+  {
+    "path": "docs/REQUISITI-RC2.md",
+    "sha256": "b13d47ae93fc8c87f25b05e25e20b7f29a038446f8d0cd37f5bd5bd7f420cc71",
+    "bytes": 8566,
+    "headings": [
+      "# RC2 — matrice requisiti e audit",
+      "## Finding del precedente audit",
+      "## Piano originale P1–P9",
+      "## Requisiti del vostro modo di lavorare",
+      "## Ordine consigliato dopo il canary"
+    ]
+  },
+  {
+    "path": "docs/RIFERIMENTO-CLI.md",
+    "sha256": "d5ecc954ec3d000aab9135a9fcd513adee36448198aead814abd9e410a5973c7",
+    "bytes": 18180,
+    "headings": [
+      "# Riferimento operativo di CLI, nodi e VS Code",
+      "## Eseguibili e comandi",
+      "## Configurazione del coordinator",
+      "## Provider, capacità e quote",
+      "## Bridge di inferenza",
+      "## Runner di esecuzione",
+      "## Comandi di VS Code",
+      "## Verifica e diagnosi"
+    ]
+  },
+  {
+    "path": "docs/RIFERIMENTO-FUNZIONI.md",
+    "sha256": "f0a2b868d29cfaf9fc0d6279efa25cf5a5519d46e8daa5e9ce40b231e90c5daf",
+    "bytes": 25169,
+    "headings": [
+      "# Riferimento delle interfacce HTTP",
+      "## Convenzioni di accesso",
+      "## Dashboard, sessione e preferenze",
+      "## Progetti e conversazioni",
+      "## Controllo di missioni, task e approvazioni",
+      "## Connessioni, account e catalogo",
+      "## Documenti, memorie e citazioni",
+      "## Misure, switch e utenti",
+      "## Inferenza compatibile OpenAI e alias",
+      "## Errori e recupero"
+    ]
+  },
+  {
+    "path": "docs/ROUTING.md",
+    "sha256": "f62613d788452f31e5738e2e1d6eb8448ca25f7d0d01296a3269aa91d8d91d31",
+    "bytes": 30054,
+    "headings": [
+      "# Routing, code e carico dei motori",
+      "## 1. Scegliere un modello e autorizzare le alternative",
+      "### Controlli prima della scelta",
+      "## 2. Dual Strix, CUDA e account: prenotazione atomica",
+      "## 3. Priorità, attese e cancellazione",
+      "## 4. Quando una scelta può cambiare",
+      "## 5. Rilevare il carico esterno con un probe esplicito",
+      "### Probe JSON di un controller persistente",
+      "### Probe `llama-slots`",
+      "### Vincoli di configurazione e freschezza",
+      "### Riconciliazione dopo un nostro turno",
+      "## 6. Leggere gli stati nella UI e negli eventi",
+      "## 7. Collaudo su Dual Strix, RTX 3090 e API",
+      "## Riferimenti di implementazione"
+    ]
+  },
+  {
+    "path": "docs/UX-RC3.md",
+    "sha256": "a12c6bad0a76612d525de4e9354d680ff6f0c59ff1c90c661b94faade8fc2160",
+    "bytes": 5637,
+    "headings": [
+      "# UX RC3 · continuità operativa senza perdere le scelte",
+      "## Risultati dell’audit e correzioni",
+      "## Prove e confini",
+      "## Prossime priorità di prodotto",
+      "## Documentazione letta per questa revisione"
+    ]
+  },
+  {
+    "path": "docs/UX.md",
+    "sha256": "59503e38a11dc96834c27f574de083b588e1efe9a8526b613ff433f0bd1a4d2b",
+    "bytes": 11091,
+    "headings": [
+      "# UX 0.4 — un solo yed1z per dashboard, chat e squadra",
+      "## Obiettivo e provenienza",
+      "## Struttura del prodotto",
+      "## Un flusso breve per collegare i modelli",
+      "## Domande, lavoro e risposte immediate",
+      "## Occupazione e instradamento comprensibili",
+      "## Movimento legato agli eventi",
+      "## Prestazioni e layout",
+      "## Verifica e limiti osservati"
+    ]
+  },
+  {
+    "path": "docs/VERIFICA-RC3.md",
+    "sha256": "50bc45c7ef1279651efd954f72a421dd9a1dc91dd924b3b6d447dac0d06bb417",
+    "bytes": 7923,
+    "headings": [
+      "# Verifica 1.0.0-rc.3",
+      "## Risultati del candidato",
+      "## Il gate Antigravity non eseguibile",
+      "## Baseline e riproduzioni negative",
+      "## Prove aggiunte e rafforzate",
+      "## Rendering e interazione",
+      "## Conservazione dello stato",
+      "## Interpretare il benchmark",
+      "## Riproduzione e fonti della verifica"
+    ]
+  },
+  {
+    "path": "docs/VERIFICA.md",
+    "sha256": "70037a0b561190222486dd3cd273b53cdb9ce69ef25110a4ac95ddb667e0b83f",
+    "bytes": 6795,
+    "headings": [
+      "# Verifica della release 0.4.0",
+      "## Esito conclusivo",
+      "## Copertura della suite completa",
+      "## Regressioni materiali verificate",
+      "## Limiti del risultato"
+    ]
+  },
+  {
+    "path": "docs/WORKSPACE-GIT.md",
+    "sha256": "fafdf16edc3ecf631548a324c4757b8efc2fff7d200facd711bff511015dd10c",
+    "bytes": 5958,
+    "headings": [
+      "# Workspace e account Git",
+      "## Collegare il repository",
+      "## Ricevere e pubblicare",
+      "## Ricevute e interruzioni",
+      "## Servizi abilitati e ruoli",
+      "## API"
+    ]
+  },
+  {
+    "path": "qa/team-tasks/README.md",
+    "sha256": "0435c318f0568796fdb926b02199bcf1e4e9f0782aeccd19fac164aace7857de",
+    "bytes": 8673,
+    "headings": [
+      "# Valutazioni sui task del team",
+      "## Esecuzione",
+      "## Interpretazione",
+      "## Canary del 29 novembre 2026",
+      "### Verifica diretta di Hydrogen"
+    ]
+  },
+  {
+    "path": "release/README-RC2-STORICO.md",
+    "sha256": "b433a6b64f658fb5fc45e21f4802cec3c71094f226589a45c51ede992f5ed479",
+    "bytes": 2730,
+    "headings": [
+      "# Consegna integrata nel Gateway, 28 novembre 2026",
+      "## Prove della revisione integrata",
+      "## Riproduzione"
+    ]
+  },
+  {
+    "path": "release/README.md",
+    "sha256": "027a6fa42cae2ab28ea4c29117fe0a61472d154a2b323918d7007da35328a221",
+    "bytes": 2125,
+    "headings": [
+      "# Confezione Control Room 1.0.0-rc.4"
+    ]
+  },
+  {
+    "path": "src/adapters/vendor/NOTICE.md",
+    "sha256": "887423b8a104555c5a6318b2ddebda291566b6895a997fa8c4815e6a5d525c33",
+    "bytes": 260,
+    "headings": []
+  },
+  {
+    "path": "vscode/LICENSE.md",
+    "sha256": "ab5670a28b88c4a1020d4fb2a9a2b6d0121193fc957f0a0128eb0d14ba06fb0d",
+    "bytes": 6429,
+    "headings": [
+      "# 0xfunboy Non-Commercial License",
+      "## 1. Scope and Existing Rights",
+      "## 2. Permission for Non-Commercial Use",
+      "## 3. Commercial Use and Separate Permission",
+      "## 4. Redistribution and Modification",
+      "## 5. Models, Data, Services, and Output",
+      "## 6. Ownership and Reserved Rights",
+      "## 7. Termination",
+      "## 8. Disclaimer of Warranty and Limitation of Liability"
+    ]
+  },
+  {
+    "path": "vscode/README.md",
+    "sha256": "944faede21765badefa13fe1cadc399746bf429c09e04d14a90dfd6499daba43",
+    "bytes": 2078,
+    "headings": [
+      "# yed1z Control Room per VS Code"
+    ]
+  }
+]

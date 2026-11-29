@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "source": "Chromium RC5 report compared with final packaged build",
+  "sha256": {
+    "app.js": "db7b29142e1d34c29894c771f80f25f68062cfdad61fc0398eff9a1ad231e75a",
+    "style.css": "201561d52aafe405333f3973429da4a3a54a7b7855db9ff7cb556aa2adc4452b",
+    "index.html": "8c0b4abc2e6d087a579c14fb7b3efc81df7a44d6ca0ebf9daafc71f077b25465"
+  }
+}

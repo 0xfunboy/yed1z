@@ -1,0 +1,57 @@
+{
+  "files": 164,
+  "runtimeEdges": 538,
+  "typeEdges": 269,
+  "largest": [
+    {
+      "file": "web/app.ts",
+      "lines": 3711
+    },
+    {
+      "file": "src/server.ts",
+      "lines": 1305
+    },
+    {
+      "file": "src/orchestrator.ts",
+      "lines": 1260
+    },
+    {
+      "file": "src/contracts.ts",
+      "lines": 766
+    },
+    {
+      "file": "src/adapters/vendor/providers/http.ts",
+      "lines": 609
+    },
+    {
+      "file": "src/catalog.ts",
+      "lines": 555
+    },
+    {
+      "file": "src/orchestration/agent-execution.ts",
+      "lines": 455
+    },
+    {
+      "file": "src/store.ts",
+      "lines": 436
+    },
+    {
+      "file": "src/knowledge.ts",
+      "lines": 407
+    },
+    {
+      "file": "src/routing.ts",
+      "lines": 366
+    },
+    {
+      "file": "src/connections.ts",
+      "lines": 344
+    },
+    {
+      "file": "src/adapters/vendor/backends/rpc.ts",
+      "lines": 322
+    }
+  ],
+  "cycles": [],
+  "violations": []
+}

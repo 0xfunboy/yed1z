@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0-rc.5",
+  "inputZipSha256": "4b18ec6e3822e1c58ba4c5e76d5b1d142d45ccf149659046ef206cf5b98e2292",
+  "packageRevision": "e292a4234f04daa86fd76e644a804839ceb38011",
+  "integratedSourceRevision": "3aae645ba3924549d2d0d0e5d1e9db7d1aed9097",
+  "testedMainRevision": "a862dc0d967b62370b530b93b602b3cc56c9202f",
+  "ciRun": "https://github.com/0xfunboy/yed1z/actions/runs/46281986176",
+  "nodeVersions": [
+    "24.18.0",
+    "24.22.3"
+  ],
+  "runtimeArtifactDigest": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "exactBuildManifestMatchesInput": true,
+  "identicalRuntimeFiles": 35,
+  "rebuiltVsixSha256": "44090dd8db0bb90d027d293863523bd190fbf3c6ebaf1a5ed4113cc1163c3122",
+  "identicalVsixEntries": 24,
+  "checks": {
+    "testsPassed": 588,
+    "failed": 0,
+    "skipped": 0,
+    "chromiumPassed": 42,
+    "axeViews": 22,
+    "axeViolations": 0,
+    "officialVSCodeServer": "1.146.0",
+    "officialVSCodeScenarios": 10,
+    "syntheticUpgradeChecks": 227,
+    "teamBackupOfflineRestore": true
+  }
+}

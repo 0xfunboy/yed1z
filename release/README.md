@@ -1,5 +1,7 @@
 # Confezione Control Room 1.0.0-rc.5
 
+Il [manifest del pacchetto ricevuto](manifest.json) conserva la revisione originale. La [ricevuta del build del team](evidence/rc5/main.json) identifica il commit integrato su main e il VSIX ricompilato. La tabella seguente descrive la distribuzione ZIP completa.
+
 Lo ZIP contiene l'intera codebase aggiornata dalla RC4 ricevuta, i bundle
 standalone, l'estensione VS Code, documentazione e prove. Non contiene
 `node_modules`, stato operativo, nuovi profili di login o screenshot di QA.
