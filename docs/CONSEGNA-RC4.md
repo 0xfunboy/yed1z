@@ -25,6 +25,8 @@ Le missioni possono collegare RC, commit base, moduli, review, ricette, candidat
 
 Per la residenza hardware il profilo di osservazione espone la disponibilità e permette la commutazione esplicita. La rimozione autonoma di un servizio richiede un dominio esclusivo censito, una misura recente e una ricevuta del nodo. Un esito incerto mantiene la quarantena. [Gestione di RAM, VRAM e ingressi](RC4-RESIDENZA.md)
 
+La porta LAN 8090 ora condivide il journal della 3090 con il gateway. Durante una generazione Qwen pubblica, uno stop LAN autenticato ha ricevuto HTTP 503 `NODE_BUSY`. Lo stream ha raggiunto `[DONE]`; il successivo stop a motore libero ha ottenuto la propria ricevuta e i vecchi processi sono terminati. La richiesta pubblica successiva ha ricaricato GLM con esito verificato. Per gli ingressi amministrativi nativi ancora esterni al dominio, i provider rimangono in osservazione. [Ricevute di contesa e ripristino](../qa/canary-rc4/shared-cuda-lifecycle.json) · [Guida al controllo condiviso CUDA](OPERAZIONI-CUDA-8090.md)
+
 ## Identità, aggiornamento e ripristino
 
 - Il file `release/manifest.json` nello ZIP lega il commit ai checksum di runtime e VSIX. `dist/build.json` descrive ogni file di runtime. Il servizio confronta i byte con il manifest prima di aprire le porte. In produzione il drop-in systemd fissa anche `YED1Z_EXPECTED_RUNTIME`. Confronta `artifactDigest` e l’header `X-Yed1z-Artifact` con il manifest.

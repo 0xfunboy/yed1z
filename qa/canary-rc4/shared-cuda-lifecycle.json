@@ -1,0 +1,60 @@
+{
+  "at": "2026-11-29T09:18:26.565793+00:00",
+  "scope": "direct authenticated legacy lifecycle, contention against a public Qwen SSE request, confirmed physical stop and public GLM restore",
+  "events": [
+    {
+      "kind": "invalid credentials",
+      "http": 401
+    },
+    {
+      "kind": "legacy/api/switch",
+      "model": "qwen",
+      "receipt": "native-73f9ec12-45eb-4a67-b19a-66a5944ed556",
+      "generation": 5,
+      "ms": 21763,
+      "state": "completed"
+    },
+    {
+      "kind": "authorized concurrent legacy stop",
+      "http": 503,
+      "code": "NODE_BUSY",
+      "inference": "db18acd0-1b9e-4b73-afcf-e08f6d87393a",
+      "residentUnchanged": true
+    },
+    {
+      "kind": "public-generation",
+      "model": "qwen38-strata-100tps",
+      "http": 200,
+      "done": true,
+      "bytes": 1663,
+      "finish": "length",
+      "firstContentMs": 714
+    },
+    {
+      "kind": "legacy/api/stop",
+      "model": null,
+      "receipt": "native-7ca3ac03-40bc-4c7d-a2b7-772c57088d8e",
+      "generation": 5,
+      "ms": 1051,
+      "state": "completed"
+    },
+    {
+      "kind": "prior workers gone",
+      "listenersClosed": [
+        8080,
+        8085
+      ],
+      "oldEngineProcessesVerifiedGone": 2
+    },
+    {
+      "kind": "public-generation",
+      "model": "glm-5.3-flash",
+      "http": 200,
+      "done": true,
+      "bytes": 4,
+      "finish": "stop",
+      "firstContentMs": 24924
+    }
+  ],
+  "restored": true
+}
