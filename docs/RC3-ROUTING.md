@@ -61,6 +61,58 @@ dell'operatore o una stima, non una certificazione del ragionamento del modello.
 Disponibilità, quota e autorizzazioni vengono ricontrollate quando parte il
 task: il menu è una fotografia, non una prenotazione.
 
+## Prenotazione del credito nel coordinator
+
+In **Connessioni → Quote e priorità** ogni contatore numerico mostra il saldo
+riferito dal provider, l'importo prenotato, l'importo già inviato che resta da
+contabilizzare e il credito utilizzabile. Gli importi sono espressi nell'unità
+del contatore. Per i token il coordinator prenota una stima dell'input più il
+massimo output richiesto e la sostituisce con il consumo comunicato dal
+provider, se presente. Le percentuali commerciali restano percentuali.
+Il limite commerciale totale compare soltanto se la fonte lo comunica.
+
+SQLite ammette ogni tentativo con una transazione. Con un credito osservato di
+una richiesta, un solo tentativo ottiene il diritto di inviare, anche se la
+capacità dell'account consente quattro inferenze concorrenti. Il registro segue
+il titolare della credenziale. Due account dello stesso proprietario collegati
+esplicitamente allo stesso `quotaDomain` condividono il registro, anche quando
+la richiesta arriva da un collega delegato. Gli account con finestre commerciali
+distinte vanno configurati con domini distinti.
+
+Ogni chiamata alla facciata HTTP, ogni round di un agente HTTP, ogni esecuzione
+CLI, ciascun batch di embedding e ciascuna verifica tramite generazione ha una
+ricevuta. L'header `X-Yed1z-Credit-Attempt` della facciata identifica il primo
+tentativo sulla rotta restituita. Il client autenticato può aprire
+`GET /api/me/quota-attempts/{id}` per leggere stato, rotta, account e token
+stimati o misurati del proprio tentativo. Il ciclo di vita comprende:
+
+| Stato | Effetto sul saldo |
+|---|---|
+| `reserved` | Credito assegnato in attesa dell'invio. |
+| `cancelled` | Il coordinator ha annullato la prenotazione prima di inviare. Il saldo torna disponibile. |
+| `sent` | L'adapter ha ricevuto l'autorizzazione all'invio. Un timeout non restituisce il credito. |
+| `finished` | Esito noto. Il registro conserva il consumo o, se il provider omette l'uso, la stima. |
+| `uncertain` | La connessione è caduta o il coordinator si è interrotto dopo il dispatch. Il registro continua a detrarre il tentativo. |
+
+I tre contatori hanno confini di reset indipendenti. Un'osservazione comprende
+il proprio tentativo e i tentativi definitivamente terminati prima del suo
+invio. Gli altri invii sovrapposti continuano a pesare sul saldo fino a una
+misura successiva. Le risposte vengono confrontate con l'ordine persistente
+del dispatch e con il timestamp osservato. Un successo tardivo conserva il
+cooldown attivo di una 429. Al reset esplicito il saldo torna sconosciuto fino
+alla misura successiva. Senza data di reset, un saldo esaurito richiede una
+nuova osservazione del provider. Il catalogo può essere aggiornato anche
+quando le nuove inferenze sono bloccate.
+
+Al riavvio del coordinator autorevole le prenotazioni senza invio passano
+a `cancelled` e gli invii ancora aperti passano a `uncertain`. Il backup SQLite
+include contatori e ricevute. Questo registro osserva le chiamate che passano
+dal coordinator. I client diretti al provider e le sottochiamate interne delle
+CLI native dipendono dalle osservazioni e dalle regole del servizio esterno.
+
+Per ripetere i test concorrenti, il collaudo dei due endpoint HTTP e quello di
+riavvio usare `node --test tests/quota-credit.test.ts`.
+
 ## Confini che restano da collaudare o sviluppare
 
 - L'ammissione atomica e la quarantena del bridge coprono gli ingressi registrati.
@@ -72,16 +124,6 @@ task: il menu è una fotografia, non una prenotazione.
 - `least-cost` confronta prezzi freschi nella stessa valuta. `fastest` confronta
   caricamento e decode stimati. Non è un ottimizzatore autonomo della RAM/VRAM,
   non sfratta embedding/visione e non inventa prefill, attesa o costo elettrico.
-- Il limite di concorrenza non è un registro transazionale del credito residuo.
-  Anche senza traffico esterno, `remainingRequests: 1` con `maxConcurrent: 4`
-  può ammettere più di una richiesta prima dell'osservazione successiva;
-  lo stesso vale per account distinti che condividono un dominio quota.
-  Serve un registro di ammissione per account/dominio che distingua prenotazione,
-  invio, cancellazione e osservazioni fuori ordine. Abbassare soltanto il limite
-  di concorrenza riutilizzerebbe lo stesso saldo dopo il rilascio e non risolve
-  il problema. Il traffico esterno può inoltre consumare credito non osservato.
-  Il provider resta autorevole; la 429 aggiorna lo stato e può attivare solo
-  il fallback sicuro già previsto. Le stime dei token non sono credito attestato.
 - Nessun fallback dopo strumenti già eseguiti, testo parziale o effetti incerti.
   Il cambio di modello non recupera lo stato nascosto del modello precedente.
 - Il preflight Antigravity richiede primitive Linux realmente abilitate.

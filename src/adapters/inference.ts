@@ -159,8 +159,12 @@ function* embeddingParts(texts: string[], limit: number): Generator<EmbeddingPar
 }
 
 async function embedBatch(request: EmbedRequest, texts: string[], signal: AbortSignal): Promise<EmbeddingResult> {
+  const send = () => embeddingResponse(request,texts,signal);
+  return request.invokeBatch ? request.invokeBatch(Math.ceil(Buffer.byteLength(JSON.stringify(texts))/3),send) : send();
+}
+async function embeddingResponse(request: EmbedRequest, texts: string[], signal: AbortSignal): Promise<EmbeddingResult> {
   const ollama = request.connection.kind === 'ollama';
-  const { data } = await checkedJSON(request.connection, ollama ? '/api/embed' : '/embeddings', request.secret, signal,
+  const { data,quota } = await checkedJSON(request.connection, ollama ? '/api/embed' : '/embeddings', request.secret, signal,
     { model: request.model, input: texts, ...(ollama ? { truncate: false } : { encoding_format: 'float' }) });
   const raw = record(data); let vectors: unknown[];
   if (ollama) vectors = Array.isArray(raw.embeddings) ? raw.embeddings : [];
@@ -172,5 +176,5 @@ async function embedBatch(request: EmbedRequest, texts: string[], signal: AbortS
   const dimensions = Array.isArray(vectors[0]) ? vectors[0].length : 0;
   if (vectors.length !== texts.length || dimensions < 1 || dimensions > 65_536 || vectors.some(vector => !Array.isArray(vector) || vector.length !== dimensions || vector.some(n => typeof n !== 'number' || !Number.isFinite(n)))) throw new AdapterError('Embedding response has invalid dimensions or non-finite values.');
   const usage = record(raw.usage); const inputTokens = integer(ollama ? raw.prompt_eval_count : usage.prompt_tokens ?? usage.total_tokens);
-  return { model: cleanLabel(raw.model, request.model), dimensions, vectors: vectors as number[][], ...(inputTokens !== undefined ? { inputTokens } : {}) };
+  return { ...(quota.state!=='unknown' ? {quota} : {}), model: cleanLabel(raw.model, request.model), dimensions, vectors: vectors as number[][], ...(inputTokens !== undefined ? { inputTokens } : {}) };
 }

@@ -9,14 +9,16 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { pinnedFetch } from './adapters/http-utils.ts';
 import { collectLocalTelemetry } from './adapters/local-telemetry.ts';
-import { ensureHttpEngine, stopStrataEngine, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
+import { runProcess } from './execution/process.ts';
+import { ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
 import { NodeAdmission, NodeAdmissionError, type NodeJob, type NodeResource } from './node-admission.ts';
 
 const openAI = new Map([['/v1/models','GET'],['/v1/chat/completions','POST'],['/v1/embeddings','POST'],['/v1/responses','POST']]);
 const ollama = new Map([['/api/tags','GET'],['/api/show','POST'],['/api/chat','POST'],['/api/embed','POST']]);
 const digest = (input: string) => createHash('sha256').update(input).digest();
 const hash = (input: string | Buffer) => createHash('sha256').update(input).digest('hex');
-export type NodeLifecycleAction = ({ kind: 'switch'; spec: HttpEngineSpec } | { kind: 'stop'; spec: StopEngineSpec }) & { resources?: string[] };
+export type NodeLifecycleAction = ({ kind: 'switch'; spec: HttpEngineSpec } | { kind: 'stop'; spec: StopEngineSpec } | {kind:'recipe'; argv:string[]; cwd:string; readiness:EngineReadiness}) & { resources?: string[] };
+interface EngineUpstream { upstream:string; secretEnv?:string; resources?:string[] }
 export interface NodeBridgeOptions {
     upstream: string;
     token: string;
@@ -27,7 +29,9 @@ export interface NodeBridgeOptions {
     admission?: { statePath?: string; resources?: NodeResource[]; requireGeneration?: boolean };
     inferenceResources?: string[];
     /** Several endpoints on the same physical hardware share ONE admission domain. */
-    modelUpstreams?: Record<string, { upstream: string; secretEnv?: string; resources?: string[] }>;
+    modelUpstreams?: Record<string, EngineUpstream>;
+    /** Each mount keeps its own catalog while sharing a single durable admission journal. */
+    engineMounts?: Record<string, EngineUpstream>;
     lifecycleActions?: Record<string, NodeLifecycleAction>;
     timeoutMs?: number;
 }
@@ -103,7 +107,9 @@ export function createNodeBridge(options: NodeBridgeOptions) {
     if (options.token.length < 24) throw new Error('La chiave del nodo deve avere almeno 24 caratteri.');
     if (options.adminToken !== undefined && (options.adminToken.length < 24 || options.adminToken === options.token)) throw new Error('La chiave di controllo deve essere distinta e avere almeno 24 caratteri.');
     if (Object.keys(options.lifecycleActions ?? {}).some(id => !/^[A-Za-z0-9_-]{1,80}$/.test(id))) throw new Error('ID ricetta nodo non valido.');
-    for (const item of Object.values(options.modelUpstreams ?? {})) { endpoint(item.upstream); if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error('Variabile credenziale non valida.'); }
+    if (Object.keys(options.engineMounts ?? {}).some(id=>!/^[-a-zA-Z0-9_]{1,80}$/.test(id))) throw new Error('ID mount del nodo non valido.');
+    for (const item of [...Object.values(options.modelUpstreams ?? {}),...Object.values(options.engineMounts ?? {})]) { endpoint(item.upstream); if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error('Variabile credenziale non valida.'); }
+    for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind==='recipe' && (!Array.isArray(action.argv) || !action.argv.length || !path.isAbsolute(action.argv[0]) || !path.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error('Ricetta locale e readiness del nodo non valide.');
     const timeoutMs = options.timeoutMs ?? 600000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 3600000) throw new Error('Timeout nodo non valido.');
     const expected = digest('Bearer ' + options.token), admin = options.adminToken ? digest('Bearer ' + options.adminToken) : undefined;
@@ -150,24 +156,40 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 if (!action) throw new NodeAdmissionError(404, 'NODE_ACTION', 'Ricetta del nodo non registrata.');
                 const payload = (await body(req, 8192)).toString('utf8');
                 if (payload.trim() && JSON.stringify(JSON.parse(payload)) !== '{}') throw new NodeAdmissionError(400, 'NODE_ACTION', 'Il client può selezionare soltanto una ricetta registrata, senza modificarla.');
-                const result = admission.begin({ id: typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
+                const revision=req.headers['x-yed1z-residency-revision'], scope=req.headers['x-yed1z-residency-groups'];
+                let residency: {revision:number;groups:string[]}|undefined;
+                if (revision!==undefined || scope!==undefined) {
+                    if (typeof revision!=='string' || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope!=='string') throw new NodeAdmissionError(400,'RESIDENCY_FENCE','Precondizioni residenza non valide.');
+                    residency={revision:Number(revision),groups:scope.split(',').sort()};
+                }
+                const result = admission.begin({ residency, id: typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
                 if (action.kind === 'switch') await ensureHttpEngine(action.spec, signal);
-                else await stopStrataEngine(action.spec, signal);
+                else if (action.kind==='stop') await stopStrataEngine(action.spec, signal);
+                else if (!await isEngineReady(action.readiness,signal)) {
+                    const result=await runProcess(action.argv,{cwd:action.cwd,signal,timeoutMs:action.readiness.timeoutMs ?? 300000});
+                    if (!result.ok) throw new Error('La ricetta registrata del motore non si è conclusa.');
+                    await waitEngineReady(action.readiness,signal);
+                }
                 admission.settle(job.id, 'completed');
                 json({ ok: true, job: admission.get(job.id), terminationConfirmed: true }); return;
             }
-            const route = req.url ?? '';
+            const mounted=/^\/engines\/([a-zA-Z0-9_-]{1,80})(\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? '');
+            const mount=mounted && options.engineMounts && Object.hasOwn(options.engineMounts,mounted[1]) ? options.engineMounts[mounted[1]] : undefined;
+            const route = mount && mounted ? mounted[2] : req.url ?? '';
             if (routes.get(route) !== req.method || !routes.has(route)) { fail(404, 'NODE_ENDPOINT', 'Endpoint non disponibile.'); return; }
             const payload = await body(req);
             const mutating = req.method === 'POST' && route !== '/api/show';
-            let selected = upstream, secret = options.upstreamToken, resources = options.inferenceResources;
+            let selected=mount?endpoint(mount.upstream):upstream;
+            let secret=mount?(mount.secretEnv?process.env[mount.secretEnv]:undefined):options.upstreamToken;
+            let resources=mount?.resources ?? options.inferenceResources;
+            if (mount?.secretEnv && !secret) throw new NodeAdmissionError(503,'NODE_CONFIG','Credenziale del motore configurato non disponibile.');
             if (mutating) {
                 const parsed = JSON.parse(payload.toString('utf8'));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new NodeAdmissionError(400, 'NODE_BODY', 'Richiesta modello non valida.');
-                const configured = typeof parsed.model === 'string' && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : undefined;
+                const configured = !mount && typeof parsed.model === 'string' && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : undefined;
                 if (configured) { selected = endpoint(configured.upstream); resources = configured.resources ?? resources; secret = configured.secretEnv ? process.env[configured.secretEnv] : undefined; if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, 'NODE_CONFIG', 'Credenziale del motore configurato non disponibile.'); }
                 const result = admission.begin({ id: typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined,
                     requestDigest: hash(selected.href + '\n' + route + '\n' + payload.toString('utf8')), kind: /\/embed(?:dings)?$/.test(route) ? 'embedding' : 'inference', resources, expectedGeneration: generation(req, options.admission?.requireGeneration === true) });
@@ -202,7 +224,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
         } catch (error) {
             if (job) { try { admission.settle(job.id, 'uncertain', { reason: 'Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.' }); } catch {} }
             if (!res.headersSent && !res.destroyed) {
-                if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message);
+                if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message, !job && typeof req.headers['x-yed1z-residency-revision']==='string' ? {admitted:false, operationId:req.headers['x-yed1z-job-id']} : undefined);
                 else if (error instanceof SyntaxError) fail(400, 'NODE_BODY', 'JSON non valido.');
                 else fail(502, 'NODE_UPSTREAM', 'Motore del nodo irraggiungibile o risposta interrotta.');
             } else if (!res.destroyed) res.destroy();

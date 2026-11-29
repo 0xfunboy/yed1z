@@ -1,0 +1,61 @@
+import type { Catalog } from './catalog.ts';
+import type { Account, User } from './contracts.ts';
+import type { QuotaObservation } from './adapters/types.ts';
+import type { CreditResult } from './quota-credit.ts';
+import { routeQuotaSignal } from './account-routing-policy.ts';
+import { AppError, now } from './util.ts';
+
+export type InvokeWithCredit = <T extends CreditResult>(tokens: number, dispatch: (onQuota: (value: QuotaObservation) => void) => Promise<T>) => Promise<T>;
+
+/** One hardware lease can serve several inference rounds. Each dispatch consumes
+ * its own credit, independently of the caller's release of the scheduler lease. */
+export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected: Account, routeId: string, estimate: number, signal: AbortSignal) {
+    const credits = catalog.credits;
+    const id = credits.reserve(selected,selected.quota,actorId,routeId,estimate);
+    let pending: string | undefined = id;
+    let released = false;
+
+    const invoke: InvokeWithCredit = async (tokens,dispatch) => {
+        signal.throwIfAborted();
+        if (released) throw new AppError(409,'CREDIT_STATE','La prenotazione della rotta è scaduta.');
+        const actor = catalog.store.require<User>('user',actorId);
+        if (actor.role === 'viewer') throw new AppError(403,'FORBIDDEN','Il profilo lettore non può inviare richieste.');
+        const {account,route} = catalog.resolve(actor,routeId);
+        const quota = catalog.effectiveQuota(account);
+        if (route.archived || route.discoveryStatus === 'missing') throw new AppError(409,'DISABLED','Il modello non è più disponibile.');
+        if (routeQuotaSignal({...account,quota},route).blocked) throw new AppError(429,'QUOTA','La quota è cambiata durante l’attesa.');
+        pending ??= credits.reserve(account,quota,actorId,routeId,tokens);
+        const attempt = pending;
+        const order = credits.send(attempt,account,quota,tokens);
+        pending = undefined;
+        const record = (observation: QuotaObservation) => catalog.recordQuota(account,observation,order,attempt);
+        let result;
+        try {
+            result = await dispatch(observation => catalog.store.transaction(() => record(observation)));
+        } catch (error) {
+            const failure = error as {status?: number;quota?: QuotaObservation} | undefined;
+            const observed = failure?.status === 429
+                ? {...failure.quota,state:'limited' as const,source:failure.quota?.source ?? 'provider-headers',observedAt:failure.quota?.observedAt ?? now()}
+                : failure?.quota;
+            catalog.store.transaction(() => {
+                credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
+                if (observed) record(observed);
+            });
+            throw error;
+        }
+        catalog.store.transaction(() => {
+            const usage = result.usage;
+            credits.settle(attempt,false,usage ? usage.inputTokens + usage.outputTokens : result.inputTokens);
+            if (result.quota) record(result.quota);
+            catalog.succeeded(account);
+        });
+        return result;
+    };
+    return {
+        id,invoke,
+        release() {
+            released = true;
+            if (pending) credits.cancel(pending);
+        },
+    };
+}

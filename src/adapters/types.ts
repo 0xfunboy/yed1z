@@ -80,8 +80,9 @@ export interface EmbedRequest {
   texts: string[];
   signal: AbortSignal;
   maxEmbeddingChars?: number;
+  invokeBatch?: (tokens:number, send:()=>Promise<EmbeddingResult>)=>Promise<EmbeddingResult>;
 }
-export interface EmbeddingResult { model: string; dimensions: number; vectors: number[][]; inputTokens?: number; }
+export interface EmbeddingResult { quota?: QuotaObservation; model: string; dimensions: number; vectors: number[][]; inputTokens?: number; }
 export interface NativeRequest {
   isolatedText?: boolean;
   connection: AdapterConnection;

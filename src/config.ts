@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRoute, NetworkLink, NodeConfig, Provider, ResourceGroup } from './contracts.ts';
 import type { ExecutionTarget } from './execution/types.ts';
+import { validateResidency, type ResidencyPolicy } from './residency.ts';
 import type { LoadProbe } from './load-types.ts';
 import { validateLoadProbe } from './inference-load.ts';
 import { validateRouteCostEstimate } from './route-cost.ts';
@@ -33,6 +34,7 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     secretEnv?: string;
     sharedAccount?: boolean;
     loadProbe?: LoadProbe;
+    residency?: ResidencyPolicy;
     activation?: Activation;
     maxEmbeddingChars?: number;
 }
@@ -134,6 +136,7 @@ export function loadConfig(file: string): Config {
     }
     for (const p of cfg.providers) {
         if (p.loadProbe) validateLoadProbe(p.loadProbe);
+        if (p.residency) validateResidency(p,cfg);
         if (p.maxConcurrent !== undefined) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
         if (p.maxEmbeddingChars !== undefined)
             assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, 'CONFIG', 'maxEmbeddingChars deve essere un intero tra 32 e 4096.');

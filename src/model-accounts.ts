@@ -54,10 +54,18 @@ export function validateModelSelection(catalog: Catalog, user: User, routeId: st
     } else catalog.resolve(user, routeId);
 }
 
-export function rankModelAccounts<T extends {account: Account; route: ModelRoute}>(choices: T[], availabilityRank: (choice: T) => number): T[] {
+export function spendableQuota(quota: ReturnType<typeof routeQuotaSignal>, credit?: import('./quota-credit.ts').CreditCounter[]): number | undefined {
+    if (quota.source !== 'observed' || !credit?.length) return quota.remaining;
+    const counters = credit.filter(c => quota.unit === 'requests' ? c.dimension === 'remainingRequests'
+        : quota.unit === 'tokens' && c.dimension !== 'remainingRequests');
+    return counters.length ? Math.min(...counters.map(c => c.available)) : quota.remaining;
+}
+
+export function rankModelAccounts<T extends {account: Account; route: ModelRoute;credit?: import('./quota-credit.ts').CreditCounter[]}>(choices: T[], availabilityRank: (choice: T) => number): T[] {
     const at = Date.now();
     const rows = choices.map(choice => {
         const quota = routeQuotaSignal(choice.account, choice.route, at);
+        quota.remaining = spendableQuota(quota,choice.credit);
         return {choice, rank: availabilityRank(choice), quota,
             sourceRank: quota.source === 'observed' ? 0 : quota.source === 'manual' ? 1 : 2,
             priority: choice.route.accountRouting?.priority ?? 50};

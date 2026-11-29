@@ -22,6 +22,7 @@ export interface HttpEngineSpec extends EngineReadiness {
   nodeProtocol?: boolean;
   /** Stable ID from the coordinator journal, not a fresh retry ID. */
   operationId?: string;
+  residency?: ResidencyFence;
 }
 export interface StopEngineSpec { url: string; healthUrl: string; secret?: string; secretEnv?: string; healthSecret?: string; healthSecretEnv?: string; nodeProtocol?: boolean; operationId?: string; }
 function url(value: string): URL {
@@ -46,6 +47,21 @@ function configuredSecret(secret?: string, environment?: string): string | undef
 }
 function switchCredential(spec: HttpEngineSpec): string | undefined {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
+}
+export class ResidencyNotAdmitted extends AdapterError {}
+export interface ResidencyFence { generation:number; revision:number; groups:string[]; }
+export async function observeResidencyFence(spec: HttpEngineSpec, groups:string[], signal:AbortSignal):Promise<ResidencyFence> {
+  if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError('Durable node admission required.');
+  const secret=switchCredential(spec);
+  if (!secret) throw new AdapterError('Authenticated node control required.');
+  const scoped=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
+  const response=await pinnedFetch(new URL('/health',url(spec.switchUrl)),{headers:auth(secret),signal:scoped});
+  if (!response.ok) { await response.body?.cancel(); throw new AdapterError('Node admission observations unavailable.',response.status); }
+  const state=record(await readJSON(response,scoped,65536)), resources=Array.isArray(state.resources)?state.resources.map(record):[];
+  if (state.scope!=='registered-ingress' || state.protocol!=='yed1z-node/1' || state.durable!==true || !Number.isSafeInteger(state.generation) || Number(state.generation)<1 ||
+      !Number.isSafeInteger(state.admissionRevision) || Number(state.admissionRevision)<0 || state.queuedRequests!==0 ||
+      !groups.length || !groups.every(id=>resources.some(r=>r.id===id && r.capacity===1 && r.active===0 && r.quarantined===false))) throw new AdapterError('Physical domain unconfirmed, busy or quarantined.',409);
+  return {generation:Number(state.generation),revision:Number(state.admissionRevision),groups:[...groups].sort()};
 }
 async function nodeHeaders(target: URL, secret: string | undefined, signal: AbortSignal, operationId: string = randomUUID()): Promise<Record<string, string>> {
   const response = await pinnedFetch(new URL('/health', target), { headers: auth(secret), signal });
@@ -123,9 +139,20 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
     if (switchUrl) {
       onStatus('switching');
       const secret = switchCredential(spec);
-      const headers = spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      const headers:Record<string,string> = spec.residency ? {
+        'x-yed1z-node-generation':String(spec.residency.generation), 'x-yed1z-job-id':spec.operationId ?? randomUUID(),
+        'x-yed1z-residency-revision':String(spec.residency.revision), 'x-yed1z-residency-groups':spec.residency.groups.join(',')
+      } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(secret), ...headers, 'content-type': 'application/json' }, signal: scoped });
-      if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status); }
+      if (!response.ok) {
+        if (spec.residency && [409,423,503].includes(response.status)) {
+          const result=record(await readJSON(response,scoped,65536));
+          const code=record(result.error).code;
+          if (result.admitted===false && result.operationId===headers['x-yed1z-job-id'] && ['RESIDENCY_CHANGED','NODE_BUSY','NODE_FENCED','NODE_QUARANTINED'].includes(String(code)))
+            throw new ResidencyNotAdmitted('Node rejected residency admission before dispatch.',response.status);
+        } else await response.body?.cancel();
+        throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
+      }
       if (response.status !== 204) {
         const result = record(await readJSON(response, scoped, 1024 * 1024));
         if (result.ok === false || result.error) throw new AdapterError('The node agent rejected engine activation.');

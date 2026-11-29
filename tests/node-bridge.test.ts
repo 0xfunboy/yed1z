@@ -40,3 +40,47 @@ test('node bridge preserves independent quota counters and reset headers for the
     assert.equal(Date.parse(result.quota.tokenResetAt!) - Date.parse(result.quota.observedAt), 120_000);
     assert.equal(Date.parse(result.quota.projectTokenResetAt!) - Date.parse(result.quota.observedAt), 3000);
 });
+
+test('named engine mounts retain separate authorized catalogs and one admission journal across incompatible engines', async t => {
+    let release!:()=>void, entered!:()=>void;
+    const held=new Promise<void>(r=>release=r), active=new Promise<void>(r=>entered=r);
+    const responses=(name:string)=>createServer(async(req,res)=>{
+        res.setHeader('Content-Type','application/json');
+        if(req.url==='/v1/models'){res.end(JSON.stringify({data:[{id:name}]}));return;}
+        if(name==='one'){entered();await held;}
+        res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'ok'}}]}));
+    });
+    const one=await listen(t,responses('one')),two=await listen(t,responses('two'));
+    const token='engine-mount-fixture-token-12345', headers={authorization:'Bearer '+token,'content-type':'application/json'};
+    const base=await listen(t,createNodeBridge({kind:'openai',upstream:one,token,
+        admission:{resources:[{id:'gpu',capacity:1}]},engineMounts:{first:{upstream:one,resources:['gpu']},second:{upstream:two,resources:['gpu']}}}));
+    for (const [alias,id] of [['first','one'],['second','two']]) {
+        assert.equal((await (await fetch(base+'/engines/'+alias+'/v1/models',{headers})).json()).data[0].id,id);
+    }
+    assert.equal((await fetch(base+'/engines/unknown/v1/models',{headers})).status,404);
+    assert.equal((await fetch(base+'/engines/first/v1/models')).status,401);
+    const invoke=(alias:string)=>fetch(base+'/engines/'+alias+'/v1/chat/completions',{method:'POST',headers,body:JSON.stringify({model:'test'})});
+    const first=invoke('first');
+    try {await active;assert.equal((await invoke('second')).status,503);}finally{release();}
+    assert.equal((await first).status,200);assert.equal((await invoke('second')).status,200);
+});
+
+test('a registered local recipe admits exactly the configured work and waits for its real model before returning a job receipt',async t=>{
+    const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+    const {tmpdir}=await import('node:os');const path=await import('node:path');
+    const dir=await mkdtemp(path.join(tmpdir(),'yed1z-node-recipe-')); t.after(()=>rm(dir,{recursive:true,force:true}));
+    const raw=await listen(t,createServer(async(_req,res)=>{
+        let data:string[]=[];try{data=[await readFile(path.join(dir,'resident'),'utf8')];}catch{}
+        res.setHeader('content-type','application/json');res.end(JSON.stringify({data:data.map(id=>({id}))}));
+    }));
+    const admin='ridge-road-private-fixture-credential',token='full-test-inference-token-001';
+    const node=await listen(t,createNodeBridge({upstream:raw,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(dir,'admission.sqlite')},lifecycleActions:{
+        start:{kind:'recipe',cwd:dir,argv:[process.execPath,'-e',"require('node:fs').writeFileSync('resident','m')"],readiness:{expectedModel:'m',modelsUrl:raw+'/v1/models',timeoutMs:1500}}
+    }}));
+    const headers={authorization:'Bearer '+admin,'content-type':'application/json','x-yed1z-job-id':'launch-fixture','x-yed1z-node-generation':'1'};
+    const post=(body:string)=>fetch(node+'/node/v1/lifecycle/start',{method:'POST',body,headers});
+    assert.equal((await post('{"argv":["unused"]}')).status,400);
+    await assert.rejects(readFile(path.join(dir,'resident')));
+    const result=await (await post('{}')).json();assert.equal(result.job.status,'completed');assert.equal(result.terminationConfirmed,true);
+    assert.equal(await readFile(path.join(dir,'resident'),'utf8'),'m');assert.equal((await post('{}')).status,409);
+});

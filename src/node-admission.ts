@@ -89,7 +89,7 @@ export class NodeAdmission {
         const row = this.db.prepare('SELECT data FROM node_jobs WHERE id=?').get(id);
         return row ? JSON.parse(String(row.data)) as NodeJob : undefined;
     }
-    begin(input: { id?: string; requestDigest: string; kind: NodeJob['kind']; resources?: string[]; expectedGeneration?: number }): { job: NodeJob; duplicate: boolean } {
+    begin(input: { id?: string; requestDigest: string; kind: NodeJob['kind']; resources?: string[]; expectedGeneration?: number; residency?: {revision:number; groups:string[]} }): { job: NodeJob; duplicate: boolean } {
         return this.transaction(() => {
             this.current();
             if (input.expectedGeneration !== undefined && input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, 'NODE_FENCED', 'La generazione del nodo è cambiata: rileggere stato e ricevuta.');
@@ -111,6 +111,10 @@ export class NodeAdmission {
                 if (overlapping.length && (input.kind === 'lifecycle' || overlapping.some(job => job.kind === 'lifecycle')) || overlapping.length >= capacity)
                     throw new NodeAdmissionError(503, 'NODE_BUSY', 'Risorse del nodo occupate. La richiesta può attendere nella coda del coordinator.');
             }
+            const revision=this.admissionRevision();
+            if (input.residency && (input.kind!=='lifecycle' || input.residency.revision!==revision || JSON.stringify(input.residency.groups)!==JSON.stringify(resources)))
+                throw new NodeAdmissionError(409,'RESIDENCY_CHANGED','Risorse o ammissioni cambiate dopo la verifica di residenza.');
+            this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision+1));
             const timestamp = new Date().toISOString();
             const job: NodeJob = { id, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: 'running', createdAt: timestamp, updatedAt: timestamp };
             this.put(job); // persisted before dispatch to the engine
@@ -140,10 +144,13 @@ export class NodeAdmission {
             this.put(result); return result;
         });
     }
+    private admissionRevision(): number {
+        return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='admission_revision'").get()?.value ?? 0);
+    }
     snapshot() {
         this.current();
         const rows = this.db.prepare("SELECT data FROM node_jobs WHERE status IN ('running','uncertain')").all().map(row => JSON.parse(String(row.data)) as NodeJob);
-        return { protocol: 'yed1z-node/1', generation: this.generation, durable: this.durable, activeRequests: rows.filter(r => r.status === 'running').length,
+        return { protocol: 'yed1z-node/1', admissionRevision:this.admissionRevision(), generation: this.generation, durable: this.durable, activeRequests: rows.filter(r => r.status === 'running').length,
             uncertainRequests: rows.filter(r => r.status === 'uncertain').length, queuedRequests: 0,
             capacity: rows.some(r => r.status === 'uncertain' || r.kind === 'lifecycle') ? 0 : Math.min(...this.resources.map(r => r.capacity)),
             resources: this.resources.map(r => ({ ...r, active: rows.filter(job => job.resources.includes(r.id) && active(job)).length, quarantined: rows.some(job => job.resources.includes(r.id) && job.status === 'uncertain') })) };

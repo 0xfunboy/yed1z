@@ -1,4 +1,4 @@
-import { accountsForModel, rankModelAccounts } from './model-accounts.ts';
+import { accountsForModel, spendableQuota, rankModelAccounts } from './model-accounts.ts';
 import { routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { Catalog } from './catalog.ts';
@@ -6,6 +6,8 @@ import { routeResources, type SeedProvider } from './config.ts';
 import type { QueueWait, SchedulePriority } from './scheduler.ts';
 import { AppError } from './util.ts';
 import type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
+import { isEngineReady } from './adapters/lifecycle.ts';
+import { residencyFence } from './residency.ts';
 import { currentLoad } from './inference-load.ts';
 import type { LoadProbe, ProviderLoadObservation } from './load-types.ts';
 import { estimateRoute, freshRouteEstimate } from './route-cost.ts';
@@ -14,7 +16,11 @@ import { lifecycleJournal, lifecycleResources } from './lifecycle-journal.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 
+import type { CreditCounter } from './quota-credit.ts';
+import { reserveQuotaAttempt, type InvokeWithCredit } from './quota-lease.ts';
+
 export interface RouteRequirements {
+    creditTokens?: number;
     plannedWorker?: {antigravityWriter: boolean};
     accountSelection?: 'same-model';
     purpose?: RoutePurpose;
@@ -41,6 +47,7 @@ export interface RoutingRequest extends RouteRequirements {
     inputTokensEstimate?: number;
     outputTokensEstimate?: number;
     waitForExternal?: boolean;
+    automaticSwitch?: boolean;
 }
 export interface RouteReservation extends RouteDecision {
     route: ModelRoute;
@@ -49,8 +56,12 @@ export interface RouteReservation extends RouteDecision {
     connection: ReturnType<Catalog['resolve']>['connection'];
     secret?: string;
     release: () => void;
+    creditAttemptId: string;
+    automaticSwitch?: boolean;
+    invoke: InvokeWithCredit;
 }
 interface Candidate {
+    credit?: CreditCounter[];
     route: ModelRoute;
     provider: Provider;
     account: Account;
@@ -92,9 +103,12 @@ export class RouteRouter {
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
+        candidate.credit=this.catalog.credits.inspect(account,account.quota);
         if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
         if (route.archived || route.discoveryStatus === 'missing') return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
         if (routeQuotaSignal(account, route).blocked) return deny('QUOTA', 'Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.', 'cooldown');
+        const blocked=this.catalog.credits.denied(candidate.credit,options.creditTokens ?? 1);
+        if (blocked) return deny('QUOTA',blocked,'cooldown');
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
@@ -181,6 +195,7 @@ export class RouteRouter {
         const { route, account, groups, unavailable } = candidate;
         const inspection = this.catalog.scheduler.inspect(groups);
         const base: RouteAvailability = {
+            ...(candidate.credit?.length ? {credit:candidate.credit} : {}),
             routeId: route.id,
             status: 'unknown',
             activeCount: inspection.activeCount,
@@ -234,6 +249,7 @@ export class RouteRouter {
         const started = Date.now();
         const family = request.accountSelection === 'same-model';
         if (family && (strategy !== 'auto' || request.alternativeRouteIds?.length)) throw new AppError(400, 'ROUTING', 'La selezione del modello consente solo i suoi account.');
+        const automaticSwitch=request.automaticSwitch ?? (strategy==='auto' && !family);
         const ids = [...new Set([request.preferredRouteId, ...(strategy === 'auto' ? request.alternativeRouteIds ?? [] : [])])];
         const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false };
         let lastFailure: AppError | undefined;
@@ -264,11 +280,26 @@ export class RouteRouter {
                 signal.throwIfAborted();
                 candidates = candidates.map(candidate => this.candidate(user, this.catalog.store.require<ModelRoute>('model', candidate.route.id), options, true));
             }
+            if (automaticSwitch) {
+                const managed=new Map(this.catalog.config.providers.filter(p=>p.residency && p.activation).map(p=>[p.id,p]));
+                const selected=new Set(candidates.filter(c=>!c.unavailable && managed.has(c.provider.id)).map(c=>c.provider.id));
+                if (selected.size) await Promise.all([...selected].map(async id=>{
+                    const p=managed.get(id)!;
+                    try {
+                        if (!await isEngineReady(p.activation!,signal)) await residencyFence(p,this.catalog.config,this.catalog.telemetry,signal);
+                    } catch (error) {
+                        signal.throwIfAborted();
+                        const reason=error instanceof AppError ? error.message : 'Ammissione del nodo o misura di residenza non disponibile.';
+                        for (const candidate of candidates) if (!candidate.unavailable && candidate.provider.id===id)
+                            candidate.unavailable={code:'RESIDENCY_WAIT',status:'busy',reason};
+                    }
+                }));
+            }
             let eligible = candidates.filter(candidate => !candidate.unavailable);
             if (!eligible.length) {
                 const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-                if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
-                    const waiting = candidates.filter(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY'].includes(candidate.unavailable?.code ?? ''));
+                if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
+                    const waiting = candidates.filter(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? ''));
                     const remaining = maxWaitMs - (Date.now() - started);
                     try { request.onQueued?.({queuedAt:new Date(started).toISOString(),waitedMs:Date.now()-started,position:0,positionKnown:false,source:waiting.some(candidate=>candidate.unavailable?.code==='EXTERNAL_BUSY')?'engine':'coordinator',candidateIds:waiting.map(candidate=>candidate.route.id),busyResourceIds:[...new Set(waiting.flatMap(candidate=>candidate.groups.filter(id=>!id.startsWith('account:'))))]}); } catch {}
                     const bounded = AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,remaining))]);
@@ -278,7 +309,7 @@ export class RouteRouter {
                     } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
                     if (Date.now()-started < maxWaitMs) continue;
                 }
-                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
             if (family) {
@@ -321,7 +352,7 @@ export class RouteRouter {
                 for (const [index, entry] of eligible.entries()) {
                     const quota = routeQuotaSignal(entry.account, entry.route, at);
                     if (quota.source !== 'observed') continue;
-                    const budget = quota.remaining;
+                    const budget = spendableQuota(quota,entry.credit);
                     if (budget === undefined || !Number.isFinite(budget)) continue;
                     const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
                     const items = equivalent.get(group) ?? [];
@@ -360,14 +391,16 @@ export class RouteRouter {
                 const resolved = this.catalog.resolve(user, lease.choiceId);
                 const switched = lease.choiceId !== request.preferredRouteId;
                 const estimate = eligible.find(item => item.route.id === lease.choiceId)?.estimate;
+                const credit = reserveQuotaAttempt(this.catalog,user.id,candidate.account,current.id,request.creditTokens ?? 1,signal);
                 let released = false;
                 return {
+                    automaticSwitch, creditAttemptId:credit.id, invoke:credit.invoke,
                     ...resolved, release: () => {
                         if (released) return;
                         released = true;
                         // Mark before waking another queued reservation. A busy
                         // sample taken during this lease must be read again.
-                        try { this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map(provider => provider.id)); }
+                        try { credit.release(); this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map(provider => provider.id)); }
                         finally { lease.release(); }
                     },
                     ...(family ? {accountDecision: {accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50}} : {}),

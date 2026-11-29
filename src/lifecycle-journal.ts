@@ -60,10 +60,10 @@ export class LifecycleJournal {
         const at = now();
         return this.store.put<LifecycleOperation>('lifecycle-operation', { ...input, resources:[...input.resources], id:'life_'+randomUUID().replaceAll('-',''), instanceId:this.instanceId, state:'running', createdAt:at, updatedAt:at });
     }
-    complete(id: string): void {
+    complete(id: string, state: 'completed'|'not_applied'='completed'): void {
         const current = this.store.require<LifecycleOperation>('lifecycle-operation',id);
         if (current.instanceId !== this.instanceId || current.state !== 'running') throw new AppError(409,'LIFECYCLE_FENCED','La commutazione non appartiene più all’esecutore corrente.');
-        this.store.put('lifecycle-operation',{...current,state:'completed',updatedAt:now()});
+        this.store.put('lifecycle-operation',{...current,state,updatedAt:now()});
     }
     uncertain(id: string): void {
         const current = this.store.require<LifecycleOperation>('lifecycle-operation',id);

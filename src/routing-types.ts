@@ -33,6 +33,7 @@ export interface RouteDecision {
     estimate?: RoutingEstimate;
 }
 export interface RouteAvailability {
+    credit?: import('./quota-credit.ts').CreditCounter[];
     routeId: string;
     status: 'available' | 'busy' | 'cooldown' | 'disabled' | 'unavailable' | 'unknown';
     activeCount: number;

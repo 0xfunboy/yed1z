@@ -15,10 +15,13 @@ import type { AdapterConnection, InferenceResult, QuotaObservation } from './ada
 import { nativeAccountBusy } from './adapters/native.ts';
 import { bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { execute, assertWorkspaceNotQuarantined } from './execution/index.ts';
-import { ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
+import { residencyFence } from './residency.ts';
+import { ResidencyNotAdmitted, ensureHttpEngine, isEngineReady, waitEngineReady } from './adapters/lifecycle.ts';
 import { lifecycleJournal, lifecycleResources } from './lifecycle-journal.ts';
 import { AppError, assert, hash, id, now, safeError } from './util.ts';
+import { QuotaCredits } from './quota-credit.ts';
 export class Catalog {
+    readonly credits: QuotaCredits;
     store: Store;
     config: Config;
     scheduler: Scheduler;
@@ -31,7 +34,7 @@ export class Catalog {
     refreshing?: Promise<Telemetry[]>;
     private readonly inspectingAccounts = new Set<string>();
     constructor(store: Store, config: Config, scheduler: Scheduler) {
-        this.store = store; this.config = config; this.scheduler = scheduler;
+        this.store = store; this.credits = new QuotaCredits(store); this.config = config; this.scheduler = scheduler;
         // Scope last-known readings to the configured source, including changes
         // to the SSH destination when a logical node ID is reused.
         for (const node of config.nodes.filter(n => n.telemetry)) {
@@ -89,7 +92,7 @@ export class Catalog {
         }
         for (const seed of this.config.providers) {
             const previous = this.store.get<Provider>('provider', seed.id);
-            const { models, secretEnv, sharedAccount, activation, loadProbe, maxEmbeddingChars, ...rest } = seed;
+            const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
             const p: Provider = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
             this.store.put('provider', p);
             const native = p.kind === 'codex' || p.kind === 'antigravity';
@@ -196,7 +199,13 @@ export class Catalog {
             this.store.setSecret(a.id, secret); });
         return a;
     }
-    quota(account: Account, observation: QuotaObservation): void {
+    quota(account: Account, observation: QuotaObservation, order=this.credits.sampling()): void {
+        this.store.transaction(()=>this.recordQuota(account,observation,order));
+    }
+    recordQuota(account: Account, observation: QuotaObservation, order: number, attempt?: string): void {
+        const accepted = this.credits.observe(account,observation,order,attempt);
+        const numeric = ['remainingRequests','remainingTokens','remainingProjectTokens'] as const;
+        if (observation.state === 'known' && !observation.buckets?.length && numeric.some(dimension => observation[dimension] !== undefined) && !accepted.size) return;
         if (observation.state === 'unknown')
             return;
         const at = Date.now(), observed = Date.parse(observation.observedAt);
@@ -205,13 +214,12 @@ export class Catalog {
         if ((!Number.isFinite(observed) || observed > at + 1000) && observation.state !== 'limited') return;
         const observedAt = Number.isFinite(observed) && observed <= at + 1000 ? observed : at;
         let q: Quota = { observedAt: new Date(observedAt).toISOString(), source: observation.state === 'limited' ? 'rate-limit' : 'provider', observationSource: observation.source === 'unknown' ? undefined : observation.source };
-        for (const key of ['remainingRequests', 'remainingTokens', 'remainingProjectTokens'] as const) {
-            const value = observation[key];
-            if (value !== undefined && Number.isSafeInteger(value) && value >= 0) q[key] = value;
-        }
-        for (const key of ['requestResetAt', 'tokenResetAt', 'projectTokenResetAt'] as const) {
-            const value = observation[key];
-            if (value && Number.isFinite(Date.parse(value))) q[key] = new Date(value).toISOString();
+        // Each dimension has its own observation, order and reset. Preserve
+        // surviving siblings when only one counter is returned.
+        const resetFields = {remainingRequests:'requestResetAt',remainingTokens:'tokenResetAt',remainingProjectTokens:'projectTokenResetAt'} as const;
+        for (const counter of this.credits.inspect(account,undefined)) {
+            q[counter.dimension] = counter.observed;
+            if (counter.resetAt) q[resetFields[counter.dimension]] = counter.resetAt;
         }
         const retry = observation.retryAfterMs;
         if (retry !== undefined && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 86_400_000)
@@ -299,6 +307,7 @@ export class Catalog {
 
     private async discoverAccount(account: Account, provider: Provider, connection: AdapterConnection, signal: AbortSignal) {
         const accountId = account.id;
+        const sampleOrder=this.credits.sampling();
         const seed = this.config.providers.find(p => p.id === provider.id);
         let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean }) | undefined;
         try {
@@ -310,7 +319,7 @@ export class Catalog {
             const details = error as { status?: number; quota?: QuotaObservation } | null | undefined;
             const limited = details?.status === 429 || details?.quota?.state === 'limited';
             if (limited) {
-                this.quota(account, { ...(details?.quota ?? { source: 'provider-headers', observedAt: now() }), state: 'limited' });
+                this.quota(account, { ...(details?.quota ?? { source: 'provider-headers', observedAt: now() }), state: 'limited' },sampleOrder);
                 throw new AppError(429, 'QUOTA', 'Limite quota raggiunto sul provider.');
             }
             if (details?.status === 401 || details?.status === 403) {
@@ -371,7 +380,7 @@ export class Catalog {
         }
         const result = discovered;
         if (peers.length) result.models = result.models.filter(m => !siblingIds.has(m.id));
-        this.quota(account, result.quota);
+        this.quota(account, result.quota,sampleOrder);
         const profiles = seed?.models?.filter(m => m.mayaAbliteration) ?? [];
         // Upstream can advertise physical models only. A stored virtual name cannot
         // turn into a raw model merely because a later catalog lists that name.
@@ -432,18 +441,18 @@ export class Catalog {
     }
     embedder(user: User, routeId: string): (texts: string[], signal: AbortSignal) => Promise<number[][]> {
         return async (texts, signal) => {
-            const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', strategy: 'pinned', priority: 'background', maxWaitMs: 5000, signal });
+            const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', strategy: 'pinned', automaticSwitch:true, priority: 'background', maxWaitMs: 5000, signal });
             try {
-                await this.activate(lease.provider.id, signal, undefined, { userId: user.id });
+                await this.activate(lease.provider.id, signal, undefined, { userId: user.id, automaticSwitch:lease.automaticSwitch });
                 const maxEmbeddingChars = this.config.providers.find(provider => provider.id === lease.provider.id)?.maxEmbeddingChars;
-                const result = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars });
-                this.succeeded(lease.account);
+                const result = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars, invokeBatch:lease.invoke });
                 return result.vectors;
             } finally { lease.release(); }
         };
     }
-    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }, actor?: { userId: string; runId?: string; taskId?: string }, lifecycleSignal?: AbortSignal): Promise<void> {
-        const spec = this.config.providers.find(p => p.id === providerId)?.activation;
+    async activate(providerId: string, signal: AbortSignal, onStatus: (text: string) => void = () => { }, actor?: { userId: string; runId?: string; taskId?: string; automaticSwitch?: boolean }, lifecycleSignal?: AbortSignal): Promise<void> {
+        const configured = this.config.providers.find(p => p.id === providerId);
+        const spec = configured?.activation;
         if (!spec)
             return;
         const provider = this.store.require<Provider>('provider', providerId);
@@ -451,11 +460,12 @@ export class Catalog {
         journal.assertAvailable(resources);
         if (await isEngineReady(spec, signal))
             return;
+        const residency = actor?.automaticSwitch && configured?.residency ? await residencyFence(configured,this.config,this.telemetry,signal) : undefined;
         assert(spec.switchUrl || spec.targetId && spec.recipeId, 409, 'ENGINE', 'Motore non pronto e attivazione non configurata.');
         const target = spec.targetId ? this.config.targets.find(t => t.id === spec.targetId) : undefined;
         if (!spec.switchUrl) assert(target, 409, 'CONFIG', 'Target attivazione non trovato.');
         signal.throwIfAborted();
-        const releaseFence = !spec.switchUrl && target ? await acquireGitLifecycleFence(target, '.', 'lifecycle') : undefined;
+        const releaseFence = target && spec.recipeId ? await acquireGitLifecycleFence(target, '.', 'lifecycle') : undefined;
         let operation: ReturnType<typeof journal.begin> | undefined;
         try {
             if (releaseFence) {
@@ -463,7 +473,14 @@ export class Catalog {
             }
             operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
             const operationId = operation.id;
-            if (spec.switchUrl) await ensureHttpEngine({ ...spec, operationId: operation.id }, signal, onStatus);
+            if (spec.switchUrl) {
+                const delegated=Boolean(target && spec.recipeId && spec.nodeProtocol);
+                const launch=delegated && lifecycleSignal ? AbortSignal.any([lifecycleSignal,AbortSignal.timeout(spec.timeoutMs ?? 300000)]) : signal;
+                await ensureHttpEngine({...spec,residency,operationId:operation.id},launch,status=>{
+                    if (delegated && status==='switching') onStatus('Attivazione del modello configurato');
+                    onStatus(status);
+                });
+            }
             else {
                 // The controller owns the cold launch until readiness, even after the HTTP client disconnects.
                 const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
@@ -474,7 +491,7 @@ export class Catalog {
                 await waitEngineReady(spec, launch, onStatus);
             }
             journal.complete(operation.id);
-        } catch (error) { if (operation) journal.uncertain(operation.id); throw error; }
+        } catch (error) { if (operation) { if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id,'not_applied'); else journal.uncertain(operation.id); } throw error; }
         finally { releaseFence?.(); }
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {
