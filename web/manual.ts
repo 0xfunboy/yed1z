@@ -4,6 +4,8 @@ export type { ManualDestination } from './manual-topics.ts';
 
 type Callout = readonly [x: number, y: number, label: Copy];
 const callouts: Record<GuideImage, Callout[]> = {
+  'workbench-rc6': [],
+  'server-folders-rc6': [],
   'team-profile-rc6': [],
   'mission-access-rc6': [],
   'task-discussion-rc6': [],

@@ -1,6 +1,6 @@
 // Each instruction has an Italian and an English edition. Stable IDs link related tasks.
 export type ManualDestination = 'models' | 'connections' | 'workspace' | 'agents' | 'control' | 'journey' | 'knowledge' | 'infrastructure' | 'releases' | 'servers' | 'usage';
-export type GuideImage = 'project-developers' | 'team-journey' | 'task-models' | 'picker' | 'quota' | 'connections' | 'models' | 'workspace' | 'agents' | 'journey' | 'team-profile-rc6' | 'mission-access-rc6' | 'task-discussion-rc6';
+export type GuideImage = 'workbench-rc6' | 'server-folders-rc6' | 'project-developers' | 'team-journey' | 'task-models' | 'picker' | 'quota' | 'connections' | 'models' | 'workspace' | 'agents' | 'journey' | 'team-profile-rc6' | 'mission-access-rc6' | 'task-discussion-rc6';
 export type Copy = readonly [string, string];
 const c = (it: string, en: string): Copy => [it, en];
 export const groups = {
@@ -15,6 +15,42 @@ interface Topic {
   destination: ManualDestination; action: Copy; keywords?: string; image?: GuideImage; caption?: Copy;
 }
 export const topics: Topic[] = [
+  {
+    id: 'workbench', group: 'start', title: c('Orientarsi nel workbench', 'Find your way around the workbench'), image: 'workbench-rc6', destination: 'control', action: c('Apri il workbench', 'Open the workbench'),
+    keywords: 'vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor',
+    summary: c('Quattro aree coordinate: attività a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.', 'Four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar.'),
+    steps: [
+      c('Nella barra a sinistra scegli Esplora file, Cerca file, Controllo sorgente, Esegui e verifica, Server remoti o Estensioni. In basso trovi Progetto e impostazioni e Conversazioni.', 'In the left activity bar choose Explorer, Search files, Source control, Run and verify, Remote explorer or Extensions. Project and setup and Conversations are at the bottom.'),
+      c('Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.', 'Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout.'),
+      c('Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.', 'A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path.'),
+      c('Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.', 'On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.')
+    ],
+    caption: c('Workbench Web su filesystem di collaudo reale. Il pannello VS Code utilizza lo stesso client.', 'Web workbench on a real test filesystem. The VS Code panel uses the same client.'),
+    check: c('Esegui e verifica mostra ricette autorizzate, non un terminale arbitrario. Le estensioni si gestiscono nel vero editor VS Code; non vengono installate nel browser.', 'Run and verify shows authorized recipes, not an arbitrary terminal. Extensions are managed in the actual VS Code editor; they are not installed in the browser.')
+  }, {
+    id: 'server-folders', group: 'workspace', title: c('Scegliere server e cartella senza scrivere percorsi', 'Choose a server and folder without typing paths'), image: 'server-folders-rc6', destination: 'servers', action: c('Apri Server SSH', 'Open SSH servers'),
+    keywords: 'ssh directory folder path explorer workspace filesystem root copy path editor bind fingerprint cartelle server remoti',
+    summary: c('Un workspace è una cartella su un server di esecuzione autorizzato. Il modello può girare altrove: selezionare una GPU non seleziona il filesystem del progetto.', 'A workspace is a folder on an authorized execution server. The model may run elsewhere: selecting a GPU does not select the project filesystem.'),
+    steps: [
+      c('Apri Server remoti nella barra delle attività. Su un server configurato scegli Sfoglia cartelle. Puoi risalire alla root autorizzata, entrare nelle sottocartelle e copiare il percorso dal menu contestuale.', 'Open Remote explorer in the activity bar. On a configured server choose Browse folders. You can go up to the authorized root, open subfolders and copy paths from the context menu.'),
+      c('Seleziona la cartella del progetto e scegli Usa questa cartella per il progetto. Controlla il percorso e l’identità della macchina restituiti dal coordinator, quindi Conferma associazione.', 'Select the project folder and choose Use this folder for project. Review the path and machine identity returned by the coordinator, then Confirm binding.'),
+      c('In VS Code, Usa cartella dell’editor chiede all’host il percorso e l’identità della macchina. Scegli il server corrispondente: il coordinator deve confermare la corrispondenza prima dell’associazione.', 'In VS Code, Use editor folder asks the host for the folder and machine identity. Choose the corresponding server: the coordinator must confirm the match before binding.'),
+      c('Per condividere un server scegli Condividi server: Leggere file consente ispezione; Leggere e usare nei progetti permette agli operatori di associare le proprie cartelle. La condivisione del progetto e gli account Git restano separati.', 'To share a server choose Share server: Read files allows inspection; Read and use in projects lets operators bind their own folders. Project sharing and Git accounts remain separate.')
+    ],
+    caption: c('Selettore di cartelle collegato al runner: i nomi provengono dal filesystem, i file riservati sono esclusi.', 'Folder picker connected to the runner: names come from the filesystem and sensitive files are excluded.'),
+    check: c('Non selezionare tutta la home come progetto. Usa una sottocartella dedicata. Root non autorizzate, percorsi sovrapposti e risorse in quarantena vengono rifiutati dal coordinator.', 'Do not select the entire home as a project. Use a dedicated subfolder. Unauthorized roots, overlapping folders and quarantined resources are rejected by the coordinator.')
+  }, {
+    id: 'ssh-alias-import', group: 'workspace', title: c('Importare e condividere alias SSH', 'Import and share SSH aliases'), destination: 'servers', action: c('Apri Server SSH', 'Open SSH servers'),
+    keywords: 'ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi',
+    summary: c('Importare un alias conserva la connessione desiderata; l’esecuzione richiede un runner e una root autorizzati sul coordinator.', 'Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator.'),
+    steps: [
+      c('In Server remoti scegli Importa SSH, carica il file config di OpenSSH o incolla il testo. In VS Code puoi usare Scegli config dall’editor. Non caricare file di chiavi private.', 'In Remote explorer choose Import SSH, load your OpenSSH config file or paste its text. In VS Code you can use Choose config in editor. Do not upload private key files.'),
+      c('Scegli Analizza alias. Controlla host, utente, porta e diagnostica. Include, wildcard e opzioni non supportate sono indicate. Importa solo gli alias che intendi usare.', 'Choose Preview aliases. Review host, user, port and diagnostics. Include directives, wildcards and unsupported options are indicated. Import only the aliases you intend to use.'),
+      c('Un alias senza runner rimane in attesa. Se l’alias è già disponibile al coordinator, l’amministratore sceglie Prepara server, verifica l’anteprima con identità, cartella e journal, quindi conferma Installa runner e registra server. Se mancano credenziali SSH o Node.js compatibile, il collegamento resta in attesa con un errore esplicito.', 'An alias without a runner stays pending. If the alias is already available to the coordinator, the administrator chooses Prepare server, reviews the identity, folder and journal preview, then confirms Install runner and register server. If SSH credentials or compatible Node.js are missing, the connection stays pending with an explicit error.'),
+      c('Con Modifica aggiorni il nome e, se autorizzato, il target. Condividi server assegna permessi individuali; Archivia rimuove il collegamento operativo senza cancellare file remoti.', 'Edit updates the name and, if authorized, the target. Share server grants individual permissions; Archive removes the operational connection without deleting remote files.')
+    ],
+    check: c('La chiave sul PC Windows non diventa automaticamente disponibile sul coordinator. Le credenziali SSH restano fuori dalla chat e dal registro degli alias.', 'A key on your Windows PC does not automatically become available to the coordinator. SSH credentials stay out of chat and the alias registry.')
+  },
   {
     id: 'catalog', group: 'models', title: c('Trovare un modello', 'Find a model'), image: 'models', destination: 'models', action: c('Apri il catalogo', 'Open the catalog'),
     keywords: 'catalogo catalog provider gemini 4 hydrogen gemrouter antigravity qwen deepseek glm local standby',
