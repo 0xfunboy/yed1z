@@ -1,5 +1,15 @@
 # Servizio di controllo condiviso sul nodo RTX 3090
 
+## Installazione del team · RC4 · 29 novembre 2026
+
+Il gateway pubblico accetta le richieste di inferenza su `https://inference.yed1z.ai/v1`. Il coordinator e il laboratorio accedono all’ammissione persistente del nodo CUDA. I client di gestione LAN mantengono la porta 8090, i percorsi `/switch`, `/stop`, i rispettivi alias `/api/` e la propria credenziale legacy. L’adattatore inoltra le operazioni ammesse allo stesso handler installato sul nodo. La risposta include `X-Yed1z-Job-Id` e `X-Yed1z-Node-Generation`. Con la credenziale di lettura del bridge puoi interrogare `GET /node/v1/jobs/<id>` e seguire l’esito di quell’operazione.
+
+Per uno switch a freddo il broker controlla l’uscita dei vecchi processi, l’identità del nuovo esecutore, il proprietario del listener e il modello effettivamente caricato. La risposta HTTP del vecchio handler può precedere la ricevuta terminale. Una perdita di connessione o la scomparsa del controller richiede di verificare la ricevuta e l’eventuale quarantena prima di procedere. Gli ingressi nativi d’inferenza e le API amministrative di Maya/Strata conservano i propri comportamenti. In questo assetto i gruppi della 3090 usano `residency.mode=observe`.
+
+Dopo un aggiornamento verifica i due servizi utente su `aireward-llm`, il digest del file effettivamente caricato dal processo del bridge e l’identità della generazione in `/health`. Un drop-in systemd può prevalere su quello appena installato. Il broker privato risiede sul loopback del nodo e richiede una credenziale di registrazione distinta da quella LAN. Nel pacchetto i componenti sono `dist/node-bridge.mjs` e `dist/native-http/`. Il journal corrente va conservato anche durante il rollback. I rapporti della RC4 includono la prima prova a freddo, il recupero di GLM e le ricevute del nuovo controller. [Consegna e prove RC4](CONSEGNA-RC4.md)
+
+## Installazione storica del 18 novembre
+
 Dal 18 novembre 2026 il controller installato su `aireward-llm:8090` richiede un bearer per `POST /switch`, `POST /stop` e per i due alias `/api/`. La porta LAN è la stessa. Health e catalogo sono consultabili. Il coordinator di produzione sulla 8081 usa la RC1 con il backport `2054171`. Il controller Python proviene dalla RC2 `3e0c61b`. [Ricevuta della migrazione](evidence/operations/cuda-lifecycle-2026-11-18.json)
 
 ## Client del gateway e della LAN
