@@ -1,0 +1,22 @@
+{
+  "startedAt": "2026-11-29T08:40:34.918Z",
+  "target": "02-evo-x3-tb",
+  "surface": "Microsoft VS Code Server web workbench plus workspace extension host on the remote machine, local Chromium, SSH forward and reverse coordinator forward.",
+  "vsixSha256": "7febe3c11884ed982bca0afcb04bc8b62c2921f22918c651d621dfa7f6b70cfe",
+  "extension": {
+    "version": "1.0.0-rc.4",
+    "editorVersion": "1.146.0",
+    "remoteAuthority": "127.0.0.1:44193",
+    "commands": [
+      "haloforge.open",
+      "yed1z.configure",
+      "haloforge.addSelection",
+      "yed1z.openPortal"
+    ]
+  },
+  "remoteHostname": "02-EVO-X3",
+  "panelWidth": 290,
+  "remoteCoordinatorLogin": true,
+  "ok": true,
+  "finishedAt": "2026-11-29T08:40:44.498Z"
+}

@@ -38,3 +38,26 @@ npm run smoke
 La verticale HTTP usa due repository Git distinti. Verifica il rifiuto della sola dichiarazione di review, le autorizzazioni di un viewer, la promozione Git, il controllo di revisione, la RC dipendente inizialmente pendente e le sue prove separate dopo la verifica. Cambiare i requisiti di revisione riapre la verifica pendente. La suite del servizio linguistico copre risultati fra file, cambio revisione, cancellazione, revoca, symlink e hardlink. Lo smoke avvia il worker dal pacchetto distribuito in una directory priva di sorgenti e node_modules.
 
 L’esperimento offline confronta i payload su un esempio TypeScript di due file con un errore TS2322. La ricerca semantica restituisce i riferimenti, la definizione e la diagnostica corretti. La patch corregge l’errore. Con lo stimatore del coordinator, il payload delle informazioni selezionate vale 109 token e i due sorgenti 1.048. La richiesta di patch vale 62 e quella di riscrittura 70. Campione di un solo caso, zero generazioni. Per stimare il risparmio per consegna sul lavoro del team occorre misurare i suoi task, gli errori, i tentativi e l’intero prompt.
+
+## Canary su Dual Strix e sul secondo host via SSH
+
+Il 29 novembre 2026, sul coordinator del team, due identità operatore temporanee hanno creato due progetti e repository Git disgiunti. Una terza identità viewer ha letto la distinta e ricevuto HTTP 403 alla pubblicazione. I tre utenti e i due progetti risiedevano in un database canary separato. L’inferenza è transitata dalla facciata autenticata del Gateway attivo, usando Qwen Dual Strix. La chat ha usato una chiamata, la missione A nove e la missione B dieci. La prova completa ha richiesto circa 141 secondi. [Report della verticale](../qa/canary-rc4/team-release-qwen.json)
+
+L’operatore A ha inviato uno steering e ripreso la missione. Il coder ha scritto `module.js`, il revisore ha letto il file e la ricetta di integrazione ha verificato i byte. Il coordinator ha conservato diff, distinta e riferimenti alle prove. Dopo la promozione, il modulo della RC A era pendente per la RC B. L’operatore B ha verificato la propria combinazione in un secondo worktree con una prova indipendente. Il server HTTP dell’app di test calcolava il digest dalla directory effettivamente servita. La prima pubblicazione ha installato la RC A. Nella seconda pubblicazione il test ha alterato intenzionalmente il file installato nel solo target canary. La risposta HTTP 200 ha riportato un digest diverso da quello approvato e la procedura ha ripristinato la RC A. Il contenuto servito e il digest `4e7ce99594539c9126a02b4628b2c8023c73a1a5afc646cbaf65c7166eefb698` sono stati verificati dopo il rollback.
+
+Durante i tentativi precedenti GemRouter Gemini Flash ha completato la chat, mentre il catalogo produttivo dichiarava solo chat e la facciata ha respinto la chiamata del planner con HTTP 409. Una seconda prova Qwen ha individuato che “UTF-8 file” era letto come una richiesta di otto file. Il parser ora riconosce il file testuale esplicito e i test richiedono il nome corretto. Una richiesta di un programma in C continua a richiedere i sorgenti. [Gate GemRouter](../qa/canary-rc4/gemrouter-tool-gate.json) · [Regressione UTF-8 osservata](../qa/canary-rc4/utf8-file-regression.json)
+
+Su **02-EVO-X3** il workbench Web ufficiale Microsoft VS Code 1.146.0 ha avviato il VSIX RC4 nell’extension host della macchina remota. Chromium sul coordinator ha raggiunto il workbench attraverso un tunnel SSH autenticato. Il processo dell’estensione sul nodo ha ricevuto URL e chiave mediante i prompt nativi, raggiunto il coordinator canary attraverso il tunnel inverso e mostrato il progetto nel pannello da 290 px. Il VSIX testato ha SHA-256 `7febe3c11884ed982bca0afcb04bc8b62c2921f22918c651d621dfa7f6b70cfe`. L’apertura da un client desktop con l’estensione Microsoft Remote-SSH è un percorso distinto ancora da qualificare. [Report editor remoto](../qa/canary-rc4/remote-vscode.json)
+
+Per ripetere, prepara un account autorizzato alla facciata, seleziona l’ID esatto di una rotta con chat e tool attivi e conserva la sua credenziale in un file privato. La prova crea sotto `/tmp` un coordinator separato, due workspace, due worktree per le missioni e una piccola applicazione HTTP. Usa un modello già caricato se il cluster è condiviso. Per il collaudo editor indica un host SSH autorizzato in grado di accettare forward loopback, un archivio ufficiale Linux x64 di VS Code Server **web**, il VSIX candidato, Playwright e Chromium già installati. Il comando avvia l’editor con la licenza Microsoft accettata per il test e usa un profilo temporaneo sul nodo. Il piccolo driver di prova viene compilato dal sorgente nella cartella QA.
+
+```bash
+node scripts/canary-team-release.ts --model "$TEST_MODEL_ROUTE" \
+  --url "$TEST_GATEWAY_BASE_URL" --token-file "$TEST_GATEWAY_KEY_FILE" \
+  --output team-release-report.json
+
+node scripts/canary-ssh-editor.ts --host "$TEST_SSH_HOST" \
+  --official-server-tar "$VSCODE_WEB_SERVER_TARBALL" --vsix "$CANDIDATE_VSIX" \
+  --playwright "$PLAYWRIGHT_PACKAGE" --chromium "$CHROMIUM_BIN" \
+  --output remote-editor-report.json
+```

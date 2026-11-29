@@ -1,0 +1,74 @@
+{
+  "startedAt": "2026-11-29T08:31:31.019Z",
+  "finishedAt": "2026-11-29T08:35:30.312Z",
+  "scope": "Disposable coordinator state, physical local host, configured authenticated gateway model, disposable HTTP target, 2 real operator identities and 1 viewer.",
+  "model": "mdl_8c25e0626b564e508a98ad08068f75e0",
+  "node": "v24.18.0",
+  "ok": false,
+  "proofs": [
+    {
+      "step": "simple chat",
+      "at": "2026-11-29T08:31:32.215Z",
+      "data": {
+        "runId": "run_ffcfcf4ecebd418c81f40093fbd2e24e",
+        "calls": 1
+      }
+    },
+    {
+      "step": "mission RC A",
+      "at": "2026-11-29T08:35:30.310Z",
+      "data": {
+        "id": "run_593ff8722749487688c3fa7686d1b5f7",
+        "status": "failed",
+        "calls": 20,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "coder",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "blocked"
+          }
+        ],
+        "errorClass": "39a55f4e468f10141025fdc3ade60a26f18568415ae80ab816eade85ffb8da75"
+      }
+    },
+    {
+      "step": "failed",
+      "at": "2026-11-29T08:35:30.311Z",
+      "data": {
+        "phase": "first candidate, steering",
+        "error": "Mission failed: Nessun file di implementazione pertinente consegnabile o consegna incompleta. Il coordinator richiede una modifica osservata prima delle verifiche."
+      }
+    }
+  ]
+}

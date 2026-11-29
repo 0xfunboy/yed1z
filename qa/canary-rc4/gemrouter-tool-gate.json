@@ -1,0 +1,42 @@
+{
+  "startedAt": "2026-11-29T08:30:35.902Z",
+  "finishedAt": "2026-11-29T08:30:55.756Z",
+  "scope": "Disposable coordinator state, physical local host, configured authenticated gateway model, disposable HTTP target, 2 real operator identities and 1 viewer.",
+  "model": "mdl_76369123397d4dffa5d827f9d9547d73",
+  "node": "v24.18.0",
+  "ok": false,
+  "proofs": [
+    {
+      "step": "simple chat",
+      "at": "2026-11-29T08:30:55.708Z",
+      "data": {
+        "runId": "run_594ef46eee054787b7af775dcbd37b3f",
+        "calls": 1
+      }
+    },
+    {
+      "step": "mission RC A",
+      "at": "2026-11-29T08:30:55.755Z",
+      "data": {
+        "id": "run_d092eff258344ca49fb29b89c27f4f48",
+        "status": "failed",
+        "calls": 1,
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "failed"
+          }
+        ],
+        "errorClass": "4d3cfe7b642240d209a50f88ddfbc256695551f073929f26ac6ecf6d03021b66"
+      }
+    },
+    {
+      "step": "failed",
+      "at": "2026-11-29T08:30:55.755Z",
+      "data": {
+        "phase": "first candidate, steering",
+        "error": "Mission failed: Provider returned HTTP 409: Capacità necessarie non dichiarate per questo modello."
+      }
+    }
+  ]
+}
