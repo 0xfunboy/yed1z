@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -73,6 +73,37 @@ test('editor context refreshes after folder changes and disposes its listener',a
   await h.wait(()=>h.posts.length===2);
   assert.deepEqual(h.posts.at(-1)?.folders,[]);assert.equal(h.posts.at(-1)?.scope,'editor');
   h.instance.dispose();assert.equal(h.folderListeners.size,0);
+});
+test('editor folder proposal observes the real host and ignores forged webview paths',async t=>{
+  const h=await host(t);
+  const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-binding-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  h.vscode.workspace.workspaceFolders=[{name:'Actual',uri:h.uri(directory)}];
+  const response=await h.send({type:'editorFolder',id:'folder',path:'/etc',machineIdentity:'fake'});
+  assert.equal(response.ok,true);
+  const machine=(await readFile('/etc/machine-id','utf8')).trim().toLowerCase();
+  assert.deepEqual(response.data,{path:await realpath(directory),machineIdentity:'machine-sha256:'+createHash('sha256').update('yed1z-machine-v1\0'+machine).digest('hex')});
+  assert.doesNotMatch(JSON.stringify(h.posts),/"path":"\/etc"|"fake"/);
+  h.vscode.workspace.isTrusted=false;
+  assert.equal((await h.send({type:'editorFolder',id:'untrusted'})).ok,false);
+  h.vscode.workspace.isTrusted=true;h.vscode.workspace.workspaceFolders=[{name:'Virtual',uri:{...h.uri('/virtual'),scheme:'github'}}];
+  assert.equal((await h.send({type:'editorFolder',id:'virtual'})).ok,false);
+});
+test('Extensions uses a fixed native command and cannot accept a webview command override',async t=>{
+  const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});
+  await h.wait(()=>h.commands.length>0);assert.deepEqual(h.commands,['workbench.view.extensions']);
+});
+test('SSH import reads only the chosen config and rejects private keys before returning to the webview',async t=>{
+  const h=await host(t);
+  let choices=0;
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>{choices++;return [h.uri('/chosen/config')];}});
+  h.vscode.workspace.fs.readFile=async()=>Buffer.from('Host node-a\n HostName 192.0.2.20\n IdentityFile ~/.ssh/private-key\n');
+  const value=await h.send({type:'importSshConfig',id:'ssh-config',path:'/etc/passwd'});
+  assert.equal(value.ok,true);assert.match(String(value.data),/^Host node-a/);assert.equal(choices,1);
+  h.vscode.workspace.fs.readFile=async()=>Buffer.from('-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----');
+  assert.equal((await h.send({type:'importSshConfig',id:'private-key'})).ok,false);
+  assert.doesNotMatch(JSON.stringify(h.posts),/BEGIN OPENSSH|secret/);
+  h.vscode.workspace.isTrusted=false;
+  assert.equal((await h.send({type:'importSshConfig',id:'untrusted-config'})).ok,false);assert.equal(choices,2);
 });
 test('host proxy authenticates in SecretStorage and returns API shape without the token',async t=>{
   const h=await host(t);let auth='';const endpoint=await server(t,(req,res)=>{auth=req.headers.authorization??'';res.setHeader('Content-Type','application/json');res.end('{"projects":[]}');});h.connect(endpoint);

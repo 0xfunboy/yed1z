@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
+import { editorFolder, importSshConfig } from './workbench-host.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable{
@@ -54,6 +55,12 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
     if(message.type==='configure'){await this.configure();return;}
     if(message.type==='host-context'){await this.postHost();return;}
+    if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
+    if((message.type==='editorFolder'||message.type==='importSshConfig')&&typeof message.id==='string'&&message.id.length<=120){
+      try { const data = await (message.type==='editorFolder'?editorFolder():importSshConfig()); await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }
+      catch(error){await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{code:'editor_observation',error:error instanceof Error?error.message:'Osservazione dell’editor non riuscita.'}});}
+      return;
+    }
     if(message.type==='open-portal'){await this.openPortal();return;}
     if (message.type === 'downloadCopilotConfig') {
       await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/downloads/chatLanguageModels.json'));

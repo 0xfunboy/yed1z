@@ -1,5 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { RunEvent } from '../src/contracts.ts';
+import type { WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 
@@ -24,6 +25,9 @@ export interface ClientApi {
   downloadFile?(path: string, name: string): Promise<void>;
   copyText?(text: string): void;
   openDiff?(text: string): void;
+  openExtensions?(): void;
+  editorFolder?(): Promise<WorkspaceEditorProposal | undefined>;
+  importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
   onSelection?(handler: (selection: { name: string; content: string }) => void): () => void;
   onConfigured?(handler: () => void): () => void;
@@ -196,6 +200,9 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     downloadCopilotConfig: () => host.postMessage({ type: 'downloadCopilotConfig' }),
     copyText: text => host.postMessage({ type: 'copyText', text }),
     openDiff: text => host.postMessage({ type: 'openDiff', text }),
+    openExtensions: () => host.postMessage({ type: 'openExtensions' }),
+    editorFolder: () => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder' }),
+    importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),
     saveFile(name, content, mime) {
       if (saving) return Promise.reject(new Error(t('Completa prima l’esportazione in corso.')));
       return new Promise<void>((resolve, reject) => { saving = { resolve, reject }; host.postMessage({ type: 'saveFile', name, content, mime }); });
