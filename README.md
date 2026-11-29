@@ -115,6 +115,8 @@ Il lettore TypeScript adatta le idee di Memorilla al recupero di testo per model
 | Apertura dell’indice chat | 2 chiamanti, 24 campioni, 125 chat per utente, 70 messaggi per chat | 5.64 ms | 7.57 ms |
 | Apertura dell’indice chat | 4 chiamanti, 48 campioni, stesso corpus | 8.80 ms | 11.47 ms |
 
+GLM-5.3 Flash ha servito **128.042 token di input** dalla RTX 3090 tramite l’API pubblica. In questa singola prova ha recuperato una parola all’inizio del contesto, con primo testo a 89,8 s e termine a 89,9 s. Il nodo esponeva uno slot da 131.072 token. [Misura e condizioni](qa/canary-rc4/glm-long-context.json)
+
 Nel canary su tre correzioni circoscritte dei repository AIR³, CMS ed Eliza sono state eseguite due repliche per modello. Qwen ha superato gli oracoli in 4 casi su 6, GLM in 2 su 6 e Hydrogen via GemRouter in 0 su 6. I tempi di caricamento, i limiti di output e gli errori del servizio fanno parte dell’esito. Le prove native su Antigravity hanno verificato separatamente la generazione con Hydrogen su tre account personali. [Corpus e condizioni](qa/team-tasks/README.md) · [Risultati e perimetro del collaudo](docs/CONSEGNA-RC4.md)
 
 ### Misure storiche RC1

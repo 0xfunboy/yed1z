@@ -1,0 +1,131 @@
+{
+  "checkedAt": "2026-11-29T09:25:45.525318+00:00",
+  "node": "RTX 3090 / aireward-llm",
+  "runtimeObserved": {
+    "at": "2026-11-29T09:25:45.366736+00:00",
+    "nativeWorker": {
+      "exe": "maya",
+      "directChildOfLiveHTTPListener": true,
+      "flag": "--max-context",
+      "tokens": 131072,
+      "ablateSupportedByLaunch": true
+    },
+    "directCatalog": {
+      "id": "glm-5.3-flash",
+      "state": "loaded",
+      "n_ctx": 131072,
+      "context_length": 131072
+    },
+    "directProps": {
+      "model": "glm-5.3-flash",
+      "n_ctx": 131072,
+      "slotCount": 1,
+      "ablationAvailable": true,
+      "ablationDefault": false
+    },
+    "directSlots": [
+      {
+        "id": 0,
+        "n_ctx": 131072,
+        "processing": false
+      }
+    ],
+    "inputOutputBudget": {
+      "engineGuardTokens": 8,
+      "source": "running HTTP listener implementation",
+      "listenerSourceDigest": "3ff6388c5acebb6ed27b9fb75d991f8eba3e4ac5f9184ac119e909421751b14b",
+      "maxRenderedPromptPlusCompletionTokens": 131064
+    }
+  },
+  "publicRoutes": [
+    {
+      "publicModel": "glm-5.3-flash",
+      "underlyingModel": "glm-5.3-flash",
+      "variant": "standard",
+      "configuredContextTokens": 131072,
+      "observedSharedSlotTokens": 131072
+    },
+    {
+      "publicModel": "glm-5.3-flash-abliterated",
+      "underlyingModel": "glm-5.3-flash",
+      "variant": "abliterated",
+      "configuredContextTokens": 131072,
+      "observedSharedSlotTokens": 131072
+    }
+  ],
+  "longGeneration": {
+    "model": "glm-5.3-flash",
+    "endpoint": "https://inference.yed1z.ai/v1/chat/completions",
+    "attempts": 1,
+    "fullWindowRequested": false,
+    "perVariantLongPrompt": {
+      "standard": "completed",
+      "abliterated": "not executed"
+    },
+    "startedAt": "2026-11-29T09:25:45.525361+00:00",
+    "healthBefore": {
+      "generation": 5,
+      "activeRequests": 0,
+      "uncertainRequests": 0,
+      "queuedRequests": 0
+    },
+    "tokenizerPreflight": {
+      "endpoint": "Maya POST /tokenize (rendered chat prompt, no inference)",
+      "inputTokens": 128042,
+      "contextTokens": 131072,
+      "maxOutputTokens": 32,
+      "bytes": 512345,
+      "requestDigest": "80b848f5a7d188e9b8dbd04e90f0048c8171bfffcd959f844bb0725afaa64bee"
+    },
+    "phase": "completed",
+    "dispatchedAt": "2026-11-29T09:25:45.738046+00:00",
+    "receiptTransitions": [
+      {
+        "at": "2026-11-29T09:25:47.741126+00:00",
+        "id": "632cd763-0d2a-46cb-a5cf-aa7206c1a808",
+        "status": "running",
+        "generation": 5
+      }
+    ],
+    "http": 200,
+    "heartbeatCount": 8,
+    "firstContentMs": 89809,
+    "finish": "stop",
+    "streamDone": true,
+    "usage": {
+      "prompt_tokens": 128042,
+      "completion_tokens": 3,
+      "total_tokens": 128045
+    },
+    "responseBytes": 4,
+    "recoveredSyntheticKey": true,
+    "requestMs": 89899,
+    "receipts": [
+      {
+        "id": "632cd763-0d2a-46cb-a5cf-aa7206c1a808",
+        "status": "completed",
+        "kind": "inference",
+        "generation": 5,
+        "httpStatus": 200,
+        "resources": [
+          "cuda3090-memory"
+        ],
+        "updatedAt": "2026-11-29T09:27:15.620Z"
+      }
+    ],
+    "healthAfter": {
+      "generation": 5,
+      "activeRequests": 0,
+      "uncertainRequests": 0,
+      "queuedRequests": 0
+    },
+    "doneAt": "2026-11-29T09:27:15.639164+00:00",
+    "runtimeAfter": [
+      {
+        "id": 0,
+        "n_ctx": 131072,
+        "processing": false
+      }
+    ]
+  }
+}
