@@ -62,7 +62,12 @@ async function body(req: IncomingMessage, maximum = 7 * 1024 * 1024): Promise<Bu
 function completionObserver(route: string, contentType: string, httpStatus: number, completed: (terminal: boolean, resultDigest: string) => void): Transform {
     const checksum = createHash('sha256');
     const lines = /event-stream|ndjson/.test(contentType);
-    let pending = '', json = '', tooLarge = false, terminal = false;
+    let pending = '', json = '', tooLarge = false, terminal = false, streamEnded = false, recorded = false;
+    const record = (confirmed: boolean) => {
+        if (recorded) return;
+        completed(confirmed, checksum.copy().digest('hex'));
+        recorded = true;
+    };
     const inspect = (value: unknown) => {
         if (!value || typeof value !== 'object') return;
         const v = value as Record<string, any>;
@@ -73,7 +78,7 @@ function completionObserver(route: string, contentType: string, httpStatus: numb
     const line = (text: string) => {
         let value = text.trim();
         if (value.startsWith('data:')) value = value.slice(5).trim();
-        if (value === '[DONE]') { terminal = true; return; }
+        if (value === '[DONE]') { terminal = true; streamEnded = true; return; }
         try { inspect(JSON.parse(value)); } catch { /* partial or non-data event */ }
     };
     return new Transform({
@@ -89,6 +94,13 @@ function completionObserver(route: string, contentType: string, httpStatus: numb
                 json += text;
                 if (Buffer.byteLength(json) > 16 * 1024 * 1024) { tooLarge = true; json = ''; }
             }
+            // OpenAI clients may stop reading at [DONE], before transport EOF.
+            // Persist the protocol-wide terminal boundary before forwarding it,
+            // so their normal cancellation cannot quarantine completed compute.
+            // A single choice's finish_reason is not a stream-wide boundary.
+            if (streamEnded && !tooLarge && httpStatus >= 200 && httpStatus < 300) {
+                try { record(true); } catch (error) { callback(error instanceof Error ? error : new Error('Node receipt failed.')); return; }
+            }
             callback(null, chunk);
         },
         flush(callback) {
@@ -97,7 +109,7 @@ function completionObserver(route: string, contentType: string, httpStatus: numb
                 if (!lines && !tooLarge) { try { inspect(JSON.parse(json)); } catch {} }
                 // A complete 4xx response is a rejected admission. A 5xx may have
                 // lost the upstream result; keep that resource quarantined.
-                completed(httpStatus >= 400 && httpStatus < 500 || httpStatus >= 200 && httpStatus < 300 && terminal && !tooLarge, checksum.digest('hex'));
+                record(httpStatus >= 400 && httpStatus < 500 || httpStatus >= 200 && httpStatus < 300 && terminal && !tooLarge);
                 callback();
             } catch (error) { callback(error instanceof Error ? error : new Error('Node receipt failed.')); }
         }

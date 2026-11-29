@@ -41,6 +41,53 @@ test('node bridge preserves independent quota counters and reset headers for the
     assert.equal(Date.parse(result.quota.projectTokenResetAt!) - Date.parse(result.quota.observedAt), 3000);
 });
 
+test('a protocol DONE receipt survives the real adapter cancelling before transport EOF', async t => {
+    let requests = 0, closed!: () => void;
+    const clientClosed = new Promise<void>(resolve => { closed = resolve; });
+    const upstream = await listen(t, createServer((_req, res) => {
+        requests++;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        const final = 'data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'OK' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n';
+        if (requests > 1) { res.end(final); return; }
+        res.once('close', closed);
+        res.write(final); // Keep transport open after the engine's terminal marker.
+    }));
+    const token = 'done-boundary-fixture-token-12345';
+    const node = createNodeBridge({ upstream, kind: 'openai', token, admission: { resources: [{ id: 'gpu', capacity: 1 }] } });
+    const base = await listen(t, node);
+    const invoke = () => complete({ connection: { id: 'node', label: 'Node', kind: 'openai-compatible', baseUrl: base + '/v1' }, secret: token,
+        model: { id: 'test' }, signal: AbortSignal.timeout(3000), messages: [{ role: 'user', content: 'hello' }], onText: () => {} });
+    assert.equal((await invoke()).text, 'OK');
+    await clientClosed;
+    const first = node.admission.jobs()[0];
+    assert.equal(first.status, 'completed'); assert.equal(first.httpStatus, 200); assert.match(first.resultDigest!, /^[a-f0-9]{64}$/);
+    assert.equal(node.admission.snapshot().uncertainRequests, 0);
+    assert.equal((await invoke()).text, 'OK'); assert.equal(requests, 2);
+    assert.equal(node.admission.get(first.id)!.resultDigest, first.resultDigest);
+});
+
+for (const finishReason of [null, 'stop']) test(`disconnect without stream DONE retains quarantine (choice finish ${finishReason})`, async t => {
+    let requests = 0;
+    const upstream = await listen(t, createServer((_req, res) => {
+        requests++;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'partial' }, finish_reason: finishReason }] }) + '\n\n');
+        const timer = setTimeout(() => res.destroy(), 30);
+        res.once('close', () => clearTimeout(timer));
+    }));
+    const token = 'partial-boundary-fixture-token-12345';
+    const node = createNodeBridge({ upstream, kind: 'openai', token, admission: { resources: [{ id: 'gpu', capacity: 1 }] } });
+    const base = await listen(t, node);
+    const invoke = () => complete({ connection: { id: 'node', label: 'Node', kind: 'openai-compatible', baseUrl: base + '/v1' }, secret: token,
+        model: { id: 'test' }, signal: AbortSignal.timeout(3000), messages: [{ role: 'user', content: 'hello' }], onText: () => {} });
+    await assert.rejects(invoke());
+    const deadline = Date.now() + 1000;
+    while (node.admission.jobs()[0].status === 'running' && Date.now() < deadline) await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(node.admission.jobs()[0].status, 'uncertain');
+    assert.equal(node.admission.snapshot().uncertainRequests, 1);
+    await assert.rejects(invoke()); assert.equal(requests, 1);
+});
+
 test('named engine mounts retain separate authorized catalogs and one admission journal across incompatible engines', async t => {
     let release!:()=>void, entered!:()=>void;
     const held=new Promise<void>(r=>release=r), active=new Promise<void>(r=>entered=r);
