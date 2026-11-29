@@ -35,8 +35,9 @@ contratto principale.
 | `GET /api/connections/options` | Preset e connessioni configurate accessibili all'utente. |
 | `POST /api/connections` | Collegamento, correzione credenziale, discovery e risultato recuperabile. |
 | `POST /api/connections/detect` | Ricerca limitata ai due server locali predefiniti e agli endpoint già configurati. |
-| `POST /api/accounts/:id/login` | Login ufficiale Codex asincrono, con eventi effimeri del proprietario. |
+| `POST /api/accounts/:id/login` | Login ufficiale asincrono Codex o Antigravity, con eventi effimeri del proprietario. |
 | `GET /api/accounts/:id/login` | Ultimo stato effimero del login. Recupera il codice attivo dopo una riconnessione. |
+| `POST /api/accounts/:id/login/respond` | Consegna `operationId` e `code` al login Antigravity in attesa; il valore può essere il codice o l'URL di ritorno previsto dal flusso ufficiale. |
 | `DELETE /api/accounts/:id/login` | Annulla il login in corso di quell'account. |
 
 Esempio di collegamento HTTP:

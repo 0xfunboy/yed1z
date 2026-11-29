@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.0-rc.5 · 29 novembre 2026
+
+Revisione della RC4 fornita dal team, con le sue variazioni conservate.
+[Audit](docs/AUDIT-RC5.md) · [Handoff](docs/HANDOFF-RC5.md) ·
+[Alberatura](docs/ARCHITETTURA-RC5.md) · [Verifiche](docs/VERIFICA-RC5.md).
+
+- Router: cancellazione indipendente delle sonde condivise, deadline del
+  preflight, attesa zero senza I/O superfluo e acquisizione immediata del
+  candidato già migliore secondo policy. Quote e residenza ricontrollate dopo
+  le attese; dati fisici scaduti non autorizzano uno switch.
+- Identità: chiavi/sessioni e ruoli ricontrollati dopo upload, coda, completion,
+  approvazioni e prima di nuovi effetti. Gli stream privati chiudono alla revoca.
+- Review legata al tentativo corrente e al digest dei sorgenti esaminati;
+  ripresa con nuova review quando cambia il candidato, senza ripetere i writer
+  conclusi. Letture testo coerenti con hash dei byte, limiti e confine workspace.
+- Integrità visiva: nessuna eliminazione implicita delle immagini dopo un
+  errore dell'engine. Il ripiego testuale richiede opt-in ed espone la degradazione.
+- UI: allegati e bozza conservati nella conversazione d'origine, storico
+  espanso stabile, riconnessione canonica, risposte private invalidate al logout,
+  focus e sezioni dell'inspector preservati.
+- Separati moduli HTTP, esecuzione agente, routing, codice puro condiviso,
+  storico e componenti della squadra. Gate AST su dipendenze e cicli, controlli
+  TypeScript aggiuntivi, versione comune e workflow CI.
+- Suite integrata: 587 passati, 0 fallimenti, 1 skip esplicito; Chromium 42/42;
+  aggiornamento RC4 e restore con 227 invarianti. Le prove RC4 ricevute restano
+  storiche. Nessun deploy o nuovo collaudo live di account/nodi eseguito qui.
+
 ## 1.0.0-rc.4 · 29 novembre 2026
 
 - Il coordinator prenota il credito disponibile e conserva le ricevute di ammissione, invio e riconciliazione.

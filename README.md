@@ -9,11 +9,13 @@ Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anc
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
-**Versione 1.0.0-rc.4** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
+**Versione 1.0.0-rc.5** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
 
 Apri il workspace, scegli il progetto e il modello che vuoi alla guida. Puoi fare una domanda in chat o affidare un piano alla squadra. In **Journey** segui il lavoro del progetto e puoi condividere un passaggio con un collega. In **Cluster** vedi le risorse in uso. Nella scheda del run trovi il worktree, gli strumenti invocati, i test e i file consegnati.
 
-La RC4 aggiunge la prenotazione durevole del credito, il confronto fra versioni di un modulo comune, la review con prova di lettura, patch con hash di partenza e navigazione dei sorgenti TypeScript e JavaScript nei workspace locali. Il picker personale passa da Web a VS Code insieme alla bozza. L'apertura dell'archivio carica una pagina di conversazioni e i messaggi del thread scelto. Per ripetere i controlli sul proprio cluster o interpretare le misure, consulta il [registro di consegna RC4](docs/CONSEGNA-RC4.md).
+La RC5 corregge concorrenza e continuità: cancellazione indipendente delle sonde condivise, tempi di attesa del router, autorità dopo le attese, review legata al candidato e stabilità di allegati, storico e selezione della chat. Separa trasporto HTTP, orchestrazione, routing e componenti UI, con un gate automatico sui confini delle dipendenze. Il ledger delle quote, le distinte dei moduli e il picker personale condiviso introdotti nella RC4 restano presenti. [Audit RC5](docs/AUDIT-RC5.md) · [Aggiornamento e canary](docs/HANDOFF-RC5.md) · [Verifiche](docs/VERIFICA-RC5.md) · [Alberatura](docs/ARCHITETTURA-RC5.md).
+
+Il pacchetto RC5 è verificato localmente; il dominio pubblico e le misure live citate di seguito appartengono alle consegne precedenti. Questa sessione non ha aggiornato il servizio del team. Il [registro RC4](docs/CONSEGNA-RC4.md) conserva le condizioni delle prove ricevute.
 
 Le precedenti [verifiche RC3](docs/VERIFICA-RC3.md), la [consegna RC2](docs/INTEGRAZIONE-GATEWAY-RC2.md) e le misure RC1 più avanti conservano le date e le condizioni originali.
 
@@ -73,10 +75,10 @@ La home è il cockpit del Gateway originale. Puoi osservare i due Strix, il nodo
 
 In **Account e connessioni** colleghi un provider, scegli il profilo e interroghi il suo catalogo. La rotta identifica il modello offerto da **quell’account**. Due account possono esporre lo stesso nome di modello e avere quote, autorizzazioni e disponibilità differenti. Il modello può cambiare fra un turno e il successivo mantenendo storia e allegati nel progetto.
 
-| Fonte | Collegamento | Evidenza sul cluster di riferimento |
+| Fonte | Collegamento | Evidenza ricevuta, non ripetuta live sulla RC5 |
 |---|---|---|
-| Codex | Login ufficiale, profilo privato per account, catalogo e finestre di quota del runtime. | Un account autenticato ha restituito quattro modelli e ha completato chat e revisione della missione. La seconda identità reale richiede ancora il login del titolare. |
-| Antigravity | Login Google dalla Control Room tramite CLI ufficiale e scoperta via ACP. Ogni nuovo account ha il proprio profilo. | Avvio reale del consenso e annullamento verificati. Catalogo dopo il consenso su due profili esercitato con CLI di prova. La generazione con identità Google reali attende il consenso dei titolari. |
+| Codex | Login ufficiale, profilo privato per account, catalogo e finestre di quota del runtime. | Il report RC4 documenta catalogo e generazione sul profilo principale. I profili secondari senza sessione richiedono ancora il login del titolare. |
+| Antigravity | Login Google dalla Control Room tramite CLI ufficiale e scoperta via ACP. Ogni nuovo account ha il proprio profilo. | Il report RC4 documenta generazione Hydrogen su tre profili personali. La RC5 conserva i limiti dei ruoli nativi e richiede una nuova qualifica dei runtime installati. |
 | GemRouter | Base compatibile OpenAI e credenziale del profilo. La scoperta alimenta il selettore. | Il catalogo ha restituito Astra, Gemini e Gemma. Astra ha pianificato una missione. Gemini e Gemma hanno segnalato alta domanda o timeout durante il collaudo. |
 | Motori locali e remoti | Endpoint compatibile OpenAI oppure Ollama, diretto o tramite bridge installato sul nodo. | Qwen e DeepSeek hanno generato su Strix e su RTX 3090. Il bridge è stato provato su due macchine. |
 | Altri endpoint supportati | Preset e adapter distinti per Chat Completions, Responses e Gemini API. | Usa la scoperta e poi una breve generazione per verificare le capacità della combinazione scelta. |
@@ -146,7 +148,7 @@ Le prove seguenti sono del **18 novembre 2026**. La prima tabella riporta singol
 
 ### Avvio locale dai bundle
 
-Servono Linux, **Node 24.15 o successivo della serie 24** e una porta 8081 libera. Il collaudo locale della RC2 usa Node 24.22.3. Il checkout contiene i bundle eseguibili. Per una nuova installazione, dalla radice del repository:
+Servono Linux, **Node 24.15 o successivo della serie 24** e una porta 8081 libera. Il collaudo locale della RC5 usa Node 24.22.3. Il checkout contiene i bundle eseguibili. Per una nuova installazione, dalla radice del repository:
 
 ```bash
 mkdir -p "$HOME/yed1z-workspaces"
@@ -173,7 +175,7 @@ Il primo `init` stampa una volta la chiave dell’amministratore. Apri `http://1
 Installa il VSIX con **Extensions → Install from VSIX…**. Da un clone del repository puoi costruirlo con i comandi di sviluppo riportati sotto. Da terminale, per il pacchetto appena generato:
 
 ```bash
-code --install-extension artifacts/yed1z-control-room-1.0.0-rc.2.vsix --force
+code --install-extension artifacts/yed1z-control-room-1.0.0-rc.5.vsix --force
 ```
 
 Esegui **yed1z: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)

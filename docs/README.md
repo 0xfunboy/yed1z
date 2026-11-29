@@ -5,7 +5,18 @@
 
 Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
 
-## Consegna corrente — RC4
+## Consegna corrente — RC5
+
+- [Audit completo, requisiti e problemi corretti](AUDIT-RC5.md)
+- [Installazione, aggiornamento, rollback e canary](HANDOFF-RC5.md)
+- [Risultati e limiti delle prove](VERIFICA-RC5.md)
+- [Alberatura e confini delle dipendenze](ARCHITETTURA-RC5.md)
+- [Routing e sonde condivise](RC5-ROUTING.md)
+- [Orchestrazione, autorità e review](RC5-ORCHESTRATION.md)
+- [Continuità della UI e browser QA](RC5-UX.md)
+- [Persistenza e restore da RC4](RC5-MIGRATION.md)
+
+## Base ricevuta — RC4
 
 - [Aprire il servizio, verificare l’artefatto e ripristinare la versione precedente](CONSEGNA-RC4.md)
 - [Versioni dei moduli, review e diagnostica dei sorgenti](RC-MODULI.md)
@@ -35,10 +46,10 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Browser QA](BROWSER-QA.md)
 - [Evidenze della release](../release/README.md)
 
-Le pagine RC1, RC2 e RC3 conservano condizioni, date ed esiti delle verifiche precedenti. Per la versione installata consulta la [matrice di accettazione RC4](CONSEGNA-RC4.md#matrice-di-accettazione).
+Le pagine RC1–RC4 conservano condizioni, date ed esiti delle verifiche precedenti. Per il candidato consegnato consulta la [matrice RC5](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9); la versione effettivamente installata si verifica tramite health e manifest. La RC5 non è stata distribuita sul servizio del team in questa sessione.
 
 
-La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.4**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.
+La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.5**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.
 
 | Se stai cercando… | Parti da qui |
 |---|---|
@@ -47,7 +58,7 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 | I passaggi da fare davanti all’interfaccia | [Manuale della Control Room](GUIDA-PRODOTTO.md) |
 | Un endpoint, i campi accettati, il permesso o l’errore previsto | [Riferimento HTTP per funzione](RIFERIMENTO-FUNZIONI.md) |
 | Un comando da terminale, un’opzione del servizio o il protocollo di nodo | [Riferimento CLI, nodi e VS Code](RIFERIMENTO-CLI.md) |
-| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Consegna RC4](CONSEGNA-RC4.md) |
+| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Handoff RC5](HANDOFF-RC5.md) |
 
 Per amministrare la porta condivisa 8090 di aireward-llm, consulta la [procedura installata per i client CUDA e il ripristino](OPERAZIONI-CUDA-8090.md).
 
@@ -112,7 +123,7 @@ Per inviare subito una richiesta a Qwen, GLM o a un provider collegato, apri la 
 | Eseguire operazioni sul filesystem e comandi registrati su un target locale o SSH | [Runner](RIFERIMENTO-CLI.md#runner-di-esecuzione) · [Configurazione di un nodo](../examples/node-runner.json) |
 | Configurare test, deploy applicativo e rollback sul target effettivo | [Esecuzione e rilascio](EXECUTION.md) · [Ricetta di esempio](../examples/deployment-recipe.json) |
 | Verificare catalogo e generazione con la CLI, analizzare quota esaurita o motore irraggiungibile | [Diagnosi per l’utente](GUIDA-PRODOTTO.md#diagnosi) · [Diagnosi da terminale](RIFERIMENTO-CLI.md#verifica-e-diagnosi) |
-| Ricostruire i bundle e il VSIX, ripetere i test o controllare una consegna | [Comandi di sviluppo](../README.md#esercizio-dati-e-licenza) · [Consegna e collaudo](CONSEGNA-1.0-RC1.md) |
+| Ricostruire i bundle e il VSIX, ripetere i test o controllare una consegna | [Comandi di sviluppo](../README.md#esercizio-dati-e-licenza) · [Consegna e collaudo RC5](VERIFICA-RC5.md) |
 
 ## Indice delle API
 
@@ -140,7 +151,7 @@ I documenti seguenti descrivono le rispettive versioni storiche. Sono utili per 
 |---|---|
 | [Architettura 0.4](ARCHITETTURA.md) e [UX 0.4](UX.md) | Stato del coordinator, topologia distribuita, progetto e interfacce prima della RC. |
 | [Migrazioni precedenti](MIGRATION.md) | Schemi dei vecchi gateway e attribuzione degli archivi di conversazione. Per migrare chiavi e contatori del gateway storico alla RC usa il comando [import-gateway](RIFERIMENTO-CLI.md#eseguibili-e-comandi). |
-| [Handoff 0.4](../HANDOFF.md), [verifica 0.4](VERIFICA.md) e [output della validazione](VALIDATION.txt) | Prove riproducibili e limiti della precedente distribuzione. |
+| [Handoff 0.4](HANDOFF-0.4.md), [verifica 0.4](VERIFICA.md) e [output della validazione](VALIDATION.txt) | Prove riproducibili e limiti della precedente distribuzione. |
 | [Audit delle lacune](GAP_AUDIT.md) e [changelog](../CHANGELOG.md) | Evidenze di partenza e successione degli interventi. |
 
 ### File del Gateway Python conservati in main

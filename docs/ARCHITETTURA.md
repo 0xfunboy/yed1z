@@ -1,5 +1,7 @@
 # Architettura di yed1z Control Room 0.4
 
+> Documento storico della versione 0.4. La struttura corrente, i confini e i gate sono in [ARCHITETTURA-RC5.md](ARCHITETTURA-RC5.md).
+
 **Progetto:** un ambiente di lavoro condiviso per comandare un team di agenti,
 usare modelli distribuiti e controllare l'infrastruttura da web e VS Code.
 

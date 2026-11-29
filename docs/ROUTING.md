@@ -27,20 +27,35 @@ diversi usa `auto` con `fallbackRouteIds`, senza `accountSelection`.
 
 Le correzioni di quote, prove delle connessioni e dati offerti al planner sono
 descritte in [RC3 · routing e decisioni del planner](RC3-ROUTING.md).
+La [revisione RC5](RC5-ROUTING.md) aggiunge il rispetto del budget nel preflight
+autonomo, la cancellazione indipendente delle sonde condivise e il ricontrollo
+del ruolo corrente durante la coda e i turni nativi.
 
 | Strategia | Comportamento |
 | --- | --- |
 | `pinned` | Usa soltanto il modello/account selezionato. Se le sue risorse interne sono occupate, attende entro il limite configurato. Non usa le alternative. |
-| `auto` | Considera la route selezionata e le sole alternative autorizzate. Preferisce capacità disponibili, poi disponibilità non ancora verificata, poi risorse occupate. Nello stesso stato può riordinare account equivalenti con misure di quota recenti e confrontabili. Gli altri conservano la posizione relativa. |
+| `auto` | Considera il pool autorizzato: gli account dello stesso modello oppure le alternative esplicite. Preferisce capacità disponibili, poi disponibilità non ancora verificata, poi risorse occupate. A parità di disponibilità, il pool same-model ordina gli account per quota e priorità; il pool esplicito può usare `least-cost` o `fastest` con stime fresche e confrontabili, poi le quote degli account equivalenti. |
 
-`auto` non significa cercare un provider qualsiasi: un modello cloud o un
-secondo account deve essere incluso esplicitamente in `fallbackRouteIds`.
-Questo elenco autorizza l'invio del contesto a quelle connessioni. Per un
-progetto che deve restare sulle macchine locali, includere soltanto route
-locali. Le alternative possono essere salvate nel progetto o inviate con il
-messaggio. La politica della richiesta prevale e viene conservata nel run.
+Nel pool esplicito, ogni alternativa alla route selezionata deve comparire in
+`fallbackRouteIds`, compreso un secondo account. Con `accountSelection:same-model`
+l'autorizzazione riguarda invece gli account accessibili per quel modello
+esatto, senza elencarli individualmente. Le due modalità non si combinano.
+La scelta del pool autorizza l'invio del contesto alle relative connessioni.
+Per un progetto che deve restare sulle macchine locali, usare modelli locali
+e includere soltanto alternative locali. Le alternative possono essere salvate
+nel progetto o inviate con il messaggio. La politica della richiesta prevale
+e viene conservata nel run.
 Per ereditare la politica del progetto, omettere `routing` nel messaggio;
 per modificarla, inviare esplicitamente strategia ed elenco desiderati.
+
+Nel pool esplicito, `optimization: "least-cost"` confronta il prezzo stimato
+di input e output soltanto nella stessa valuta. `optimization: "fastest"`
+confronta caricamento e decode stimati; non include coda, prefill o tool.
+Le stime ignote, scadute o non confrontabili mantengono i propri slot.
+`minimumQualityTier`, quando richiesto, richiede una dichiarazione fresca
+sufficiente prima dell'ordinamento. Il livello non certifica la riuscita del
+modello sul task. Il pool same-model usa la politica di account, non queste
+stime economiche o di velocità.
 
 Esempio del body di `POST /api/conversations/:id/messages`; gli ID seguenti
 sono segnaposto da sostituire con quelli ottenuti da `/api/bootstrap`:
@@ -63,17 +78,25 @@ Per salvare la stessa politica, usare il campo `routing` di
 32 alternative, con rimozione dei duplicati. La validazione rifiuta gli ID non
 accessibili all'utente; il router ricontrolla l'accesso quando deve usarli.
 Senza override, il run eredita la politica del progetto; in assenza anche di
-questa, usa `auto` senza alternative. Un elenco vuoto lascia come unica
-candidata la route selezionata.
+questa, usa `auto` senza alternative. Nel pool esplicito un elenco vuoto lascia
+come unica candidata la route selezionata; con `same-model` rimane invece
+attiva la selezione fra gli account accessibili di quel modello.
 
-Le facciate `POST /v1/chat/completions` e `POST /v1/responses` usano di default `pinned` e una finestra di attesa di 8 secondi. Per usare alternative il client deve specificare nel body `routing.strategy: "auto"` e `fallbackRouteIds`. Queste richieste API sono indipendenti dalla politica di un progetto.
+Le facciate `POST /v1/chat/completions` e `POST /v1/responses` usano di default
+`pinned`. La finestra di attesa predefinita è di 120 secondi per
+`/v1/chat/completions` locale con `stream: true` e strategia `pinned`, di
+8 secondi negli altri casi. Un `routing.maxWaitMs` esplicito prevale.
+Per usare alternative il client specifica sempre `routing.strategy: "auto"`,
+con `fallbackRouteIds` oppure con `accountSelection: "same-model"` per ruotare
+solo gli account del modello. Queste richieste API sono indipendenti dalla politica
+di un progetto e le facciate ammettono soltanto rotte HTTP.
 
 ### Controlli prima della scelta
 
 Il router applica questi vincoli a ogni candidata:
 
-- **Accesso:** account proprio o esplicitamente condiviso; la membership del
-  progetto non apre gli account privati degli altri utenti.
+- **Accesso:** account proprio, esplicitamente condiviso o delegato all'utente;
+  la membership del progetto non apre gli account privati degli altri utenti.
 - **Configurazione:** route e provider abilitati, gruppi di risorse esistenti,
   connessione senza errore di accesso registrato.
 - **Quota:** un `cooldownUntil` futuro rende l'account temporaneamente
@@ -82,11 +105,26 @@ Il router applica questi vincoli a ogni candidata:
 - **Capacità e contesto:** requisiti espliciti compatibili e finestra sufficiente
   per il controllo preliminare. L'orchestratore compila poi il contesto sul
   modello effettivamente scelto e applica il relativo budget.
-- **Runtime nativi.** Codex e Antigravity richiedono operator/admin, un account utilizzabile e un workspace sul coordinator. Il router verifica il ruolo, le capacità e il target per il task. Nei task di sola lettura il coordinator rifiuta le autorizzazioni di scrittura o comando. Le rotte native si invocano attraverso le conversazioni di progetto. [Runtime e limiti ACP](ADAPTERS.md)
-
+- **Runtime nativi:** Codex e Antigravity richiedono operator/admin, un account
+  utilizzabile e un workspace locale autorizzato sul coordinator. Il router
+  verifica ruolo, capacità e target. Le rotte native si invocano attraverso
+  le conversazioni di progetto; i limiti di sola lettura dipendono dal percorso
+  effettivamente disponibile, descritto sotto.
 - **Carico autorevole:** se esiste un probe configurato, il dato deve essere
   recente e compatibile con l'uso delle risorse. La sezione 5 descrive i casi
   di occupazione esterna e lettura non disponibile.
+
+Per Codex il coordinator nega scritture e comandi nei task di sola lettura.
+Il percorso ordinario Antigravity rifiuta invece `readOnly` prima di avviare la
+CLI: negare le richieste ACP non garantisce il blocco degli strumenti interni.
+Il coder di missione richiede un worktree e permessi espliciti di scrittura e
+comando. Con l'opt-in operatore `isolatedAntigravityText: true` si può usare un
+percorso separato per chat e pianificazione testuale su target locale: sessione
+in ambiente Linux isolato, workspace vuoto in sola lettura, contesto fornito
+dal coordinator e nessuno strumento del progetto. Ogni sessione deve superare
+il preflight effettivo del sandbox; se manca un prerequisito, la CLI non parte
+senza isolamento. Questa eccezione non abilita ricercatori o reviewer ACP con
+accesso diretto ai sorgenti. [Runtime e limiti ACP](ADAPTERS.md)
 
 Un catalogo OpenAI compatibile può restituire soltanto gli ID dei modelli. Una
 route con capacità sconosciute può essere provata in chat, mantenendo lo stato
@@ -114,7 +152,25 @@ saldo osservato più recentemente. La riserva percentuale configurata e i
 saldi esauriti sono rispettati da ogni strategia, anche `pinned` e Auto con
 alternative esplicite. Fissare l'account non scavalca il budget configurato.
 
-Il confronto fra quote in Auto avviene soltanto fra candidati con uguale classe di disponibilità, stesso provider e stesso modello a monte. L’osservazione deve risalire agli ultimi cinque minuti. Fra finestre percentuali ancora valide il router usa il minimo del residuo delle finestre. In loro assenza usa le richieste residue. Ordina i valori in senso decrescente fra account con la stessa unità, lasciando le quote sconosciute nella loro posizione. Un `quotaDomain` esplicitamente uguale fra account dello stesso proprietario condivide le osservazioni, dando precedenza al cooldown futuro con scadenza più lunga. [Quota effettiva](../src/catalog.ts) · [Ordinamento delle alternative](../src/routing.ts)
+Il confronto delle quote distingue i due pool:
+
+- Nel pool esplicito Auto riordina account con uguale disponibilità, stesso
+  provider e modello a monte, stessa unità e stime economiche/prestazionali
+  equivalenti. Usa osservazioni degli ultimi cinque minuti e lascia le quote
+  sconosciute nei propri slot.
+- Nel pool same-model possono concorrere anche provider cloud diversi che
+  espongono l'identità esatta del modello. A parità di disponibilità hanno
+  precedenza le quote osservate, poi le stime manuali ancora valide e infine
+  le quote ignote. Il residuo confrontabile è ordinato in senso decrescente;
+  la priorità configurata ordina i casi non confrontabili e gli ex aequo.
+
+Il segnale osservato usa il minimo residuo delle finestre percentuali valide;
+in loro assenza usa le richieste residue, oppure i token residui se mancano
+le richieste. Per i contatori numerici il ledger considera anche il credito
+già prenotato o inviato. Un `quotaDomain` esplicitamente uguale fra account
+dello stesso proprietario condivide osservazioni e registro del credito, dando
+precedenza al cooldown futuro con scadenza più lunga.
+[Quota effettiva](../src/catalog.ts) · [Ordinamento delle alternative](../src/routing/candidate-order.ts)
 
 In `auto`, un HTTP 429 esplicito alla prima chiamata del task, prima di testo,
 tool o effetti precedenti, permette fino a due selezioni alternative HTTP nello
@@ -133,9 +189,14 @@ Nella topologia di [strix-cluster.json](../examples/strix-cluster.json):
 
 | Destinazione di inferenza | Gruppi esclusivi da ottenere insieme |
 | --- | --- |
-| DeepSeek o Qwen distribuito sui due Strix | `strix01-memory` e `strix02-memory` |
+| DeepSeek o Qwen nel dominio di commutazione Strix | `strix01-memory` e `strix02-memory` |
 | DeepSeek o Qwen su RTX 3090 | `cuda3090-memory` |
 | API/GemRouter senza risorse locali dichiarate | Nessun gruppo hardware locale; rimane il limite dell'account |
+
+I gruppi prenotati descrivono la contesa, non la distribuzione del calcolo.
+Nel collaudo RC4 Qwen Gufo riservava entrambi i gruppi ma la ricetta lo eseguiva
+sul primo Strix; DeepSeek distribuito usava anche il worker del secondo host.
+La topologia effettiva dipende dalla ricetta caricata.
 
 I gruppi che governano caricamento e commutazione hanno `capacity: 1`.
 Una richiesta Dual Strix ottiene entrambi i gruppi insieme oppure resta in
@@ -179,9 +240,10 @@ viene considerato sufficiente.
 
 `routing.maxWaitMs` è un intero fra 0 e 120.000 nelle API di prodotto.
 `0` significa prenotazione immediata oppure errore, senza attesa in coda.
-Il limite riguarda una prenotazione, inclusa l'eventuale riconciliazione del
-carico descritta nella sezione 5: non include il tempo successivo di caricamento,
-generazione, tool o verifica e non è una promessa sul tempo totale di risposta.
+Il limite riguarda una prenotazione, inclusi il preflight autonomo di residenza
+e l'eventuale riconciliazione del carico descritta nella sezione 5: non include
+il tempo successivo di caricamento, generazione, tool o verifica e non è una
+promessa sul tempo totale di risposta.
 I successivi giri del task possono richiedere nuove prenotazioni. Con
 `maxWaitMs: 0`, se occorre una nuova lettura autorevole non c'è tempo per
 eseguirla: scegliere un'alternativa già eleggibile o concedere un budget positivo.

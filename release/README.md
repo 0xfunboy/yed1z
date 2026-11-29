@@ -1,21 +1,47 @@
-# Confezione Control Room 1.0.0-rc.4
+# Confezione Control Room 1.0.0-rc.5
 
-Lo ZIP distribuito contiene il checkout di `main`, i bundle standalone, il VSIX, le prove redatte e i commit Git successivi al main di partenza. Il pacchetto di partenza della RC3 ha SHA-256 `6786ad49392a332d039bd629d50dcea8ec693c9b04f8d6304552d71f45447959`. La linea principale conserva anche la storia del Gateway usato dal team.
+Lo ZIP contiene l'intera codebase aggiornata dalla RC4 ricevuta, i bundle
+standalone, l'estensione VS Code, documentazione e prove. Non contiene
+`node_modules`, stato operativo, nuovi profili di login o screenshot di QA.
 
-| Percorso nello ZIP | Uso |
+| Percorso | Contenuto |
 |---|---|
-| `release/manifest.json` | Commit del checkout, versione, identità runtime e digest del VSIX. |
-| `release/SHA256SUMS` | Controllo di ogni file della confezione, esclusa la lista stessa. |
-| `dist/build.json` | Identità ricalcolata all'avvio sui byte dei componenti, asset e dati di supporto. |
-| `dist/native-http/` | Trasporto opzionale per il lifecycle Python già installato sulla 8090, con checksum per file nel manifest del runtime. |
-| `release/source.bundle` | Bundle incrementale dal commit di base indicato nel manifest. Nel checkout esistente esegui `git fetch /percorso/release/source.bundle HEAD`. |
-| `release/changes-from-main.patch` | Cambiamenti rispetto alla linea di produzione precedente, inclusi gli asset distribuiti. |
-| `release/evidence/` | Risultati dei test, Chromium, accessibilità, editor, upgrade, cluster, rollout e rollback. |
-| `qa/team-tasks/` | Corpus, oracoli e confronto limitato ai casi e alle rotte misurati. |
-| `artifacts/yed1z-control-room-1.0.0-rc.4.vsix` | Estensione Web/Remote di VS Code, ID `funboy.haloforge`. |
+| `release/manifest.json` | Versione, revisione locale, base ricevuta, identità runtime, hash del VSIX e gate. |
+| `release/SHA256SUMS` | Hash dei file della confezione, esclusa la lista stessa. |
+| `dist/build.json` | Identità dei componenti e asset del runtime, verificata dal servizio. |
+| `dist/` | Coordinator, CLI, runner, bridge, worker TypeScript, Web e compatibilità nativa. |
+| `artifacts/yed1z-control-room-1.0.0-rc.5.vsix` | Estensione con ID invariato `funboy.haloforge`. |
+| `release/source.bundle` | Storia locale autonoma: import della RC4 ricevuta e commit RC5. Non è la storia remota completa. |
+| `release/changes-from-rc4.patch` | Differenza dal commit di import locale, inclusi i bundle distribuiti. |
+| `release/history/rc4/` | Manifest, checksum, README e bundle incrementale originali ricevuti. |
+| `release/changes-from-main.patch` | Patch storica presente nella RC4; non rappresenta le modifiche RC5. |
+| `release/evidence/rc5/` | Risultati consolidati della sessione RC5 e inventari della base. |
+| `release/evidence/rc5-*.txt`, `rc5-upgrade-from-rc4.json` | Prove mirate di orchestrazione, workspace e migrazione RC5. |
+| Altri file in `release/evidence/`, `qa/` e `docs/evidence/` | Evidenze ricevute, conservate con la rispettiva versione. |
 
-Dalla directory estratta esegui `sha256sum -c release/SHA256SUMS`. Per verificare da fuori, confronta anche il digest dello ZIP con il file SHA256SUMS accanto alla consegna. Il servizio espone `artifactDigest` nel JSON di `GET /health` e nell'header `X-Yed1z-Artifact`.
+## Verifica
 
-Per ricostruire usa Node 24.15 o successiva della serie 24, poi `npm ci`, `npm run check`, `npm run smoke`, `npm run package:vsix`. In un checkout che serve traffico imposta `YED1Z_BUILD_DIR` a una directory di staging vuota. I binari del coordinator comprendono le dipendenze di runtime.
+```bash
+sha256sum -c release/SHA256SUMS
+git clone release/source.bundle /percorso/nuovo-checkout-rc5
+```
 
-Vedi il [manuale di aggiornamento, recupero e accesso al team](../docs/CONSEGNA-RC4.md).
+Il bundle RC5 è clonabile senza possedere la storia remota. Il commit iniziale
+è un import locale del sorgente ricevuto, identificato nel manifest; non viene
+attribuito alla linea `main` del repository del team. Le evidenze ignorate da Git
+e il VSIX sono nello ZIP, quindi una clone del bundle da sola non li riproduce.
+
+Il bundle originale RC4 è incrementale e richiede invece il suo commit di base,
+indicato nel manifest storico. Non è stata recuperata o ridistribuita la storia
+remota precedente che il team aveva escluso dalla confezione.
+
+Per integrare nel clone del team, esaminare la patch o importare e selezionare
+i commit RC5 successivi all'import. Non unire implicitamente due radici Git
+come se condividessero la stessa storia.
+
+Il servizio espone versione e `artifactDigest` in `GET /health`, oltre all'header
+`X-Yed1z-Artifact`. Il manifest identifica il candidato confezionato. Nessun
+servizio di produzione è stato aggiornato in questa sessione.
+
+Per ricostruzione, canary e restore usare [HANDOFF-RC5](../docs/HANDOFF-RC5.md).
+Per il dettaglio delle prove usare [VERIFICA-RC5](../docs/VERIFICA-RC5.md).

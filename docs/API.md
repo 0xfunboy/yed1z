@@ -1,4 +1,4 @@
-# API di yed1z Control Room 1.0 RC3
+# API di yed1z Control Room 1.0 RC5
 
 Web e VS Code usano la stessa API del coordinator. I tipi pubblici sono in
 [`src/contracts.ts`](../src/contracts.ts); il comportamento HTTP è in
@@ -17,6 +17,13 @@ I body sono oggetti JSON con `Content-Type: application/json`, entro 7 MiB;
 ogni endpoint applica ulteriori limiti. Gli ID sono opachi. Gli errori prima
 dell'apertura di uno stream sono `{error,code}` con stato HTTP coerente. `202`
 significa attività accettata, non completamento o successo.
+
+La RC5 ricontrolla l'identità dopo la lettura del body e le attese che precedono
+un invio. Gli stream autenticati verificano la stessa chiave o sessione prima
+di ogni frame/heartbeat e chiudono il canale quando viene revocata. Inferenza e
+verifica del modello ricontrollano l'autorizzazione anche dopo una completion
+bufferizzata. La revoca impedisce nuovi effetti controllati; non annulla
+retroattivamente un comando già inviato a un runtime remoto.
 
 | Accesso | Contratto |
 | --- | --- |
@@ -646,6 +653,24 @@ Le immagini sono disponibili solo nel percorso Chat Completions compatibile
 descritto sopra. `/v1/responses` supporta turni testuali stateless, function tools,
 namespace, risultato dello strumento e streaming.
 Tool interni e missioni usano le API di prodotto.
+
+### Integrità dell'input visivo nella RC5
+
+Un errore del motore contenente `stable prefix is not a token boundary` non
+autorizza più a eliminare le immagini. Il comportamento predefinito restituisce
+HTTP 502 con codice `VISION_CONTEXT_REJECTED`, senza un secondo invio testuale.
+Un client che accetta esplicitamente una risposta priva dell'analisi delle
+immagini può aggiungere al JSON `vision_fallback: "text-only"`.
+`vision_fallback: "error"` rende esplicito il default; altri valori restituiscono
+HTTP 400 `VISION_FALLBACK`.
+
+Il ripiego è ammesso solo prima di output o effetti parziali. Conta come nuovo
+invio nel ledger e inserisce nel contesto l'indicazione che le immagini non
+sono disponibili. La risposta espone l'header
+`X-Yed1z-Degraded: vision-omitted`; la forma JSON include anche
+`yed1z: {reason: "vision-omitted", omittedImages: N}`. In streaming l'header
+segnala la degradazione. Non è un meccanismo generale di retry per altri errori
+e non aggiunge supporto immagini al contratto Responses.
 
 ## Bridge webview VS Code
 

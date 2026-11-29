@@ -1264,7 +1264,7 @@
   }
   function createNativeApi(win, host) {
     const t = translator(win.document);
-    let sequence = 0;
+    let sequence2 = 0;
     const requests = /* @__PURE__ */ new Map();
     const events = /* @__PURE__ */ new Set();
     const selections = /* @__PURE__ */ new Set();
@@ -1304,7 +1304,7 @@
     };
     win.addEventListener("message", listener);
     function hostRequest(message) {
-      const id = `ui-${++sequence}`;
+      const id = `ui-${++sequence2}`;
       return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
           requests.delete(id);
@@ -2041,7 +2041,7 @@
     };
   }
 
-  // src/message-limits.ts
+  // src/shared/message-limits.ts
   var LARGE_WINDOW_TOKENS = 128e3;
   var MAX_MESSAGE_CHARS = 1e6;
   var STANDARD_MESSAGE_CHARS = 1e5;
@@ -2050,7 +2050,7 @@
     return Math.min(contextWindow * 3, MAX_MESSAGE_CHARS);
   }
 
-  // src/intent.ts
+  // src/shared/intent.ts
   function normalized(text) {
     return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
   }
@@ -2160,7 +2160,8 @@
         this.revisions.set(key, remote.revision);
         const local = this.values.get(key);
         if (this.dirty.has(key) && local && !same(local, remote)) {
-          if (remote.text || remote.attachmentIds.length || remote.routing) {
+          const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
+          if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker) {
             this.conflicts.add(key);
             this.conflict(key, remote);
           }
@@ -3070,7 +3071,7 @@
     return section;
   }
 
-  // src/model-identity.ts
+  // src/shared/model-identity.ts
   function localModel(provider) {
     return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
   }
@@ -3109,7 +3110,7 @@
     return { tier, tags, label: config?.label ?? route.label };
   }
 
-  // src/account-routing-policy.ts
+  // src/shared/account-routing-policy.ts
   function routeQuotaSignal(account, route, at = Date.now()) {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
@@ -4158,14 +4159,14 @@
     const state = el("div"), notice = el("p", "fine-print");
     notice.setAttribute("role", "status");
     container.append(state, error, notice);
-    let pending = false, sequence = 0;
+    let pending = false, sequence2 = 0;
     async function get() {
-      const request = ++sequence;
+      const request = ++sequence2;
       try {
         const team = await api.request("GET", url);
-        if (container.isConnected && request === sequence) draw(team);
+        if (container.isConnected && request === sequence2) draw(team);
       } catch (e) {
-        if (!container.isConnected || request !== sequence) return;
+        if (!container.isConnected || request !== sequence2) return;
         state.replaceChildren(button(say("Riprova", "Retry"), get));
         error.hidden = false;
         error.textContent = e.message;
@@ -4174,13 +4175,13 @@
     async function change(patch, result) {
       if (pending) return;
       pending = true;
-      const request = ++sequence;
+      const request = ++sequence2;
       error.hidden = true;
       for (const item of state.querySelectorAll("button,input")) item.disabled = true;
       try {
         const team = await api.request("PATCH", url, patch);
         await onChange();
-        if (container.isConnected && request === sequence) {
+        if (container.isConnected && request === sequence2) {
           draw(team);
           notice.textContent = result;
           state.querySelector("h3")?.focus();
@@ -4566,13 +4567,553 @@
     return provider.label;
   }
 
+  // web/ui/shell.ts
+  function controlRoomShell(messageLimit) {
+    return `<a class="skip-link" href="#message-input">All'orchestratore</a>
+      <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
+      <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
+      <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
+      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
+      <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
+      <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
+      <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
+      <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
+      <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
+      <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
+      <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+  }
+
+  // web/ui/dialog.ts
+  var sequence = 0;
+  function openDialog(root, options) {
+    const document2 = root.ownerDocument;
+    const active = document2.activeElement;
+    const dialog = document2.createElement("dialog");
+    dialog.className = `dialog ${options.className ?? ""}`;
+    const header = document2.createElement("header");
+    header.className = "dialog-header";
+    const copy = document2.createElement("div");
+    const title = document2.createElement("h2");
+    title.id = `yed1z-dialog-${++sequence}`;
+    title.textContent = options.title;
+    dialog.setAttribute("aria-label", options.title);
+    copy.append(title);
+    if (options.description) {
+      const description = document2.createElement("p");
+      description.id = title.id + "-description";
+      description.textContent = options.description;
+      copy.append(description);
+      dialog.setAttribute("aria-describedby", description.id);
+    }
+    const close = document2.createElement("button");
+    close.type = "button";
+    close.className = "icon-button";
+    close.title = options.closeLabel;
+    close.setAttribute("aria-label", options.closeLabel);
+    if (options.closeIcon) close.append(options.closeIcon);
+    close.addEventListener("click", () => dialog.close());
+    header.append(copy, close);
+    const body = document2.createElement("div");
+    body.className = "dialog-body";
+    dialog.append(header, body);
+    root.append(dialog);
+    dialog.addEventListener("close", () => {
+      const focused = document2.activeElement;
+      const restore = !focused || focused === document2.body || focused === document2.documentElement || dialog.contains(focused);
+      dialog.remove();
+      if (restore && active?.isConnected && !root.querySelector("dialog[open]")) active.focus();
+    });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    return { dialog, body };
+  }
+
+  // web/chat/message-view.ts
+  function renderMessage(message, ui) {
+    const article = ui.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
+    article.dataset.messageId = message.id;
+    const meta = ui.el("div", "message-meta");
+    meta.append(ui.el("span", "message-avatar", message.role === "user" ? initials(ui.userName) : "y"), ui.el("strong", "", message.role === "user" ? ui.userName : message.role === "system" ? ui.t("Progetto") : message.source === "service" ? ui.t("Servizio yed1z") : ui.t("Orchestratore")));
+    if (message.source === "service") meta.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
+    if (message.routeId) {
+      meta.append(ui.el("span", "message-model truncate", [ui.modelLabel ?? ui.t("Modello precedente"), ui.accountLabel].filter(Boolean).join(" \xB7 ")));
+    }
+    meta.append(ui.el("time", "timestamp", ui.time(message.createdAt)));
+    article.append(meta);
+    if (message.actions?.length) {
+      const details = ui.el("details", "message-actions");
+      const summary = ui.el("summary", "actions-summary");
+      summary.append(ui.el("span", "summary-badge", ui.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
+      const list = ui.el("div", "actions-list");
+      for (const act of message.actions) {
+        const item = ui.el("div", "action-item");
+        const header = ui.el("div", "action-header");
+        header.append(ui.el("code", "action-cmd", act.title), ui.pill(act.status === "inProgress" ? "pending" : act.status === "failed" ? "error" : "ready", act.status ?? ui.t("completato")));
+        item.append(header);
+        if (act.detail && act.detail !== act.title) {
+          const pre = ui.el("pre", "action-detail");
+          pre.textContent = act.detail;
+          item.append(pre);
+        }
+        list.append(item);
+      }
+      details.append(summary, list);
+      article.append(details);
+    }
+    const body = ui.el("div", "message-body");
+    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" ? ui.t("Preparazione della risposta\u2026") : "")));
+    article.append(body);
+    if (message.attachmentIds?.length) {
+      const files = ui.el("div", "response-metrics");
+      for (const id of message.attachmentIds) {
+        const artifact = ui.artifacts.find((item) => item.id === id);
+        if (!artifact) {
+          files.append(ui.el("span", "fine-print", ui.t("File non pi\xF9 disponibile")));
+          continue;
+        }
+        if (message.role === "assistant") {
+          files.append(ui.button(ui.t`Scarica ${artifact.name}`, () => ui.downloadArtifact(artifact), { className: "context-chip", icon: "download", title: `${artifact.bytes} B \xB7 SHA-256 ${artifact.sha256}` }));
+        } else {
+          files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: "context-chip", icon: "file" }));
+        }
+      }
+      article.append(files);
+    }
+    if (ui.share) article.append(ui.button(ui.document.documentElement.lang === "en" ? "Share with project" : "Condividi nel progetto", ui.share, { className: "text-button message-share", icon: "people" }));
+    if (message.metrics) article.append(renderMetrics(message.metrics, ui));
+    if (message.runId) {
+      const run = ui.run;
+      if (run) {
+        const row = ui.el("div", "response-metrics");
+        const label = run.mode === "chat" && run.status === "succeeded" ? ui.t("Risposta ricevuta") : `${run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0")} \xB7 ${ui.labels[run.status]}`;
+        row.append(ui.button(label, () => ui.openRun(run), { className: "context-chip", icon: "people" }));
+        article.append(row);
+      }
+    }
+    if (message.status === "error" || message.status === "cancelled") {
+      const row = ui.el("div", "response-metrics");
+      row.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
+      article.append(row);
+    }
+    return article;
+  }
+  function renderMetrics(metrics, ui) {
+    const row = ui.el("div", "response-metrics stats-bar");
+    if (!metrics) return row;
+    const add = (parent, label, amount, suffix, digits = 1) => {
+      if (amount === void 0 || !Number.isFinite(amount)) return;
+      const chip = ui.el("span", "stat-chip", `${label} `);
+      chip.append(ui.el("b", "", ui.value(amount, suffix, digits)));
+      parent.append(chip);
+    };
+    const seconds = (milliseconds) => milliseconds === void 0 ? void 0 : milliseconds / 1e3;
+    add(row, "in", metrics.inputTokens, " token", 0);
+    add(row, "out", metrics.outputTokens, " token", 0);
+    add(row, "decode", metrics.decodeTokensPerSecond, " tok/s");
+    if (metrics.prefillTokensPerSecond !== void 0) add(row, "prefill", metrics.prefillTokensPerSecond, " tok/s");
+    else add(row, "prefill", seconds(metrics.prefillMs), " s", 2);
+    if (metrics.contextWindow !== void 0) row.append(ui.el("span", "stat-chip", ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? ui.t(" \xB7 stimato") : ""}`));
+    const details = ui.el("details", "measure-details");
+    details.append(ui.el("summary", "", ui.t("Misure")));
+    const more = ui.el("div", "measure-values");
+    add(more, ui.t("totale"), metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
+    add(more, "cache", metrics.cachedInputTokens, " token", 0);
+    add(more, ui.t("coda"), seconds(metrics.queueMs), " s", 2);
+    add(more, ui.t("contesto"), seconds(metrics.contextMs), " s", 2);
+    add(more, ui.t("caricamento"), seconds(metrics.loadMs), " s", 2);
+    add(more, "TTFT", seconds(metrics.ttftMs), " s", 2);
+    add(more, ui.t("durata"), seconds(metrics.durationMs), " s", 2);
+    more.append(ui.el("span", "fine-print", ui.t`Fonte ${metrics.source === "unknown" ? ui.t("non disponibile") : metrics.source}`));
+    details.append(more);
+    row.append(details);
+    return row;
+  }
+  function initials(name) {
+    return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
+  }
+
+  // web/chat/history-window.ts
+  function mergeWindows(older, current) {
+    if (!older.messageWindow || !current.messageWindow || !older.messages.length || !current.messages.length) return;
+    const a = older.messageWindow.before, b = current.messageWindow.before;
+    const endA = a + older.messages.length, endB = b + current.messages.length;
+    if (endA < b || endB < a) return;
+    for (let index = Math.max(a, b); index < Math.min(endA, endB); index++) {
+      if (older.messages[index - a].id !== current.messages[index - b].id) return;
+    }
+    const start = Math.min(a, b), end = Math.max(endA, endB);
+    const messages2 = Array.from({ length: end - start }, (_, offset) => {
+      const index = start + offset;
+      return index >= b && index < endB ? current.messages[index - b] : older.messages[index - a];
+    });
+    return { messages: messages2, messageWindow: { total: current.messageWindow.total, before: start } };
+  }
+  var MessageHistory = class {
+    api;
+    context;
+    generation = 0;
+    pending = /* @__PURE__ */ new Map();
+    previous = /* @__PURE__ */ new Map();
+    failures = /* @__PURE__ */ new Set();
+    constructor(api, context) {
+      this.api = api;
+      this.context = context;
+    }
+    adopt(next, previous) {
+      if (!next.messageWindow || !previous?.messageWindow || next.ownerId !== previous.ownerId || next.projectId !== previous.projectId) return;
+      if (previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
+        next.messages = previous.messages;
+        next.messageWindow = previous.messageWindow;
+      } else if (previous.messages.length && previous.messageWindow.total <= next.messageWindow.total) {
+        this.previous.set(next.id, previous);
+      } else this.previous.delete(next.id);
+    }
+    failed(id) {
+      return this.failures.has(id);
+    }
+    forget(id) {
+      this.previous.delete(id);
+      this.failures.delete(id);
+    }
+    clear() {
+      this.generation++;
+      this.previous.clear();
+      this.failures.clear();
+      this.pending.clear();
+    }
+    async read(chat) {
+      if (!chat.messageWindow?.before) return this.context.current(chat.id);
+      const generation = this.generation, before = chat.messageWindow.before;
+      const key = `${generation}/${chat.id}/${before}`;
+      const pending = this.pending.get(key);
+      if (pending) return pending;
+      const work = this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then((page) => {
+        if (generation !== this.generation) return;
+        const current = this.context.current(chat.id);
+        if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
+        const window2 = page.messageWindow;
+        if (page.id !== chat.id || page.ownerId !== chat.ownerId || page.projectId !== chat.projectId || !window2 || !Number.isSafeInteger(window2.before) || window2.before < 0 || window2.before >= before || window2.total < before || window2.before + page.messages.length !== before || new Set(page.messages.map((message) => message.id)).size !== page.messages.length) throw new Error(this.context.invalid());
+        if (!current.messageWindow) return current;
+        let result;
+        if (!current.messages.length && current.messageWindow.before === before) {
+          result = page;
+          const previous = this.previous.get(chat.id);
+          if (previous?.messageWindow && previous.messageWindow.total <= window2.total) result = mergeWindows(previous, page) ?? page;
+        } else result = mergeWindows(page, current);
+        if (!result) return current;
+        current.messages = result.messages;
+        current.messageWindow = result.messageWindow;
+        this.previous.delete(chat.id);
+        this.failures.delete(chat.id);
+        return current;
+      }).catch((error) => {
+        if (generation === this.generation && this.context.current(chat.id)) {
+          this.failures.add(chat.id);
+          this.context.error(chat.id, error);
+        }
+        throw error;
+      }).finally(() => {
+        this.pending.delete(key);
+      });
+      this.pending.set(key, work);
+      return work;
+    }
+  };
+
+  // web/agents/status.ts
+  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
+  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+  function taskPaused(task) {
+    return "control" in task && task.control === "paused";
+  }
+  function statusTone(status) {
+    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
+  }
+
+  // web/agents/team-view.ts
+  function renderTeamPanel(body, ui, options) {
+    const scrollTop = body.scrollTop;
+    const focusedTask = body.contains(ui.document.activeElement) ? ui.document.activeElement?.closest("[data-graph-task], [data-task-id]") : void 0;
+    const focusKey = focusedTask?.getAttribute("data-graph-task") ?? focusedTask?.getAttribute("data-task-id");
+    const run = options.run;
+    body.replaceChildren(...options.approvals);
+    if (!run) {
+      const empty = ui.el("div", "team-empty");
+      empty.append(ui.icon("people"), ui.el("strong", "", ui.t("Dai una direzione alla squadra.")), ui.el("p", "", ui.t("Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.")));
+      body.append(empty);
+      return { left: ui.t("Nessuna attivit\xE0 in corso"), right: "" };
+    }
+    const card = ui.el("div", "run-card");
+    const header = ui.el("div", "row spread");
+    header.append(ui.el("span", "eyebrow", run.mode === "mission" ? ui.t("MISSIONE") : ui.t("CONVERSAZIONE")), ui.pill(run.status));
+    card.append(header, ui.el("h3", "", run.goal));
+    const complete = run.tasks.filter((item) => item.status === "succeeded").length;
+    if (run.tasks.length) {
+      const meter = ui.progress(complete / run.tasks.length * 100);
+      meter.classList.add("progress-line");
+      const copy = ui.el("div", "progress-copy");
+      copy.append(ui.el("span", "", ui.t`${complete}/${run.tasks.length} attività`), ui.el("span", "", ui.t`Iterazione ${run.iteration}/${run.maxIterations}`));
+      card.append(meter, copy);
+    }
+    const controls = ui.el("div", "run-controls");
+    if (run.mode === "chat") {
+      if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Interrompi risposta"), () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
+    } else if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Pausa"), () => options.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Guida"), () => options.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !options.canWrite }), ui.button("Stop", () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
+    else if (["paused", "interrupted"].includes(run.status)) controls.append(ui.button(ui.t("Riprendi"), () => options.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !options.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
+    else if (run.status === "awaiting_release") controls.append(ui.button(ui.t("Esamina la consegna"), options.openReleases, { className: "button small primary", icon: "rocket" }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small subtle", disabled: !options.canWrite }));
+    else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Metti in pausa"), () => options.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
+    if (run.phase && run.phase !== run.status) card.append(ui.el("p", "run-phase", run.phase));
+    if (run.error) card.append(ui.el("p", "fine-print", run.error));
+    if (controls.childElementCount) card.append(controls);
+    body.append(card);
+    options.renderRunOperations(body, run, true);
+    const heading = ui.el("div", "section-heading");
+    heading.append(ui.el("span", "eyebrow", ui.t("AGENTI E DIPENDENZE")), ui.el("span", "fine-print", ui.t`max ${run.maxParallel} in parallelo`));
+    body.append(heading);
+    if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
+    const list = ui.el("div", "task-list");
+    for (const [index, task] of run.tasks.entries()) {
+      const visibleStatus = taskPaused(task) ? "paused" : task.status;
+      const button = ui.el("button", `task-card ${visibleStatus} ${task.id === options.selectedTaskId ? "selected" : ""}`);
+      button.type = "button";
+      button.dataset.taskId = task.id;
+      const role = ui.el("div", "task-role");
+      role.append(ui.el("i", `status-dot ${statusTone(visibleStatus)}`), ui.document.createTextNode(ui.roleLabels[task.role] ?? task.role), ui.el("span", "task-number", String(index + 1).padStart(2, "0")));
+      const footer = ui.el("div", "task-footer");
+      footer.append(ui.el("span", "task-model", task.role === "tester" ? ui.t("Verifiche eseguibili") : task.role === "release" ? ui.t("Ricetta di rilascio") : task.routeId === "service" ? "Coordinator" : options.routeLabel(task.routeId) ?? task.routeId), ui.el("span", "", ui.labels[visibleStatus] ?? visibleStatus));
+      button.append(role, ui.el("p", "task-title", task.label), footer);
+      if (task.dependencies.length) button.append(ui.el("p", "task-deps", ui.t`Dopo: ${task.dependencies.map((id) => run.tasks.find((item) => item.id === id)?.label ?? id).join(" \xB7 ")}`));
+      button.addEventListener("click", () => options.selectTask(task.id));
+      list.append(button);
+    }
+    if (!run.tasks.length) list.append(ui.el("p", "empty", run.mode === "chat" ? closedRunStatuses.has(run.status) ? ui.t("Risposta diretta. Nessuna squadra avviata.") : ui.t("Risposta diretta, senza pianificazione della squadra.") : ui.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
+    body.append(list);
+    const left = ui.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
+    const right = ui.t`${ui.formatNumber(run.budget.outputTokensUsed)} token output`;
+    body.scrollTop = scrollTop;
+    if (focusKey) Array.from(body.querySelectorAll("[data-graph-task], [data-task-id]")).find((element) => (focusedTask?.hasAttribute("data-graph-task") ? element.getAttribute("data-graph-task") : element.getAttribute("data-task-id")) === focusKey)?.focus({ preventScroll: true });
+    return { left, right };
+  }
+  function renderAgentDetail(target, ui, options) {
+    const { run, historical } = options;
+    const sameTask = target.dataset.detailTask === options.selectedTaskId;
+    const focusTab = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement?.dataset.taskTab : void 0;
+    const expanded = sameTask ? [...target.querySelectorAll("details[data-detail-section][open]")].map((item) => item.dataset.detailSection) : [];
+    target.dataset.detailTask = options.selectedTaskId;
+    const task = run?.tasks.find((item) => item.id === options.selectedTaskId);
+    target.replaceChildren();
+    target.hidden = !task;
+    if (!task || !run) return;
+    const heading = ui.el("div", "row spread");
+    heading.append(ui.el("h3", "", task.label), ui.button("", options.close, { className: "icon-button", icon: "close", title: ui.t("Chiudi dettaglio agente") }));
+    target.append(heading);
+    const route = options.route(task.routeId);
+    const account = options.account(route?.accountId);
+    const meta = ui.el("dl", "detail-meta");
+    const coordinatorPlan = task.routeId === "service";
+    const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
+    const targetConfig = options.data?.targets.find((item) => item.id === (run.spec?.targetId ?? options.project?.targetId));
+    const nodeNames = route?.nodeIds.map((id) => options.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
+    for (const [label, text] of [[ui.t("Agente"), ui.roleLabels[task.role] ?? task.role], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? "."}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
+    if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
+    if (run.worktree) {
+      meta.append(ui.el("dt", "", "Base Git"), ui.el("dd", "", run.worktree.baseCommit.slice(0, 12)));
+      if (run.worktree.candidateCommit) meta.append(ui.el("dt", "", ui.t("Candidato Git")), ui.el("dd", "", run.worktree.candidateCommit.slice(0, 12)));
+    }
+    if (task.plannerModel) meta.append(ui.el("dt", "", ui.t("Assegnato dal planner")), ui.el("dd", "", task.plannerModel.label));
+    target.append(meta);
+    if (task.routing) {
+      const decision = task.routing;
+      const selection = decision.accountDecision ? ui.t`Modello selezionato · Account ${options.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? ui.t("Alternativa selezionata") : ui.t("Modello selezionato");
+      target.append(ui.el("p", "routing-decision", ui.t`${selection} · ${decision.reason} · attesa osservata ${ui.value(decision.waitMs / 1e3, " s")}`));
+    }
+    if (task.routing?.estimate) {
+      const estimate = task.routing.estimate;
+      const detail = ui.el("details", "routing-estimate advanced");
+      detail.dataset.detailSection = "routing-estimate";
+      detail.append(
+        ui.el("summary", "", ui.t("Stima usata per la scelta")),
+        ui.el(
+          "p",
+          "fine-print",
+          `${ui.t("Costo stimato")}: ${estimate.cost.toLocaleString(ui.document.documentElement.lang, { maximumFractionDigits: 6 })} ${estimate.currency} \xB7 ${ui.formatNumber(estimate.inputTokens)} in / ${ui.formatNumber(estimate.outputTokens)} out \xB7 ${ui.t("Rotte confrontate")}: ${estimate.candidatesCompared}`
+        ),
+        ui.el("p", "fine-print", ui.t`Osservazione ${ui.dateTime(estimate.observedAt)}`)
+      );
+      if (estimate.serviceMs !== void 0) detail.append(ui.el("p", "fine-print", ui.t`Caricamento e generazione stimati: ${ui.value(estimate.serviceMs / 1e3, " s")}. Coda e strumenti esclusi.`));
+      target.append(detail);
+    }
+    if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
+    const individualControl = !historical && options.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
+    if (individualControl) {
+      const controls = ui.el("div", "run-controls agent-controls");
+      controls.append(ui.button(taskPaused(task) ? ui.t("Riprendi agente") : ui.t("Pausa agente"), () => options.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), ui.button(ui.t("Istruzione"), () => options.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), ui.button(ui.t("Annulla"), () => options.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: ui.t("Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti") }));
+      target.append(controls);
+    }
+    const tabs = ui.el("div", "detail-tabs");
+    for (const [id, title] of [["output", ui.t("Risultato")], ["events", ui.t("Attivit\xE0")], ["context", ui.t("Contesto")]]) {
+      const button = ui.button(title, () => options.selectTab(id), { className: options.tab === id ? "active" : "" });
+      button.dataset.taskTab = id;
+      button.setAttribute("aria-pressed", String(options.tab === id));
+      tabs.append(button);
+    }
+    target.append(tabs);
+    if (options.tab === "output") {
+      const progress = historical ? void 0 : options.progress;
+      const content2 = ui.el("div", "message-body");
+      content2.style.paddingLeft = "0";
+      content2.append(renderMarkdown(ui.document, task.output ?? task.error ?? progress?.text ?? (historical ? ui.t("Consultazione storica. Apri le evidenze registrate.") : ui.t("Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0."))));
+      target.append(content2);
+      if (!task.output && progress?.incomplete) target.append(ui.el("p", "fine-print", ui.t("Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine.")));
+    } else if (options.tab === "events") {
+      const events = options.events.filter((item) => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (options.journeyEventId ?? 0))).slice(-40);
+      for (const event of events) {
+        const row = ui.el("div", "event-line");
+        row.append(ui.el("time", "", ui.time(event.createdAt)), ui.el("strong", "", event.text ?? event.type));
+        target.append(row);
+      }
+      if (!events.length) target.append(ui.el("p", "fine-print", ui.t("Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.")));
+    } else if (task.context) target.append(options.contextElement(task.context));
+    else target.append(ui.el("p", "fine-print", ui.t("Il contesto viene compilato quando l\u2019agente parte.")));
+    const evidence = options.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
+    if (task.attempts?.length) {
+      const history = ui.el("details", "advanced");
+      history.dataset.detailSection = "attempts";
+      history.append(ui.el("summary", "", ui.t("Tentativi")));
+      for (const attempt of task.attempts) {
+        const row = ui.el("div", "event-line");
+        row.append(ui.el("time", "", ui.dateTime(attempt.startedAt)), ui.el("strong", "", ui.t`Tentativo ${attempt.number} · ${ui.labels[attempt.status] ?? attempt.status} · ${options.route(attempt.routeId ?? attempt.requestedRouteId)?.label ?? ui.t("Modello non disponibile")}`));
+        history.append(row);
+        if (attempt.error) history.append(ui.el("p", "fine-print", attempt.error));
+      }
+      target.append(history);
+    }
+    if (evidence.length) {
+      target.append(ui.el("div", "eyebrow", ui.t("EVIDENZE")));
+      for (const item of evidence) target.append(ui.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => options.textDialog(item.title, item.output), { className: "text-button" }));
+    }
+    for (const details of target.querySelectorAll("details[data-detail-section]")) if (expanded.includes(details.dataset.detailSection)) details.open = true;
+    if (focusTab) [...tabs.querySelectorAll("[data-task-tab]")].find((button) => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
+  }
+  function renderTaskGraph(run, ui, options) {
+    const journey = options.journey === true;
+    const wrapper = ui.el("div", `task-graph${journey ? " journey-graph" : ""}`);
+    const svgNode = (name, attributes = {}) => {
+      const node = ui.document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+      return node;
+    };
+    const svg = svgNode("svg", { role: "group", "aria-label": ui.t("Mappa delle dipendenze della squadra") });
+    const markerId = `task-arrow-${journey ? "journey" : "team"}-${run.id.replace(/[^a-z0-9_-]/gi, "")}`;
+    const defs = svgNode("defs");
+    const marker = svgNode("marker", { id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: "auto" });
+    marker.append(svgNode("path", { d: "M0 0L8 4L0 8z", fill: "#658099" }));
+    defs.append(marker);
+    svg.append(defs);
+    const tasks = new Map(run.tasks.map((task) => [task.id, task]));
+    const depths = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    const depth = (id) => {
+      const cached = depths.get(id);
+      if (cached !== void 0) return cached;
+      const task = tasks.get(id);
+      if (!task || visiting.has(id)) return 0;
+      visiting.add(id);
+      const parents = task.dependencies.filter((parent) => tasks.has(parent));
+      const level = parents.length ? Math.max(...parents.map(depth)) + 1 : 0;
+      visiting.delete(id);
+      depths.set(id, level);
+      return level;
+    };
+    const trail = /* @__PURE__ */ new Set();
+    const trace = (id) => {
+      if (trail.has(id)) return;
+      const task = tasks.get(id);
+      if (!task) return;
+      trail.add(id);
+      task.dependencies.forEach(trace);
+    };
+    if (journey && options.selectedTaskId) trace(options.selectedTaskId);
+    for (const task of run.tasks) depth(task.id);
+    const wide = journey && options.width >= 900;
+    const width = wide ? 620 : 280;
+    const nodeWidth = wide ? 154 : 84;
+    const nodeHeight = wide ? 41 : 30;
+    const gap = wide ? 20 : 8;
+    const rowHeight = wide ? 58 : 47;
+    const positions = /* @__PURE__ */ new Map();
+    const levels = Array.from(new Set(depths.values())).sort((a, b) => a - b);
+    let y = 8;
+    for (const level of levels) {
+      const items = run.tasks.filter((task) => depths.get(task.id) === level);
+      for (const [index, item] of items.entries()) {
+        const row = Math.floor(index / 3);
+        const rowCount = Math.min(3, items.length - row * 3);
+        const x = (width - rowCount * nodeWidth - (rowCount - 1) * gap) / 2 + index % 3 * (nodeWidth + gap);
+        positions.set(item.id, { x, y: y + row * rowHeight });
+      }
+      y += Math.ceil(items.length / 3) * rowHeight + 9;
+    }
+    svg.setAttribute("viewBox", `0 0 ${width} ${y}`);
+    const midpoint = nodeWidth / 2;
+    for (const task of run.tasks) for (const dependency of task.dependencies) {
+      const from = positions.get(dependency), to = positions.get(task.id);
+      if (!from || !to) continue;
+      const follows = trail.has(task.id) && trail.has(dependency);
+      const working2 = task.status === "running" && !taskPaused(task) && tasks.get(dependency)?.status === "succeeded";
+      const start = from.x + midpoint, end = to.x + midpoint;
+      const y1 = from.y + nodeHeight, y2 = to.y;
+      svg.append(svgNode("path", {
+        d: `M${start},${y1} C${start},${y1 + 14} ${end},${y2 - 14} ${end},${y2}`,
+        class: `graph-edge${follows ? " traced" : trail.size ? " quiet" : ""}${working2 ? " working" : ""}`,
+        "marker-end": `url(#${markerId})`
+      }));
+    }
+    for (const [index, task] of run.tasks.entries()) {
+      const status = taskPaused(task) ? "paused" : task.status;
+      const role = ui.roleLabels[task.role] ?? task.role;
+      const state = ui.labels[status] ?? status;
+      const position = positions.get(task.id);
+      const group = svgNode("g", {
+        class: `graph-task ${statusTone(status)}${task.id === options.selectedTaskId ? " selected" : ""}${trail.size && !trail.has(task.id) ? " quiet" : ""}`,
+        transform: `translate(${position.x},${position.y})`,
+        role: "button",
+        tabindex: 0,
+        "aria-label": `${role}. ${task.label}. ${state}`,
+        "aria-pressed": String(task.id === options.selectedTaskId),
+        "data-graph-task": task.id
+      });
+      if (journey) group.id = `journey-graph-${task.id}`;
+      const title = svgNode("title");
+      title.textContent = `${task.label} \xB7 ${state}`;
+      const rect = svgNode("rect", { width: nodeWidth, height: nodeHeight, rx: 2 });
+      const heading = svgNode("text", { x: midpoint, y: wide ? 16 : 13 });
+      heading.textContent = wide ? task.label.length > 23 ? `${task.label.slice(0, 22)}\u2026` : task.label : `${index + 1} ${role}`;
+      const detail = svgNode("text", { x: midpoint, y: wide ? 30 : 24, class: "graph-status" });
+      detail.textContent = state;
+      group.append(title, rect, heading, detail);
+      const select = () => options.selectTask(task.id);
+      group.addEventListener("click", select);
+      group.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select();
+        }
+      });
+      svg.append(group);
+    }
+    wrapper.append(svg);
+    return wrapper;
+  }
+
   // web/app.ts
   var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "infrastructure", "servers", "manual"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   var paths = { grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", activity: "M2 12h4l3-8 5 16 3-8h5", layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6", plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5", rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01", plus: "M12 5v14M5 12h14", sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5", moon: "M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z", close: "m6 6 12 12M6 18 18 6", menu: "M4 6h16M4 12h16M4 18h16", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6M12 9v12", arrow: "M5 12h14m-6-6 6 6-6 6", refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16", server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6", chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z", people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8", code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18", check: "m5 12 4 4L19 6", checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12", file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6", upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5", download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5", search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4", paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9", pause: "M7 4v16M17 4v16", play: "m6 3 15 9-15 9z", stop: "M5 5h14v14H5z", edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z", terminal: "m4 5 6 7-6 7M12 19h8", share: "M6 12h12M12 6v12M6 3h.01M18 3h.01", shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6", appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18" };
-  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
-  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
   function mountApp(root, api) {
     return new ControlRoom(root, api);
   }
@@ -4665,6 +5206,8 @@
     host;
     identityEpoch = 0;
     conversationHistory;
+    messageHistory;
+    creatingConversation = false;
     renderedConversationId = "";
     renderedMessages = /* @__PURE__ */ new Map();
     constructor(root, api) {
@@ -4673,21 +5216,14 @@
       this.document = root.ownerDocument;
       this.win = this.document.defaultView;
       this.t = translator(this.document);
-      root.innerHTML = `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
-      <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
-      <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
-      <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
-      <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
-      <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
-      <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
-      <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
-      <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
-      <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+      this.messageHistory = new MessageHistory(api, {
+        current: (id) => this.data?.conversations.find((chat) => chat.id === id),
+        error: (id, error) => {
+          if (!this.disposed && this.conversationId === id) this.showBanner(this.errorMessage(error), true);
+        },
+        invalid: () => this.english ? "Invalid history cursor" : "Cursore storico non valido"
+      });
+      root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
         const c2 = findConversation(id);
@@ -4827,6 +5363,24 @@
       }
       select.value = value;
       return select;
+    }
+    viewControls() {
+      return {
+        document: this.document,
+        t: this.t,
+        el: this.el.bind(this),
+        button: this.button.bind(this),
+        icon: this.icon.bind(this),
+        pill: this.pill.bind(this),
+        progress: this.progress.bind(this),
+        time: this.time.bind(this),
+        dateTime: this.dateTime.bind(this),
+        value: this.value.bind(this),
+        formatNumber: this.formatNumber.bind(this)
+      };
+    }
+    agentViewControls() {
+      return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
       const ids = { "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "user-action": this.api.native ? "settings" : "logout", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "mission-settings": "settings", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "shield", "quick-connect": "plug", "appearance-settings": "appearance" };
@@ -5365,10 +5919,7 @@
           const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
           for (const summary of data.conversations) {
             const previous = previousThreads.find((chat) => chat.id === summary.id);
-            if (summary.messageWindow && previous?.messageWindow && previous.updatedAt === summary.updatedAt && previous.messageWindow.total === summary.messageWindow.total) {
-              summary.messages = previous.messages;
-              summary.messageWindow = previous.messageWindow;
-            }
+            this.messageHistory.adopt(summary, previous);
           }
           this.data = data;
           if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
@@ -5440,11 +5991,8 @@
             const reconnected = connected && !this.connected;
             this.connected = connected;
             this.renderConnection();
-            if (!connected) this.scheduleRefresh();
-            else if (reconnected && this.view === "journey") {
-              this.scheduleRefresh();
-              this.teamJourney?.panel.refresh();
-            }
+            if (!connected || reconnected) this.scheduleRefresh();
+            if (reconnected && this.view === "journey") this.teamJourney?.panel.refresh();
           });
           if (previousUser !== data.user.id) this.applyShortcut();
           if (initial && data.demo) this.showBanner(this.t("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali."));
@@ -5712,9 +6260,12 @@
     }
     scheduleRefresh() {
       if (this.refreshTimer || this.disposed) return;
+      const epoch = this.identityEpoch;
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = void 0;
-        void this.refresh();
+        void Promise.resolve(this.loading).then(() => {
+          if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
+        });
       }, 250);
     }
     onEvent(event) {
@@ -5864,7 +6415,7 @@
       projectSelect.value = this.projectId;
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
-      this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
+      this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials2(this.data.user.name);
       this.q("#user-action").setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
       this.q("#user-action").title = this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi alla control room") : this.t("Esci");
       this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"))}`;
@@ -5970,6 +6521,7 @@
       );
     }
     forgetConversation(conversation) {
+      this.messageHistory.forget(conversation.id);
       const key = conversation.projectId + "/" + conversation.id;
       this.routingOverrides.delete(key);
       this.drafts.delete(key);
@@ -6107,34 +6659,15 @@
       }
       body.append(actions);
     }
-    pendingWindows = /* @__PURE__ */ new WeakMap();
-    failedWindows = /* @__PURE__ */ new WeakSet();
     async readPage(chat) {
-      if (!chat.messageWindow?.before) return;
-      const pending = this.pendingWindows.get(chat);
-      if (pending) return pending;
-      const epoch = this.identityEpoch, before = chat.messageWindow.before;
-      const work = this.api.request("GET", "/api/conversations/" + encodeURIComponent(chat.id) + "/window?before=" + before).then((page) => {
-        if (this.disposed || epoch !== this.identityEpoch || !this.data?.conversations.includes(chat)) return;
-        if (!page.messageWindow || page.messageWindow.before >= before) throw new Error(this.english ? "Invalid history cursor" : "Cursore storico non valido");
-        chat.messages = [...page.messages, ...chat.messages];
-        chat.messageWindow = { ...chat.messageWindow, before: page.messageWindow.before };
-        this.failedWindows.delete(chat);
-      }).catch((error) => {
-        this.failedWindows.add(chat);
-        if (epoch === this.identityEpoch && this.conversation === chat) this.showBanner(this.errorMessage(error), true);
-        throw error;
-      }).finally(() => {
-        this.pendingWindows.delete(chat);
-      });
-      this.pendingWindows.set(chat, work);
-      return work;
+      const current = await this.messageHistory.read(chat);
+      if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
     }
     async expandChat(chat) {
       try {
-        await this.readPage(chat);
-        if (this.conversation === chat) {
-          this.messageLimit = Math.max(this.messageLimit, chat.messages.length);
+        const current = await this.messageHistory.read(chat);
+        if (current && this.conversation === current) {
+          this.messageLimit = Math.max(this.messageLimit, current.messages.length);
           this.renderMessages();
         }
       } catch {
@@ -6193,7 +6726,7 @@
         }, { className: "text-button branch-origin", icon: "layers" }));
       }
       if (conversation?.messageWindow?.before && !conversation.messages.length) {
-        if (this.failedWindows.has(conversation)) next.push(this.button(this.english ? "Retry loading messages" : "Riprova a caricare i messaggi", () => this.expandChat(conversation)));
+        if (this.messageHistory.failed(conversation.id)) next.push(this.button(this.english ? "Retry loading messages" : "Riprova a caricare i messaggi", () => this.expandChat(conversation)));
         else {
           next.push(this.info(this.english ? "Loading messages\u2026" : "Caricamento messaggi\u2026"));
           void this.expandChat(conversation);
@@ -6366,107 +6899,21 @@
       await this.api.downloadFile(url, downloadFilename(name));
     }
     messageElement(message) {
-      const article = this.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
-      article.dataset.messageId = message.id;
-      const meta = this.el("div", "message-meta");
-      meta.append(this.el("span", "message-avatar", message.role === "user" ? initials(this.data.user.name) : "y"), this.el("strong", "", message.role === "user" ? this.data.user.name : message.role === "system" ? this.t("Progetto") : message.source === "service" ? this.t("Servizio yed1z") : this.t("Orchestratore")));
-      if (message.source === "service") meta.append(this.el("span", "service-label", this.t("Nessuna inferenza")));
-      if (message.routeId) {
-        const route = this.route(message.routeId), account = this.account(route?.accountId);
-        meta.append(this.el("span", "message-model truncate", [route?.label ?? this.t("Modello precedente"), account?.label].filter(Boolean).join(" \xB7 ")));
-      }
-      meta.append(this.el("time", "timestamp", this.time(message.createdAt)));
-      article.append(meta);
-      if (message.actions?.length) {
-        const details = this.el("details", "message-actions");
-        const summary = this.el("summary", "actions-summary");
-        summary.append(this.el("span", "summary-badge", this.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
-        const list = this.el("div", "actions-list");
-        for (const act of message.actions) {
-          const item = this.el("div", "action-item");
-          const header = this.el("div", "action-header");
-          header.append(this.el("code", "action-cmd", act.title), this.pill(act.status === "inProgress" ? "pending" : act.status === "failed" ? "error" : "ready", act.status ?? this.t("completato")));
-          item.append(header);
-          if (act.detail && act.detail !== act.title) {
-            const pre = this.el("pre", "action-detail");
-            pre.textContent = act.detail;
-            item.append(pre);
-          }
-          list.append(item);
-        }
-        details.append(summary, list);
-        article.append(details);
-      }
-      const body = this.el("div", "message-body");
-      body.append(renderMarkdown(this.document, message.text || (message.status === "streaming" ? this.t("Preparazione della risposta\u2026") : "")));
-      article.append(body);
-      if (message.attachmentIds?.length) {
-        const files = this.el("div", "response-metrics");
-        for (const id of message.attachmentIds) {
-          const artifact = this.data?.artifacts.find((item) => item.id === id);
-          if (!artifact) {
-            files.append(this.el("span", "fine-print", this.t("File non pi\xF9 disponibile")));
-            continue;
-          }
-          if (message.role === "assistant") {
-            files.append(this.button(this.t`Scarica ${artifact.name}`, () => this.downloadArtifact(artifact), { className: "context-chip", icon: "download", title: `${artifact.bytes} B \xB7 SHA-256 ${artifact.sha256}` }));
-          } else {
-            files.append(this.button(artifact.name, () => this.openArtifact(id), { className: "context-chip", icon: "file" }));
-          }
-        }
-        article.append(files);
-      }
-      const project = this.project, chat = this.conversation;
-      if (project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system") {
-        article.append(this.button(this.english ? "Share with project" : "Condividi nel progetto", () => this.shareMessage(project, chat, message), { className: "text-button message-share", icon: "people" }));
-      }
-      if (message.metrics) article.append(this.metricsElement(message.metrics));
-      if (message.runId) {
-        const run = this.data?.runs.find((item) => item.id === message.runId);
-        if (run) {
-          const row = this.el("div", "response-metrics");
-          const label = run.mode === "chat" && run.status === "succeeded" ? this.t("Risposta ricevuta") : `${run.mode === "mission" ? this.t("Squadra") : this.t("Attivit\xE0")} \xB7 ${this.labels[run.status]}`;
-          row.append(this.button(label, () => this.openRun(this.data?.runs.find((item) => item.id === run.id) ?? run, "control"), { className: "context-chip", icon: "people" }));
-          article.append(row);
-        }
-      }
-      if (message.status === "error" || message.status === "cancelled") {
-        const row = this.el("div", "response-metrics");
-        row.append(this.pill(message.status, message.status === "error" ? this.t("Risposta incompleta") : this.t("Risposta interrotta")));
-        article.append(row);
-      }
-      return article;
-    }
-    metricsElement(metrics) {
-      const row = this.el("div", "response-metrics stats-bar");
-      if (!metrics) return row;
-      const add = (parent, label, amount, suffix, digits = 1) => {
-        if (amount === void 0 || !Number.isFinite(amount)) return;
-        const chip = this.el("span", "stat-chip", `${label} `);
-        chip.append(this.el("b", "", this.value(amount, suffix, digits)));
-        parent.append(chip);
-      };
-      const seconds = (milliseconds) => milliseconds === void 0 ? void 0 : milliseconds / 1e3;
-      add(row, "in", metrics.inputTokens, " token", 0);
-      add(row, "out", metrics.outputTokens, " token", 0);
-      add(row, "decode", metrics.decodeTokensPerSecond, " tok/s");
-      if (metrics.prefillTokensPerSecond !== void 0) add(row, "prefill", metrics.prefillTokensPerSecond, " tok/s");
-      else add(row, "prefill", seconds(metrics.prefillMs), " s", 2);
-      if (metrics.contextWindow !== void 0) row.append(this.el("span", "stat-chip", this.t`contesto ${this.value(metrics.contextUsed)} / ${this.formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? this.t(" \xB7 stimato") : ""}`));
-      const details = this.el("details", "measure-details");
-      details.append(this.el("summary", "", this.t("Misure")));
-      const more = this.el("div", "measure-values");
-      add(more, this.t("totale"), metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
-      add(more, "cache", metrics.cachedInputTokens, " token", 0);
-      add(more, this.t("coda"), seconds(metrics.queueMs), " s", 2);
-      add(more, this.t("contesto"), seconds(metrics.contextMs), " s", 2);
-      add(more, this.t("caricamento"), seconds(metrics.loadMs), " s", 2);
-      add(more, "TTFT", seconds(metrics.ttftMs), " s", 2);
-      add(more, this.t("durata"), seconds(metrics.durationMs), " s", 2);
-      more.append(this.el("span", "fine-print", this.t`Fonte ${metrics.source === "unknown" ? this.t("non disponibile") : metrics.source}`));
-      details.append(more);
-      row.append(details);
-      return row;
+      const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+      const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
+      return renderMessage(message, {
+        ...this.viewControls(),
+        userName: this.data.user.name,
+        modelLabel: route?.label,
+        accountLabel: this.account(route?.accountId)?.label,
+        artifacts: this.data?.artifacts ?? [],
+        run: this.data?.runs.find((item) => item.id === message.runId),
+        labels: this.labels,
+        downloadArtifact: this.downloadArtifact.bind(this),
+        openArtifact: this.openArtifact.bind(this),
+        openRun: (run) => this.openRun(this.data?.runs.find((item) => item.id === run.id) ?? run, "control"),
+        share
+      });
     }
     updateComposer() {
       const input = this.q("#message-input");
@@ -6576,174 +7023,60 @@
       }))) return { text: this.t("Questo modello CLI richiede un workspace locale autorizzato."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
     }
     renderTeam() {
-      const body = this.q("#team-body");
-      const scrollTop = body.scrollTop;
-      const focusedTask = body.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-graph-task], [data-task-id]") : void 0;
-      const focusKey = focusedTask?.getAttribute("data-graph-task") ?? focusedTask?.getAttribute("data-task-id");
-      body.replaceChildren();
       const run = this.currentRun;
-      const pending = this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? [];
-      for (const approval of pending) body.append(this.approvalElement(approval));
-      if (!run) {
-        const empty = this.el("div", "team-empty");
-        empty.append(this.icon("people"), this.el("strong", "", this.t("Dai una direzione alla squadra.")), this.el("p", "", this.t("Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.")));
-        body.append(empty);
-        this.q("#task-detail").hidden = true;
-        this.q("#team-footer-left").textContent = this.t("Nessuna attivit\xE0 in corso");
-        this.q("#team-footer-right").textContent = "";
-        return;
-      }
-      const card = this.el("div", "run-card");
-      const header = this.el("div", "row spread");
-      header.append(this.el("span", "eyebrow", run.mode === "mission" ? this.t("MISSIONE") : this.t("CONVERSAZIONE")), this.pill(run.status));
-      card.append(header, this.el("h3", "", run.goal));
-      const complete = run.tasks.filter((item) => item.status === "succeeded").length;
-      if (run.tasks.length) {
-        const meter = this.progress(complete / run.tasks.length * 100);
-        meter.classList.add("progress-line");
-        const copy = this.el("div", "progress-copy");
-        copy.append(this.el("span", "", this.t`${complete}/${run.tasks.length} attività`), this.el("span", "", this.t`Iterazione ${run.iteration}/${run.maxIterations}`));
-        card.append(meter, copy);
-      }
-      const controls = this.el("div", "run-controls");
-      if (run.mode === "chat") {
-        if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t("Interrompi risposta"), () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
-      } else if (activeRunStatuses.has(run.status)) controls.append(this.button(this.t("Pausa"), () => this.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !this.canWrite }), this.button(this.t("Guida"), () => this.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !this.canWrite }), this.button("Stop", () => this.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !this.canWrite }));
-      else if (["paused", "interrupted"].includes(run.status)) controls.append(this.button(this.t("Riprendi"), () => this.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !this.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
-      else if (run.status === "awaiting_release") controls.append(this.button(this.t("Esamina la consegna"), () => this.setView("releases"), { className: "button small primary", icon: "rocket" }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small subtle", disabled: !this.canWrite }));
-      else if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t("Metti in pausa"), () => this.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !this.canWrite }), this.button(this.t("Annulla"), () => this.runAction(run, "cancel"), { className: "button small danger", disabled: !this.canWrite }));
-      if (run.phase && run.phase !== run.status) card.append(this.el("p", "run-phase", run.phase));
-      if (run.error) card.append(this.el("p", "fine-print", run.error));
-      if (controls.childElementCount) card.append(controls);
-      body.append(card);
-      this.renderRunOperations(body, run, true);
-      const heading = this.el("div", "section-heading");
-      heading.append(this.el("span", "eyebrow", this.t("AGENTI E DIPENDENZE")), this.el("span", "fine-print", this.t`max ${run.maxParallel} in parallelo`));
-      body.append(heading);
-      if (run.tasks.length > 1) body.append(this.taskGraph(run));
-      const list = this.el("div", "task-list");
-      for (const [index, task] of run.tasks.entries()) {
-        const visibleStatus = taskPaused(task) ? "paused" : task.status;
-        const button = this.el("button", `task-card ${visibleStatus} ${task.id === this.taskId ? "selected" : ""}`);
-        button.type = "button";
-        button.dataset.taskId = task.id;
-        const role = this.el("div", "task-role");
-        role.append(this.el("i", `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(this.roleLabels[task.role] ?? task.role), this.el("span", "task-number", String(index + 1).padStart(2, "0")));
-        const footer = this.el("div", "task-footer");
-        footer.append(this.el("span", "task-model", task.role === "tester" ? this.t("Verifiche eseguibili") : task.role === "release" ? this.t("Ricetta di rilascio") : task.routeId === "service" ? "Coordinator" : this.route(task.routeId)?.label ?? task.routeId), this.el("span", "", this.labels[visibleStatus] ?? visibleStatus));
-        button.append(role, this.el("p", "task-title", task.label), footer);
-        if (task.dependencies.length) button.append(this.el("p", "task-deps", this.t`Dopo: ${task.dependencies.map((id) => run.tasks.find((item) => item.id === id)?.label ?? id).join(" \xB7 ")}`));
-        button.addEventListener("click", () => {
-          this.taskId = task.id;
+      const footer = renderTeamPanel(this.q("#team-body"), this.agentViewControls(), {
+        run,
+        selectedTaskId: this.taskId,
+        width: this.win.innerWidth,
+        canWrite: this.canWrite,
+        approvals: (this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? []).map((item) => this.approvalElement(item)),
+        routeLabel: (id) => this.route(id)?.label,
+        runAction: this.runAction.bind(this),
+        steerDialog: this.steerDialog.bind(this),
+        openReleases: () => this.setView("releases"),
+        renderRunOperations: this.renderRunOperations.bind(this),
+        selectTask: (id) => {
+          this.taskId = id;
           this.taskTab = "output";
           this.renderTeam();
-        });
-        list.append(button);
-      }
-      if (!run.tasks.length) list.append(this.el("p", "empty", run.mode === "chat" ? closedRunStatuses.has(run.status) ? this.t("Risposta diretta. Nessuna squadra avviata.") : this.t("Risposta diretta, senza pianificazione della squadra.") : this.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
-      body.append(list);
-      this.q("#team-footer-left").textContent = this.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
-      this.q("#team-footer-right").textContent = this.t`${this.formatNumber(run.budget.outputTokensUsed)} token output`;
-      body.scrollTop = scrollTop;
-      if (focusKey) Array.from(body.querySelectorAll("[data-graph-task], [data-task-id]")).find((element) => (focusedTask?.hasAttribute("data-graph-task") ? element.getAttribute("data-graph-task") : element.getAttribute("data-task-id")) === focusKey)?.focus({ preventScroll: true });
+        }
+      });
+      this.q("#team-footer-left").textContent = footer.left;
+      this.q("#team-footer-right").textContent = footer.right;
       this.renderTaskDetail();
     }
     renderTaskDetail(target = this.q("#task-detail"), run = this.currentRun, historical = false) {
-      const task = run?.tasks.find((item) => item.id === this.taskId);
-      target.replaceChildren();
-      target.hidden = !task;
-      if (!task || !run) return;
       const redraw = () => {
         if (this.view === "journey") this.renderPage();
         else this.renderTeam();
       };
-      const heading = this.el("div", "row spread");
-      heading.append(this.el("h3", "", task.label), this.button("", () => {
-        this.taskId = "";
-        redraw();
-      }, { className: "icon-button", icon: "close", title: this.t("Chiudi dettaglio agente") }));
-      target.append(heading);
-      const route = this.route(task.routeId);
-      const account = this.account(route?.accountId);
-      const meta = this.el("dl", "detail-meta");
-      const coordinatorPlan = task.routeId === "service";
-      const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
-      const targetConfig = this.data?.targets.find((item) => item.id === (run.spec?.targetId ?? this.project?.targetId));
-      const nodeNames = route?.nodeIds.map((id) => this.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
-      for (const [label, text] of [[this.t("Agente"), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t("Motore") : this.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? this.t("Verifica eseguibile") : this.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [this.t("Inferenza"), nodeNames || (route && !deterministic ? this.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${run.worktree?.workspace ?? run.spec?.workspace ?? this.project?.workspace ?? "."}` : "\u2014"], [this.t("Stato"), taskPaused(task) ? this.t("In pausa") : this.labels[task.status] ?? task.status]]) meta.append(this.el("dt", "", label), this.el("dd", "", text));
-      if (run.mode === "mission") meta.append(this.el("dt", "", this.t("Missione")), this.el("dd", "", run.id));
-      if (run.worktree) {
-        meta.append(this.el("dt", "", "Base Git"), this.el("dd", "", run.worktree.baseCommit.slice(0, 12)));
-        if (run.worktree.candidateCommit) meta.append(this.el("dt", "", this.t("Candidato Git")), this.el("dd", "", run.worktree.candidateCommit.slice(0, 12)));
-      }
-      if (task.plannerModel) meta.append(this.el("dt", "", this.t("Assegnato dal planner")), this.el("dd", "", task.plannerModel.label));
-      target.append(meta);
-      if (task.routing) {
-        const decision = task.routing;
-        const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t("Alternativa selezionata") : this.t("Modello selezionato");
-        target.append(this.el("p", "routing-decision", this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1e3, " s")}`));
-      }
-      if (task.routing?.estimate) {
-        const estimate = task.routing.estimate;
-        const detail = this.el("details", "routing-estimate advanced");
-        detail.append(
-          this.el("summary", "", this.t("Stima usata per la scelta")),
-          this.el(
-            "p",
-            "fine-print",
-            `${this.t("Costo stimato")}: ${estimate.cost.toLocaleString(this.document.documentElement.lang, { maximumFractionDigits: 6 })} ${estimate.currency} \xB7 ${this.formatNumber(estimate.inputTokens)} in / ${this.formatNumber(estimate.outputTokens)} out \xB7 ${this.t("Rotte confrontate")}: ${estimate.candidatesCompared}`
-          ),
-          this.el("p", "fine-print", this.t`Osservazione ${this.dateTime(estimate.observedAt)}`)
-        );
-        if (estimate.serviceMs !== void 0) detail.append(this.el("p", "fine-print", this.t`Caricamento e generazione stimati: ${this.value(estimate.serviceMs / 1e3, " s")}. Coda e strumenti esclusi.`));
-        target.append(detail);
-      }
-      if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(this.button(this.t("Cambia modello"), () => this.modelDialog(task), { className: "text-button", disabled: !this.operator }));
-      const individualControl = !historical && this.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
-      if (individualControl) {
-        const controls = this.el("div", "run-controls agent-controls");
-        controls.append(this.button(taskPaused(task) ? this.t("Riprendi agente") : this.t("Pausa agente"), () => this.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), this.button(this.t("Istruzione"), () => this.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), this.button(this.t("Annulla"), () => this.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: this.t("Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti") }));
-        target.append(controls);
-      }
-      const tabs = this.el("div", "detail-tabs");
-      for (const [id, title] of [["output", this.t("Risultato")], ["events", this.t("Attivit\xE0")], ["context", this.t("Contesto")]]) tabs.append(this.button(title, () => {
-        this.taskTab = id;
-        this.renderTaskDetail(target, run, historical);
-      }, { className: this.taskTab === id ? "active" : "" }));
-      target.append(tabs);
-      if (this.taskTab === "output") {
-        const progress = historical ? void 0 : this.taskProgress.get(task.id);
-        const content2 = this.el("div", "message-body");
-        content2.style.paddingLeft = "0";
-        content2.append(renderMarkdown(this.document, task.output ?? task.error ?? progress?.text ?? (historical ? this.t("Consultazione storica. Apri le evidenze registrate.") : this.t("Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0."))));
-        target.append(content2);
-        if (!task.output && progress?.incomplete) target.append(this.el("p", "fine-print", this.t("Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine.")));
-      } else if (this.taskTab === "events") {
-        const events = [...this.runEvents(run.id), ...this.events.filter((item) => item.id === 0)].filter((item) => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (this.journeyEventId ?? 0))).slice(-40);
-        for (const event of events) {
-          const row = this.el("div", "event-line");
-          row.append(this.el("time", "", this.time(event.createdAt)), this.el("strong", "", event.text ?? event.type));
-          target.append(row);
-        }
-        if (!events.length) target.append(this.el("p", "fine-print", this.t("Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.")));
-      } else if (task.context) target.append(this.contextElement(task.context));
-      else target.append(this.el("p", "fine-print", this.t("Il contesto viene compilato quando l\u2019agente parte.")));
-      const evidence = this.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
-      if (task.attempts?.length) {
-        const history = this.el("details", "advanced");
-        history.append(this.el("summary", "", this.t("Tentativi")));
-        for (const attempt of task.attempts) {
-          const row = this.el("div", "event-line");
-          row.append(this.el("time", "", this.dateTime(attempt.startedAt)), this.el("strong", "", this.t`Tentativo ${attempt.number} · ${this.labels[attempt.status] ?? attempt.status} · ${this.route(attempt.routeId ?? attempt.requestedRouteId)?.label ?? this.t("Modello non disponibile")}`));
-          history.append(row);
-          if (attempt.error) history.append(this.el("p", "fine-print", attempt.error));
-        }
-        target.append(history);
-      }
-      if (evidence.length) {
-        target.append(this.el("div", "eyebrow", this.t("EVIDENZE")));
-        for (const item of evidence) target.append(this.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => this.textDialog(item.title, item.output), { className: "text-button" }));
-      }
+      renderAgentDetail(target, this.agentViewControls(), {
+        selectedTaskId: this.taskId,
+        tab: this.taskTab,
+        historical,
+        run,
+        project: this.project,
+        data: this.data,
+        operator: this.operator,
+        route: this.route.bind(this),
+        account: this.account.bind(this),
+        progress: this.taskProgress.get(this.taskId),
+        events: [...run ? this.runEvents(run.id) : [], ...this.events.filter((item) => item.id === 0)],
+        journeyEventId: this.journeyEventId,
+        close: () => {
+          this.taskId = "";
+          redraw();
+        },
+        selectTab: (tab) => {
+          this.taskTab = tab;
+          this.renderTaskDetail(target, run, historical);
+        },
+        contextElement: this.contextElement.bind(this),
+        modelDialog: this.modelDialog.bind(this),
+        taskAction: this.taskAction.bind(this),
+        taskSteerDialog: this.taskSteerDialog.bind(this),
+        textDialog: this.textDialog.bind(this)
+      });
     }
     approvalElement(approval) {
       const card = this.el("div", "approval-card");
@@ -6758,118 +7091,17 @@
       return card;
     }
     taskGraph(run, journey = false) {
-      const wrapper = this.el("div", `task-graph${journey ? " journey-graph" : ""}`);
-      const svgNode = (name, attributes = {}) => {
-        const node = this.document.createElementNS("http://www.w3.org/2000/svg", name);
-        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-        return node;
-      };
-      const svg = svgNode("svg", { role: "group", "aria-label": this.t("Mappa delle dipendenze della squadra") });
-      const markerId = `task-arrow-${journey ? "journey" : "team"}-${run.id.replace(/[^a-z0-9_-]/gi, "")}`;
-      const defs = svgNode("defs");
-      const marker = svgNode("marker", { id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: "auto" });
-      marker.append(svgNode("path", { d: "M0 0L8 4L0 8z", fill: "#658099" }));
-      defs.append(marker);
-      svg.append(defs);
-      const tasks = new Map(run.tasks.map((task) => [task.id, task]));
-      const depths = /* @__PURE__ */ new Map();
-      const visiting = /* @__PURE__ */ new Set();
-      const depth = (id) => {
-        const cached = depths.get(id);
-        if (cached !== void 0) return cached;
-        const task = tasks.get(id);
-        if (!task || visiting.has(id)) return 0;
-        visiting.add(id);
-        const parents = task.dependencies.filter((parent) => tasks.has(parent));
-        const level = parents.length ? Math.max(...parents.map(depth)) + 1 : 0;
-        visiting.delete(id);
-        depths.set(id, level);
-        return level;
-      };
-      const trail = /* @__PURE__ */ new Set();
-      const trace = (id) => {
-        if (trail.has(id)) return;
-        const task = tasks.get(id);
-        if (!task) return;
-        trail.add(id);
-        task.dependencies.forEach(trace);
-      };
-      if (journey && this.taskId) trace(this.taskId);
-      for (const task of run.tasks) depth(task.id);
-      const wide = journey && this.win.innerWidth >= 900;
-      const width = wide ? 620 : 280;
-      const nodeWidth = wide ? 154 : 84;
-      const nodeHeight = wide ? 41 : 30;
-      const gap = wide ? 20 : 8;
-      const rowHeight = wide ? 58 : 47;
-      const positions = /* @__PURE__ */ new Map();
-      const levels = Array.from(new Set(depths.values())).sort((a, b) => a - b);
-      let y = 8;
-      for (const level of levels) {
-        const items = run.tasks.filter((task) => depths.get(task.id) === level);
-        for (const [index, item] of items.entries()) {
-          const row = Math.floor(index / 3);
-          const rowCount = Math.min(3, items.length - row * 3);
-          const x = (width - rowCount * nodeWidth - (rowCount - 1) * gap) / 2 + index % 3 * (nodeWidth + gap);
-          positions.set(item.id, { x, y: y + row * rowHeight });
-        }
-        y += Math.ceil(items.length / 3) * rowHeight + 9;
-      }
-      svg.setAttribute("viewBox", `0 0 ${width} ${y}`);
-      const midpoint = nodeWidth / 2;
-      for (const task of run.tasks) for (const dependency of task.dependencies) {
-        const from = positions.get(dependency), to = positions.get(task.id);
-        if (!from || !to) continue;
-        const follows = trail.has(task.id) && trail.has(dependency);
-        const working2 = task.status === "running" && !taskPaused(task) && tasks.get(dependency)?.status === "succeeded";
-        const start = from.x + midpoint, end = to.x + midpoint;
-        const y1 = from.y + nodeHeight, y2 = to.y;
-        svg.append(svgNode("path", {
-          d: `M${start},${y1} C${start},${y1 + 14} ${end},${y2 - 14} ${end},${y2}`,
-          class: `graph-edge${follows ? " traced" : trail.size ? " quiet" : ""}${working2 ? " working" : ""}`,
-          "marker-end": `url(#${markerId})`
-        }));
-      }
-      for (const [index, task] of run.tasks.entries()) {
-        const status = taskPaused(task) ? "paused" : task.status;
-        const role = this.roleLabels[task.role] ?? task.role;
-        const state = this.labels[status] ?? status;
-        const position = positions.get(task.id);
-        const group = svgNode("g", {
-          class: `graph-task ${statusTone(status)}${task.id === this.taskId ? " selected" : ""}${trail.size && !trail.has(task.id) ? " quiet" : ""}`,
-          transform: `translate(${position.x},${position.y})`,
-          role: "button",
-          tabindex: 0,
-          "aria-label": `${role}. ${task.label}. ${state}`,
-          "aria-pressed": String(task.id === this.taskId),
-          "data-graph-task": task.id
-        });
-        if (journey) group.id = `journey-graph-${task.id}`;
-        const title = svgNode("title");
-        title.textContent = `${task.label} \xB7 ${state}`;
-        const rect = svgNode("rect", { width: nodeWidth, height: nodeHeight, rx: 2 });
-        const heading = svgNode("text", { x: midpoint, y: wide ? 16 : 13 });
-        heading.textContent = wide ? task.label.length > 23 ? `${task.label.slice(0, 22)}\u2026` : task.label : `${index + 1} ${role}`;
-        const detail = svgNode("text", { x: midpoint, y: wide ? 30 : 24, class: "graph-status" });
-        detail.textContent = state;
-        group.append(title, rect, heading, detail);
-        const select = () => {
-          this.taskId = task.id;
+      return renderTaskGraph(run, this.agentViewControls(), {
+        selectedTaskId: this.taskId,
+        width: this.win.innerWidth,
+        journey,
+        selectTask: (id) => {
+          this.taskId = id;
           this.taskTab = "output";
           if (journey) this.renderPage();
           else this.renderTeam();
-        };
-        group.addEventListener("click", select);
-        group.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            select();
-          }
-        });
-        svg.append(group);
-      }
-      wrapper.append(svg);
-      return wrapper;
+        }
+      });
     }
     progress(percent) {
       const meter = this.el("div", "meter");
@@ -8334,7 +8566,7 @@
         const heading = this.el("div", "row");
         const copy = this.el("div", "grow");
         copy.append(this.el("h3", "", provider.label), this.el("p", "provider-kind", `${provider.tag === "gemrouter" ? "GemRouter \xB7 " : ""}${provider.kind}`));
-        heading.append(this.el("div", "provider-logo", initials(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
+        heading.append(this.el("div", "provider-logo", initials2(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
         card.append(this.el("p", "provider-url", provider.baseUrl ?? this.t("CLI ufficiale sul server \xB7 configurazione dell\u2019operatore")));
         for (const account of accounts) {
@@ -8563,28 +8795,7 @@
       return info;
     }
     modal(title, description = "", className = "") {
-      const active = this.document.activeElement;
-      const dialog = this.el("dialog", `dialog ${className}`);
-      dialog.setAttribute("aria-label", title);
-      const header = this.el("header", "dialog-header");
-      const copy = this.el("div");
-      copy.append(this.el("h2", "", title));
-      if (description) copy.append(this.el("p", "", description));
-      const close = this.button("", () => dialog.close(), { className: "icon-button", icon: "close", title: this.t("Chiudi") });
-      close.setAttribute("aria-label", this.t("Chiudi"));
-      header.append(copy, close);
-      const body = this.el("div", "dialog-body");
-      dialog.append(header, body);
-      this.root.append(dialog);
-      dialog.addEventListener("close", () => {
-        const focused = this.document.activeElement;
-        const needsRestore = !focused || focused === this.document.body || focused === this.document.documentElement || dialog.contains(focused);
-        dialog.remove();
-        if (needsRestore && active?.isConnected && !this.root.querySelector("dialog[open]")) active.focus();
-      });
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
-      return { dialog, body };
+      return openDialog(this.root, { title, description, className, closeLabel: this.t("Chiudi"), closeIcon: this.icon("close") });
     }
     showLogin() {
       if (this.loginDialog?.isConnected) return;
@@ -8661,6 +8872,7 @@
       this.clearTeamJourney();
       this.conversationHistory.clear();
       this.identityEpoch++;
+      this.messageHistory.clear();
       this.deliveryState = void 0;
       this.renderedMessages.clear();
       this.draftSync?.dispose();
@@ -8681,6 +8893,7 @@
       this.data = void 0;
       this.connected = false;
       this.sending = false;
+      this.creatingConversation = false;
       this.projectId = "";
       this.conversationId = "";
       this.runId = "";
@@ -9281,22 +9494,39 @@
       });
     }
     async newConversation() {
-      if (!this.projectId || !this.canWrite) return;
+      if (!this.projectId || !this.canWrite || this.creatingConversation) return;
+      const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
+      const routeId = this.routeId, routing = this.routing;
+      const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId;
+      this.saveDraft();
+      this.creatingConversation = true;
       try {
-        const conversation = await this.api.request("POST", "/api/conversations", { projectId: this.projectId, routeId: this.routeId || void 0, ...this.routeId ? { accountSelection: this.routing.strategy === "pinned" ? "pinned" : this.routing.accountSelection } : {} });
+        const conversation = await this.api.request("POST", "/api/conversations", {
+          projectId,
+          routeId: routeId || void 0,
+          ...routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {}
+        });
+        if (this.disposed || epoch !== this.identityEpoch) return;
+        if (!viewing()) {
+          await this.refresh();
+          return conversation;
+        }
         this.saveDraft();
         this.conversationId = conversation.id;
         this.runId = "";
         this.taskId = "";
         await this.refresh();
+        if (this.disposed || epoch !== this.identityEpoch || this.projectId !== projectId || this.conversationId !== conversation.id) return conversation;
         this.restoreDraft();
         this.setView("control");
         this.updateComposer();
         this.q("#message-input").focus();
         return conversation;
       } catch (error) {
-        this.showBanner(this.errorMessage(error), true);
+        if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
         return;
+      } finally {
+        if (epoch === this.identityEpoch) this.creatingConversation = false;
       }
     }
     runsDialog() {
@@ -9584,36 +9814,63 @@
       const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment");
       for (const file of files) body.append(this.button(file.name, () => {
         if (!this.selectedAttachments.some((item) => item.id === file.id)) this.selectedAttachments.push(file);
+        this.saveDraft();
         this.renderAttachments();
         dialog.close();
       }, { className: "model-option", icon: "file" }));
       body.append(this.el("p", "fine-print", this.t("Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.")));
     }
+    uploadScope() {
+      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === "control" };
+    }
     async uploadFiles(files) {
+      const scope = this.uploadScope();
+      this.saveDraft();
       for (const file of files) {
         try {
+          if (scope.epoch !== this.identityEpoch || this.disposed) return;
           if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
           const content2 = await file.text();
           if (content2.includes("\0") || content2.includes("\uFFFD")) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`);
-          await this.uploadText(file.name, content2, this.view === "control");
+          await this.uploadText(file.name, content2, scope.attach, scope);
         } catch (error) {
-          this.showBanner(this.errorMessage(error), true);
+          if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
         }
       }
     }
-    async uploadText(name, content2, attach) {
-      if (!this.projectId) {
+    async uploadText(name, content2, attach, scope = this.uploadScope()) {
+      if (!scope.projectId) {
         this.toast(this.t("Scegli prima un progetto."), true);
         return;
       }
+      if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+      const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
+      if (selected()) this.saveDraft();
       try {
-        const artifact = await this.api.request("POST", "/api/artifacts", { projectId: this.projectId, name, content: content2, kind: "attachment" });
-        if (attach && !this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
+        const artifact = await this.api.request("POST", "/api/artifacts", { projectId: scope.projectId, name, content: content2, kind: "attachment" });
+        if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+        if (artifact.projectId !== scope.projectId) throw new Error(this.t("Conversazione non disponibile."));
+        if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
+        const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
+        if (attach && exists) {
+          if (selected()) {
+            if (!this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
+            this.saveDraft();
+            this.renderAttachments();
+          } else {
+            const key = `${scope.projectId}/${scope.conversationId || "new"}`, previous = this.drafts.get(key);
+            if (previous && !previous.attachmentIds.includes(artifact.id)) {
+              const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
+              this.drafts.set(key, draft);
+              this.draftSync?.change(key, draft);
+              await this.draftSync?.save(key);
+            }
+          }
+        }
         await this.refresh();
-        this.renderAttachments();
-        this.toast(this.t`Documento aggiunto: ${artifact.name}`);
+        if (scope.epoch === this.identityEpoch && !this.disposed) this.toast(this.t`Documento aggiunto: ${artifact.name}`);
       } catch (error) {
-        this.showBanner(this.errorMessage(error), true);
+        if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
       }
     }
     renderAttachments() {
@@ -9624,18 +9881,28 @@
         const chip = this.el("span", "attachment-chip");
         chip.append(this.icon("file"), this.el("span", "truncate", artifact.name), this.button("", () => {
           this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
+          this.saveDraft();
           this.renderAttachments();
         }, { className: "icon-button", icon: "close", title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` }));
         container.append(chip);
       }
     }
     async openArtifact(id, diff = false) {
+      const epoch = this.identityEpoch;
+      const current = () => !this.disposed && epoch === this.identityEpoch;
       const metadata = this.data?.artifacts.find((file) => file.id === id);
       if (metadata?.encoding === "base64") {
         await this.downloadArtifact(metadata);
         return;
       }
-      const artifact = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(id)}`);
+      let artifact;
+      try {
+        artifact = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(id)}`);
+      } catch (error) {
+        if (current()) throw error;
+        return;
+      }
+      if (!current()) return;
       if (artifact.encoding === "base64") {
         await this.downloadArtifact(artifact);
         return;
@@ -9981,6 +10248,7 @@
     }
     dispose() {
       this.disposed = true;
+      this.messageHistory.clear();
       this.renderedMessages.clear();
       this.clearTeamJourney();
       this.conversationHistory.dispose();
@@ -9996,13 +10264,7 @@
       this.root.replaceChildren();
     }
   };
-  function taskPaused(task) {
-    return "control" in task && task.control === "paused";
-  }
-  function statusTone(status) {
-    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
-  }
-  function initials(name) {
+  function initials2(name) {
     return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
   }
   function safeFilename(input) {

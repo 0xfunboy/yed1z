@@ -81,7 +81,7 @@ Apri **Collega modello** nella barra principale oppure **Account e connessioni �
 |---|---|
 | Codex ufficiale | Profilo CLI sul coordinator, abilitato a usare il runtime ufficiale. Completa il [device login](#login-codex). |
 | Antigravity ufficiale | Profilo CLI sul coordinator, consenso Google e risposta al login in corso. Vedi [accesso Antigravity](#login-antigravity). |
-| OpenAI API, Gemini API | Verifica l’endpoint proposto e inserisci la chiave del servizio. Sono connessioni API indipendenti dai profili CLI. |
+| OpenAI API, Gemini API | I preset impostano gli endpoint ufficiali: inserisci la chiave del servizio. Per un URL diverso scegli **Altro endpoint**. Sono connessioni API indipendenti dai profili CLI. |
 | Ollama, LM Studio | Indica la base raggiungibile dal coordinator. Il rilevamento cerca i servizi locali previsti e gli endpoint già configurati. Per un altro host inserisci il suo indirizzo o quello del bridge. |
 | GemRouter | Indica la base OpenAI-compatible dell’istanza e la chiave del profilo. La configurazione collaudata usa il percorso `/v1`. |
 | Altro endpoint | Indica l’URL del servizio compatibile e la credenziale richiesta. Un motore privo di catalogo può usare ID modello dichiarati esplicitamente dall’operatore. |
@@ -129,9 +129,11 @@ Nel composer apri il selettore del modello. Cerca il modello per nome, controlla
 Il selettore mostra la strategia attiva e conserva le tue regole quando cambi
 modello. Apri **Se il modello è occupato** per modificare strategia, alternative,
 attesa e soglia di qualità. **Applica regole al modello attuale** cambia i prossimi
-turni di questa finestra; la selezione di un altro modello applica le stesse
-regole alla nuova scelta. Le impostazioni del progetto restano il punto in cui
-salvare una politica condivisa. **Collega un account** è disponibile direttamente
+turni della conversazione; la selezione di un altro modello applica le stesse
+regole alla nuova scelta. La bozza personale revisionata conserva anche queste
+preferenze e permette di ritrovarle nel Web o in VS Code con la stessa identità.
+Un conflitto conserva la scelta concorrente finché non viene risolto. Le
+impostazioni del progetto restano il punto in cui salvare una politica condivisa. **Collega un account** è disponibile direttamente
 nel selettore, anche quando il catalogo è vuoto.
 
 Con Auto puoi preferire il costo stimato minore o il tempo stimato di caricamento
@@ -293,9 +295,9 @@ Installa il VSIX distribuito insieme a questa versione del coordinator. In ambie
 | **yed1z: Collega il gateway** | Imposta o cambia origine e credenziale. Per un’origine già nota il dialogo consente di conservare la chiave salvata. |
 | **yed1z: Aggiungi selezione al contesto** | Seleziona il testo nell’editor e usa il menu contestuale o la palette. Il pannello riceve quella selezione come allegato. È richiesto un workspace attendibile. |
 | **yed1z: Apri portale nel browser** | Apre la Control Room Web del gateway configurato. La sessione Web usa il proprio login. |
-| **Evidenze e file** | Apri gli artefatti dal pannello. Le azioni di salvataggio usano il dialogo nativo. Per le modifiche confrontabili, la vista diff dell’editor permette di esaminarle. |
+| **Evidenze e file** | Apri gli artefatti dal pannello. Le azioni di salvataggio usano il dialogo nativo. Le patch si aprono come documento diff testuale nell’editor; non è un confronto nativo affiancato fra due revisioni. |
 
-In modalità limitata puoi consultare monitor e cronologia e regolare l’aspetto. Le nuove attività operative e i trasferimenti richiedono un workspace attendibile. In una barra stretta usa il menu per cambiare sezione e **Squadra** per il dettaglio degli agenti. Le finestre supportano tabulazione ed Escape con ritorno al controllo di apertura. [Estensione VS Code](../vscode/README.md)
+In modalità limitata puoi consultare monitor e cronologia e regolare l’aspetto. Invio di attività, allegati e modifiche al gateway richiedono un workspace attendibile. Consultazione, download ed esportazioni rimangono consentiti. In una barra stretta usa il menu per cambiare sezione e **Squadra** per il dettaglio degli agenti. Le finestre supportano tabulazione ed Escape con ritorno al controllo di apertura. [Estensione VS Code](../vscode/README.md)
 
 <a id="api"></a>
 ## Usare il gateway da altri client

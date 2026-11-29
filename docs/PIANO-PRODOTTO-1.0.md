@@ -200,4 +200,4 @@ I casi **C01–C22** e il controllo grafico del precedente handoff restano test 
 
 ## Esiti del candidato attivo
 
-La tabella P1–P9 nell’handoff riporta quali passaggi sono riusciti sui servizi reali, quali sono stati riprodotti in ambienti controllati e quali richiedono ancora un account, un target o misure di esercizio. [Handoff e collaudo della RC](CONSEGNA-1.0-RC1.md#stato-delle-prove-del-piano)
+La [matrice RC5](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9) distingue presenza del codice, prove locali della versione e gate live ancora da completare. [Handoff corrente](HANDOFF-RC5.md) · [Risultati RC5](VERIFICA-RC5.md). Le prove delle versioni precedenti conservano date e condizioni nelle rispettive consegne; non vengono attribuite al candidato attuale.
