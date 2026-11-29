@@ -9,7 +9,9 @@ Il monorepo aggiornato e i bundle sono inclusi in questa confezione. La base
 - [Alberatura e confini del codice](docs/ARCHITETTURA-RC5.md)
 - [Manifest, Git e contenuto della confezione](release/README.md)
 
-Risultati locali: **587 test passati, 0 fallimenti, 1 skip dichiarato**;
+La [replica del team sul checkout integrato](docs/VERIFICA-RC5.md#replica-sul-coordinator-del-team--29-novembre-2026) riporta 588/588 test, il confronto dei bundle, il canary sul backup reale e la prova nel workbench Microsoft.
+
+Risultati all’origine del pacchetto: **587 test passati, 0 fallimenti, 1 skip dichiarato**;
 **42 scenari Chromium passati**; **227 invarianti di upgrade/restore**.
 Le prove live ricevute con la RC4 mantengono versione e condizioni originali.
 

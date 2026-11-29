@@ -117,3 +117,19 @@ come fixture di upgrade e non ricostruire asset direttamente nel checkout live.
 Le evidenze live già incluse nella RC4 sono preservate con la loro provenienza.
 Non vengono usate per dichiarare riusciti questi gate sulla RC5. Il collaudo
 operativo è descritto in [HANDOFF-RC5](HANDOFF-RC5.md).
+
+
+## Replica sul coordinator del team · 29 novembre 2026
+
+Il team ha applicato i quattro commit del bundle fino a `e292a4234f04daa86fd76e644a804839ceb38011` sulla storia di `main` a partire da `136e7d9893ea0cee9c8d2401174c992cee46fa59`. Lo ZIP ricevuto aveva SHA-256 `4b18ec6e3822e1c58ba4c5e76d5b1d142d45ccf149659046ef206cf5b98e2292`; tutti i 553 file elencati in `release/SHA256SUMS` hanno superato la verifica.
+
+| Prova ripetuta sul checkout integrato | Esito osservato |
+|---|---|
+| Due build Linux, Node 24.18.0 e 24.22.3 | Per entrambe: controlli di architettura e tipi, 588/588 test, zero skip, build, avvio standalone e packaging. Con Node 24.22.3 anche `dist/build.json` coincide byte per byte con il manifest ricevuto. |
+| Identità del runtime | Tutti i 35 file elencati in `dist/build.json` sono identici a quelli dello ZIP. Il runtime restituisce `44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd`. |
+| Web | 42/42 scenari in Chromium 158.0.8127.0. Nessun errore client o di rete. Axe 4.14.1 ha esaminato 22 combinazioni vista/tema senza violazioni automatiche. I dati di questa prova sono sintetici. |
+| VS Code | I 24 file interni del VSIX ricompilato coincidono con quelli del pacchetto ricevuto. Il workbench Microsoft VS Code Server 1.146.0 ha caricato il VSIX e superato 10 scenari con un pannello di 290 px. |
+| Migrazione e rollback su fixture | 227 invarianti da RC4 a RC5, riapertura e ripristino RC4. |
+| Copia del backup reale del team | Login, controllo SQLite e confronto di record e file privati superati dopo upgrade, riapertura e restore offline. Conservati 2 utenti, 13 account, 2 progetti, 3 conversazioni, 35 run, 72 evidenze e 14 artefatti. |
+
+Il canary sul backup ha operato con rete e filesystem isolati. Per il rollout sui nodi, i bridge Strix e CUDA hanno già i byte della RC5. I runner SSH dei due host richiedono il nuovo bundle per applicare le correzioni alle letture e ai worktree remoti. [Procedura di aggiornamento e rollback](HANDOFF-RC5.md)
