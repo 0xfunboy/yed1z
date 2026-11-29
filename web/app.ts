@@ -1065,7 +1065,7 @@ export class ControlRoom {
     if (!this.data.projects.length) { const option = this.el('option', '', isGuest ? this.t('Modalità ospite') : this.t('Crea un progetto')); option.value = ''; projectSelect.append(option); }
     const groups = new Map<string, HTMLOptGroupElement>();
     const scope = this.q('#project-workspace');
-    scope.textContent = ''; scope.hidden = !this.project;
+    scope.textContent = ''; scope.removeAttribute('title'); scope.hidden = !this.project;
     for (const project of this.data.projects) {
       const location=this.workspaceLabel(project);
       const key=this.data.executionContexts ? JSON.stringify([project.ownerId,project.targetId]) : project.workspaceId ?? JSON.stringify([project.ownerId,project.targetId,project.workspace]);
@@ -3039,6 +3039,9 @@ export class ControlRoom {
     this.nextWorkspaceIsolation = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     for (const id of ['history', 'messages', 'team-body', 'page-view', 'fleet-ribbon', 'task-detail', 'project-select', 'attachments-preview', 'activity-strip', 'composer-next']) this.q(`#${id}`).replaceChildren();
+    const scope = this.q('#project-workspace'); scope.replaceChildren(); scope.removeAttribute('title'); scope.hidden = true;
+    this.q('#manage-workspace').hidden = true;
+    this.renderExecutionLocation();
     this.q('#composer-next').removeAttribute('data-blocker');
     this.q<HTMLTextAreaElement>('#message-input').value = '';
     this.q<HTMLInputElement>('#history-search').value = '';

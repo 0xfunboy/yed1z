@@ -83,6 +83,73 @@ test('VS Code editor machine and folder remain distinct from the selected projec
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
 });
 
+function assertNoPrivateExecutionLocation(root: HTMLElement): void {
+  const location = root.querySelector<HTMLElement>('#execution-location')!;
+  assert.equal(location.hidden, true);
+  assert.equal(location.childElementCount, 0);
+  assert.equal(location.dataset.executionKey, undefined);
+  const scope = root.querySelector<HTMLElement>('#project-workspace')!;
+  assert.equal(scope.textContent, ''); assert.equal(scope.hidden, true); assert.equal(scope.hasAttribute('title'), false);
+  assert.equal(root.querySelector<HTMLButtonElement>('#manage-workspace')!.hidden, true);
+  assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/, 'Private execution data must be removed from hidden DOM, titles and datasets too.');
+}
+
+function removeWorkspaceAccess(api: SshWorkspaceApi): void {
+  api.state.projects = []; api.state.conversations = []; api.state.executionContexts = []; api.state.workspaces = [];
+  api.state.targets = []; api.state.runs = []; api.state.artifacts = []; api.state.memories = []; api.state.evidence = [];
+}
+
+test('Web logout removes private execution location from visible and hidden DOM while retaining the login', async t => {
+  const api = new SshWorkspaceApi();
+  const { root, click, flush, dom } = await setup(t, api);
+  click('#manage-workspace'); await flush();
+  assert.match(root.innerHTML, /aireward-llm/);
+  click('#user-action'); await flush();
+  assert.ok(api.calls.some(call => call.method === 'POST' && call.path === '/api/logout'));
+  assertNoPrivateExecutionLocation(root);
+  const login = root.querySelector<HTMLDialogElement>('dialog.login-dialog[open]')!; assert.ok(login);
+  login.dispatchEvent(new dom.window.Event('cancel', { cancelable: true }));
+  assert.equal(login.open, true);
+});
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} session expiration removes private execution location and keeps access prompt`, async t => {
+  const api = new SshWorkspaceApi(native);
+  const { root, app, click, flush, dom } = await setup(t, api);
+  click('#manage-workspace'); await flush();
+  assert.match(root.innerHTML, /aireward-llm/);
+  api.fault = (_method, path) => path === '/api/bootstrap' ? new ApiError('Sessione scaduta', 401, 'SESSION') : undefined;
+  await app.refresh();
+  assertNoPrivateExecutionLocation(root);
+  const login = root.querySelector<HTMLDialogElement>('dialog.login-dialog[open]')!; assert.ok(login);
+  login.dispatchEvent(new dom.window.Event('cancel', { cancelable: true }));
+  assert.equal(login.open, true);
+  if (native) assert.match(login.textContent!, /Configura connessione/);
+  else assert.ok(login.querySelector('input[type="password"]'));
+});
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} identity change to an empty project list clears the previous SSH location`, async t => {
+  const api = new SshWorkspaceApi(native);
+  const { root, app, click, flush } = await setup(t, api);
+  click('#manage-workspace'); await flush();
+  api.state.user = { ...api.state.user, id: 'u2', name: 'Second operator', role: 'operator' };
+  removeWorkspaceAccess(api);
+  await app.refresh(); await flush();
+  assertNoPrivateExecutionLocation(root);
+  assert.equal(root.querySelector('#user-name')!.textContent, 'Second operator');
+  assert.equal(root.querySelector('dialog.login-dialog'), null, 'The new authenticated identity remains usable.');
+});
+
+test('revoking the last project from the same identity removes the old execution tooltip and cached DOM', async t => {
+  const api = new SshWorkspaceApi();
+  const { root, app } = await setup(t, api);
+  assert.match(root.querySelector<HTMLElement>('#project-workspace')!.title, /aireward-llm/);
+  removeWorkspaceAccess(api);
+  await app.refresh();
+  assertNoPrivateExecutionLocation(root);
+  assert.equal(root.querySelector('#user-name')!.textContent, 'Funboy');
+  assert.equal(root.querySelector('dialog.login-dialog'), null);
+});
+
 test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpreta markup del modello', async t => {
   const { root, click } = await setup(t);
   const ribbon = root.querySelector('#fleet-ribbon')!;
