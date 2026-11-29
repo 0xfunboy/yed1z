@@ -135,6 +135,10 @@ child.stderr.pipe(process.stderr);child.on('close',code=>process.exit(lost?1:cod
   assert.equal(interruptedReceipt.state,'uncertain');assert.ok(interruptedReceipt.processes.length>0);
   await assert.rejects(executeRemote({target,workspace:'one',operation:{kind:'write',path:'forbidden.md',content:'blocked'},signal:AbortSignal.timeout(10000),approve:async()=>true}),{code:'RESOURCE_QUARANTINED'});
   const observed=await inspectRemoteGit(target,'one',[origin],AbortSignal.timeout(10000));assert.equal(observed.checkout.head,fifth);
+  const refused=await sync('fetch',second.id,{repository,branch:'main',expectedHead:fifth});assert.equal(refused.data.code,'RESOURCE_QUARANTINED');
+  assert.equal(app.store.all<GitSyncReceipt>('git-operation').some(receipt=>receipt.status==='uncertain'),false,'a proved pre-admission refusal must not create an unreconcilable second quarantine');
+  assert.ok(app.store.all<GitSyncReceipt>('git-operation').some(receipt=>receipt.note?.includes('rejected admission')));
+
   assert.equal((await executeRemote({target,workspace:'two',operation:{kind:'write',path:'allowed.md',content:'disjoint'},signal:AbortSignal.timeout(10000),approve:async()=>true})).ok,true);
   await executeRemote({target,workspace:'one',operation:{kind:'reconcile_receipt',operationId:'git-interrupted',executorStopped:true,actorId:alice.user.id,outcome:'applied',note:'The expected commit is present and the recorded runner and Git process groups have stopped.'},signal:AbortSignal.timeout(10000),approve:async()=>false});
   assert.equal((await executeRemote({target,workspace:'one',operation:{kind:'write',path:'after-reconciliation.md',content:'unblocked'},signal:AbortSignal.timeout(10000),approve:async()=>true})).ok,true);
@@ -152,4 +156,6 @@ test('old SSH runners reject Git and explorer before transmitting the operation 
   await assert.rejects(executeRemote({...common,operation:{kind:'git-observe',origins:['https://github.com'],repository:'https://github.com/org/repo.git',branch:'main',auth:'Authorization: Basic Zml4dHVyZTpzZWNyZXQ='}}),/capabilities/);
   await assert.rejects(executeRemote({...common,operation:{kind:'browse-directory'}}),/capabilities/);
   await assert.rejects(readFile(marker),{code:'ENOENT'});
+  await writeFile(path.join(root,'ssh'),`#!${process.execPath}\nrequire('readline').createInterface({input:process.stdin}).on('line',line=>{const frame=JSON.parse(line);process.stdout.write(JSON.stringify(frame.type==='hello'?{type:'hello',protocol:2,generation:1,capabilities:['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts','remote-git-v1']}:{type:'error',error:'Navigation root is not writable.',code:'WORKSPACE_SCOPE',effectDispatched:false})+'\\n');});\n`,{mode:0o700});
+  await assert.rejects(executeRemote({...common,operation:{kind:'prepare'}}),{code:'WORKSPACE_SCOPE',effectDispatched:false});
 });

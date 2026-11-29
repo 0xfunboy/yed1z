@@ -134,6 +134,11 @@ export async function syncRemoteGit(context: RemoteSyncContext) {
     return {status:receipt.status,operationId:receipt.id,head:expected};
   } catch(error) {
     if (dispatched && receipt && receipt.status === 'running') {
+      if ((error as {effectDispatched?:boolean})?.effectDispatched === false) {
+        const code=(error as {code?:string}).code || 'GIT_ADMISSION';
+        receipt.status='reconciled';receipt.finishedAt=now();receipt.note='Node rejected admission before any Git effect ('+code+').';store.put('git-operation',receipt);
+        throw new AppError(409,code,'Il nodo ha rifiutato l’ammissione prima di eseguire Git. Controlla root, generazione e ricevute del server.');
+      }
       receipt.status = 'uncertain'; store.put('git-operation',receipt);
       throw new AppError(409,'GIT_UNCERTAIN','Esito Git SSH da riconciliare prima di scrivere. La ricevuta del nodo conserva l’operazione senza credenziali.');
     }
