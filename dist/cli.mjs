@@ -5381,7 +5381,7 @@ var RouteRouter = class {
     if (user.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 prenotare o avviare inferenza.");
     return user;
   }
-  candidate(user, route, options = {}, queueLocalLifecycle = false) {
+  candidate(user, route, options = {}, queueLocalWork = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
@@ -5436,13 +5436,14 @@ var RouteRouter = class {
       }, this.catalog.config));
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      const queuedBehindLaunch = queueLocalLifecycle && error.code === "LIFECYCLE_BUSY" && this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
+      const queuedBehindLaunch = queueLocalWork && error.code === "LIFECYCLE_BUSY" && this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
       if (!queuedBehindLaunch) return deny(error.code, error.message, error.code === "LIFECYCLE_BUSY" ? "busy" : "unavailable");
     }
     const constraint = this.externalLoad(provider.id, hardware);
     if (constraint) {
       candidate.load = constraint.load;
-      return deny(constraint.code, constraint.reason, constraint.status);
+      const queuedBehindWork = queueLocalWork && constraint.code === "EXTERNAL_BUSY" && this.catalog.scheduler.inspect(hardware).busyResourceIds.length > 0;
+      if (!queuedBehindWork) return deny(constraint.code, constraint.reason, constraint.status);
     }
     return candidate;
   }
@@ -5462,7 +5463,7 @@ var RouteRouter = class {
       }
       const exclusive2 = (configured.id === providerId ? hardware : shared).some((group) => this.catalog.scheduler.groups.get(group)?.capacity === 1);
       if (load && load.status !== "stale" && load.observedAt && (exclusive2 && (load.activeRequests ?? 0) > 0 || load.status === "busy"))
-        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: configured.id === providerId ? "Il motore segnala richieste attive o in coda: uso esterno delle risorse rilevato." : "Un altro motore sulle stesse risorse segnala attivit\xE0: la commutazione \xE8 sospesa." };
+        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
       if (!load || load.status === "unknown" || load.status === "stale") unknown ??= {
         code: "LOAD_UNAVAILABLE",
         status: "unavailable",

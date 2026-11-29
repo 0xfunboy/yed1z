@@ -5675,7 +5675,8 @@
         const selected = new Set(initial?.modelRouteIds ?? []);
         const renderModels = () => {
           models.replaceChildren();
-          for (const model of options.models.filter((model2) => options.canUse(model2, authority.value))) {
+          const available = options.models.filter((model) => options.canUse(model, authority.value));
+          for (const model of available) {
             const checkbox = ui.el("input");
             checkbox.type = "checkbox";
             checkbox.checked = selected.has(model.id);
@@ -5685,6 +5686,27 @@
             checkbox.addEventListener("change", () => {
               if (checkbox.checked) selected.add(model.id);
               else selected.delete(model.id);
+            });
+          }
+          for (const id2 of selected) {
+            if (available.some((model2) => model2.id === id2)) continue;
+            const model = options.models.find((model2) => model2.id === id2);
+            const reason = model ? options.unavailableReason?.(model, authority.value) ?? t("Non compatibile con questa classe o connessione.", "Not compatible with this execution class or connection.") : t("Il modello salvato non \xE8 pi\xF9 accessibile nel catalogo.", "The saved model is no longer accessible in the catalog.");
+            const checkbox = ui.el("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = true;
+            const label = ui.el("label", "fallback-choice");
+            label.dataset.unavailableModel = id2;
+            const copy = ui.el("span"), detail = ui.el("small", "fine-print", reason + " " + t("Deseleziona per rimuovere questa scelta prima di salvare.", "Uncheck to remove this choice before saving."));
+            copy.append(ui.el("strong", "", model?.label ?? t("Modello non accessibile", "Unavailable model")), ui.el("br"), detail);
+            label.append(checkbox, copy);
+            models.append(label);
+            checkbox.addEventListener("change", () => {
+              if (!checkbox.checked) {
+                selected.delete(id2);
+                checkbox.disabled = true;
+                detail.textContent = t("Scelta rimossa nella bozza. Salva la squadra per confermare.", "Choice removed from the draft. Save the team to confirm.");
+              }
             });
           }
           if (!models.childElementCount) models.append(ui.el("p", "fine-print", t("Nessun modello compatibile disponibile. Collega e verifica prima un provider.", "No compatible model available. Connect and verify a provider first.")));
@@ -9465,7 +9487,15 @@
             current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((p) => p.id === project.id),
             saved: () => this.refresh(),
             modal: this.modal.bind(this),
-            canUse: (model, authority) => this.usableRoute(model, authority === "write") && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false
+            canUse: (model, authority) => this.usableRoute(model, authority === "write") && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false,
+            unavailableReason: (model) => {
+              const account = this.account(model.accountId);
+              if (account?.accessPolicy?.permissions.orchestrate === false) return account.accessPolicy.reason;
+              if (account?.accessIssue) return account.accessIssue.message;
+              if (model.archived) return this.english ? "This model has been archived." : "Questo modello \xE8 stato archiviato.";
+              if (model.discoveryStatus === "missing") return this.english ? "This model was not found in the latest catalog." : "Questo modello non \xE8 presente nell\u2019ultimo catalogo.";
+              return this.routeCompatible(model) ? this.english ? "Not compatible with this execution class or connection." : "Non compatibile con questa classe o connessione." : this.t("La CLI richiede un workspace locale autorizzato.");
+            }
           }) };
         }
         page.append(this.teamProfileView.element);
