@@ -49,5 +49,6 @@ test('dial keeps the dated estimate in the tooltip in either language, keeps the
   draw({...hot,fanRpm:0,metricObservedAt:{fanRpm:first}},'en');
   assert.equal(field.textContent,'0 RPM');assert.doesNotMatch(field.title,/Estimate/);
   draw({...hot,fanRpm:0,metricObservedAt:{fanRpm:'2026-11-19T08:20:00.000Z'}},'en');
-  assert.equal(field.textContent,'4,800 RPM');assert.match(field.title,/Estimate/);
+  assert.equal(field.firstChild?.textContent,'0 RPM');assert.match(field.textContent!,/Last · .+/);
+  assert.match(field.title,/Last/);assert.doesNotMatch(field.title,/Estimate/);
 });

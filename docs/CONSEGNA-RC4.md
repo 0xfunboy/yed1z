@@ -74,3 +74,7 @@ Qwen Gufo riserva il dominio Strix per una commutazione compatibile. La ricetta 
 ### Storico Git distribuito
 
 Il checkout completo è nello ZIP. Il bundle Git contiene i commit successivi a `0aaa32ae453892f4e09118e3c8c2c2dfed91a7e6`. Per importarlo in un clone che possiede quel commit, esegui `git bundle verify /percorso/release/source.bundle` e `git fetch /percorso/release/source.bundle HEAD`. Il manifest identifica la revisione risultante. Si evita così di ridistribuire vecchi blob con dati di accesso che appartengono alla storia precedente. I backup privati di installazione restano sul coordinator, separati dal materiale pubblicabile.
+
+### Ventole e telemetria storica
+
+Nel collaudo il kernel del coordinator esponeva temperatura APU, NVMe e GPU, ma nessun attributo tachimetrico `fan*_input`. Sul feed dei due Strix era presente la curva termica. Il cruscotto distingue la provenienza nel dettaglio del sensore. Un valore della curva non certifica i giri fisici. Se un tachimetro ha prodotto un campione valido prima di un’interruzione, il monitor conserva quel valore con data e ora. L’occupazione o disponibilità di un gruppo GPU non prova quale modello sia caricato: per i provider commutabili il modello attivo richiede il catalogo atteso.

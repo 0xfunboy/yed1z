@@ -61,3 +61,15 @@ node scripts/canary-ssh-editor.ts --host "$TEST_SSH_HOST" \
   --playwright "$PLAYWRIGHT_PACKAGE" --chromium "$CHROMIUM_BIN" \
   --output remote-editor-report.json
 ```
+
+## Contesa dalla configurazione pubblica di Cooper
+
+Il 29 novembre 2026 la facciata RC4 ha elencato gli ID `qwen38-uncensored-gufo` e `ds41-abliterated-q2-imatrix`. Il test ha aperto lo stream DeepSeek dopo il primo contenuto Qwen, con entrambe le richieste HTTP ancora aperte. Sul coordinator è stata osservata una richiesta attiva e una in coda con i gruppi `strix01-memory` e `strix02-memory` occupati. DeepSeek ha prodotto il primo contenuto dopo la fine di Qwen. Le tre generazioni, compresa la richiesta finale per tornare a Qwen, hanno restituito testo, conteggio token e `[DONE]`. Il journal del bridge conserva tre ricevute di inferenza e due di cambio modello, tutte completate nella generazione 2. Il report identifica anche il digest del coordinator pubblico interrogato. [Evidenza SSE, attese e ricevute](../qa/canary-rc4/public-strix-stream.json)
+
+Le letture su entrambe le macchine hanno rilevato il server DeepSeek su 01 e il processo worker su 02. Al ritorno a Qwen, la ricetta installata ha avviato Gufo su 01 e rilasciato il worker DeepSeek su 02. Un primo tentativo aveva esposto un descrittore ereditato dal demone dopo l’uscita del launcher. La correzione apre il canale di autorizzazione del processo soltanto per i comandi con ricevuta di avvio. La quarantena è stata riconciliata dopo il ripristino sotto lock e le ricevute precedenti sono state conservate. [Prova negativa del launcher](../qa/canary-rc4/strix-launcher-regression.json)
+
+Per ripetere la contesa, riserva i due Strix e avvia il comando dal coordinator con il file di accesso privato. Il test attiva DeepSeek e riporta Qwen in servizio. Scrive solo statistiche e tempi degli stream nel report.
+
+```bash
+node scripts/canary-strix-stream.ts --token-file "$TEST_GATEWAY_KEY_FILE" --output dual-strix-stream.json
+```
