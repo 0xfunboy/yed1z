@@ -4,11 +4,12 @@ import type { Project, Run, User } from './contracts.ts';
 import type { GitSyncReceipt } from './git-contracts.ts';
 import { execute, type ExecutionTarget, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
-import { assert, hash, id, now, object, str, textList } from './util.ts';
+import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
 import { assertDisjointWorkspace, assertWorkspaceRebindable, describeWorkspace } from './project-workspaces.ts';
 import { assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { previewSshImport } from './workbench-server-import.ts';
+import { WorkbenchProvisioner } from './workbench-provision.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
@@ -30,7 +31,8 @@ function relative(root: string, proposed: string): string {
  * they never create SSH command authority or enlarge a node-owned filesystem root. */
 export class WorkbenchServers {
     readonly store: Store; readonly config: Config;
-    constructor(store: Store, config: Config) { this.store=store; this.config=config; }
+    readonly provisioner:WorkbenchProvisioner;
+    constructor(store: Store, config: Config) { this.store=store; this.config=config;this.provisioner=new WorkbenchProvisioner(store,config); }
     private actor(user: User): User { return this.store.require<User>('user',user.id); }
     private configured(target: ExecutionTarget): ServerRecord {
         return {id:'configured:'+target.id,label:this.config.nodes.find(n=>n.id===target.nodeId)?.label || target.id,
@@ -59,6 +61,26 @@ export class WorkbenchServers {
         const actor=this.actor(user);
         return {servers:this.records().filter(s=>this.visible(actor,s)).map(s=>this.view(actor,s)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
     }
+    /** Only newly provisioned targets acquire private server grants. Existing
+     * configured target policy stays compatible; a shared project authorizes
+     * its own folder, never a fresh project elsewhere on the private server. */
+    canUseTarget(user:User,targetId:string|undefined):boolean {
+        if(!targetId||!this.store.all<{id:string;target:{id:string}}>('workbench-target').some(record=>record.target.id===targetId))return true;
+        if(user.id==='guest')return false;
+        const actor=this.actor(user);if(actor.role==='admin')return true;
+        return this.records().some(record=>record.targetId===targetId&&record.state!=='archived'&&this.usable(actor,record));
+    }
+    assertCanUseTarget(user:User,targetId:string|undefined):void {assert(this.canUseTarget(user,targetId),403,'SERVER_USE','Questo server privato richiede una delega developer per assegnare nuovi progetti.');}
+    canBrowseTarget(user:User,targetId:string):boolean {
+        if(this.canUseTarget(user,targetId))return true;
+        if(user.id==='guest')return false;
+        const actor=this.actor(user);
+        return this.records().some(record=>record.targetId===targetId&&record.state!=='archived'&&this.visible(actor,record))||this.store.all<Project>('project').some(p=>p.targetId===targetId&&(p.ownerId===actor.id||p.memberIds.includes(actor.id)));
+    }
+    canBrowseNode(user:User,nodeId:string):boolean {
+        const privateNode=this.store.all<{id:string;node:{id:string};nodeCreated?:boolean}>('workbench-target').some(record=>record.node.id===nodeId&&record.nodeCreated===true);
+        return !privateNode||this.config.targets.some(target=>target.nodeId===nodeId&&this.canBrowseTarget(user,target.id));
+    }
     private target(record: ServerRecord): ExecutionTarget {
         assert(record.state!=='archived',409,'SERVER_ARCHIVED','Server archiviato: ripristinalo prima di usarlo.');
         const target=this.config.targets.find(t=>t.id===record.targetId);
@@ -71,7 +93,13 @@ export class WorkbenchServers {
     }
     private async run<T>(target:ExecutionTarget, workspace:string, operation:Operation, readable:()=>void, signal?:AbortSignal):Promise<T> {
         readable();
-        const result=await execute({target,workspace,operation,signal:signal || AbortSignal.timeout(30000),approve:async()=>false,assertReadable:readable});
+        let result;
+        try { result=await execute({target,workspace,operation,signal:signal || AbortSignal.timeout(30000),approve:async()=>false,assertReadable:readable}); }
+        catch (error) {
+            readable();
+            if (error instanceof AppError || target.kind !== 'ssh') throw error;
+            throw new AppError(502,'SERVER_UNREACHABLE','Server SSH non raggiungibile o runner non disponibile. Verifica il collegamento in Server remoti e riprova.');
+        }
         readable(); assert(result.ok,502,'SERVER_READ','Il server non ha completato la lettura. Controlla SSH, runner e root autorizzata.');
         return result.data as T;
     }
@@ -121,6 +149,8 @@ export class WorkbenchServers {
         const actor=this.actor(user);operator(actor); const preview=previewSshImport(input.text), selected=textList(input.aliases,256);
         assert(selected.length && selected.every(a=>preview.aliases.some(p=>p.alias===a)),400,'SSH_IMPORT','Seleziona alias presenti nell’anteprima.');
         this.store.transaction(()=>{
+            const owned=this.store.all<ServerRecord>(serverKind).filter(s=>s.ownerId===actor.id),existing=new Set(owned.filter(s=>s.source==='ssh-import').map(s=>s.sshAlias));
+            assert(owned.length+selected.filter(alias=>!existing.has(alias)).length<=100,413,'SERVER_LIMIT','Limite di 100 server personali raggiunto.');
             for(const alias of preview.aliases.filter(p=>selected.includes(p.alias))) {
                 const previous=this.store.all<ServerRecord>(serverKind).find(s=>s.ownerId===actor.id && s.source==='ssh-import' && s.sshAlias===alias.alias);
                 if(previous) continue;
@@ -130,6 +160,24 @@ export class WorkbenchServers {
                     diagnostics:[...preview.diagnostics,...alias.diagnostics,...(target?[]:['Configura questo alias sul coordinator con host verificato e runner installato; poi associa il target registrato. Nessuna chiave privata è stata importata.'])]});
             }
         });return this.list(actor);
+    }
+    async importCoordinator(user:User,aliases:unknown):Promise<WorkbenchServersView> {
+        assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Import del coordinator riservato all’amministratore.');
+        const text=await this.provisioner.source();
+        assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
+        return this.import(user,{text,aliases});
+    }
+    async provisionPreview(user:User,serverId:string,rootPath?:string,signal?:AbortSignal) {
+        const record=this.record(user,serverId,true);assert(record.kind==='ssh'&&record.state!=='archived',409,'SERVER_STATE','Seleziona un server SSH attivo.');
+        return this.provisioner.preview(user,record,rootPath,signal);
+    }
+    async provision(user:User,serverId:string,previewId:string,signal?:AbortSignal):Promise<WorkbenchServer> {
+        const original=this.record(user,serverId,true);assert(original.state!=='archived',409,'SERVER_ARCHIVED','Ripristina il server prima della preparazione.');
+        const check=()=>{const current=this.record(user,serverId,true);assert(current.version===original.version&&current.state!=='archived',409,'SERVER_CHANGED','Il server è cambiato durante la preparazione.');};
+        const target=await this.provisioner.install(user,original,previewId,signal,check);check();
+        if(original.targetId===target.id)return this.view(this.actor(user),original);
+        const updated={...original,targetId:target.id,rootPath:target.workspaceRoot,kind:'ssh' as const,state:'configured' as const,version:original.version+1,diagnostics:[]};
+        delete updated.observation;this.store.put(serverKind,updated);return this.view(this.actor(user),updated);
     }
     async verify(user:User,serverId:string,proposed?:string,signal?:AbortSignal):Promise<ServerAttestation> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
@@ -174,11 +222,13 @@ export class WorkbenchServers {
         this.store.put(previewKind,value); return this.publicPreview(value);
     }
     private publicPreview(value:BindingRecord):WorkspaceBindingPreview { const {ownerId:_owner,projectDigest:_project,serverVersion:_version,targetDigest:_target,directoryIdentity:_directory,editor:_editor,...publicValue}=value;return publicValue; }
-    async bind(user:User,projectId:string,previewId:string,signal?:AbortSignal):Promise<Project> {
+    async bind(user:User,projectId:string,previewId:string,signal?:AbortSignal,settings:Record<string,unknown>={}):Promise<Project> {
+        assert(Object.keys(settings).every(key=>['verifyRecipeIds','deploymentRecipeId','workspaceIsolation'].includes(key)),400,'BINDING_SETTINGS','Impostazione di associazione non riconosciuta.');
         const preview=this.store.require<BindingRecord>(previewKind,previewId);
         assert(preview.ownerId===user.id && preview.projectId===projectId && Date.parse(preview.expiresAt)>Date.now(),409,'BINDING_EXPIRED','Anteprima scaduta o appartenente a un altro progetto.');
         const project=this.projectOwner(user,projectId),record=this.record(user,preview.serverId),target=this.target(record);
         const check=()=>{
+            assert(Date.parse(preview.expiresAt)>Date.now(),409,'BINDING_EXPIRED','Anteprima scaduta: ripeti la selezione.');
             const current=this.projectOwner(user,projectId),server=this.record(user,record.id);
             assert(this.usable(this.actor(user),server),403,'SERVER_USE','Delega developer sul server ritirata.');
             assert(hash(JSON.stringify(current))===preview.projectDigest && server.version===preview.serverVersion && hash(JSON.stringify(this.target(server)))===preview.targetDigest,409,'BINDING_CHANGED','Progetto o server modificato dopo l’anteprima. Ripeti la selezione.');
@@ -193,6 +243,16 @@ export class WorkbenchServers {
         await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),this.store.all<GitSyncReceipt>('git-operation'));
         check();
         if(project.targetId!==target.id) { candidate.verifyRecipeIds=[];delete candidate.deploymentRecipeId;candidate.workspaceIsolation='shared'; }
+        if(settings.verifyRecipeIds!==undefined) candidate.verifyRecipeIds=textList(settings.verifyRecipeIds);
+        assert(candidate.verifyRecipeIds.every(key=>target.commands.some(command=>command.id===key && command.verification===true)),400,'VERIFY','Ricetta di verifica non valida per il server selezionato.');
+        if(settings.deploymentRecipeId!==undefined) candidate.deploymentRecipeId=settings.deploymentRecipeId?str(settings.deploymentRecipeId,'Rilascio'):undefined;
+        assert(!candidate.deploymentRecipeId || target.deployments?.some(recipe=>recipe.id===candidate.deploymentRecipeId),400,'DEPLOY','Ricetta di rilascio non valida per il server selezionato.');
+        if(settings.workspaceIsolation!==undefined) {
+            assert(settings.workspaceIsolation==='shared' || settings.workspaceIsolation==='git-worktree',400,'INVALID','Modalità workspace non valida.');
+            candidate.workspaceIsolation=settings.workspaceIsolation;
+        }
+        assert(candidate.workspaceIsolation!=='git-worktree' || target.kind==='local',400,'WORKTREE_TARGET','I worktree gestiti richiedono un target Git locale.');
+        assert(!candidate.releaseProfile || candidate.workspaceIsolation==='git-worktree' && candidate.verifyRecipeIds.length>0,400,'RC_PROFILE','Una RC richiede un worktree Git e almeno una verifica sul candidato.');
         candidate.workspaceId=describeWorkspace(candidate).id;candidate.updatedAt=now();
         this.store.transaction(()=>{check();this.store.put('project',candidate);this.store.remove(previewKind,preview.id);this.store.emit({ownerId:project.ownerId,projectId,type:'workspace.bound',data:{actorId:user.id,targetId:target.id,path:attestation.path,machineIdentity:attestation.machineIdentity,editorMatch:preview.editorMatch===true}});});
         return candidate;

@@ -16,7 +16,8 @@ export async function machineFingerprint(): Promise<string> {
 /** Home browsing has a stricter boundary than ordinary project code tools. */
 export function workbenchProtectedPath(value: string): boolean {
     return protectedPath(value) || value.split(/[\\/]/u).some(part =>
-        ['.local', '.config', '.cache', '.gemini', '.antigravity', '.vscode-server', '.npm', '.docker', '.kube'].includes(part) ||
+        ['.local', '.config', '.cache', '.gemini', '.antigravity', '.vscode-server', '.npm', '.docker', '.kube', '.copilot', '.claude', '.codeium', '.cursor', '.cursor-server', '.continue', '.aws', '.azure'].includes(part.toLowerCase()) ||
+        /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) ||
         /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
 }
 export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file'].includes(kind); }
@@ -57,7 +58,8 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
             data = {schema: 'yed1z.workspace.v1', targetId: request.target.id, machineIdentity: await machineFingerprint(),
                 hostname: os.hostname(), rootPath: await realpath(request.target.workspaceRoot), path: await realpath(resolved),
                 relativePath: path.relative(await realpath(request.target.workspaceRoot), resolved) || '.',
-                checkedAt: new Date().toISOString(), directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs]))};
+                checkedAt: new Date().toISOString(), directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
+                runnerStateDirectory:journal,runnerGeneration:request.target.runnerGeneration||1,resourceMachineId:request.target.resourceMachineId||'local:'+os.hostname()};
         } else {
             const entries: DirectoryListing['entries'] = []; let omitted = 0, count = 0;
             for await (const entry of await opendir(resolved)) {

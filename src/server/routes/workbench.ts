@@ -21,11 +21,12 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         }
         if(method==='POST' && parts.length===5 && parts[3]==='workspace') {
             if(parts[4]==='preview') {json(res,200,await context.workbench.previewBinding(user,projectId,await body(req),signal));return true;}
-            if(parts[4]==='bind') { const input=await body(req);const result=await context.serializeWorkspaceEdit(()=>context.workbench.bind(user,projectId,str(input.previewId,'Anteprima'),signal));context.changed(user,projectId);json(res,200,result);return true; }
+            if(parts[4]==='bind') { const input=await body(req),{previewId,...settings}=input;const result=await context.serializeWorkspaceEdit(()=>context.workbench.bind(user,projectId,str(previewId,'Anteprima'),signal,settings));context.changed(user,projectId);json(res,200,result);return true; }
         }
         return false;
     }
     if(parts[1]!=='workbench') return false;
+    if(parts.join('/')==='api/workbench/ssh/aliases' && method==='GET') {json(res,200,await context.workbench.provisioner.aliases(user));return true;}
     if(parts.length===3 && parts[2]==='server-members' && method==='GET') {
         assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Condivisione server riservata agli operatori.');
         json(res,200,{users:context.workbench.store.all<User>('user').map(({id,name,role})=>({id,name,role}))});return true;
@@ -40,10 +41,13 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         if(method==='POST') {json(res,201,await context.workbench.create(user,await body(req)));context.changed(user);return true;}
     }
     if(parts.length===4 && parts[3]==='import' && method==='POST') {json(res,200,context.workbench.import(user,await body(req)));context.changed(user);return true;}
+    if(parts.length===4 && parts[3]==='import-coordinator' && method==='POST') {json(res,200,await context.workbench.importCoordinator(user,(await body(req)).aliases));context.changed(user);return true;}
     const serverId=parts[3];
+    if(parts.length===6 && parts[4]==='provision' && parts[5]==='preview' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='rootPath'),400,'PROVISION_INPUT','Specifica soltanto la root proposta.');json(res,200,await context.workbench.provisionPreview(user,serverId,input.rootPath===undefined?undefined:str(input.rootPath,'Root',4096),AbortSignal.timeout(90000)));return true;}
     if(parts.length===4 && method==='PATCH') {json(res,200,await context.workbench.update(user,serverId,await body(req)));context.changed(user);return true;}
     if(parts.length===4 && method==='DELETE') {json(res,200,context.workbench.archive(user,serverId,(await body(req)).expectedVersion));context.changed(user);return true;}
     if(parts.length===5) {
+        if(parts[4]==='provision' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='previewId'),400,'PROVISION_INPUT','Conferma soltanto l’anteprima verificata.');const result=await context.serializeWorkspaceEdit(()=>context.workbench.provision(user,serverId,str(input.previewId,'Anteprima'),AbortSignal.timeout(90000)));context.changed(user);json(res,200,result);return true;}
         if(parts[4]==='tree' && method==='GET') {json(res,200,await context.workbench.tree(user,serverId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,signal));return true;}
         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal));return true;}
         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}

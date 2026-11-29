@@ -120,3 +120,37 @@ test('home namespaces cannot be bound as a whole; journal stays hidden and pagin
     assert.equal((await f.api<DirectoryListing>(f.owner.token,route+'&cursor='+page.data.nextCursor)).data.entries.length,5);
     await writeFile(path.join(f.root,'empty','another.txt'),'x');assert.equal((await f.api(f.owner.token,route+'&cursor='+page.data.nextCursor)).status,409);
 });
+
+test('provisioned targets keep private use grants separate from shared project folder access',async t=>{
+    const f=await fixture(t);await f.grant();
+    f.store.put('workbench-target',{id:'target:local',schema:1,target:f.config.targets[0],node:{id:'one'},nodeCreated:true});
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'local'),true);assert.equal(f.workbench.canUseTarget(f.other.user,'local'),false);
+    assert.equal(f.workbench.canBrowseTarget(f.other.user,'local'),false);assert.equal(f.workbench.canBrowseNode(f.other.user,'one'),false);
+    assert.throws(()=>f.workbench.assertCanUseTarget(f.other.user,'local'),{code:'SERVER_USE'});
+    assert.equal(f.workbench.canUseTarget(f.other.user,'legacy-target'),true);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/configured%3Alocal','PATCH',{expectedVersion:2,memberIds:[f.other.user.id]})).status,200);
+    assert.equal(f.workbench.canBrowseTarget(f.other.user,'local'),true);assert.equal(f.workbench.canUseTarget(f.other.user,'local'),false);
+    const project=f.project();project.targetId='local';project.workspace='repo';project.memberIds.push(f.other.user.id);f.store.put('project',project);
+    assert.equal((await f.api(f.other.token,`/api/projects/${project.id}/files`)).status,200);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/configured%3Alocal','PATCH',{expectedVersion:3,memberIds:[],developerIds:[f.other.user.id]})).status,200);
+    assert.equal(f.workbench.canUseTarget(f.other.user,'local'),true);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/configured%3Alocal','DELETE',{expectedVersion:4})).status,200);
+    assert.equal(f.workbench.canUseTarget(f.other.user,'local'),false);assert.equal(f.workbench.canBrowseTarget(f.other.user,'local'),true);
+    assert.equal((await f.api(f.other.token,`/api/projects/${project.id}/files`)).status,200);
+});
+
+test('binding applies recipes for the observed target atomically and rejects old-target recipes without moving the project',async t=>{
+    const f=await fixture(t);await f.grant();
+    f.config.targets[0]!.commands=[{id:'new-check',label:'New target checks',argv:['true'],verification:true}] as any;
+    Object.assign(f.config.targets[0],{deployments:[{id:'new-release',label:'New release',verify:['new-check'],steps:[],health:{url:'http://localhost/health'}}]});
+    const project=f.project(),route=`/api/projects/${project.id}/workspace`;
+    project.targetId='previous-target';project.workspace='previous-folder';project.verifyRecipeIds=['old-check'];project.deploymentRecipeId='old-release';f.store.put('project',project);
+    const preview=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',{serverId:'configured:local',path:path.join(f.root,'repo')});assert.equal(preview.status,200);
+    const invalid=await f.api(f.owner.token,route+'/bind','POST',{previewId:preview.data.id,verifyRecipeIds:['old-check'],deploymentRecipeId:'new-release'});
+    assert.equal(invalid.status,400);assert.equal(invalid.data.code,'VERIFY');assert.equal(f.store.require<Project>('project',project.id).targetId,'previous-target');
+    const invalidRelease=await f.api(f.owner.token,route+'/bind','POST',{previewId:preview.data.id,verifyRecipeIds:['new-check'],deploymentRecipeId:'old-release'});
+    assert.equal(invalidRelease.status,400);assert.equal(invalidRelease.data.code,'DEPLOY');assert.equal(f.store.require<Project>('project',project.id).workspace,'previous-folder');
+    const bound=await f.api<Project>(f.owner.token,route+'/bind','POST',{previewId:preview.data.id,verifyRecipeIds:['new-check'],deploymentRecipeId:'new-release',workspaceIsolation:'shared'});
+    assert.equal(bound.status,200);assert.equal(bound.data.targetId,'local');assert.equal(bound.data.workspace,'repo');assert.deepEqual(bound.data.verifyRecipeIds,['new-check']);assert.equal(bound.data.deploymentRecipeId,'new-release');
+    assert.equal(bound.data.workspaceIsolation,'shared');
+});
