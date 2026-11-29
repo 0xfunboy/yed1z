@@ -80,7 +80,7 @@ test('manual model IDs work with an unsupported model catalog and remain explici
 
 test('manual IDs do not disguise rejected credentials or provider rate limits', async t => {
   let rateLimited = false;
-  const url = await endpoint(t, (_req, res) => { res.writeHead(rateLimited ? 429 : 403, { 'Retry-After': '45' }); res.end(); });
+  const url = await endpoint(t, (_req, res) => { res.writeHead(rateLimited ? 429 : 403, { 'Retry-After': '45', 'Content-Type':'application/json' }); res.end(JSON.stringify({error:{code:rateLimited?'rate_limit_exceeded':'invalid_credentials'}})); });
   const f = await fixture(t);
   const first = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url, modelIds: ['guessed'] }, signal());
   assert.equal(first.status, 'unavailable'); assert.equal(first.models.length, 0);

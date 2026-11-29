@@ -100,6 +100,54 @@ test('RC6 chat and tool probes retain independent evidence, and rejected authent
     assert.equal(f.app.store.require<Account>('account',route.accountId).accessIssue?.kind,'authentication');
 });
 
+test('RC6 request-scoped HTTP 403 fails once without poisoning the account or rotating; explicit authentication still blocks',async t=>{
+    let calls=0,denial:'request'|'auth'|undefined;
+    const endpoint=await upstream(t,(req,res)=>{
+        calls++;req.resume();req.on('end',()=>{
+            res.setHeader('content-type','application/json');
+            if(denial){res.writeHead(403);res.end(JSON.stringify({error:{code:denial==='request'?'content_policy_violation':'invalid_credentials',message:denial==='request'?'This particular request is disallowed.':'Invalid credentials'}}));return;}
+            res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]}));
+        });
+    });
+    const f=await fixture(t,[seed(endpoint)]),route=f.app.catalog.models(f.owner.user)[0];
+    const spare=f.app.catalog.addAccount(f.owner.user,'http','Spare');
+    const alternate=f.app.store.put<ModelRoute>('model',{...route,id:'spare-route',accountId:spare.id});
+    const send=()=>f.request('/v1/chat/completions',{model:route.id,messages:[{role:'user',content:'Fixture'}],routing:{strategy:'auto',fallbackRouteIds:[alternate.id]}});
+    assert.equal((await send()).status,200);
+    denial='request';const refused=await send();
+    assert.ok(refused.status>=400);assert.notEqual(refused.data.error?.code,'PROVIDER_AUTH_REQUIRED');
+    assert.equal(calls,2,'A request refusal is not retried on the spare account');
+    assert.equal(f.app.store.require<Account>('account',route.accountId).accessIssue,undefined);
+    denial=undefined;assert.equal((await send()).status,200);assert.equal(calls,3,'The same valid identity can serve a new request');
+    denial='auth';const unauthenticated=await send();assert.equal(unauthenticated.data.error.code,'PROVIDER_AUTH_REQUIRED');
+    assert.equal(f.app.store.require<Account>('account',route.accountId).accessIssue?.kind,'authentication');
+    denial=undefined;assert.equal((await send()).data.error.code,'PROVIDER_AUTH_REQUIRED');assert.equal(calls,4,'An explicit authentication failure requires repair before another dispatch');
+});
+
+test('RC6 a forbidden catalog preserves an already working account and its routes on discovery and connection retry',async t=>{
+    let generations=0;
+    const endpoint=await upstream(t,(req,res)=>{
+        req.resume();req.on('end',()=>{
+            res.setHeader('content-type','application/json');
+            if(req.url?.endsWith('/models')){res.writeHead(403);res.end(JSON.stringify({error:{code:'catalog_scope_denied',message:'Catalog listing is not available for this endpoint.'}}));return;}
+            generations++;res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]}));
+        });
+    });
+    const f=await fixture(t,[seed(endpoint)]),route=f.app.catalog.models(f.owner.user)[0];
+    const send=()=>f.request('/v1/chat/completions',{model:route.id,messages:[{role:'user',content:'Fixture'}]});
+    assert.equal((await send()).status,200);
+    const accountBefore=f.app.store.require<Account>('account',route.accountId);
+    assert.equal(accountBefore.status,'ready');
+    const discovery=await f.request('/api/accounts/'+route.accountId+'/discover',{});
+    assert.equal(discovery.data.code,'CATALOG_FORBIDDEN');
+    assert.equal(f.app.store.require<Account>('account',route.accountId).status,'ready');
+    const reconnect=await f.request('/api/connections',{providerId:'http',accountId:route.accountId});
+    assert.equal(reconnect.data.status,'unavailable');assert.equal(reconnect.data.account.status,'ready');
+    assert.equal(reconnect.data.account.accessIssue,undefined);
+    assert.equal(f.app.catalog.models(f.owner.user)[0].id,route.id);
+    assert.equal((await send()).status,200);assert.equal(generations,2);
+});
+
 for (const code of ['service_disabled','tos_violation']) test(`RC6 ${code} persists quarantine, prevents automatic fallback and cannot be cleared by quota or a late success`,async t=>{
     let calls=0;
     const endpoint=await upstream(t,(_req,res)=>{calls++;res.writeHead(429,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code,message:'Request rejected'}}));});

@@ -71,7 +71,10 @@ export function providerAccessFailure(error: unknown): Omit<ProviderAccessIssue,
         return { kind: 'service-disabled', code: 'SERVICE_DISABLED', message: 'Il provider ha disabilitato o sospeso l’accesso. Connessione in quarantena; nessuna rotazione automatica. Verifica lo stato con il provider.' };
     if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text))
         return { kind: 'terms-restricted', code: 'TERMS_RESTRICTED', message: 'Il provider ha segnalato una restrizione delle condizioni di accesso. Connessione in quarantena; nessun retry o passaggio automatico ad altri account.' };
-    if (details.status === 401 || details.status === 403 || details.upstreamStatus === 401 || details.upstreamStatus === 403 ||
+    // A 403 can reject one prompt, model or operation while the credential
+    // remains valid. Persist an identity failure only with an authentication
+    // signal; request-scoped denials still fail without automatic fallback.
+    if (details.status === 401 || details.upstreamStatus === 401 ||
         /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text))
         return { kind: 'authentication', code: 'AUTHENTICATION_REQUIRED', message: 'Il provider ha rifiutato l’autenticazione di questo account. Ripara la credenziale o completa il login ufficiale.' };
 }

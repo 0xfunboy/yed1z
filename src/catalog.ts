@@ -361,11 +361,10 @@ export class Catalog {
                 this.quota(account, { ...(details?.quota ?? { source: 'provider-headers', observedAt: now() }), state: 'limited' },sampleOrder);
                 throw new AppError(429, 'QUOTA', 'Limite quota raggiunto sul provider.');
             }
-            if (details?.status === 401 || details?.status === 403) {
-                const current = this.store.require<Account>('account', accountId);
-                current.status = 'error';
-                this.store.put('account', current);
-                throw Object.assign(new AppError(502, 'UPSTREAM', `Autenticazione rifiutata da ${provider.label} (HTTP ${details.status}). Controlla la credenziale di questo account.`), { upstreamStatus: details.status });
+            if (details?.status === 403) {
+                // Discovery may be forbidden even when generation remains valid.
+                // Explicit credential/enforcement failures were handled above.
+                throw Object.assign(new AppError(502, 'CATALOG_FORBIDDEN', `Il provider ${provider.label} ha rifiutato l’accesso al catalogo (HTTP 403). Modelli e prove esistenti sono conservati; la risposta non dimostra che la credenziale sia invalida.`), { upstreamStatus: 403 });
             }
             if (!seed?.activation || (!seed.models?.length && !this.store.all<ModelRoute>('model').some(m => m.accountId === accountId)))
                 throw new AppError(502, 'UPSTREAM', `Impossibile raggiungere ${provider.label} (${provider.baseUrl || 'endpoint'}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError(error));

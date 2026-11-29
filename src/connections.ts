@@ -302,6 +302,7 @@ export class Connections {
       const latest = store.require<Account>('account', account.id);
       if (isAccessQuarantined(latest)) return result('quarantined', latest.accessIssue!.message);
       const message = safeError(error);
+      if (error instanceof AppError && error.code === 'CATALOG_FORBIDDEN') return result('unavailable', 'Il provider ha rifiutato il catalogo. I modelli e l’accesso già verificati sono conservati; controlla i permessi del catalogo e riprova.', [message], retry);
       const limited = error instanceof AppError && error.status === 429;
       const upstreamStatus = (error as { upstreamStatus?: number } | undefined)?.upstreamStatus;
       const rejectedKey = upstreamStatus === 401 || upstreamStatus === 403 || error instanceof AppError && error.code === 'PROVIDER_AUTH_REQUIRED' || /\bHTTP (401|403)\b/.test(message);
