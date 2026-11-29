@@ -151,6 +151,10 @@ try {
     await page.locator('#message-input').waitFor({ state: 'visible' });
 
     await check('login-and-private-project', async () => {
+        // Dismissing the login dialog precedes the authenticated bootstrap and thread fetch.
+        await page.waitForFunction((projectId: string) =>
+            document.querySelector<HTMLSelectElement>('#project-select')?.value === projectId &&
+            document.querySelector('#messages')?.textContent?.includes('fixture di interfaccia'), project.id);
         assert.equal(await page.locator('#project-select').inputValue(), project.id);
         assert.ok((await page.locator('#messages').innerText()).includes('fixture di interfaccia'));
         const other = application!.bootstrap(colleague.user);
