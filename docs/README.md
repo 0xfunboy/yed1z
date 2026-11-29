@@ -9,6 +9,9 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 - [Aprire il servizio, verificare l’artefatto e ripristinare la versione precedente](CONSEGNA-RC4.md)
 - [Versioni dei moduli, review e diagnostica dei sorgenti](RC-MODULI.md)
+- [Residenza dei modelli, ingressi e memoria GPU](RC4-RESIDENZA.md)
+- [Corpus del team, oracoli e risultati per modello](../qa/team-tasks/README.md)
+- [Contenuti ed evidenze della confezione](../release/README.md)
 
 ## Consegna di partenza — RC3
 
@@ -18,8 +21,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Quote, account e scelta dei modelli](RC3-ROUTING.md)
 - [Intento, contesto e verifica](RC3-ORCHESTRATION.md)
 - [Correzioni UX e confini](UX-RC3.md)
-- [Mandato del prossimo incremento](PROSSIMO-CICLO-RC4.md)
-- [Contenuti ed evidenze della confezione](../release/README.md)
+- [Requisiti che hanno dato origine alla RC4](PROSSIMO-CICLO-RC4.md)
 
 ## Contratti e consegne precedenti
 
@@ -32,12 +34,10 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Browser QA](BROWSER-QA.md)
 - [Evidenze della release](../release/README.md)
 
-Le consegne RC1/RC2 restano storiche. I contratti introdotti in RC2 restano validi
-salvo gli aggiornamenti descritti dalla RC3; i risultati attuali sono nella
-pagina di verifica della RC3.
+Le pagine RC1, RC2 e RC3 conservano condizioni, date ed esiti delle verifiche precedenti. Per la versione installata consulta la [matrice di accettazione RC4](CONSEGNA-RC4.md#matrice-di-accettazione).
 
 
-La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.3**, il client Web, l’estensione VS Code e i componenti di nodo. I collegamenti pubblici non attestano che il candidato sia già installato.
+La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.4**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.
 
 | Se stai cercando… | Parti da qui |
 |---|---|
@@ -46,7 +46,7 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 | I passaggi da fare davanti all’interfaccia | [Manuale della Control Room](GUIDA-PRODOTTO.md) |
 | Un endpoint, i campi accettati, il permesso o l’errore previsto | [Riferimento HTTP per funzione](RIFERIMENTO-FUNZIONI.md) |
 | Un comando da terminale, un’opzione del servizio o il protocollo di nodo | [Riferimento CLI, nodi e VS Code](RIFERIMENTO-CLI.md) |
-| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Handoff 1.0 RC1](CONSEGNA-1.0-RC1.md) |
+| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Consegna RC4](CONSEGNA-RC4.md) |
 
 Per amministrare la porta condivisa 8090 di aireward-llm, consulta la [procedura installata per i client CUDA e il ripristino](OPERAZIONI-CUDA-8090.md).
 

@@ -1,4 +1,4 @@
-> Documento storico 0.4. Per il candidato attuale seguire [Handoff RC3](docs/HANDOFF-RC3.md); per il passaggio precedente resta [Handoff RC2](docs/HANDOFF-RC2.md). Non applicare queste vecchie istruzioni a uno stato 1.0.
+> Per la versione installata 1.0.0-rc.4 apri la [guida di consegna, verifica e rollback](docs/CONSEGNA-RC4.md). Questa pagina conserva il documento operativo della 0.4. Le consegne intermedie sono disponibili per [RC2](docs/HANDOFF-RC2.md) e [RC3](docs/HANDOFF-RC3.md).
 
 # Handoff · yed1z Control Room 0.4.0
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.4 · 29 novembre 2026
+
+- Il coordinator prenota il credito disponibile e conserva le ricevute di ammissione, invio e riconciliazione.
+- Il progetto collega revisioni dei moduli, modifiche, lettura del codice in review, test e artefatti.
+- Web e VS Code condividono le preferenze personali del picker, le bozze e la navigazione nello storico paginato.
+- La commutazione di Qwen e DeepSeek sul gateway pubblico è stata provata con richieste concorrenti. Il monitor conserva il valore e la data dell’ultima lettura tachimetrica quando il sensore smette di rispondere.
+- Aggiornamento, rollback, requisiti P1–P9 e vincoli osservati sugli account e sul cluster sono nella [consegna RC4](docs/CONSEGNA-RC4.md).
+
 ## 1.0.0-rc.3 · 28 novembre 2026
 
 Revisione dell'archivio `StrixHaloCluGateway-main_4.zip`, preservando le modifiche
