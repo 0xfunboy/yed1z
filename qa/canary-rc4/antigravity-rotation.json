@@ -1,0 +1,52 @@
+{
+  "started": "2026-11-29T09:15:04.728Z",
+  "scope": "RouteRouter and QuotaCredits run against local synthetic balances under two synthetic operators. Real Antigravity generation is pinned through the personal coordinator identity. Account tags are hashed. The provider receives normal billed requests. No production quotas, account grants or OAuth profiles are edited.",
+  "cases": [
+    {
+      "syntheticOperator": "Operator A",
+      "simulatedRemainingRequests": [
+        0,
+        1
+      ],
+      "preferredAccount": "53cbd575328539ea",
+      "selectedAccount": "7fbbaf57e3a2f0fe",
+      "localCredit": {
+        "beforeDispatch": "reserved",
+        "duringDispatch": "sent",
+        "afterDispatch": "finished"
+      },
+      "productionRunId": "run_49d6c8301de14b4f92170c5a81ecf40d",
+      "completedEventId": 1079,
+      "actualAccount": "7fbbaf57e3a2f0fe",
+      "routeMatched": true,
+      "model": "gemini-4-hydrogen",
+      "nonceMatched": true,
+      "temporaryChatDeleted": true
+    },
+    {
+      "syntheticOperator": "Operator B",
+      "simulatedRemainingRequests": [
+        1,
+        0
+      ],
+      "preferredAccount": "7fbbaf57e3a2f0fe",
+      "selectedAccount": "53cbd575328539ea",
+      "localCredit": {
+        "beforeDispatch": "reserved",
+        "duringDispatch": "sent",
+        "afterDispatch": "finished"
+      },
+      "productionRunId": "run_63a5b4a0ab2549ccbc5f753fafb3c188",
+      "completedEventId": 1095,
+      "actualAccount": "53cbd575328539ea",
+      "routeMatched": true,
+      "model": "gemini-4-hydrogen",
+      "nonceMatched": true,
+      "temporaryChatDeleted": true
+    }
+  ],
+  "passed": true,
+  "version": "1.0.0-rc.4",
+  "runtimeDigest": "57c964bfa4abe9c1bb519a165395f3388b0ae3c3b1d1c5bdf12c46c206fb2be3",
+  "finished": "2026-11-29T09:15:13.851Z"
+}

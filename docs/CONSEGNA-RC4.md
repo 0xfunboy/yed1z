@@ -52,6 +52,14 @@ Per la residenza hardware il profilo di osservazione espone la disponibilità e 
 
 Sui tre account Antigravity del team **Gemini 4 Hydrogen** ha risposto correttamente nel test di chat. L’istanza **GemRouter** lo elenca, ma l’endpoint chat ha restituito un messaggio di alta domanda durante la prova diretta e HTTP 400 per gli strumenti. Puoi vedere entrambe le fonti del modello in Connessioni. Una fonte che non ha dimostrato tool calling resta fuori dai ruoli che lo richiedono. [Ricevute redatte](../qa/team-tasks/model-probe-canary.json)
 
+### Preferenze attive nel progetto personale
+
+Per **Il mio progetto** il pool sviluppatore comprende Qwen Gufo, GLM standard, Hydrogen tramite Antigravity e GPT-6 Astra. Il pool ricercatore comprende anche Gemma tramite GemRouter. Il progetto conserva i suoi modelli di ruolo e usa le preferenze di lavoro del team nei piani futuri. GPT-6.1 Sol era assente dal catalogo autenticato al momento del controllo. Puoi modificare i due pool in **Agenti → Modelli per task**. Il progetto di collaudo sull’altro target conserva le sue impostazioni. Un ruolo nativo può richiedere un worktree e i permessi dell’incarico.
+
+La prova di rotazione ha usato il vero router su due saldi sintetici e due account reali Antigravity. Con saldi invertiti, Hydrogen ha completato due generazioni su account differenti. Gli eventi del coordinator contengono la rotta e l’identità effettive. Il report nello ZIP è `release/evidence/antigravity-rotation-live.json`. Il comando ripetibile è `scripts/canary-antigravity-rotation.ts`.
+
+Il catalogo Maya restituisce anche modelli registrati ma scaricati. La readiness legge lo stato annidato del modello. Per i motori che espongono gli ID residenti nel formato OpenAI standard continua a usare l’ID restituito. Il monitor attribuisce i contatori di decodifica speculativa al modello verificato prima e dopo la lettura. Nel campione Qwen del 29 novembre sono stati osservati 309 token accettati su 470 proposti, pari al 65,7%. È un contatore cumulativo dall’avvio del motore. [Prova della telemetria nel browser](../qa/canary-rc4/speculative-hud.json)
+
 ## Ripetere le misure
 
 ```sh

@@ -1,0 +1,55 @@
+{
+  "observedAt": "2026-11-29T09:15:58.832Z",
+  "origin": "https://yed1z.ai/",
+  "artifactDigest": "f7cd985ba294cf3945e1ac381870c12e3b43cd44c2379fc7fbc80082fbf77b05",
+  "engine": "158.0.8127.0",
+  "speculative": {
+    "providerId": "strix-qwen",
+    "model": "qwen38-uncensored-gufo",
+    "source": "engine-prometheus",
+    "window": "engine-lifetime",
+    "status": "online",
+    "observedAt": "2026-11-29T09:15:53.671Z",
+    "accepted": 309,
+    "drafted": 470,
+    "percent": 65.74468085106383
+  },
+  "engines": [
+    {
+      "provider": "strix-deepseek",
+      "status": "unknown"
+    },
+    {
+      "provider": "strix-qwen",
+      "status": "ready"
+    },
+    {
+      "provider": "cuda-qwen",
+      "status": "standby"
+    },
+    {
+      "provider": "cuda-deepseek",
+      "status": "unknown"
+    },
+    {
+      "provider": "local-encoder",
+      "status": "unknown"
+    },
+    {
+      "provider": "cuda-glm",
+      "status": "ready"
+    }
+  ],
+  "display": [
+    {
+      "id": "osc-acc-val",
+      "text": "65,7%",
+      "title": "Misurato · 29/11, 10:15:53 · 309/470 accettati/proposti dall’avvio del motore · strix-qwen / qwen38-uncensored-gufo"
+    },
+    {
+      "id": "wf-acc-val",
+      "text": "65,7%",
+      "title": "Misurato · 29/11, 10:15:53 · 309/470 accettati/proposti dall’avvio del motore · strix-qwen / qwen38-uncensored-gufo"
+    }
+  ]
+}
