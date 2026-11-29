@@ -11,6 +11,8 @@ export interface GitCheckout {
     reason?: string;
     branch?: string;
     head?: string;
+    /** Locally observed origin tracking ref; never presented as a fresh network observation. */
+    trackingHead?: string;
     dirty?: boolean;
     splitPushUrl?: boolean;
     repository?: string;
@@ -20,7 +22,7 @@ export interface GitSyncReceipt {
     projectId: string;
     ownerId: string;
     profileId: string;
-    action: 'clone' | 'pull' | 'push';
+    action: 'clone' | 'fetch' | 'pull' | 'push';
     repository: string;
     branch: string;
     before: string;
@@ -29,6 +31,8 @@ export interface GitSyncReceipt {
     status: 'running' | 'succeeded' | 'uncertain' | 'reconciled';
     createdAt: string;
     finishedAt?: string;
+    /** Node receipt required to reconcile an SSH mutation after connection loss. */
+    remote?: { targetId: string; operationId: string; generation: number };
     pid?: number;
     note?: string;
 }

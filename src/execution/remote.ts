@@ -1,3 +1,4 @@
+import { isRemoteGit } from './remote-git-types.ts';
 import { spawn } from 'node:child_process';
 import { MAX_OUTPUT_BYTES } from '../output-file.ts';
 import { randomUUID } from 'node:crypto';
@@ -27,13 +28,15 @@ export function sshArguments(target: ExecutionTarget): string[] {
 /** A one-shot SSH runner; stdin remains open solely for correlated approval replies. */
 export async function executeRemote(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
+  const gitOperation = isRemoteGit(request.operation.kind);
+  const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : [])];
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
     const pending=new Set<string>();
     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND']);
-    const uncertain=(error:unknown)=>dispatched&&['prepare','write','command','verify','deploy'].includes(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
+    const uncertain=(error:unknown)=>dispatched&&['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
     const stop=()=>{if(stopping)return;stopping=true;const pid=child.pid;if(pid&&process.platform!=='win32'){try{process.kill(-pid,'SIGTERM');}catch{}const timer=setTimeout(()=>{try{process.kill(-pid,'SIGKILL');}catch{}},500);timer.unref();}else child.kill('SIGKILL');};
     const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();stop();reject(uncertain(error));};
     const onAbort=()=>fail(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
@@ -46,9 +49,9 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
       const data:unknown=JSON.parse(line);if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid remote protocol frame.');
       const value=data as Record<string,unknown>;
       if(value.type==='hello'){
-        if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts'].every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
+        if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
-        if(['prepare','write','command','verify','deploy'].includes(request.operation.kind))await request.assertWritable?.();
+        if(['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind))await request.assertWritable?.();
         if(settled)return;
         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
       }else if(value.type==='approval'){
@@ -79,7 +82,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
       buffer+=chunk.toString('utf8');if(buffer.length>maxFrame){fail(new Error('Remote protocol frame exceeds limit.'));return;}
       let index:number;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);void frame(line).catch(fail);}
     });
-    child.stderr.on('data',(chunk:Buffer)=>{stderr=(stderr+chunk.toString('utf8')).slice(-3000);});
+    child.stderr.on('data',(chunk:Buffer)=>{if (!gitOperation) stderr=(stderr+chunk.toString('utf8')).slice(-3000);});
     child.stdin.on('error',()=>{});child.on('error',fail);
     child.on('close',code=>{if(settled)return;settled=true;cleanup();if(done&&code===0)resolve(done);else reject(uncertain(new Error(`SSH runner exited ${code ?? 'without status'}${stderr?': '+stderr:''}. Verify target state before retrying.`)));});
     request.signal.addEventListener('abort',onAbort,{once:true});

@@ -136,6 +136,9 @@ test('two private Git profiles clone, fast-forward and explicitly push via authe
     const args={repository,branch:'main',expectedHead:c.head};
     await writeFile(path.join(workspace,'keep.txt'),'work in progress');
     assert.equal((await sync('pull',second.data.id,args)).data.code,'GIT_DIRTY');
+    const fetched=await sync('fetch',second.data.id,args);assert.equal(fetched.status,200,JSON.stringify(fetched.data));
+    assert.equal(git(workspace,'rev-parse','HEAD'),c.head);assert.equal(git(workspace,'rev-parse','refs/remotes/origin/main'),git(seed,'rev-parse','HEAD'));
+    assert.equal(await readFile(path.join(workspace,'keep.txt'),'utf8'),'work in progress');
     await rm(path.join(workspace,'keep.txt'));
     // Even a repository-installed hook cannot observe an account secret or execute on pull.
     await mkdir(path.join(workspace,'.git/hooks'),{recursive:true});
@@ -182,7 +185,7 @@ test('two private Git profiles clone, fast-forward and explicitly push via authe
     const next=git(workspace,'rev-parse','HEAD');
     assert.equal((await sync('push',second.data.id,{...pushArgs,expectedHead:next,expectedRemoteHead:local,confirm:true})).status,200);
     assert.equal(git(bare,'rev-parse','refs/heads/main'),next);
-    assert.equal((await state()).operations.filter((op:{status:string})=>op.status==='succeeded').length,3);
+    assert.equal((await state()).operations.filter((op:{status:string})=>op.status==='succeeded').length,4);
     git(workspace,'checkout','-b','feature');
     const absent=await sync('inspect',second.data.id);assert.equal(absent.data.remoteHead,'');
     const createArgs={...pushArgs,branch:'feature',expectedHead:next,expectedRemoteHead:'',confirm:true};

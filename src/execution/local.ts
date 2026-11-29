@@ -1,3 +1,6 @@
+import { executeRemoteGit } from './remote-git.ts';
+import { isRemoteGit } from './remote-git-types.ts';
+import { executeWorkbenchRead, isWorkbenchRead } from './workbench-fs.ts';
 import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -53,7 +56,9 @@ async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
 }
 export async function executeLocal(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
-  if (['prepare', 'write', 'command', 'verify', 'deploy'].includes(op.kind)) await request.assertWritable?.();
+  if (['prepare', 'write', 'command', 'verify', 'deploy', 'git-sync'].includes(op.kind)) await request.assertWritable?.();
+  if (isRemoteGit(op.kind)) return executeRemoteGit(request);
+  if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request);
   if (op.kind === 'telemetry') {
     const { collectLocalTelemetry } = await import('../adapters/local-telemetry.ts');
     const data = await collectLocalTelemetry(request.signal); return result(request, startedAt, JSON.stringify(data), data);

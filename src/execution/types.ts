@@ -1,3 +1,4 @@
+import type { RemoteGitOperation } from './remote-git-types.ts';
 export interface CommandRecipe {
   id: string;
   label: string;
@@ -50,6 +51,10 @@ export interface WorkspaceRevision {
   artifactDigest?: string;
 }
 export type Operation =
+  | RemoteGitOperation
+  | { kind: 'browse-directory'; path?: string; cursor?: string }
+  | { kind: 'attest-workspace'; path?: string }
+  | { kind: 'inspect-file'; path: string }
   | { kind: 'prepare' }
   | { kind: 'snapshot' }
   | { kind: 'read-output'; path: string; raw?: boolean }

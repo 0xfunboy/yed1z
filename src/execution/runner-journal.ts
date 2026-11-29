@@ -1,3 +1,4 @@
+import { gitIntent, isRemoteGit, type RemoteGitOperation } from './remote-git-types.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -66,7 +67,7 @@ export class RunnerJournal {
   }
   admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
     if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
-    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, operation, generation]));
+    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation) : operation, generation]));
     return this.transaction(() => {
       this.fence(generation);
       const existing = this.get(operationId);
