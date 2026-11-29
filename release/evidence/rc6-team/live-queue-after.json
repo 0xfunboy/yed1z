@@ -1,0 +1,31 @@
+{
+  "route": {
+    "routeId": "mdl_8c25e0626b564e508a98ad08068f75e0",
+    "status": "available",
+    "activeCount": 0,
+    "queueCount": 0,
+    "resourceGroupIds": [
+      "strix01-memory",
+      "strix02-memory"
+    ],
+    "busyResourceIds": [],
+    "busyResourceLabels": [],
+    "reason": "Capacit\u00e0 del coordinator disponibile. La risposta del provider viene verificata all\u2019invio.",
+    "observedAt": "2026-11-29T19:23:13.899Z",
+    "source": "coordinator"
+  },
+  "load": {
+    "providerId": "strix-qwen",
+    "kind": "json",
+    "lastAttemptAt": "2026-11-29T19:23:12.329Z",
+    "source": "engine",
+    "activeRequests": 0,
+    "queuedRequests": 0,
+    "capacity": 1,
+    "uncertainRequests": 0,
+    "status": "available",
+    "observedAt": "2026-11-29T19:23:12.331Z",
+    "expiresAt": "2026-11-29T19:23:15.331Z",
+    "reason": "Contatori del motore osservati: capacit\u00e0 disponibile."
+  }
+}

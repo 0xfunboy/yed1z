@@ -1,0 +1,2128 @@
+{
+  "schema": 1,
+  "startedAt": "2026-11-29T18:45:44.428Z",
+  "finishedAt": "2026-11-29T18:46:14.731Z",
+  "runtime": "v24.22.3",
+  "chromiumVersion": "158.0.8127.0",
+  "environment": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+  "ok": true,
+  "assets": {
+    "app.js": "604ded5d22461a9c515e8ac53ea89abf5e1b58d1b7d58acb9b301b893186020c",
+    "style.css": "df0eaa0a6bebbb32c83b316abfce3df5ffb903f2b95ba7ac1d556ab25fa32470",
+    "index.html": "fec12bab3d9b4c897b6f6f37d354e0ab0bcaa49f89053ca8aa4eb799030bd893"
+  },
+  "modelCalls": 0,
+  "checks": [
+    {
+      "name": "login-and-private-project",
+      "ok": true,
+      "durationMs": 21,
+      "details": {
+        "role": "operator",
+        "otherOperatorCannotReadConversation": true,
+        "viewerFixturePresent": true
+      }
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "ok": true,
+      "durationMs": 72,
+      "details": {
+        "intent": "service",
+        "status": "succeeded",
+        "modelCalls": 0,
+        "compactActivity": true,
+        "simulatedAgents": false
+      }
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "ok": true,
+      "durationMs": 372,
+      "details": {
+        "deltaEvents": 20,
+        "earlierTurnKeptMounted": true,
+        "expandedActionsPreserved": true,
+        "focusPreserved": true,
+        "textSelectionPreserved": true
+      }
+    },
+    {
+      "name": "chat-1366-dark",
+      "ok": true,
+      "durationMs": 143,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-1366-light",
+      "ok": true,
+      "durationMs": 152,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-1366",
+      "ok": true,
+      "durationMs": 271,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 239,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 303,
+            "right": 1063,
+            "top": 20,
+            "bottom": 880,
+            "height": 900
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-1366",
+      "ok": true,
+      "durationMs": 231,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 403,
+            "right": 963,
+            "top": 30.046875,
+            "bottom": 869.9375,
+            "height": 900
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "ok": true,
+      "durationMs": 538,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "ok": true,
+      "durationMs": 633,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-1366",
+      "ok": true,
+      "durationMs": 131,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-390-dark",
+      "ok": true,
+      "durationMs": 4096,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-390-light",
+      "ok": true,
+      "durationMs": 154,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-390",
+      "ok": true,
+      "durationMs": 198,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 313,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 10,
+            "right": 380,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-390",
+      "ok": true,
+      "durationMs": 224,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 378,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "ok": true,
+      "durationMs": 605,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "ok": true,
+      "durationMs": 736,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-390",
+      "ok": true,
+      "durationMs": 151,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-320-dark",
+      "ok": true,
+      "durationMs": 3559,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-320-light",
+      "ok": true,
+      "durationMs": 151,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-320",
+      "ok": true,
+      "durationMs": 184,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 282,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 10,
+            "right": 310,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-320",
+      "ok": true,
+      "durationMs": 224,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 308,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "ok": true,
+      "durationMs": 606,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "ok": true,
+      "durationMs": 772,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-320",
+      "ok": true,
+      "durationMs": 305,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 242,
+            "right": 349
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 242,
+            "right": 349
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 439
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 242,
+            "right": 349
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 349,
+            "right": 439
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat-480-dark",
+      "ok": true,
+      "durationMs": 3631,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "dark",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "chat-480-light",
+      "ok": true,
+      "durationMs": 164,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "picker-routing-480",
+      "ok": true,
+      "durationMs": 184,
+      "details": {
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "ok": true,
+      "durationMs": 296,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 10,
+            "right": 470,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-480",
+      "ok": true,
+      "durationMs": 227,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 468,
+            "top": 20,
+            "bottom": 824,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "ok": true,
+      "durationMs": 606,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true
+      }
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "ok": true,
+      "durationMs": 735,
+      "details": {
+        "views": 4,
+        "targetSelectedBeforeSave": true
+      }
+    },
+    {
+      "name": "infrastructure-480",
+      "ok": true,
+      "durationMs": 151,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 432,
+            "right": 613
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 613,
+            "right": 697
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 697,
+            "right": 784
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 784
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 432,
+            "right": 613
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 613,
+            "right": 697
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 697,
+            "right": 784
+          }
+        ]
+      }
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "ok": true,
+      "durationMs": 170,
+      "details": {
+        "expandedNetworkPreserved": true,
+        "keyboardFocusOnScrollableTable": true
+      }
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "ok": true,
+      "durationMs": 3833,
+      "details": {
+        "reducedMotion": true,
+        "runningAnimations": 0
+      }
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "ok": true,
+      "durationMs": 875,
+      "details": {
+        "oldestRunReached": true,
+        "historyRows": 206,
+        "pages": 7,
+        "dossierContainsRunAndEvidence": true
+      }
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "ok": true,
+      "durationMs": 704,
+      "details": {
+        "sameUser": true,
+        "canonicalServerDraft": true,
+        "nativeVSCodeHost": false
+      }
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "ok": true,
+      "durationMs": 445,
+      "details": {
+        "messages": 121,
+        "displayed": 81,
+        "earlierTurnKeptMounted": true,
+        "transport": "HTTP + SSE + SQLite"
+      }
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "ok": true,
+      "durationMs": 118,
+      "details": {
+        "originalDraftRetainedAttachment": true,
+        "nextRcAttachmentCount": 0,
+        "transport": "HTTP + SQLite with delayed upload response"
+      }
+    },
+    {
+      "name": "rc6-history-tooltip-menu-and-account-actions",
+      "ok": true,
+      "durationMs": 685,
+      "details": {
+        "tooltipDoesNotCoverMenu": true,
+        "pointerEvents": "none",
+        "accountActionWidths": [
+          320,
+          480,
+          1440
+        ]
+      }
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "ok": true,
+      "durationMs": 1355,
+      "details": {
+        "logicalTasks": 128,
+        "maxMountedCards": 24,
+        "lastTaskReachable": true,
+        "inspectorMailbox": true,
+        "themes": [
+          "dark",
+          "light"
+        ],
+        "widths": [
+          320,
+          480,
+          1440
+        ],
+        "zoomReflowEmulation": {
+          "scale": 2,
+          "cssViewport": {
+            "width": 720,
+            "height": 500
+          },
+          "nativeBrowserZoom": false
+        }
+      }
+    }
+  ],
+  "layouts": [
+    {
+      "name": "chat-1366-dark",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-1366-light",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 403,
+          "right": 963,
+          "top": 20,
+          "bottom": 880,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 303,
+          "right": 1063,
+          "top": 20,
+          "bottom": 880,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 403,
+          "right": 963,
+          "top": 30.046875,
+          "bottom": 869.9375,
+          "height": 900
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "releases-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-390-dark",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-390-light",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 378,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 10,
+          "right": 380,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 378,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "releases-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tbody",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        }
+      ]
+    },
+    {
+      "name": "chat-320-dark",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-320-light",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 308,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 10,
+          "right": 310,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 308,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "",
+          "left": 237,
+          "right": 341
+        }
+      ]
+    },
+    {
+      "name": "releases-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 242,
+          "right": 349
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tbody",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 242,
+          "right": 349
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 439
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 242,
+          "right": 349
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 349,
+          "right": 439
+        }
+      ]
+    },
+    {
+      "name": "chat-480-dark",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "chat-480-light",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "picker-routing-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 468,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "wizard-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 10,
+          "right": 470,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "readiness-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [
+        {
+          "left": 12,
+          "right": 468,
+          "top": 20,
+          "bottom": 824,
+          "height": 844
+        }
+      ],
+      "offenders": []
+    },
+    {
+      "name": "catalog-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "agents-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "workspace-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "guide-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "servers-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "knowledge-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "releases-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "infrastructure-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "table",
+          "id": "",
+          "className": "data-table",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "thead",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 432,
+          "right": 613
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 613,
+          "right": 697
+        },
+        {
+          "element": "th",
+          "id": "",
+          "className": "",
+          "left": 697,
+          "right": 784
+        },
+        {
+          "element": "tbody",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "tr",
+          "id": "",
+          "className": "",
+          "left": 15,
+          "right": 784
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 432,
+          "right": 613
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 613,
+          "right": 697
+        },
+        {
+          "element": "td",
+          "id": "",
+          "className": "",
+          "left": 697,
+          "right": 784
+        }
+      ]
+    },
+    {
+      "name": "journey-1366",
+      "width": 1366,
+      "height": 900,
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "journey-390",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 390,
+          "right": 483
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 400,
+          "right": 417
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 401,
+          "right": 415
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 491,
+          "right": 588
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 501,
+          "right": 518
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 502,
+          "right": 516
+        }
+      ]
+    },
+    {
+      "name": "journey-320",
+      "width": 320,
+      "height": 844,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 281,
+          "right": 382
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 390,
+          "right": 483
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 400,
+          "right": 417
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 401,
+          "right": 415
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 491,
+          "right": 588
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 501,
+          "right": 518
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 502,
+          "right": 516
+        }
+      ]
+    },
+    {
+      "name": "journey-480",
+      "width": 480,
+      "height": 844,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": [
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 390,
+          "right": 483
+        },
+        {
+          "element": "button",
+          "id": "",
+          "className": "button small subtle",
+          "left": 491,
+          "right": 588
+        },
+        {
+          "element": "svg",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 501,
+          "right": 518
+        },
+        {
+          "element": "path",
+          "id": "",
+          "className": "[object SVGAnimatedString]",
+          "left": 502,
+          "right": 516
+        }
+      ]
+    },
+    {
+      "name": "rc6-account-actions-320",
+      "width": 320,
+      "height": 900,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-account-actions-480",
+      "width": 480,
+      "height": 900,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-account-actions-1440",
+      "width": 1440,
+      "height": 900,
+      "documentWidth": 1440,
+      "bodyWidth": 1440,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-team-dark-1440",
+      "width": 1440,
+      "height": 1000,
+      "documentWidth": 1440,
+      "bodyWidth": 1440,
+      "theme": "dark",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-team-light-1440",
+      "width": 1440,
+      "height": 1000,
+      "documentWidth": 1440,
+      "bodyWidth": 1440,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-team-320",
+      "width": 320,
+      "height": 900,
+      "documentWidth": 320,
+      "bodyWidth": 320,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-team-480",
+      "width": 480,
+      "height": 900,
+      "documentWidth": 480,
+      "bodyWidth": 480,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-team-zoom-200-reflow",
+      "width": 720,
+      "height": 500,
+      "documentWidth": 720,
+      "bodyWidth": 720,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    },
+    {
+      "name": "rc6-inspector-zoom-200-reflow",
+      "width": 720,
+      "height": 500,
+      "documentWidth": 720,
+      "bodyWidth": 720,
+      "theme": "light",
+      "motion": "off",
+      "dialogs": [],
+      "offenders": []
+    }
+  ],
+  "clientErrors": [],
+  "networkFailures": [],
+  "limitations": [
+    "320/480px are browser viewport checks, not a native VS Code host session.",
+    "OAuth completion, external providers, physical GPUs, production deployment and real collaboration accounts were not exercised.",
+    "Screenshots are synthetic fixture evidence; packaging lists selected captures.",
+    "Visual smoke checks do not certify accessibility conformance or every user workflow."
+  ]
+}

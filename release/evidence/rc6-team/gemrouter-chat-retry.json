@@ -1,0 +1,113 @@
+{
+  "at": "2026-11-29T20:13:20+0100",
+  "version": "1.0.0-rc.6",
+  "artifactDigest": "ac603b36d624ad29c152e009d413df55f1034a5dd00b5c5f92226d08f5d089fd",
+  "observations": [
+    {
+      "provider": "gemrouter-inference",
+      "model": "gemini-4-hydrogen",
+      "toolsRequested": false,
+      "http": 502,
+      "states": {},
+      "errorCode": "CONNECTION_TEST",
+      "verification": null,
+      "seconds": 9.957,
+      "beforeChecks": {
+        "reachability": {
+          "state": "verified",
+          "detail": "Risposta ricevuta dal servizio",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "identity": {
+          "state": "verified",
+          "detail": "Richiesta accettata per questo account",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "catalog": {
+          "state": "verified",
+          "detail": "Modello restituito dall\u2019ultima discovery",
+          "source": "discovery",
+          "observedAt": "2026-11-29T19:10:21.914Z"
+        },
+        "chat": {
+          "state": "failed",
+          "detail": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+          "source": "generation",
+          "observedAt": "2026-11-29T19:10:22.592Z"
+        },
+        "tools": {
+          "state": "failed",
+          "detail": "La richiesta di prova con tool \u00e8 stata rifiutata dal provider",
+          "source": "generation",
+          "observedAt": "2026-11-29T19:10:22.726Z"
+        },
+        "cancellation": {
+          "state": "unknown",
+          "detail": "Non ancora verificato"
+        },
+        "metrics": {
+          "state": "verified",
+          "detail": "Uso dichiarato dal provider",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "readOnly": {
+          "state": "declared",
+          "detail": "Strumenti applicati dal coordinator secondo il ruolo",
+          "source": "configuration"
+        }
+      },
+      "afterChecks": {
+        "reachability": {
+          "state": "verified",
+          "detail": "Risposta ricevuta dal servizio",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "identity": {
+          "state": "verified",
+          "detail": "Richiesta accettata per questo account",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "catalog": {
+          "state": "verified",
+          "detail": "Modello restituito dall\u2019ultima discovery",
+          "source": "discovery",
+          "observedAt": "2026-11-29T19:10:21.914Z"
+        },
+        "chat": {
+          "state": "failed",
+          "detail": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+          "source": "generation",
+          "observedAt": "2026-11-29T19:13:20.817Z"
+        },
+        "tools": {
+          "state": "failed",
+          "detail": "La richiesta di prova con tool \u00e8 stata rifiutata dal provider",
+          "source": "generation",
+          "observedAt": "2026-11-29T19:10:22.726Z"
+        },
+        "cancellation": {
+          "state": "unknown",
+          "detail": "Non ancora verificato"
+        },
+        "metrics": {
+          "state": "verified",
+          "detail": "Uso dichiarato dal provider",
+          "source": "generation",
+          "observedAt": "2026-11-29T16:35:20.408Z"
+        },
+        "readOnly": {
+          "state": "declared",
+          "detail": "Strumenti applicati dal coordinator secondo il ruolo",
+          "source": "configuration"
+        }
+      },
+      "accountStatus": "ready",
+      "accountHasAccessIssue": false
+    }
+  ]
+}

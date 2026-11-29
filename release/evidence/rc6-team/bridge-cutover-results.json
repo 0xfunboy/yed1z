@@ -1,0 +1,40 @@
+[
+  {
+    "unit": "yed1z-strix-admission.service",
+    "oldBridgeSha256": "48b8f84ddda5408fb8f2fb730ac2f3775071dd8cdea5c0ec60d662c805597b6c",
+    "bridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
+    "beforeGeneration": 4,
+    "afterGeneration": 5,
+    "preservedReceipts": 68,
+    "configByteIdentical": true,
+    "activeModelsPreserved": [
+      "qwen38-uncensored-gufo"
+    ],
+    "stateCounts": {
+      "cancelled": 1,
+      "completed": 67
+    },
+    "oldExecutorStopped": true,
+    "serviceInterruptionSeconds": 0.339,
+    "host": "local"
+  },
+  {
+    "unit": "yed1z-cuda-admission.service",
+    "oldBridgeSha256": "48b8f84ddda5408fb8f2fb730ac2f3775071dd8cdea5c0ec60d662c805597b6c",
+    "bridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
+    "beforeGeneration": 5,
+    "afterGeneration": 6,
+    "preservedReceipts": 45,
+    "configByteIdentical": true,
+    "activeModelsPreserved": [
+      "glm-5.3-flash"
+    ],
+    "stateCounts": {
+      "cancelled": 1,
+      "completed": 44
+    },
+    "oldExecutorStopped": true,
+    "serviceInterruptionSeconds": 0.31,
+    "host": "aireward-llm"
+  }
+]

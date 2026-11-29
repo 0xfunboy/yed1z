@@ -1,0 +1,44 @@
+{
+  "scope": "One successful live two-writer Qwen canary, 11 heterogeneous model calls, warm engine, same local gateway and shared GPU; nearest-rank percentiles, not a production SLO or comparison across models.",
+  "totalCallIncludingQueue": {
+    "n": 11,
+    "p50Ms": 7401.58,
+    "p95Ms": 41450.39,
+    "minMs": 2153.02,
+    "maxMs": 41450.39
+  },
+  "firstContentIncludingQueue": {
+    "n": 11,
+    "p50Ms": 5080.21,
+    "p95Ms": 24084.01,
+    "minMs": 1295.3,
+    "maxMs": 24084.01
+  },
+  "separateQueueAndLoading": "not returned for these inner harness HTTP calls; cannot subtract or infer",
+  "serviceOnly": "not isolated by this experiment",
+  "decodeAndPrefill": "not returned separately by this provider in these observations",
+  "toolExecution": "verified by filesystem evidence; no separate aggregate timing campaign",
+  "coldLoading": "not performed; engines remained resident",
+  "publicQueueCanary": [
+    {
+      "name": "first",
+      "startedMs": 38,
+      "httpStatus": 200,
+      "headersMs": 551,
+      "queueMs": 3,
+      "firstContentMs": 2080,
+      "done": true,
+      "finishedMs": 10965
+    },
+    {
+      "name": "second",
+      "startedMs": 580,
+      "httpStatus": 200,
+      "headersMs": 11294,
+      "queueMs": 10311,
+      "firstContentMs": 11953,
+      "done": true,
+      "finishedMs": 11954
+    }
+  ]
+}

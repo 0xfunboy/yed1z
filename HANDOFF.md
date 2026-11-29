@@ -1,25 +1,49 @@
-# yed1z Control Room 1.0.0-rc.6
+# yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-Monorepo, bundle standalone e VSIX sono inclusi in questa confezione. La base
-è la RC5 `main-b479a3c` fornita dal team. La RC6 ha superato i gate locali;
-non è stata distribuita sul cluster durante questa sessione.
+**Installata e collaudata il 29 novembre 2026** su [yed1z.ai](https://yed1z.ai/)
+e [Control Room](https://yed1z.ai/control). Il checkout resta `/home/funboy/Gateway`,
+ramo `main`, repository `0xfunboy/yed1z`. Il servizio usa un runtime immutabile
+separato dal checkout, con backup precedente conservato.
 
-- [Installazione, aggiornamento, canary e rollback](docs/HANDOFF-RC6.md)
-- [Matrice dei requisiti e limiti](docs/REQUISITI-RC6.md)
-- [Verifiche ripetibili e risultati](docs/VERIFICA-RC6.md)
-- [Alberatura e confini del codice](docs/ARCHITETTURA-RC6.md)
-- [Squadre, delega, budget e writer](docs/RC6-ORCHESTRATION.md)
-- [Provider, Antigravity e riparazione accessi](docs/RC6-PROVIDERS.md)
-- [Interfaccia e prove UX](docs/RC6-UX.md)
-- [Manifest, Git e contenuto della confezione](release/README.md)
+- [Link per provarla, installazione effettiva, prove e rollback](docs/ROLLOUT-RC6.md)
+- [Audit del team, correzioni e matrice P1–P9](docs/AUDIT-RC6-TEAM.md)
+- [Squadre configurabili, delega, mailbox, writer e integrazione](docs/RC6-ORCHESTRATION.md)
+- [Regole di accesso ai provider](docs/RC6-PROVIDERS.md)
+- [Indice completo della documentazione](docs/README.md)
+- [Manuale interattivo: 35 capitoli IT/EN](https://yed1z.ai/control#view=manual)
+- [Manifest della consegna](release/manifest.json) e [contenuto dell'archivio](release/README.md)
 
-**626 test superati, 0 fallimenti, 1 skip namespace dichiarato; 43/43 controlli
-Chromium; 227 controlli di upgrade/restore; 17/17 file della dashboard invariati.**
+**653/653 test**, build, smoke standalone e VSIX passati. Chromium **43/43**,
+scenari aggiuntivi UI **10/10**, workbench Microsoft VS Code **12/12**, browser
+pubblico **9/9**. Migrazione sintetica: **227 invarianti**. Copia del backup reale:
+apertura, aggiornamento, riavvio e restore verificati. Le categorie sono distinte.
 
-La certificazione sul vostro ambiente richiede i canary nell'handoff: account
-reali, namespace, nodi, runner, VSCode e ricette di produzione. La revisione
-riguarda la Control Room; la dashboard principale conserva byte e stile.
+Due writer Qwen reali hanno integrato il codice in un candidato comune, letto dal
+revisore e verificato da un oracle eseguibile. Una verticale separata ha provato
+deploy e rollback con digest su un target temporaneo. Due richieste pubbliche
+concorrenti hanno verificato la coda, senza falsa quarantena o perdita del posto.
+Qwen, GLM e alias GLM abliterato hanno risposto sull'API pubblica.
 
-Il [rollout RC5](docs/ROLLOUT-RC5.md) e gli [audit ricevuti](docs/AUDIT-PRODOTTO-RC5-LIVE.md)
-restano documentazione storica. Il vecchio handoff della radice è preservato in
-`release/history/rc5/HANDOFF.md`.
+Digest runtime finale:
+
+```text
+33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d
+```
+
+Il VSIX finale è `artifacts/yed1z-control-room-1.0.0-rc.6.vsix`, già installato
+nell'host SSH dell'utente. **Ricaricare le finestre VS Code aperte**. ID invariato:
+`funboy.haloforge`.
+
+GemRouter Hydrogen è a catalogo ma non qualificato per i tool e ha restituito
+sovraccarico nelle prove chat. I tre profili Antigravity funzionano come chat
+personali fissate; il pacchetto li esclude da missioni e rotazione. Codex
+principale funziona; un altro profilo necessita del login del titolare.
+
+128 è il limite dei **task logici**, non una misura di 128 inferenze simultanee.
+Writer paralleli SSH, dominio esclusivo di tutti gli ingressi GPU, ricette delle
+applicazioni reali, notifiche esterne e app mobile rimangono incrementi dichiarati
+nell'audit. Non sono presentati come completati dalle fixture.
+
+Le istruzioni e i risultati della confezione ricevuta rimangono in
+[HANDOFF-RC6](docs/HANDOFF-RC6.md), [VERIFICA-RC6](docs/VERIFICA-RC6.md) e
+`release/history/rc6-input/`. Le evidenze nuove sono in `release/evidence/rc6-team/`.

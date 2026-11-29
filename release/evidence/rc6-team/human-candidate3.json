@@ -1,0 +1,67 @@
+{
+  "version": "1.0.0-rc.6",
+  "fixture": true,
+  "externalInference": 0,
+  "checks": [
+    {
+      "name": "new writer usable defaults",
+      "tools": [
+        "list_files",
+        "read_file",
+        "search_files",
+        "query_typescript",
+        "write_file",
+        "apply_patch",
+        "run_command"
+      ]
+    },
+    {
+      "name": "team profile saved through real coordinator",
+      "version": 2,
+      "roles": 4,
+      "maxParallel": 16
+    },
+    {
+      "name": "autonomy inherits current team profile",
+      "limit": 16
+    },
+    {
+      "name": "mission grant editor",
+      "people": 2
+    },
+    {
+      "name": "task discussion renders durable message",
+      "messages": 1
+    },
+    {
+      "name": "narrow inspector",
+      "width": 480
+    },
+    {
+      "name": "narrow inspector",
+      "width": 320
+    },
+    {
+      "name": "one model, explicit personal profile and automatic API access",
+      "visibleModels": 1,
+      "accessOptions": 3,
+      "cancelPreservesSelection": true,
+      "personalSelection": "pinned",
+      "missionPersonalDisabled": true,
+      "apiSelection": "same-model",
+      "nativeExecution": false
+    },
+    {
+      "name": "custom reviewer pause uses real task-control with synthetic active record",
+      "roleId": "quality",
+      "status": "blocked"
+    },
+    {
+      "name": "legacy personal and archived or missing models explicitly repaired",
+      "removedByOperator": 3,
+      "remainingCompatibleModels": 1,
+      "transport": "real HTTP/SQLite"
+    }
+  ],
+  "clientErrors": []
+}

@@ -1,0 +1,28 @@
+{
+  "rawSha256": "012665f9585efccc25704c7028d8ebeba3a663ef04d92522319a4942170b1eb7",
+  "isolatedObservedProcesses": [
+    {
+      "pid": 3537373,
+      "observedAt": "2026-11-29T20:11:10+0100",
+      "mountNamespaceIsolated": true,
+      "networkNamespaceIsolated": true,
+      "credentialReadOnly": true,
+      "workspaceReadOnly": true,
+      "gatewayCheckoutVisible": false,
+      "runtimeIsIsolatedACPRelay": true
+    },
+    {
+      "pid": 3537374,
+      "observedAt": "2026-11-29T20:11:10+0100",
+      "mountNamespaceIsolated": true,
+      "networkNamespaceIsolated": true,
+      "credentialReadOnly": true,
+      "workspaceReadOnly": true,
+      "gatewayCheckoutVisible": false,
+      "runtimeIsIsolatedACPRelay": true
+    }
+  ],
+  "unclassifiedMatchingLauncherCount": 1,
+  "observerLimitation": "Original argv matcher also matched the outer Bubblewrap launcher; its host namespaces do not attest the child runtime. The original allIsolated aggregation is invalid. Only the two directly observed private namespace processes support this result. Future observer matches argv[0]=/runtime/node exactly.",
+  "scope": "One additional real pinned Antigravity chat. Read-only mount/network observation; process roles were not saved in the original capture. OS write-denial additionally exercised by credential-free fixture."
+}

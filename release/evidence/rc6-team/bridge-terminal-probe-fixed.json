@@ -1,0 +1,102 @@
+{
+  "fixture": true,
+  "results": [
+    {
+      "mode": "terminal-eof",
+      "completionOK": true,
+      "sawEarlyClose": false,
+      "upstreamEnded": true,
+      "jobs": [
+        {
+          "id": "6f8d1727-1353-4932-8703-e7ee1bda4266",
+          "status": "completed",
+          "httpStatus": 200,
+          "hasDigest": true
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 0,
+        "queuedRequests": 0,
+        "capacity": 1,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 0,
+            "quarantined": false
+          }
+        ]
+      }
+    },
+    {
+      "mode": "terminal-delayed-eof",
+      "completionOK": true,
+      "sawEarlyClose": true,
+      "upstreamEnded": false,
+      "jobs": [
+        {
+          "id": "e70e5afa-6894-445c-814a-4fa8f299ad8e",
+          "status": "completed",
+          "httpStatus": 200,
+          "hasDigest": true
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 0,
+        "queuedRequests": 0,
+        "capacity": 1,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 0,
+            "quarantined": false
+          }
+        ]
+      }
+    },
+    {
+      "mode": "disconnect-before-terminal",
+      "completionOK": false,
+      "error": "aborted",
+      "sawEarlyClose": true,
+      "upstreamEnded": false,
+      "jobs": [
+        {
+          "id": "4b38cd6e-8d59-468d-853c-97d2c897ecce",
+          "status": "uncertain",
+          "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.",
+          "hasDigest": false
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 1,
+        "queuedRequests": 0,
+        "capacity": 0,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          }
+        ]
+      }
+    }
+  ]
+}

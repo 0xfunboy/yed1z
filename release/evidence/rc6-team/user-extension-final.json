@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0-rc.6",
+  "checkedPackagedFiles": 25,
+  "runtimeAndAssetsBytesMatch": true,
+  "packageComparison": "all fields equal except VS Code installer __metadata",
+  "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d",
+  "backup": "/home/funboy/.local/share/yed1z-ops/backups/vscode-rc6-20261129",
+  "oldRc5Present": true,
+  "reloadExistingWindowRequired": true
+}

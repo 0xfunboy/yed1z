@@ -13,15 +13,21 @@ distinte dagli errori di autenticazione o dalle sospensioni del servizio. I
 profili Antigravity personali/ignoti restano fuori dalla squadra e dalla
 rotazione automatica: il login non concede una diversa modalità d'uso.
 
-**Installazione e collaudo:** [handoff RC6](docs/HANDOFF-RC6.md) ·
-[matrice requisiti](docs/REQUISITI-RC6.md) · [verifiche](docs/VERIFICA-RC6.md) ·
+**RC6 installata sul team il 29 novembre 2026.** L’audit live ha chiuso anche
+problemi di ricevute streaming, coda API/harness, ripresa dei writer e selezioni
+legacy. **653 test**, Chromium, VS Code reale, due writer Qwen e deploy/rollback
+canary verificati. Le prove e i limiti sono nel [rollout RC6](docs/ROLLOUT-RC6.md)
+e nell’[audit P1–P9 del team](docs/AUDIT-RC6-TEAM.md). Il [manuale](https://yed1z.ai/control#view=manual)
+contiene 35 capitoli in italiano e inglese, con schermate e collegamenti alle funzioni.
+
+**Installazione e collaudo:** [handoff corrente](HANDOFF.md) ·
 [squadre](docs/RC6-ORCHESTRATION.md) · [provider](docs/RC6-PROVIDERS.md) ·
-[UX](docs/RC6-UX.md). Le evidenze RC5 descrivono la precedente installazione;
-non attestano un rollout RC6 sul cluster.
+[UX](docs/RC6-UX.md) · [istruzioni originali del pacchetto](docs/HANDOFF-RC6.md).
+Le evidenze delle precedenti release mantengono date e condizioni originali.
 
 [Catalogo del team](https://yed1z.ai/control#view=models) · [Gemini 4 Hydrogen per account](https://yed1z.ai/control#view=models&q=hydrogen) · [Squadra del progetto](https://yed1z.ai/control#view=agents) · [Workspace e Git](https://yed1z.ai/control#view=workspace) · [Manuale illustrato](https://yed1z.ai/control#view=manual)
 
-Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anche le rotte personali e delegate. Apri la scheda di una rotta per distinguerne fonte, account e capacità. Per scegliere chi lavora sul codice entra nel progetto, apri **Agenti**, seleziona modello e account per **Sviluppatore** e premi **Assegna**. Il manuale ha percorsi dedicati per [collegare un account API](https://yed1z.ai/control#view=manual&topic=api-account), [autenticare una CLI](https://yed1z.ai/control#view=manual&topic=cli-account) e [sincronizzare un repository](https://yed1z.ai/control#view=manual&topic=git-sync).
+Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anche le rotte personali e delegate. Apri la scheda di una rotta per distinguerne fonte, account e capacità. Per scegliere chi lavora sul codice entra nel progetto, apri **Agenti → Modifica ruoli e limiti**, definisci gli incarichi e autorizza i modelli di ciascun ruolo. Le istanze degli agenti vengono create dal piano entro il budget della squadra. Il manuale ha percorsi dedicati per [collegare un account API](https://yed1z.ai/control#view=manual&topic=api-account), [autenticare una CLI](https://yed1z.ai/control#view=manual&topic=cli-account) e [sincronizzare un repository](https://yed1z.ai/control#view=manual&topic=git-sync).
 
 
 [Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM abliterato su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)

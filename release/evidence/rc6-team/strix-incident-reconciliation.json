@@ -1,0 +1,74 @@
+{
+  "at": "2026-11-29T19:05:32.037109+00:00",
+  "before": {
+    "job": {
+      "id": "7f464ee7-3353-42ce-88bd-f15ed072e067",
+      "generation": 4,
+      "holder": "7fb1e39a-f782-4fb4-b66c-ffbd00adda2d",
+      "kind": "inference",
+      "resources": [
+        "strix01-memory",
+        "strix02-memory"
+      ],
+      "requestDigest": "eef48357c094e1961c9e4fcd11d26cc28d3c8b2fc53bb350a2682690e779be4a",
+      "status": "uncertain",
+      "createdAt": "2026-11-29T19:00:16.672Z",
+      "updatedAt": "2026-11-29T19:00:24.888Z",
+      "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata."
+    },
+    "generation": 4
+  },
+  "reconciliation": {
+    "job": {
+      "id": "7f464ee7-3353-42ce-88bd-f15ed072e067",
+      "generation": 4,
+      "holder": "7fb1e39a-f782-4fb4-b66c-ffbd00adda2d",
+      "kind": "inference",
+      "resources": [
+        "strix01-memory",
+        "strix02-memory"
+      ],
+      "requestDigest": "eef48357c094e1961c9e4fcd11d26cc28d3c8b2fc53bb350a2682690e779be4a",
+      "status": "completed",
+      "createdAt": "2026-11-29T19:00:16.672Z",
+      "updatedAt": "2026-11-29T19:05:32.031Z",
+      "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.",
+      "reconciliation": {
+        "actor": "funboy / RC6 audited canary recovery",
+        "evidence": "Engine Gufo r13931 completed200 finish=stop at2026-11-29T19:00:24Z after8213.4ms; exact single admitted request interval matches job. Slot0 idle id_task=-1 and requests_processing=0,deferred=0 in repeated direct snapshots; no request can continue. Evidence /tmp/yed1z-rc6.wy3ml1gl/strix-incident-evidence.json SHA256 cdffa7679db42168bcff2e4bd8d1c085e9e4592d54e4f25f0806f47af02a273f. No replay, restart or journal removal.",
+        "executorStopped": true,
+        "at": "2026-11-29T19:05:32.031Z"
+      }
+    }
+  },
+  "health": {
+    "ok": true,
+    "kind": "openai",
+    "scope": "registered-ingress",
+    "protocol": "yed1z-node/1",
+    "admissionRevision": 68,
+    "generation": 4,
+    "durable": true,
+    "activeRequests": 0,
+    "uncertainRequests": 0,
+    "queuedRequests": 0,
+    "capacity": 1,
+    "resources": [
+      {
+        "id": "strix01-memory",
+        "capacity": 1,
+        "active": 0,
+        "quarantined": false
+      },
+      {
+        "id": "strix02-memory",
+        "capacity": 1,
+        "active": 0,
+        "quarantined": false
+      }
+    ]
+  },
+  "evidenceSha256": "cdffa7679db42168bcff2e4bd8d1c085e9e4592d54e4f25f0806f47af02a273f",
+  "serviceRestarted": false,
+  "replay": false
+}

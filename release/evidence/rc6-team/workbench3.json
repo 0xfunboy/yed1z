@@ -1,0 +1,74 @@
+{
+  "surface": "Official Microsoft VS Code Server web workbench with installed VSIX, ephemeral profile and synthetic loopback coordinator",
+  "scenarios": [
+    "Extension-host activation and application frame",
+    "Workspace Trust selected for the disposable QA folder",
+    "Configure fixture gateway with VS Code native endpoint prompt and SecretStorage",
+    "Global member owner located and invited an operator by name; second identity gained read access immediately with no ability to change the project team",
+    "Bulk invitation via VS Code grants all displayed developers and excludes the viewer",
+    "Shared handoff published from real installed extension; Cooper reads the public title and handoff, preserving private chat title and original text",
+    "Authenticated note RPC and live refresh present both users’ contributions in the same project Journey",
+    "From Cooper’s published handoff, Continue in my chat created an owner-scoped continuation on the same project, without copying Cooper’s raw transcript",
+    "Explicitly confirmed revocation immediately removes Cooper’s Journey access, while the second authorized member and independent workspace retain their access boundaries",
+    "Creating a new project from the editor included a selected developer from the first save; Cooper’s workspace showed only its authorized project, excluding the previous and neighboring project",
+    "RC6 it: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns",
+    "RC6 en: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns"
+  ],
+  "startedAt": "2026-11-29T19:20:53.664Z",
+  "browser": "158.0.8127.0",
+  "extension": {
+    "active": true,
+    "version": "1.0.0-rc.6",
+    "editorVersion": "1.146.0",
+    "remoteType": "127.0.0.1:46375",
+    "registeredCommands": [
+      "haloforge.open",
+      "yed1z.configure",
+      "haloforge.addSelection",
+      "yed1z.openPortal"
+    ],
+    "openCommandCompleted": true
+  },
+  "trustState": "You trust this folder",
+  "observedPanelWidth": 290,
+  "rosterLayout": {
+    "client": 264,
+    "scroll": 264,
+    "viewport": 290,
+    "left": 12,
+    "right": 278
+  },
+  "journeyLayout": {
+    "client": 222,
+    "scroll": 222,
+    "viewport": 290,
+    "left": 34,
+    "right": 256
+  },
+  "manual_it": {
+    "topics": 35,
+    "png": [
+      "team-profile",
+      "mission-access",
+      "task-discussion"
+    ],
+    "panelWidth": 290
+  },
+  "manual_en": {
+    "topics": 35,
+    "png": [
+      "team-profile",
+      "mission-access",
+      "task-discussion"
+    ],
+    "panelWidth": 290
+  },
+  "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d",
+  "ok": true,
+  "runtimeArtifact": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+  "coordinatorSha256": "66218197554c3a794f00d1252aced03230f3564d622687de754d8ddc0e16082b",
+  "screenshots": {
+    "editor-journey.png": "92b4fd8c193e7d1de6763fc0d40571905832f601a67d4578f88b78f12b0258c1",
+    "editor-roster.png": "0d0fde5769264cf77a5a8bce6b1ba91b75897bdffe7dae03098e3a081b026910"
+  }
+}

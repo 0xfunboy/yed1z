@@ -1,0 +1,79 @@
+{
+  "runtime": {
+    "ok": true,
+    "status": "healthy",
+    "version": "1.0.0-rc.6",
+    "active_model": "Qwen \u00b7 Dual Strix",
+    "artifactDigest": "c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34"
+  },
+  "observedAt": "2026-11-29T20:11:17+0100",
+  "projectConfigurationUnchanged": true,
+  "accounts": [
+    {
+      "profile": "Principale",
+      "permissions": {
+        "interactive": true,
+        "orchestrate": false,
+        "delegate": false,
+        "rotate": false
+      },
+      "accessIssue": false
+    },
+    {
+      "profile": "Account 2",
+      "permissions": {
+        "interactive": true,
+        "orchestrate": false,
+        "delegate": false,
+        "rotate": false
+      },
+      "accessIssue": false
+    },
+    {
+      "profile": "Account 3",
+      "permissions": {
+        "interactive": true,
+        "orchestrate": false,
+        "delegate": false,
+        "rotate": false
+      },
+      "accessIssue": false
+    }
+  ],
+  "cases": [
+    {
+      "mode": "chat",
+      "projectId": "prj_765e630681a841f4b538f22b5084ecd2",
+      "startHttp": 202,
+      "runId": "run_f41be02754d04c78a29000fcbe3e326c",
+      "status": "succeeded",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "modelCalls": 1,
+      "tasks": 1,
+      "orchestrationPolicyDenied": false,
+      "attemptAccounts": [],
+      "temporaryChatRemoved": true
+    },
+    {
+      "mode": "mission",
+      "projectId": "prj_765e630681a841f4b538f22b5084ecd2",
+      "startHttp": 202,
+      "runId": "run_1dae0b1940424aa18d221dc402885d54",
+      "status": "failed",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "modelCalls": 0,
+      "tasks": 1,
+      "orchestrationPolicyDenied": true,
+      "attemptAccounts": [],
+      "temporaryChatRemoved": true
+    }
+  ]
+}

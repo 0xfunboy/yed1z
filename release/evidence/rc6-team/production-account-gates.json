@@ -1,0 +1,198 @@
+{
+  "projectConfigurationUnchanged": true,
+  "runtime": {
+    "ok": true,
+    "status": "healthy",
+    "version": "1.0.0-rc.6",
+    "active_model": "Qwen \u00b7 Dual Strix",
+    "artifactDigest": "c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34"
+  },
+  "observedAt": "2026-11-29T20:10:27+0100",
+  "accounts": [
+    {
+      "provider": "antigravity",
+      "profile": "Account 3",
+      "before": "ready",
+      "policy": {
+        "version": 1,
+        "authKind": "unknown",
+        "source": "migration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": false,
+          "delegate": false,
+          "rotate": false
+        },
+        "reason": "Profilo Antigravity personale con account fisso: solo uso interattivo del titolare. Deleghe, orchestrazione e rotazione non abilitate; il piano del provider non \u00e8 attestato dal login."
+      },
+      "accountId": "acc_bf5d345762164b14bff9c6710d3a24ae",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 0,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_35ecc5e70d484e60bbf0c27a559b6780",
+      "state": "succeeded",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "routeId": "mdl_32cf293efcfd4ca39679ba441b0ba913",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 6.05,
+      "taskAccounts": [],
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "antigravity",
+      "profile": "Principale",
+      "before": "ready",
+      "policy": {
+        "version": 1,
+        "authKind": "unknown",
+        "source": "migration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": false,
+          "delegate": false,
+          "rotate": false
+        },
+        "reason": "Profilo Antigravity personale con account fisso: solo uso interattivo del titolare. Deleghe, orchestrazione e rotazione non abilitate; il piano del provider non \u00e8 attestato dal login."
+      },
+      "accountId": "acc_56cd0b3d389e4b57b10481fb33cd1c5e",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 1,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_c4dfcc9b2bbe4e9d9f552fff9c7d78f5",
+      "state": "succeeded",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "routeId": "mdl_00d2a786aa404b24b6cc33f3bc15b446",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 5.05,
+      "taskAccounts": [],
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "antigravity",
+      "profile": "Account 2",
+      "before": "ready",
+      "policy": {
+        "version": 1,
+        "authKind": "unknown",
+        "source": "migration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": false,
+          "delegate": false,
+          "rotate": false
+        },
+        "reason": "Profilo Antigravity personale con account fisso: solo uso interattivo del titolare. Deleghe, orchestrazione e rotazione non abilitate; il piano del provider non \u00e8 attestato dal login."
+      },
+      "accountId": "acc_04def7605f7b4cb486827e4facb1f48e",
+      "catalogHttp": 200,
+      "models": 5,
+      "warnings": 0,
+      "hydrogenInCatalog": true,
+      "model": "gemini-4-hydrogen",
+      "run": "run_4d7001ec09cf499c8a8819986b510504",
+      "state": "succeeded",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "routeId": "mdl_3767fac35efe42efa42d4f80bd5c23a0",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 6.04,
+      "taskAccounts": [],
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "gemrouter-inference",
+      "profile": "Principale",
+      "before": "ready",
+      "policy": {
+        "version": 1,
+        "authKind": "api",
+        "source": "configuration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": true,
+          "delegate": true,
+          "rotate": true
+        },
+        "reason": "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
+      },
+      "accountId": "acc_de67959f725b4603a5437a2d32f95527",
+      "catalogHttp": 200,
+      "models": 4,
+      "warnings": 0,
+      "hydrogenInCatalog": true
+    },
+    {
+      "provider": "codex",
+      "profile": "Principale",
+      "before": "ready",
+      "policy": {
+        "version": 1,
+        "authKind": "unknown",
+        "source": "configuration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": true,
+          "delegate": true,
+          "rotate": true
+        },
+        "reason": "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato."
+      },
+      "accountId": "acc_733b0f15bc6e46868f3c5c1794c8dc0e",
+      "catalogHttp": 200,
+      "models": 4,
+      "warnings": 0,
+      "hydrogenInCatalog": false,
+      "model": "gpt-5.6-sol",
+      "run": "run_9e6c581aceef45c5a6e47b2afdd8ff73",
+      "state": "succeeded",
+      "permissions": {
+        "write": false,
+        "commands": false,
+        "deploy": false
+      },
+      "routeId": "mdl_ccbacbb00052433c8143cd63a10d0de0",
+      "expectedWord": "ROSSO",
+      "expectedFound": true,
+      "seconds": 4.03,
+      "taskAccounts": [],
+      "temporaryChatRemoved": true
+    },
+    {
+      "provider": "codex",
+      "profile": "Codex SN",
+      "before": "unknown",
+      "policy": {
+        "version": 1,
+        "authKind": "unknown",
+        "source": "configuration",
+        "permissions": {
+          "interactive": true,
+          "orchestrate": true,
+          "delegate": true,
+          "rotate": true
+        },
+        "reason": "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato."
+      },
+      "accountId": "acc_4b0bdf8fe0d844d6b05cde0d6470fcd8",
+      "catalog": "profile has no previously authenticated identity; interactive sign-in pending"
+    }
+  ]
+}

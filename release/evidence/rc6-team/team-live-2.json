@@ -1,0 +1,482 @@
+{
+  "startedAt": "2026-11-29T19:09:08.640Z",
+  "finishedAt": "2026-11-29T19:10:40.789Z",
+  "ok": true,
+  "model": "qwen38-uncensored-gufo",
+  "node": "v24.18.0",
+  "scope": "Real configured gateway inference; disposable coordinator, 2 operator identities and viewer, local isolated Git writer worktrees. No production-state changes or application deployment. In-flight HTTP overlap does not prove GPU kernel parallelism.",
+  "sources": [
+    {
+      "file": "src/orchestrator.ts",
+      "sha256": "d429edf92ace7a6859fe9295480a5226d840bc6151f90f5880e6de187a74d594"
+    },
+    {
+      "file": "src/orchestration/agent-execution.ts",
+      "sha256": "4b5ceb3d772e16756e69b6ee205b3b06de7bded029feda0d3bdfc4d104575907"
+    },
+    {
+      "file": "src/orchestration/task-dispatch.ts",
+      "sha256": "7f988ea9e4a0d0bfbf0838a3b2c19c7e478a65c986adc24d79efdd2733590c26"
+    },
+    {
+      "file": "src/orchestration/team-runtime.ts",
+      "sha256": "f7a4216ebc05baa68c7d67d8e29885c8a06e140d88b0343e3a16cea7160e9f54"
+    },
+    {
+      "file": "src/run-access.ts",
+      "sha256": "bd1e20c9175f98fd04a4149bc8c5dcad6f783edc811ae307013eee591674eca4"
+    }
+  ],
+  "peakWorkerTasks": 2,
+  "peakWriterRequests": 2,
+  "intervals": [
+    {
+      "role": "primary",
+      "startMs": 91,
+      "ok": true,
+      "tools": [],
+      "textSha256": "62514561dbdd4e029d6f94e01fe8d47b70a891af10f9c36167fb49da11590088",
+      "metrics": {
+        "totalMs": 11001.744401,
+        "ttftMs": 5080.2057939999995,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2172,
+        "contextRemaining": 61828
+      },
+      "endMs": 11093
+    },
+    {
+      "role": "coder",
+      "startMs": 11162,
+      "ok": true,
+      "tools": [
+        "list_files",
+        "read_task_messages"
+      ],
+      "textSha256": "6a3cf5192354f71615ac51034b3e97c20eda99643fcaf5bbe6d41ad59bd12167",
+      "metrics": {
+        "totalMs": 2153.018738999999,
+        "ttftMs": 1295.297584,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1826,
+        "contextRemaining": 62174
+      },
+      "endMs": 13315
+    },
+    {
+      "role": "coder",
+      "startMs": 11170,
+      "ok": true,
+      "tools": [
+        "write_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 7401.577942000002,
+        "ttftMs": 6358.534238000002,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1916,
+        "contextRemaining": 62084
+      },
+      "endMs": 18572
+    },
+    {
+      "role": "coder",
+      "startMs": 13328,
+      "ok": true,
+      "tools": [
+        "write_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 7598.838016,
+        "ttftMs": 6517.392512,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2288,
+        "contextRemaining": 61712
+      },
+      "endMs": 20927
+    },
+    {
+      "role": "coder",
+      "startMs": 18583,
+      "ok": true,
+      "tools": [
+        "read_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 4164.669263,
+        "ttftMs": 3677.3436089999996,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2000,
+        "contextRemaining": 62000
+      },
+      "endMs": 22748
+    },
+    {
+      "role": "coder",
+      "startMs": 20937,
+      "ok": true,
+      "tools": [
+        "read_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 4523.084160000002,
+        "ttftMs": 3700.564075000002,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2449,
+        "contextRemaining": 61551
+      },
+      "endMs": 25460
+    },
+    {
+      "role": "coder",
+      "startMs": 22755,
+      "ok": true,
+      "tools": [
+        "list_files"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 5534.198617000002,
+        "ttftMs": 4759.171556000001,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2175,
+        "contextRemaining": 61825
+      },
+      "endMs": 28289
+    },
+    {
+      "role": "coder",
+      "startMs": 25467,
+      "ok": true,
+      "tools": [],
+      "textSha256": "33db423ea316c8cb7d1fa43150ac82b479a032537fb1ac8f4f5ec02b51291a36",
+      "metrics": {
+        "totalMs": 12510.951168,
+        "ttftMs": 6007.970356999998,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2951,
+        "contextRemaining": 61049
+      },
+      "endMs": 37978
+    },
+    {
+      "role": "coder",
+      "startMs": 28296,
+      "ok": true,
+      "tools": [],
+      "textSha256": "46f7dec5520cf4c3918ad25de70bca6c2b5a84856025f81a1b19f6fff7b08e94",
+      "metrics": {
+        "totalMs": 17650.582709,
+        "ttftMs": 11772.679925,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2500,
+        "contextRemaining": 61500
+      },
+      "endMs": 45946
+    },
+    {
+      "role": "reviewer",
+      "startMs": 46123,
+      "ok": true,
+      "tools": [
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "textSha256": "545c38b0922de19734fbffde62792c37c2aef6a3216cfa472449173165220f7d",
+      "metrics": {
+        "totalMs": 4299.524415,
+        "ttftMs": 2590.8039960000024,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2583,
+        "contextRemaining": 61417
+      },
+      "endMs": 50423
+    },
+    {
+      "role": "reviewer",
+      "startMs": 50431,
+      "ok": true,
+      "tools": [],
+      "textSha256": "6655ce471589681546ac8685593458e4e70f42e16ccfa021599e6ff63b1976ea",
+      "metrics": {
+        "totalMs": 41450.386968000006,
+        "ttftMs": 24084.007876999996,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 4468,
+        "contextRemaining": 59532
+      },
+      "endMs": 91881
+    }
+  ],
+  "proofs": [
+    {
+      "step": "custom team configured",
+      "at": "2026-11-29T19:09:08.685Z",
+      "data": {
+        "profileVersion": 1,
+        "roles": [
+          {
+            "id": "frontend",
+            "name": "Frontend developer",
+            "authority": "write"
+          },
+          {
+            "id": "backend",
+            "name": "Backend developer",
+            "authority": "write"
+          }
+        ],
+        "limits": {
+          "maxTasks": 2,
+          "maxParallel": 2,
+          "maxWriterParallel": 2,
+          "maxDelegationDepth": 3,
+          "maxModelCalls": 16,
+          "maxOutputTokens": 24000,
+          "maxDurationMs": 600000,
+          "planRepairAttempts": 1
+        },
+        "viewerProfileWrite": 403
+      }
+    },
+    {
+      "step": "co-control granted",
+      "at": "2026-11-29T19:09:08.703Z",
+      "data": {
+        "runId": "run_f8c9fb6a4e1f4a208294890a3ba72336",
+        "grantRevision": 1,
+        "operatorView": true,
+        "viewerView": true,
+        "viewerSteer": 403
+      }
+    },
+    {
+      "step": "steering and revocation",
+      "at": "2026-11-29T19:09:19.947Z",
+      "data": {
+        "messageId": "mail_c3486eb27c5839acac9449858660b4c9",
+        "attributedToCollaborator": true,
+        "revokedSteer": 403,
+        "viewerMessage": 403,
+        "revokedOperatorView": 404,
+        "revokedViewerView": 404,
+        "grantRevision": 3
+      }
+    },
+    {
+      "step": "mission outcome",
+      "at": "2026-11-29T19:10:40.785Z",
+      "data": {
+        "runId": "run_f8c9fb6a4e1f4a208294890a3ba72336",
+        "status": "succeeded",
+        "phase": "Consegnato nel workspace · non distribuito",
+        "writerCount": 2,
+        "peakWorkerTasks": 2,
+        "peakWriterRequests": 2,
+        "tasks": [
+          {
+            "id": "task_d7e8efc82d79460fb7e0605f67ec0487",
+            "role": "primary",
+            "status": "succeeded",
+            "attempts": 1
+          },
+          {
+            "id": "task_a2fe562e3bdf478e8f5504d37a817803",
+            "role": "coder",
+            "roleId": "frontend",
+            "status": "succeeded",
+            "attempts": 1,
+            "base": "7958227ed1382feb6565f53689473f8c6db60527",
+            "candidate": "d9f7d25ab4f44414e9597d5ee6ac5f9cd530ea28",
+            "integrated": "12f53ff9780074053710aa5912bfd22e5b53e03c"
+          },
+          {
+            "id": "task_f969da4e827c45819ae8e439211d78cf",
+            "role": "coder",
+            "roleId": "backend",
+            "status": "succeeded",
+            "attempts": 1,
+            "base": "7958227ed1382feb6565f53689473f8c6db60527",
+            "candidate": "85a1473fb57f1ff18dd4beff540893dc49ba3156",
+            "integrated": "4d29732375cdf69d65aad1c0fad02344dd7d20b5"
+          },
+          {
+            "id": "task_9fbd24f9394645e7895db2dc37eed127",
+            "role": "reviewer",
+            "status": "succeeded",
+            "attempts": 1
+          },
+          {
+            "id": "task_2ce014fa05314c219b1a53045968734e",
+            "role": "tester",
+            "status": "succeeded",
+            "attempts": 1
+          }
+        ],
+        "budget": {
+          "maxModelCalls": 16,
+          "maxOutputTokens": 24000,
+          "callsUsed": 11,
+          "outputTokensUsed": 3249
+        },
+        "reservations": {},
+        "integration": [
+          {
+            "taskId": "task_a2fe562e3bdf478e8f5504d37a817803",
+            "baseCommit": "7958227ed1382feb6565f53689473f8c6db60527",
+            "candidateCommit": "d9f7d25ab4f44414e9597d5ee6ac5f9cd530ea28",
+            "previousCommit": "7958227ed1382feb6565f53689473f8c6db60527",
+            "state": "integrated",
+            "detail": "Integrato d9f7d25ab4f44414e9597d5ee6ac5f9cd530ea28 in 12f53ff9780074053710aa5912bfd22e5b53e03c; revisione e test comuni ancora necessari.",
+            "createdAt": "2026-11-29T19:09:54.634Z",
+            "integratedCommit": "12f53ff9780074053710aa5912bfd22e5b53e03c"
+          },
+          {
+            "taskId": "task_f969da4e827c45819ae8e439211d78cf",
+            "baseCommit": "7958227ed1382feb6565f53689473f8c6db60527",
+            "candidateCommit": "85a1473fb57f1ff18dd4beff540893dc49ba3156",
+            "previousCommit": "12f53ff9780074053710aa5912bfd22e5b53e03c",
+            "state": "integrated",
+            "detail": "Integrato 85a1473fb57f1ff18dd4beff540893dc49ba3156 in 4d29732375cdf69d65aad1c0fad02344dd7d20b5; revisione e test comuni ancora necessari.",
+            "createdAt": "2026-11-29T19:09:54.684Z",
+            "integratedCommit": "4d29732375cdf69d65aad1c0fad02344dd7d20b5"
+          }
+        ],
+        "verificationPassed": true,
+        "bill": {
+          "digest": "77fd83c9bbd8c50d068964453c5d3f9bd3f4353f8e312d0ce4caf991708b90ca",
+          "base": "7958227ed1382feb6565f53689473f8c6db60527",
+          "candidate": "fd47fbb6abcc8e6c6dbb14b195e70fbd6866da53",
+          "artifact": "80b748986c86a2a341936e0f6083f40f16142977f9c21149a5312351eab9c3b1",
+          "reviewReadIds": [
+            "ev_b45c99dbdce948aebb21e29a8ea047ae",
+            "ev_6f065c86cd8d4a619e534b2bd732acc8"
+          ],
+          "integrationTests": [
+            {
+              "recipeId": "combined-oracle",
+              "evidenceId": "ev_26e626788a9749cbba5c626495c73fa9"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "verified common bytes",
+      "at": "2026-11-29T19:10:40.787Z",
+      "data": {
+        "files": [
+          {
+            "file": "frontend.json",
+            "bytes": 38,
+            "sha256": "b7ba37b88961a44fa1e7229114d4f557e267ef6102a99fbd1176989d83b73de9"
+          },
+          {
+            "file": "backend.json",
+            "bytes": 37,
+            "sha256": "bd53365e9a1f7297d79d4e134ec09956a3b04697ec7087d2d4d0be84ebdd0b95"
+          }
+        ],
+        "actualReviewReads": [
+          {
+            "id": "ev_b45c99dbdce948aebb21e29a8ea047ae",
+            "taskId": "task_9fbd24f9394645e7895db2dc37eed127",
+            "title": "read_file"
+          },
+          {
+            "id": "ev_6f065c86cd8d4a619e534b2bd732acc8",
+            "taskId": "task_9fbd24f9394645e7895db2dc37eed127",
+            "title": "read_file"
+          }
+        ],
+        "mailboxAcknowledged": true,
+        "independentWorktrees": true,
+        "noWriterReplay": true,
+        "noDeploymentConfigured": true,
+        "coordinatorOwnerUnchanged": true
+      }
+    }
+  ]
+}

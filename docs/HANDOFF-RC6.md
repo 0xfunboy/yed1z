@@ -1,5 +1,7 @@
 # Handoff RC6 · installazione, test del team e rollout
 
+> Documento della confezione RC6 originale. Per l’installazione del team, le correzioni successive e le prove realmente eseguite il 29 novembre consulta [Rollout RC6](ROLLOUT-RC6.md) e [Audit del team](AUDIT-RC6-TEAM.md). Le affermazioni qui sotto mantengono il perimetro storico della confezione.
+
 ## Consegna e base
 
 Versione `1.0.0-rc.6`, costruita dai sorgenti RC5 `main-b479a3c` allegati e dai

@@ -1,49 +1,46 @@
-# Confezione Control Room 1.0.0-rc.6
+# Confezione RC6 qualificata sul team
 
-Questa release parte dall'archivio RC5 `main-b479a3c` fornito dal team. Il
-[manifest](manifest.json) identifica la nuova revisione locale, il digest dei
-bundle e le verifiche. Non attribuisce i collaudi live RC5 alla RC6.
-
-Lo ZIP contiene sorgenti, bundle standalone, VSIX, documentazione, evidenze,
-patch e storia Git locale clonabile. Non contiene `node_modules`, database
-operativi, profili di login o credenziali. La dashboard hardware principale
-è confrontata byte per byte con la base ricevuta.
+La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
+la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
+Il [registro operativo](../docs/ROLLOUT-RC6.md) identifica il runtime pubblico,
+il VSIX, i bridge, i backup e i limiti delle prove.
 
 | Percorso | Contenuto |
 |---|---|
-| `release/manifest.json` | Versione, commit locale, base ricevuta, runtime, VSIX e gate. |
-| `release/SHA256SUMS` | Hash di tutti i file confezionati, esclusa la lista stessa. |
-| `dist/build.json` | Identità degli entrypoint e degli asset distribuiti. |
-| `dist/` | Coordinator, CLI, runner, bridge e client Web pronti all'avvio. |
-| `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione, con ID invariato `funboy.haloforge`. |
-| `release/source.bundle` | Import locale della RC5 fornita e commit RC6; non è la storia remota completa. |
-| `release/changes-from-rc5.patch` | Differenza applicabile alla base ricevuta, inclusi i bundle aggiornati. |
-| `release/evidence/rc6/` | Gate finali, migrazione, browser, prestazioni fixture e screenshot selezionati. |
-| `release/history/rc5/` | Manifest, checksum, README e bundle originali RC5, conservati prima dell'aggiornamento. |
-| `release/evidence/rc5/`, `qa/`, `docs/evidence/` | Prove storiche ricevute, con attribuzione e data originali. |
-| `release/history/rc4/`, patch precedenti | Provenienza storica già inclusa nell'archivio del team. |
+| `release/manifest.json` | Versione, revisione qualificata di codice/bundle, runtime, VSIX, provenienza e risultati. |
+| `release/checkout.json` nello ZIP | Commit effettivamente esportato con i successivi documenti e prove. |
+| `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |
+| `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
+| `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
+| `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `a28e21d`; include tutte le correzioni applicative. |
+| `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
+| `release/evidence/rc6-team/` | Prove fixture, live, browser, editor, migrazione e rollout di questa sessione. |
+| `release/evidence/rc6/` | Prove originali ricevute, con attribuzione conservata. |
+| `release/history/rc6-input/` | Manifest, checksum, handoff, bundle e patch della confezione RC6 ricevuta. |
+| `release/history/rc5/`, altre directory storiche | Provenienza delle consegne precedenti. |
 
-## Verifica e integrazione
+Il commit qualificato identifica i byte del programma. I successivi commit di
+documentazione ed evidenze non cambiano quel digest; `checkout.json` distingue
+la revisione dell'esportazione da quella del programma. Il bundle Git si ferma
+intenzionalmente al commit qualificato: lo ZIP contiene anche i resoconti
+successivi. Dal repository remoto si trova l'intera storia aggiornata su `main`.
 
 ```bash
 sha256sum -c release/SHA256SUMS
-git clone release/source.bundle /percorso/nuovo-checkout-rc6
+git bundle verify release/source.bundle
+npm ci --ignore-scripts --no-audit --no-fund
+npm run check
+npm run smoke
+npm run package:vsix
 ```
 
-Il bundle è autonomo; il suo commit iniziale importa l'archivio ricevuto e non
-pretende di ricostruire la storia privata del team. Le evidenze ignorate da Git
-e i VSIX sono nello ZIP: una clone del bundle da sola non li contiene.
+Lo ZIP non contiene `node_modules`, database operativi, chiavi, profili OAuth,
+backup privati o le root private dei canary. Gli screenshot inclusi nel manuale
+usano dati sintetici. Gli endpoint pubblici sono verificati rispetto ai file di
+questa consegna; il confronto della dashboard conserva i 17 file della RC5.
 
-Per integrare nel repository del team, esaminare la patch oppure importare e
-selezionare i commit successivi alla base locale. Non unire implicitamente le
-due radici Git. Conservare prima le modifiche locali e verificare eventuali
-avanzamenti del ramo remoto rispetto a `b479a3c`.
-
-`GET /health` e l'header `X-Yed1z-Artifact` devono corrispondere al manifest
-quando il team avvia questa release. Non è stato effettuato un deployment
-sulla vostra infrastruttura durante la confezione RC6. Il candidato ha superato
-i gate locali indicati nel [rapporto](../docs/VERIFICA-RC6.md); la promozione in
-produzione richiede i canary dell'[handoff](../docs/HANDOFF-RC6.md).
-
-Gli screenshot rappresentano dati sintetici: documentano la UI e non mostrano
-inferenze reali o attività effettuate sul cluster.
+I test live non attestano tutte le combinazioni possibili di modelli e account.
+Hydrogen GemRouter, il secondo login Codex e gli incrementi SSH/mobile/residenza
+mantengono i limiti dichiarati nell'handoff. I fallimenti iniziali e le relative
+correzioni restano nelle evidenze, separati dalle prove finali riuscite.

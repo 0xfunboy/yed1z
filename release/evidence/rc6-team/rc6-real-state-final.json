@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-29T20:21:32+0100",
+  "scope": "Existing offline team backup, separate network+PID+mount namespaces; no live writes or inference.",
+  "stages": [
+    {
+      "version": "1.0.0-rc.5",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 3,
+        "run": 35,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 3,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "open-rc5-baseline",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 3,
+        "run": 35,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 3,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "open-rc6",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 3,
+        "run": 35,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 3,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "restart-rc6",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.5",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 3,
+        "run": 35,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 3,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "restore-offline-rc5",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    }
+  ],
+  "privateFilesCompared": 6414,
+  "runtimeDigests": {
+    "rc5": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+    "rc6": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d"
+  },
+  "accountComparison": "All account fields preserved except additive accessPolicy migration; native profile files and master key compared separately."
+}

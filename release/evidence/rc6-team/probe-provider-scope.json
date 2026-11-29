@@ -1,0 +1,21 @@
+{
+  "kind": "read-only source audit, disposable HTTP and SQLite",
+  "expected": "Request-scoped403 cannot invalidate entire provider identity",
+  "upstreamCalls": 2,
+  "results": [
+    {
+      "status": 200,
+      "content": "OK"
+    },
+    {
+      "status": 502,
+      "code": "PROVIDER_AUTH_REQUIRED"
+    },
+    {
+      "status": 502,
+      "code": "PROVIDER_AUTH_REQUIRED"
+    }
+  ],
+  "finalIssue": "authentication",
+  "finalStatus": "error"
+}

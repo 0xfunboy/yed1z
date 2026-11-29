@@ -1,0 +1,102 @@
+{
+  "fixture": true,
+  "results": [
+    {
+      "mode": "terminal-eof",
+      "completionOK": true,
+      "sawEarlyClose": false,
+      "upstreamEnded": true,
+      "jobs": [
+        {
+          "id": "864b4299-87ea-4bba-b178-d46d1b6a2d67",
+          "status": "completed",
+          "httpStatus": 200,
+          "hasDigest": true
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 0,
+        "queuedRequests": 0,
+        "capacity": 1,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 0,
+            "quarantined": false
+          }
+        ]
+      }
+    },
+    {
+      "mode": "terminal-delayed-eof",
+      "completionOK": true,
+      "sawEarlyClose": true,
+      "upstreamEnded": false,
+      "jobs": [
+        {
+          "id": "9f1a18bb-4460-432f-ad32-2f6e1c6b2abd",
+          "status": "uncertain",
+          "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.",
+          "hasDigest": false
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 1,
+        "queuedRequests": 0,
+        "capacity": 0,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          }
+        ]
+      }
+    },
+    {
+      "mode": "disconnect-before-terminal",
+      "completionOK": false,
+      "error": "aborted",
+      "sawEarlyClose": true,
+      "upstreamEnded": false,
+      "jobs": [
+        {
+          "id": "cc2fcdfe-5ea1-42d6-b019-95b17c457c09",
+          "status": "uncertain",
+          "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.",
+          "hasDigest": false
+        }
+      ],
+      "snapshot": {
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 1,
+        "generation": 1,
+        "durable": false,
+        "activeRequests": 0,
+        "uncertainRequests": 1,
+        "queuedRequests": 0,
+        "capacity": 0,
+        "resources": [
+          {
+            "id": "gpu",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          }
+        ]
+      }
+    }
+  ]
+}

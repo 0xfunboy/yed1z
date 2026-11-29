@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "checkedAt": "2026-11-29T18:48:41.165Z",
+  "baselineVersion": "1.0.0-rc.5",
+  "candidateVersion": "1.0.0-rc.6",
+  "status": "passed",
+  "checks": [
+    {
+      "file": "static/app.js",
+      "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710",
+      "baselineSha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710",
+      "unchanged": true
+    },
+    {
+      "file": "static/assets/strix_halo_die_schematic.jpg",
+      "sha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772",
+      "baselineSha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772",
+      "unchanged": true
+    },
+    {
+      "file": "static/assets/strix_halo_dual_cluster.jpg",
+      "sha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6",
+      "baselineSha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6",
+      "unchanged": true
+    },
+    {
+      "file": "static/hud.js",
+      "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea",
+      "baselineSha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea",
+      "unchanged": true
+    },
+    {
+      "file": "static/index.html",
+      "sha256": "3287842bfa5d7b37926e5d9b2e929c477f0764a74a81666dd074fd561cbaad92",
+      "baselineSha256": "3287842bfa5d7b37926e5d9b2e929c477f0764a74a81666dd074fd561cbaad92",
+      "unchanged": true
+    },
+    {
+      "file": "static/style.css",
+      "sha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef",
+      "baselineSha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/app.js",
+      "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710",
+      "baselineSha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/assets/strix_halo_die_schematic.jpg",
+      "sha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772",
+      "baselineSha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/assets/strix_halo_dual_cluster.jpg",
+      "sha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6",
+      "baselineSha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/hud.js",
+      "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea",
+      "baselineSha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/index.html",
+      "sha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd",
+      "baselineSha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd",
+      "unchanged": true
+    },
+    {
+      "file": "dist/classic/style.css",
+      "sha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef",
+      "baselineSha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef",
+      "unchanged": true
+    },
+    {
+      "file": "web/classic-hud.ts",
+      "sha256": "c9b3a4ab6ccc45b5bbbb9ae83720ed2a4d2fdf1f06cf3d31f2b9a7e4d3968a6b",
+      "baselineSha256": "c9b3a4ab6ccc45b5bbbb9ae83720ed2a4d2fdf1f06cf3d31f2b9a7e4d3968a6b",
+      "unchanged": true
+    },
+    {
+      "file": "web/cockpit.ts",
+      "sha256": "055ef71136a99faf4d36ec72bff3898d84456403f8a01edf3585926507a1119e",
+      "baselineSha256": "055ef71136a99faf4d36ec72bff3898d84456403f8a01edf3585926507a1119e",
+      "unchanged": true
+    },
+    {
+      "file": "web/cockpit.html",
+      "sha256": "51412ea7c564fca07d6ec67cf61dae32efc2c02d3df5a8c733ffdc8392d74292",
+      "baselineSha256": "51412ea7c564fca07d6ec67cf61dae32efc2c02d3df5a8c733ffdc8392d74292",
+      "unchanged": true
+    },
+    {
+      "file": "web/cockpit.css",
+      "sha256": "f8d1e21f694ff1f15375747d6558e6f939453d532182bf8370abbdc4eb05485f",
+      "baselineSha256": "f8d1e21f694ff1f15375747d6558e6f939453d532182bf8370abbdc4eb05485f",
+      "unchanged": true
+    },
+    {
+      "file": "src/public-dashboard.ts",
+      "sha256": "177cdf126965651c696544bc81961a67b8f98f0e67ff6c61e2907a4cc316eb06",
+      "baselineSha256": "177cdf126965651c696544bc81961a67b8f98f0e67ff6c61e2907a4cc316eb06",
+      "unchanged": true
+    }
+  ]
+}

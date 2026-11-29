@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-29T20:08:40+0100",
+  "service": "yed1z-preview-rc2.service",
+  "version": "1.0.0-rc.6",
+  "previousVersion": "1.0.0-rc.5",
+  "previousArtifact": "44adf1bd51bb26e6a778a370bfbe3218b8aaf046f64f34354e2c66e6b169a2fd",
+  "artifactDigest": "c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34",
+  "canonicalRecordsPreservedExceptAdditiveAccessPolicy": 5,
+  "accounts": 1,
+  "projects": 1,
+  "conversations": 1,
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-11-29-control-room-rc6/runtime/c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34",
+  "generationCalls": 0,
+  "nodeRuntime": "v24.18.0"
+}

@@ -1,0 +1,46 @@
+{
+  "at": "2026-11-29T20:20:30+0100",
+  "scope": "GET public health only; no credential, generation or edge change",
+  "observations": [
+    {
+      "client": "curl",
+      "agent": "curl default",
+      "requestedProtocol": "http1.1",
+      "actualProtocol": "1.1",
+      "httpStatus": 200,
+      "healthJson": true,
+      "cloudflare1010": false,
+      "returncode": 0
+    },
+    {
+      "client": "curl",
+      "agent": "curl default",
+      "requestedProtocol": "http2",
+      "actualProtocol": "2",
+      "httpStatus": 200,
+      "healthJson": true,
+      "cloudflare1010": false,
+      "returncode": 0
+    },
+    {
+      "client": "curl",
+      "agent": "Python-urllib/3.14",
+      "requestedProtocol": "http1.1",
+      "actualProtocol": "1.1",
+      "httpStatus": 403,
+      "healthJson": false,
+      "cloudflare1010": true,
+      "returncode": 0
+    },
+    {
+      "client": "curl",
+      "agent": "Python-urllib/3.14",
+      "requestedProtocol": "http2",
+      "actualProtocol": "2",
+      "httpStatus": 403,
+      "healthJson": false,
+      "cloudflare1010": true,
+      "returncode": 0
+    }
+  ]
+}

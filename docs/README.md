@@ -7,6 +7,9 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Rollout effettivo, link di prova, risultati e backup](ROLLOUT-RC6.md)
+- [Audit del team e matrice P1–P9 aggiornata](AUDIT-RC6-TEAM.md)
+
 - [Installazione, collaudo sul cluster e rollback](HANDOFF-RC6.md)
 - [Requisiti, risultato e limiti del rilascio](REQUISITI-RC6.md)
 - [Verifiche locali e canary ancora da eseguire](VERIFICA-RC6.md)
@@ -16,7 +19,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Alberatura, persistenza e costo dello streaming](ARCHITETTURA-RC6.md)
 - [Profilo squadra da adattare ai modelli del progetto](../examples/team-profile-rc6.json)
 
-## Base installata e audit — RC5
+## Base storica installata e audit — RC5
 
 - [Rollout live: ingressi, runtime installato, prove e rollback](ROLLOUT-RC5.md)
 - [Audit del prodotto sul cluster, finding e piano di completamento](AUDIT-PRODOTTO-RC5-LIVE.md)
@@ -60,10 +63,10 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Browser QA](BROWSER-QA.md)
 - [Evidenze della release](../release/README.md)
 
-Le pagine RC1–RC4 conservano condizioni, date ed esiti delle verifiche precedenti. Per lo stato operativo consulta l'[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.md) e il [rollout del 29 novembre](ROLLOUT-RC5.md). La RC5 è distribuita sul servizio del team; la versione e il digest effettivi si verificano tramite health e manifest. La [matrice del pacchetto originale](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9) conserva il proprio perimetro di collaudo.
+Le pagine RC1–RC4 conservano condizioni, date ed esiti delle verifiche precedenti. Per lo stato operativo consulta l'[audit live RC6](AUDIT-RC6-TEAM.md) e il [rollout corrente](ROLLOUT-RC6.md). La RC6 è distribuita sul servizio del team; la versione e il digest effettivi si verificano tramite health e manifest. La [matrice del pacchetto originale](AUDIT-RC5.md#3-confronto-con-il-piano-originale-p1p9) conserva il proprio perimetro di collaudo.
 
 
-La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.5**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.
+La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di riferimento. La [Control Room](https://yed1z.ai/control) apre lo spazio di lavoro. Questo indice riguarda il coordinator TypeScript **1.0.0-rc.6**, il client Web, l’estensione VS Code e i componenti di nodo. Puoi confrontare il digest restituito da [health](https://yed1z.ai/health) con quello in `release/manifest.json` nella consegna.
 
 | Se stai cercando… | Parti da qui |
 |---|---|
@@ -72,7 +75,7 @@ La [dashboard hardware](https://yed1z.ai/) mostra il cluster della macchina di r
 | I passaggi da fare davanti all’interfaccia | [Manuale della Control Room](GUIDA-PRODOTTO.md) |
 | Un endpoint, i campi accettati, il permesso o l’errore previsto | [Riferimento HTTP per funzione](RIFERIMENTO-FUNZIONI.md) |
 | Un comando da terminale, un’opzione del servizio o il protocollo di nodo | [Riferimento CLI, nodi e VS Code](RIFERIMENTO-CLI.md) |
-| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Handoff RC5](HANDOFF-RC5.md) |
+| I risultati del collaudo e le verifiche da completare con i titolari degli account | [Rollout e handoff RC6](ROLLOUT-RC6.md) |
 
 Per amministrare la porta condivisa 8090 di aireward-llm, consulta la [procedura installata per i client CUDA e il ripristino](OPERAZIONI-CUDA-8090.md).
 

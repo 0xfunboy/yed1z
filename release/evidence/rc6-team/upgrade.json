@@ -1,0 +1,1179 @@
+{
+  "schema": 2,
+  "checkedAt": "2026-11-29T18:48:41.115Z",
+  "runtime": "v24.22.3",
+  "status": "passed",
+  "scope": "Disposable synthetic state; actual baseline persistence, release, credit and session APIs where applicable; no production server, Git command or external inference",
+  "reproduction": {
+    "command": "node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC5 --output release/evidence/upgrade.json",
+    "baselineRequirement": "Extract an original 1.0.0-rc.1 through 1.0.0-rc.5 source archive into a separate directory. The script reads its modules and writes only disposable fixture state."
+  },
+  "baseline": {
+    "version": "1.0.0-rc.5",
+    "storeSha256": "8835030a3c762eca10b405372a38c15b7ab3bdc0a47ce0722708af98a7eda81c",
+    "knowledgeSha256": "96dfd30733048325b8def859b1a2677952eb9e7befb50586b1d297fcbbd1818f",
+    "rc4ModuleSha256": {
+      "quota-credit": "2a2b115272128dc186a099c231400ff60ec8ecc43fb651976c91c090672b9249",
+      "catalog": "9307be09d4f489b9564d3c6f5b926f1d665a2946a73b2e97bec20afdef539e49",
+      "scheduler": "c432b3a82bb15399a247c445acfbe6d54df2f623bc7a0eb37d33cea617c11bf0",
+      "session-state": "1b30ad13eb948e41ed6cf399b51cb872a3a35a51bf6722973eeb734985117f03",
+      "release-candidates": "19e33256865a7b77794887ebc7ae294a90a3f3b6fa59bf2cc29cdbf28f65f705"
+    }
+  },
+  "candidateVersion": "1.0.0-rc.6",
+  "backup": {
+    "method": "Complete state-directory copy after Store.close()",
+    "files": 5
+  },
+  "recovery": {
+    "legacyPendingRunsRecovered": 1,
+    "commandsExecuted": 0
+  },
+  "checks": [
+    {
+      "stage": "baseline",
+      "name": "baseline_is_a_separate_checkout",
+      "status": "passed"
+    },
+    {
+      "stage": "baseline",
+      "name": "supported_prior_release_selected",
+      "status": "passed"
+    },
+    {
+      "stage": "baseline",
+      "name": "candidate_version_differs_from_baseline",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_baseline_creates_reserved_and_sent_credit_receipts",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_baseline_accounts_share_one_quota_domain",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_quota_domain_does_not_merge_different_owners",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_exhausted_domain_rejects_additional_reservation",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_credit_receipts_are_private_to_request_actor",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_module_publication_rejects_stale_revision",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_baseline_dossier_tracks_two_distinct_tested_module_versions",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_baseline_module_history_has_two_publications",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_picker_routing_and_revision_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_stale_picker_client_cannot_overwrite_draft_or_routing",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "rc4_picker_conflict_leaves_current_state_unchanged",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "baseline_rc2_context_and_draft_created_by_previous_modules",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "personal_key_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "session_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "invalid_key_rejected",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "encrypted_account_secret_decrypts",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "original_master_key_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "native_profile_files_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "configuration_bytes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "project_ids_members_and_routes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "completed_conversation_ids_and_messages_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "published_memory_identity_revision_and_content_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "memory_revision_history_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "attachment_blob_and_digest_readable",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "published_source_readable_by_project_viewer",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "private_attachment_still_hidden_from_colleague",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "lexical_search_recovers_approved_source",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "text_chunks_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "embedding_vectors_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "sqlite_integrity_check",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "sqlite_version_remains_compatible",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_user_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_project_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_provider_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_account_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_model_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_conversation_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_run_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_evidence_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_memory_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_artifact_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_context-checkpoint_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_context-manifest_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_ui-draft_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_ui-position_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_journey-publication_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_journey-note_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_git-profile_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_git-selection_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_module-promotion_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "seed_baseline",
+      "name": "all_module-promotion-log_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "offline_backup",
+      "name": "coordinator_closed_before_backup",
+      "status": "passed"
+    },
+    {
+      "stage": "offline_backup",
+      "name": "complete_offline_backup_is_byte_identical",
+      "status": "passed"
+    },
+    {
+      "stage": "offline_backup",
+      "name": "backup_contains_database_key_blobs_and_profiles",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "personal_key_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "session_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "invalid_key_rejected",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "encrypted_account_secret_decrypts",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "original_master_key_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "native_profile_files_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "configuration_bytes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "project_ids_members_and_routes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "completed_conversation_ids_and_messages_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "published_memory_identity_revision_and_content_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "memory_revision_history_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "attachment_blob_and_digest_readable",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "published_source_readable_by_project_viewer",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "private_attachment_still_hidden_from_colleague",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "lexical_search_recovers_approved_source",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "text_chunks_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "embedding_vectors_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "sqlite_integrity_check",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "sqlite_version_remains_compatible",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_user_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_project_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_provider_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_account_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_model_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_conversation_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_run_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_evidence_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_memory_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_artifact_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_context-checkpoint_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_context-manifest_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_ui-draft_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_ui-position_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_journey-publication_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_journey-note_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_git-profile_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_git-selection_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_module-promotion_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "all_module-promotion-log_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_credit_clock_windows_and_receipts_preserved_exactly",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_account_fixture-account_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_account_fixture-account-peer_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_account_fixture-account-other-owner_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_candidate_bills_module_versions_and_historical_states_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_project_viewer_can_read_preserved_dossier",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_project_viewer_cannot_publish_module",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_publication_retry_keeps_existing_revision_and_history",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "existing_versioned_context_manifest_and_prompt_remain_readable",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "existing_git_profile_and_selection_usable_after_upgrade",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_recovery_releases_only_unsent_credit",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_dispatched_credit_remains_charged_after_recovery",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_recovery_does_not_recreate_dispatched_credit_in_shared_domain",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_recovery_keeps_owner_domains_independent",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_recovered_credit_admits_exactly_one_remaining_request",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_cancelling_new_unsent_reservation_keeps_uncertain_charge",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "pending_prior_release_run_recovered_once",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "pending_operation_is_quarantined_without_replay",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "partial_response_retained_as_interrupted",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "prior_release_history_available_through_pagination",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "approved_prior_revision_readable_through_history",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "existing_checkpoint_preserved_or_created_from_prior_messages",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "checkpoint_revision_is_additive",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_picker_routing_and_revision_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_stale_picker_client_cannot_overwrite_draft_or_routing",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_picker_conflict_leaves_current_state_unchanged",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_picker_routing_and_revision_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_stale_picker_client_cannot_overwrite_draft_or_routing",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "rc4_picker_conflict_leaves_current_state_unchanged",
+      "status": "passed"
+    },
+    {
+      "stage": "upgrade_candidate",
+      "name": "new_manifest_default_read_does_not_expose_prompt",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "candidate_restart_does_not_repeat_recovery",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "personal_key_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "session_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "invalid_key_rejected",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "encrypted_account_secret_decrypts",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "original_master_key_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "native_profile_files_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "configuration_bytes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "project_ids_members_and_routes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "completed_conversation_ids_and_messages_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "published_memory_identity_revision_and_content_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "memory_revision_history_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "attachment_blob_and_digest_readable",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "published_source_readable_by_project_viewer",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "private_attachment_still_hidden_from_colleague",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "lexical_search_recovers_approved_source",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "text_chunks_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "embedding_vectors_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "sqlite_integrity_check",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "sqlite_version_remains_compatible",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_account_fixture-account_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_account_fixture-account-peer_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_account_fixture-account-other-owner_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_candidate_bills_module_versions_and_historical_states_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_project_viewer_can_read_preserved_dossier",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_project_viewer_cannot_publish_module",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_publication_retry_keeps_existing_revision_and_history",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_recovery_releases_only_unsent_credit",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_dispatched_credit_remains_charged_after_recovery",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_recovery_does_not_recreate_dispatched_credit_in_shared_domain",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_recovery_keeps_owner_domains_independent",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_recovered_credit_admits_exactly_one_remaining_request",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_cancelling_new_unsent_reservation_keeps_uncertain_charge",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_picker_routing_and_revision_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_stale_picker_client_cannot_overwrite_draft_or_routing",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "rc4_picker_conflict_leaves_current_state_unchanged",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "additive_checkpoint_survives_restart",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "exact_prompt_receipt_survives_restart",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "draft_and_revision_survive_restart",
+      "status": "passed"
+    },
+    {
+      "stage": "restart_candidate",
+      "name": "existing_git_profile_secret_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "restored_full_state_matches_pre_upgrade_backup",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "personal_key_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "session_preserves_identity",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "invalid_key_rejected",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "encrypted_account_secret_decrypts",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "original_master_key_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "native_profile_files_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "configuration_bytes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "project_ids_members_and_routes_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "completed_conversation_ids_and_messages_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "published_memory_identity_revision_and_content_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "memory_revision_history_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "attachment_blob_and_digest_readable",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "published_source_readable_by_project_viewer",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "private_attachment_still_hidden_from_colleague",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "lexical_search_recovers_approved_source",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "text_chunks_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "embedding_vectors_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "sqlite_integrity_check",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "sqlite_version_remains_compatible",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_user_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_project_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_provider_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_account_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_model_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_conversation_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_run_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_evidence_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_memory_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_artifact_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_context-checkpoint_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_context-manifest_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_ui-draft_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_ui-position_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_journey-publication_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_journey-note_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_git-profile_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_git-selection_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_module-promotion_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "all_module-promotion-log_records_exact",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_credit_clock_windows_and_receipts_preserved_exactly",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_account_fixture-account_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_account_fixture-account-peer_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_account_fixture-account-other-owner_quota_domain_and_owner_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_candidate_bills_module_versions_and_historical_states_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_project_viewer_can_read_preserved_dossier",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_project_viewer_cannot_publish_module",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_publication_retry_keeps_existing_revision_and_history",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_picker_routing_and_revision_preserved",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_stale_picker_client_cannot_overwrite_draft_or_routing",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_picker_conflict_leaves_current_state_unchanged",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_recovery_releases_only_unsent_credit",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_dispatched_credit_remains_charged_after_recovery",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_recovery_does_not_recreate_dispatched_credit_in_shared_domain",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_recovery_keeps_owner_domains_independent",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_recovered_credit_admits_exactly_one_remaining_request",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rc4_cancelling_new_unsent_reservation_keeps_uncertain_charge",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "restored_git_profile_and_selection_usable_by_previous_release",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rollback_returns_to_pre_upgrade_context_and_team_state",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "rollback_preserves_original_pre_recovery_snapshot",
+      "status": "passed"
+    },
+    {
+      "stage": "restore_baseline",
+      "name": "restored_prior_release_can_recover_original_pending_work",
+      "status": "passed"
+    }
+  ],
+  "fixtureRemoved": true,
+  "limitations": [
+    "Validates the seeded prior-release records, not the contents or size of a production database.",
+    "Rollback restores the complete pre-upgrade snapshot; changes made after that snapshot are not retained.",
+    "Does not certify an in-place downgrade of candidate-mutated state.",
+    "RC module receipts, Git object IDs and artifact digests are synthetic metadata; this gate checks their history and access controls, not a real build or Git promotion.",
+    "Quota snapshots are synthetic; the gate checks durable reservations and domain accounting, not live provider quota accuracy.",
+    "Native profile bytes are inert fixture files; OAuth sessions and real provider authentication were not exercised.",
+    "Encrypted credentials, tokens, master-key contents and fixture paths are excluded from this report."
+  ]
+}

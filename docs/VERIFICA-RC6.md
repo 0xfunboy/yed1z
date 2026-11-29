@@ -1,5 +1,7 @@
 # Verifica RC6 · risultati e confini della consegna
 
+> Documento della confezione RC6 originale. Per l’installazione del team, le correzioni successive e le prove realmente eseguite il 29 novembre consulta [Rollout RC6](ROLLOUT-RC6.md) e [Audit del team](AUDIT-RC6-TEAM.md). Le affermazioni qui sotto mantengono il perimetro storico della confezione.
+
 Data: **29 novembre 2026**. Versione: **1.0.0-rc.6**.
 Base: archivio del team `yed1z-control-room-1.0.0-rc.5-main-b479a3c.zip`.
 

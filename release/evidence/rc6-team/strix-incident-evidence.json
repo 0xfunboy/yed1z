@@ -1,0 +1,115 @@
+{
+  "investigation": "Read-only: no restart, switch, replay or cancellation. Upstream engine request completed and its slot cleared; engine daemon intentionally remains running.",
+  "job": {
+    "job": {
+      "id": "7f464ee7-3353-42ce-88bd-f15ed072e067",
+      "generation": 4,
+      "holder": "7fb1e39a-f782-4fb4-b66c-ffbd00adda2d",
+      "kind": "inference",
+      "resources": [
+        "strix01-memory",
+        "strix02-memory"
+      ],
+      "requestDigest": "eef48357c094e1961c9e4fcd11d26cc28d3c8b2fc53bb350a2682690e779be4a",
+      "status": "uncertain",
+      "createdAt": "2026-11-29T19:00:16.672Z",
+      "updatedAt": "2026-11-29T19:00:24.888Z",
+      "reason": "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata."
+    },
+    "generation": 4
+  },
+  "engineRequest": "r13931",
+  "correlation": "Only admitted request between 19:00:16.672 and 19:00:24.888 UTC, matching 8213.4ms engine lifetime and successful last frontend response in team-live-1.",
+  "engineCompletionEvidence": [
+    "2026-11-29 19:00:16 [INFO] [http] request=r13931 event=received method=POST path=/v1/chat/completions body_bytes=7596",
+    "2026-11-29 19:00:24 [INFO] [http] request=r13931 event=completed method=POST path=/v1/chat/completions status=200 duration_ms=8213.4 outcome=completed prompt_tokens=2123 prefill_tokens=357 generated_tokens=356 finish=stop cache=memory cached_tokens=1766 cache_restore_ms=8.4 queue_depth=1 resident_at_admission=1 queue_ms=10.2 shared_prefix_wait_ms=0.0 ttft_ms=520.3 prefill_tps=746.5 decode_tps=46.3 batch_width=1 plan=serial-c1 draft_accepted=251 draft_proposed=351 draft_rounds=89 acceptance_pct=71.5 cache_snapshot_bytes=177672196 rss_mib=8753 host_available_mib=20951"
+  ],
+  "bridgePidUnchanged": true,
+  "samples": [
+    {
+      "at": "2026-11-29T19:03:32.286955+00:00",
+      "bridge": {
+        "ok": true,
+        "kind": "openai",
+        "scope": "registered-ingress",
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 68,
+        "generation": 4,
+        "durable": true,
+        "activeRequests": 0,
+        "uncertainRequests": 1,
+        "queuedRequests": 0,
+        "capacity": 0,
+        "resources": [
+          {
+            "id": "strix01-memory",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          },
+          {
+            "id": "strix02-memory",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          }
+        ]
+      },
+      "slots": [
+        {
+          "id": 0,
+          "id_task": -1,
+          "is_processing": false,
+          "state": 0
+        }
+      ],
+      "metrics": "llamacpp:requests_processing 0\nllamacpp:requests_deferred 0"
+    },
+    {
+      "at": "2026-11-29T19:03:34.299172+00:00",
+      "bridge": {
+        "ok": true,
+        "kind": "openai",
+        "scope": "registered-ingress",
+        "protocol": "yed1z-node/1",
+        "admissionRevision": 68,
+        "generation": 4,
+        "durable": true,
+        "activeRequests": 0,
+        "uncertainRequests": 1,
+        "queuedRequests": 0,
+        "capacity": 0,
+        "resources": [
+          {
+            "id": "strix01-memory",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          },
+          {
+            "id": "strix02-memory",
+            "capacity": 1,
+            "active": 1,
+            "quarantined": true
+          }
+        ]
+      },
+      "slots": [
+        {
+          "id": 0,
+          "id_task": -1,
+          "is_processing": false,
+          "state": 0
+        }
+      ],
+      "metrics": "llamacpp:requests_processing 0\nllamacpp:requests_deferred 0"
+    }
+  ],
+  "proposedReconciliation": {
+    "outcome": "completed",
+    "executorStopped": true,
+    "actor": "funboy / RC6 audited canary recovery",
+    "expectedGeneration": 4
+  },
+  "candidateCause": "SSE [DONE] consumption cancels transport before node-bridge Transform.flush; receipt becomes uncertain although native engine completed. Fixture validation pending."
+}

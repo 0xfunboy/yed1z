@@ -1,0 +1,27 @@
+{
+  "at": "2026-11-29T20:10:22+0100",
+  "version": "1.0.0-rc.6",
+  "artifactDigest": "c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34",
+  "observations": [
+    {
+      "provider": "gemrouter-inference",
+      "model": "gemini-4-hydrogen",
+      "toolsRequested": false,
+      "http": 502,
+      "states": {},
+      "errorCode": "CONNECTION_TEST",
+      "verification": null,
+      "seconds": 21.653
+    },
+    {
+      "provider": "gemrouter-inference",
+      "model": "gemini-4-hydrogen",
+      "toolsRequested": true,
+      "http": 502,
+      "states": {},
+      "errorCode": "CONNECTION_TEST",
+      "verification": null,
+      "seconds": 0.135
+    }
+  ]
+}

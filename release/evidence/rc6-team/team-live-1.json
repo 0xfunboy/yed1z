@@ -1,0 +1,358 @@
+{
+  "startedAt": "2026-11-29T18:59:54.660Z",
+  "finishedAt": "2026-11-29T19:00:25.060Z",
+  "ok": false,
+  "model": "qwen38-uncensored-gufo",
+  "node": "v24.18.0",
+  "scope": "Real configured gateway inference; disposable coordinator, 2 operator identities and viewer, local isolated Git writer worktrees. No production-state changes or application deployment. In-flight HTTP overlap does not prove GPU kernel parallelism.",
+  "sources": [
+    {
+      "file": "src/orchestrator.ts",
+      "sha256": "d429edf92ace7a6859fe9295480a5226d840bc6151f90f5880e6de187a74d594"
+    },
+    {
+      "file": "src/orchestration/agent-execution.ts",
+      "sha256": "4b5ceb3d772e16756e69b6ee205b3b06de7bded029feda0d3bdfc4d104575907"
+    },
+    {
+      "file": "src/orchestration/task-dispatch.ts",
+      "sha256": "7f988ea9e4a0d0bfbf0838a3b2c19c7e478a65c986adc24d79efdd2733590c26"
+    },
+    {
+      "file": "src/orchestration/team-runtime.ts",
+      "sha256": "f7a4216ebc05baa68c7d67d8e29885c8a06e140d88b0343e3a16cea7160e9f54"
+    },
+    {
+      "file": "src/run-access.ts",
+      "sha256": "bd1e20c9175f98fd04a4149bc8c5dcad6f783edc811ae307013eee591674eca4"
+    }
+  ],
+  "peakWorkerTasks": 2,
+  "peakWriterRequests": 2,
+  "intervals": [
+    {
+      "role": "primary",
+      "startMs": 86,
+      "ok": true,
+      "tools": [],
+      "textSha256": "329900463bc5761281f8414428fe6f77394cd72df1e19539af2dd1c29ccbc13f",
+      "metrics": {
+        "totalMs": 10828.390668,
+        "ttftMs": 4898.214549,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2163,
+        "contextRemaining": 61837
+      },
+      "endMs": 10915
+    },
+    {
+      "role": "coder",
+      "startMs": 10979,
+      "ok": true,
+      "tools": [
+        "write_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 4105.9925490000005,
+        "ttftMs": 3272.2967150000004,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1879,
+        "contextRemaining": 62121
+      },
+      "endMs": 15085
+    },
+    {
+      "role": "coder",
+      "startMs": 10987,
+      "ok": true,
+      "tools": [
+        "list_files"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 7935.066067,
+        "ttftMs": 7453.0432569999975,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1852,
+        "contextRemaining": 62148
+      },
+      "endMs": 18922
+    },
+    {
+      "role": "coder",
+      "startMs": 15100,
+      "ok": true,
+      "tools": [
+        "read_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 5478.888358,
+        "ttftMs": 4937.796634000002,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1996,
+        "contextRemaining": 62004
+      },
+      "endMs": 20579
+    },
+    {
+      "role": "coder",
+      "startMs": 18929,
+      "ok": true,
+      "tools": [
+        "write_file"
+      ],
+      "textSha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+      "metrics": {
+        "totalMs": 3075.7839029999996,
+        "ttftMs": 2447.8370799999975,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 1918,
+        "contextRemaining": 62082
+      },
+      "endMs": 22005
+    },
+    {
+      "role": "coder",
+      "startMs": 20586,
+      "ok": true,
+      "tools": [],
+      "textSha256": "5a9afb21afcfa3436829ca682a73ce0acba3133e36683f774c2fc53c416dd077",
+      "metrics": {
+        "totalMs": 9643.490205999999,
+        "ttftMs": 3665.500974999999,
+        "contextLimit": 64000,
+        "sources": {
+          "usage": "provider",
+          "ttft": "gateway",
+          "prefill": "unknown",
+          "decode": "unknown",
+          "context": "configured"
+        },
+        "contextUsed": 2479,
+        "contextRemaining": 61521
+      },
+      "endMs": 30229
+    },
+    {
+      "role": "coder",
+      "startMs": 22014,
+      "ok": false,
+      "error": "Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.",
+      "endMs": 30232
+    }
+  ],
+  "proofs": [
+    {
+      "step": "custom team configured",
+      "at": "2026-11-29T18:59:54.705Z",
+      "data": {
+        "profileVersion": 1,
+        "roles": [
+          {
+            "id": "frontend",
+            "name": "Frontend developer",
+            "authority": "write"
+          },
+          {
+            "id": "backend",
+            "name": "Backend developer",
+            "authority": "write"
+          }
+        ],
+        "limits": {
+          "maxTasks": 2,
+          "maxParallel": 2,
+          "maxWriterParallel": 2,
+          "maxDelegationDepth": 3,
+          "maxModelCalls": 16,
+          "maxOutputTokens": 24000,
+          "maxDurationMs": 600000,
+          "planRepairAttempts": 1
+        },
+        "viewerProfileWrite": 403
+      }
+    },
+    {
+      "step": "co-control granted",
+      "at": "2026-11-29T18:59:54.723Z",
+      "data": {
+        "runId": "run_e48046fe8c28442eabcc670cd3246fc3",
+        "grantRevision": 1,
+        "operatorView": true,
+        "viewerView": true,
+        "viewerSteer": 403
+      }
+    },
+    {
+      "step": "steering and revocation",
+      "at": "2026-11-29T19:00:05.783Z",
+      "data": {
+        "messageId": "mail_051009ec0d24958a2f6ae74c077551c2",
+        "attributedToCollaborator": true,
+        "revokedSteer": 403,
+        "viewerMessage": 403,
+        "revokedOperatorView": 404,
+        "revokedViewerView": 404,
+        "grantRevision": 3
+      }
+    },
+    {
+      "step": "mission outcome",
+      "at": "2026-11-29T19:00:25.055Z",
+      "data": {
+        "runId": "run_e48046fe8c28442eabcc670cd3246fc3",
+        "status": "interrupted",
+        "phase": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.",
+        "error": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.",
+        "writerCount": 2,
+        "peakWorkerTasks": 2,
+        "peakWriterRequests": 2,
+        "tasks": [
+          {
+            "id": "task_c53e3796d12d45ce85d7d3072322ece1",
+            "role": "primary",
+            "status": "succeeded",
+            "attempts": 1
+          },
+          {
+            "id": "task_f4c6786e4e714900a660183789e52e5d",
+            "role": "coder",
+            "roleId": "frontend",
+            "status": "succeeded",
+            "attempts": 1,
+            "base": "2dafe2bcfb3365d46df95f2b5b6d5179c26aaa0c"
+          },
+          {
+            "id": "task_abd2221d809f486f9c00f45649f58441",
+            "role": "coder",
+            "roleId": "backend",
+            "status": "blocked",
+            "attempts": 1,
+            "error": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.",
+            "base": "2dafe2bcfb3365d46df95f2b5b6d5179c26aaa0c"
+          }
+        ],
+        "budget": {
+          "maxModelCalls": 16,
+          "maxOutputTokens": 24000,
+          "callsUsed": 7,
+          "outputTokensUsed": 1086
+        },
+        "reservations": {
+          "$review": 1
+        },
+        "verificationPassed": false
+      }
+    },
+    {
+      "step": "failed",
+      "at": "2026-11-29T19:00:25.057Z",
+      "data": {
+        "phase": "live two-writer mission",
+        "error": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.\n+ actual - expected\n\n+ 'interrupted'\n- 'succeeded'\n"
+      }
+    },
+    {
+      "step": "failure state",
+      "at": "2026-11-29T19:00:25.058Z",
+      "data": {
+        "status": "interrupted",
+        "phase": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello.",
+        "budget": {
+          "maxModelCalls": 16,
+          "maxOutputTokens": 24000,
+          "callsUsed": 7,
+          "outputTokensUsed": 1086
+        },
+        "peakWorkerTasks": 2,
+        "peakWriterRequests": 2,
+        "tasks": [
+          {
+            "id": "task_c53e3796d12d45ce85d7d3072322ece1",
+            "role": "primary",
+            "status": "succeeded",
+            "attempts": 1
+          },
+          {
+            "id": "task_f4c6786e4e714900a660183789e52e5d",
+            "role": "coder",
+            "roleId": "frontend",
+            "status": "succeeded",
+            "attempts": 1
+          },
+          {
+            "id": "task_abd2221d809f486f9c00f45649f58441",
+            "role": "coder",
+            "roleId": "backend",
+            "status": "blocked",
+            "attempts": 1,
+            "error": "Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. Provider returned HTTP 409: Il nodo conserva un’operazione incerta: riconcilia l’esito prima di ammettere nuove richieste o cambiare modello."
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev_255d578acc064fc6adcc1c45df73af47",
+            "title": "write_file",
+            "ok": true,
+            "kind": "tool"
+          },
+          {
+            "id": "ev_fdabc8d2837449f9b1de09cfa61b0785",
+            "title": "read_file",
+            "ok": true,
+            "kind": "tool"
+          },
+          {
+            "id": "ev_b81e91b37ab24e39bd4a76aefde43f9e",
+            "title": "list_files",
+            "ok": true,
+            "kind": "tool"
+          },
+          {
+            "id": "ev_a9bf93e1d20e4647bf32680eb16f719d",
+            "title": "write_file",
+            "ok": true,
+            "kind": "tool"
+          }
+        ]
+      }
+    }
+  ]
+}

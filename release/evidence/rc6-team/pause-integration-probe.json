@@ -1,0 +1,12 @@
+{
+  "probe": "resume-completed-unintegrated-writers",
+  "status": "failed",
+  "error": "Executable verification failed; repair these failures:\nverify: ",
+  "integrations": 0,
+  "alphaExists": false,
+  "betaExists": false,
+  "writerAttempts": [
+    1,
+    1
+  ]
+}

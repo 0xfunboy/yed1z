@@ -1,5 +1,7 @@
 # RC6 · requisiti e limiti della consegna
 
+> Documento della confezione RC6 originale. Per l’installazione del team, le correzioni successive e le prove realmente eseguite il 29 novembre consulta [Rollout RC6](ROLLOUT-RC6.md) e [Audit del team](AUDIT-RC6-TEAM.md). Le affermazioni qui sotto mantengono il perimetro storico della confezione.
+
 Base: archivio `yed1z-control-room-1.0.0-rc.5-main-b479a3c.zip`, SHA-256
 `862a28ec5d2413449b3361e3ea4f089b27e4ae7aa0e307ecd7986431d773d3c9`.
 Gli audit live e il rollout RC5 ricevuti restano conservati. La RC6 è una nuova
