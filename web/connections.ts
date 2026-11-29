@@ -1,3 +1,4 @@
+import { providerAccessNotice } from './provider-access.ts';
 import { translator } from './language.ts';
 import type { Account, Bootstrap, ModelRoute, Provider } from '../src/contracts.ts';
 import type { ConnectionResult as ConnectResult, ConnectionDetection } from '../src/connection-types.ts';
@@ -91,6 +92,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   groupChecks.addEventListener('change', () => { groupsChanged = true; });
   quotaDomain.addEventListener('input', () => { domainChanged = true; });
   function apply(): void {
+    submit.hidden = false;
     if (pending) return;
     generation++; nodesChanged = false; groupsChanged = false; domainChanged = false;
     detected.replaceChildren();
@@ -101,6 +103,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
     requestId = newId(); accountId = repairing?.id; providerId = existing?.id; secret.value = ''; resultPanel.hidden = true; error.hidden = true;
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
+    const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
+    if (accessNote) selected.append(accessNote);
     url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !existing; urlField.hidden = native || !!existing || ['openai', 'gemini'].includes(choice.value);
     secretField.hidden = native; shared.disabled = native; shared.checked = !native && repairing?.shared === true;
     if (api.native) requestSecret.checked = !repairing;
@@ -110,7 +114,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     modelIds.closest('label')!.hidden = native; providerLabel.disabled = !!existing;
     providerLabel.value = existing?.label ?? preset?.label ?? '';
     accountLabel.value = repairing?.label ?? (existing ? `Account ${data.accounts.filter(account => account.providerId === existing.id).length + 1}` : '');
-    quotaDomain.value = repairing?.quotaDomain ?? '';
+    quotaDomain.value = repairing?.quotaDomain ?? ''; quotaDomain.closest('label')!.hidden = kind === 'antigravity';
     choices.hidden = !!repairing; existingChoices.hidden = !!repairing || !data.providers.length && operator; detection.hidden = !!repairing;
     submit.textContent = kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Collega Antigravity') : t('Collega e trova modelli');
     submit.disabled = !choice.value;
@@ -143,6 +147,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
     resultPanel.replaceChildren(); resultPanel.hidden = false;
     const success = result.status === 'ready' || result.status === 'standby';
     resultPanel.classList.toggle('success', success);
+    const accessNotice = providerAccessNotice(document, result.provider, result.account);
+    if (accessNotice) resultPanel.append(accessNotice);
     resultPanel.append(element('h3', '', success ? t`${result.models.length} modelli collegati` : t('Completa il collegamento')), element('p', '', result.message));
     for (const warning of result.warnings ?? []) resultPanel.append(element('p', 'fine-print', warning));
     if (result.status === 'login-required' && result.nextAction?.kind === 'login') {
@@ -189,6 +195,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
       }
       const done = element('button', 'button full', t('Fatto, torna al progetto')); done.type = 'button'; done.addEventListener('click', () => { done.disabled = true; void options.connected(result).then(() => dialog.close()).catch(reason => { error.textContent = message(reason); error.hidden = false; done.disabled = false; }); }); resultPanel.append(done);
     }
+    submit.hidden = result.status === 'quarantined';
     submit.textContent = result.status === 'login-required' ? t('Verifica dopo l’accesso') : result.nextAction?.label ?? t('Verifica di nuovo');
     resultPanel.scrollIntoView?.({ block: 'nearest' });
   }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Profile } from './core/types.ts';
 import { JsonRpcProcess, RpcMethodError, bounded, deferred, record, string } from './backends/rpc.ts';
 import { codexArgs, confirmCodexProfile } from './backends/codex-profile.ts';
+import { NATIVE_CLIENT_INFO } from '../client-info.ts';
 
 type Data = Record<string, unknown>;
 const OFFICIAL_LOGIN_HOSTS = new Set(['auth.openai.com', 'auth0.openai.com', 'chatgpt.com']);
@@ -49,7 +50,7 @@ export async function loginCodex(profile: Profile, cwd: string, signal: AbortSig
   });
   const run = async () => {
     const initialized = record(await rpc.request('initialize', {
-      clientInfo: { name: 'yed1z_harness', title: 'yed1z', version: '0.2.0' },
+      clientInfo: NATIVE_CLIENT_INFO,
       capabilities: { experimentalApi: false, requestAttestation: false },
     }, { signal }));
     rpc.notify('initialized');

@@ -595,8 +595,8 @@ test('discovery exposes provider errors without logging out the portal user and 
   const rejectedKey = await f.request(`/api/accounts/${f.account.id}/discover`, {});
   assert.equal(rejectedKey.status, 502, 'Provider 401 is not a gateway authentication failure');
   const keyError = await rejectedKey.json() as { code: string; error: string };
-  assert.equal(keyError.code, 'UPSTREAM');
-  assert.match(keyError.error, /401/i);
+  assert.equal(keyError.code, 'PROVIDER_AUTH_REQUIRED');
+  assert.match(keyError.error, /autenticazione/i);
   assert.equal(JSON.stringify(keyError).includes('must-not-reach-browser'), false);
   assert.equal((await f.request('/api/bootstrap')).status, 200, 'The same authenticated portal session remains valid');
   const outsider = f.app.store.createUser('Other operator', 'admin');
@@ -610,7 +610,8 @@ test('discovery exposes provider errors without logging out the portal user and 
   assert.equal(quotaError.code, 'QUOTA');
   assert.match(quotaError.error, /quota/i);
   const account = f.app.store.require<Account>('account', f.account.id);
-  assert.equal(account.status, 'cooldown');
+  assert.equal(account.status, 'error');
+  assert.equal(account.accessIssue?.kind,'authentication','A quota response does not repair rejected credentials');
   assert.equal(account.quota?.remainingRequests, 0);
   assert.equal(account.quota?.source, 'rate-limit');
   const cooldown = Date.parse(account.quota!.cooldownUntil!);

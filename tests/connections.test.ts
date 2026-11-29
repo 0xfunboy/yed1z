@@ -86,7 +86,8 @@ test('manual IDs do not disguise rejected credentials or provider rate limits', 
   assert.equal(first.status, 'unavailable'); assert.equal(first.models.length, 0);
   rateLimited = true;
   const second = await f.connections.connect(f.owner, { providerId: first.provider.id, accountId: first.account.id, modelIds: ['guessed'] }, signal());
-  assert.equal(second.status, 'unavailable'); assert.equal(second.models.length, 0); assert.equal(second.account.status, 'cooldown');
+  assert.equal(second.status, 'unavailable'); assert.equal(second.models.length, 0); assert.equal(second.account.status, 'error');
+  assert.equal(second.account.accessIssue?.kind,'authentication','A later quota response cannot clear an unresolved authentication failure');
   assert.ok(second.account.quota?.cooldownUntil); assert.ok(Date.parse(second.account.quota.cooldownUntil) > Date.now());
 });
 

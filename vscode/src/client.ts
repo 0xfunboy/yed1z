@@ -9,7 +9,7 @@ export function gatewayUrl(raw:string):string{
   return url.origin;
 }
 export function apiPath(raw:unknown):string{
-  if(typeof raw!=='string'||raw.length>1800||!raw.startsWith('/api/')||/[\\%#\s]/.test(raw)||raw.split(/[/?]/).some(part=>part==='.'||part==='..'))throw new Error('Percorso API non consentito.');
+  if(typeof raw!=='string'||raw.length>8192||!raw.startsWith('/api/')||/[\\#\s]/.test(raw)||raw.split('?')[0].includes('%')||raw.split('?')[0].split('/').some(part=>part==='.'||part==='..'))throw new Error('Percorso API non consentito.');
   const url=new URL(raw,'https://yed1z.invalid');
   if(url.origin!=='https://yed1z.invalid'||!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
   if (url.search) {
@@ -26,6 +26,15 @@ export function apiPath(raw:unknown):string{
       k==='limit' && /^\d{1,3}$/.test(params.get(k)!) && Number(params.get(k))>=1 && Number(params.get(k))<=250 ||
       k==='selected' && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)!));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
+    const conversationPage = url.pathname === '/api/conversations' && uniqueKeys && fields.every(field => {
+      const value=params.get(field)!;
+      if(field==='q')return value.length<=500 && !/[\x00-\x1f\x7f]/.test(value);
+      if(field==='projectId')return /^[a-zA-Z0-9_-]{1,200}$/.test(value);
+      if(field==='cursor')return /^[a-zA-Z0-9_-]{1,2048}$/.test(value);
+      return field==='limit' && /^\d{1,3}$/.test(value) && Number(value)>0 && Number(value)<=100;
+    });
+    const teamPage = /^\/api\/runs\/[a-zA-Z0-9_-]+\/tasks(?:\/[a-zA-Z0-9_-]+\/messages)?$/.test(url.pathname) && uniqueKeys && fields.every(field=>
+      field==='cursor' && /^\d{1,8}$/.test(params.get(field)!) || field==='limit' && /^\d{1,3}$/.test(params.get(field)!) && Number(params.get(field))>0 && Number(params.get(field))<=100);
     const history = (url.pathname === '/api/runs' || url.pathname === '/api/evidence') && uniqueKeys && fields.every(field => {
       const value = params.get(field)!;
       if (field === 'cursor') return /^[a-zA-Z0-9_-]+$/.test(value);
@@ -39,7 +48,7 @@ export function apiPath(raw:unknown):string{
     });
     const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields.length===1 &&
       fields[0]==='before' && /^[1-9]\d{0,14}$/.test(params.get('before')??'');
-    if (!chatIndex && !messagePage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
+    if (!chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }
@@ -68,6 +77,8 @@ export class GatewayClient{
       /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/,
       /^\/api\/conversations\/[a-zA-Z0-9_-]+\/checkpoint$/,
+      /^\/api\/projects\/[a-zA-Z0-9_-]+\/team-profile$/,
+      /^\/api\/runs\/[a-zA-Z0-9_-]+\/grants$/,
     ].some(pattern => pattern.test(target));
     if(!scopedPut&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
     const text=method==='GET'?undefined:JSON.stringify(body??{});const limit=isConversationTransfer(method,target)?7*1024*1024:3_000_000;

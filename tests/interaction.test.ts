@@ -1141,7 +1141,7 @@ test('task model pool bounds and project visibility reject guessed routes, priva
     assert.deepEqual(f.app.store.require<Project>('project',f.project.id).taskModelPool,{coder:[model.id]});
 });
 
-test('text-only Antigravity without an authorized workspace reviewer stops before dispatch, while an approved HTTP sibling preserves the mission',async t=>{
+test('personal Antigravity does not substitute a workspace reviewer; an explicitly selected HTTP route can run the mission',async t=>{
     const f=await fixture(t,{complete:async req=>{
         const role=req.messages.find(m=>m.role==='system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
         return role==='primary' ? answer(JSON.stringify({tasks:[{id:'read',title:'Read',role:'researcher',instruction:'Assess the supplied text',dependsOn:[]}]}))
@@ -1165,7 +1165,7 @@ test('text-only Antigravity without an authorized workspace reviewer stops befor
     assert.equal(f.calls.length,0);
     const twin=f.app.store.put<ModelRoute>('model',{...base,id:'http-sonnet',model:route.model});
     f.app.catalog.quota(f.app.store.require<Account>('account',base.accountId),{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:90});
-    const accepted=await f.send(c,{mode:'mission',text:'Analizza i documenti',routing:{strategy:'auto',accountSelection:'same-model'},maxIterations:1});
+    const accepted=await f.send(c,{mode:'mission',routeId:twin.id,text:'Analizza i documenti',routing:{strategy:'auto',accountSelection:'same-model'},maxIterations:1});
     assert.equal(accepted.status,202);
     const run=await f.done(accepted.data);
     assert.equal(run.status,'succeeded',run.error);

@@ -4,14 +4,19 @@ import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { purgeJourneyThread } from './project-journey.ts';
-import type { Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
+import type { AgentTask, Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
 import { checkpointDraft, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
+import { accessibleRun } from './run-access.ts';
+import { contextPresentation, presentRun } from './run-presentation.ts';
 type Entity = {
     id: string;
     ownerId?: string;
     projectId?: string;
 };
+interface TaskProgress extends Entity {
+    runId: string; taskId: string; attempt: number; attemptId?: string; output: string;
+}
 export class Store {
     db: DatabaseSync;
     directory: string;
@@ -60,6 +65,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
       CREATE INDEX IF NOT EXISTS entities_history ON entities(kind,owner,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
+      CREATE INDEX IF NOT EXISTS entities_run_projection ON entities(kind,json_extract(data,'$.runId'));
       CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
@@ -78,11 +84,42 @@ export class Store {
       PRAGMA user_version=1;`);
         this.events.setMaxListeners(300);
     }
-    put<T extends Entity>(kind: string, value: T): T { this.db.prepare('INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated').run(value.id, kind, value.ownerId ?? null, value.projectId ?? null, JSON.stringify(value), now()); return structuredClone(value); }
-    get<T>(kind: string, key: string): T | undefined { const row = this.db.prepare('SELECT data FROM entities WHERE kind=? AND id=?').get(kind, key); return row ? JSON.parse(String(row.data)) as T : undefined; }
+    put<T extends Entity>(kind: string, value: T): T {
+        this.db.prepare('INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated').run(value.id, kind, value.ownerId ?? null, value.projectId ?? null, JSON.stringify(value), now());
+        if (kind === 'run') this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value.id);
+        return structuredClone(value);
+    }
+    /** Streaming checkpoints write one task rather than the complete team DAG.
+     * Journal/approval/tool boundaries still commit the complete canonical run. */
+    checkpointTask(run: Run, task: AgentTask): void {
+        if (task.status !== 'running' || task.output === undefined) return;
+        this.put<TaskProgress>('task-progress', {id:'progress_'+task.id,ownerId:run.ownerId,projectId:run.projectId,
+            runId:run.id,taskId:task.id,attempt:task.attempt,attemptId:task.attempts?.at(-1)?.id,output:task.output});
+    }
+    private hydrateRun(run: Run): Run {
+        if (!run.tasks?.some(task => task.status === 'running')) return run;
+        const rows = this.db.prepare("SELECT data FROM entities WHERE kind='task-progress' AND owner=? AND project=? AND json_extract(data,'$.runId')=?").all(run.ownerId,run.projectId,run.id);
+        for (const row of rows) {
+            const progress = JSON.parse(String(row.data)) as TaskProgress;
+            const task = run.tasks.find(task => task.id === progress.taskId && task.status === 'running'
+                && task.attempt === progress.attempt && task.attempts?.at(-1)?.id === progress.attemptId);
+            // A checkpoint left behind after a full commit cannot replace newer
+            // text, another attempt, a completed task or an unrelated run.
+            if (task && progress.output.startsWith(task.output ?? '')) task.output = progress.output;
+        }
+        return run;
+    }
+    get<T>(kind: string, key: string): T | undefined {
+        const row = this.db.prepare('SELECT data FROM entities WHERE kind=? AND id=?').get(kind, key);
+        if (!row) return;
+        const value = JSON.parse(String(row.data));
+        return (kind === 'run' ? this.hydrateRun(value) : value) as T;
+    }
     require<T>(kind: string, key: string): T { const value = this.get<T>(kind, key); if (!value)
         throw new AppError(404, 'NOT_FOUND', 'Elemento non trovato.'); return value; }
-    all<T>(kind: string): T[] { return this.db.prepare('SELECT data FROM entities WHERE kind=? ORDER BY updated DESC').all(kind).map(r => JSON.parse(String(r.data)) as T); }
+    all<T>(kind: string): T[] { return this.db.prepare('SELECT data FROM entities WHERE kind=? ORDER BY updated DESC').all(kind).map(r => {
+        const value = JSON.parse(String(r.data)); return (kind === 'run' ? this.hydrateRun(value) : value) as T;
+    }); }
     remove(kind: string, key: string): void { this.db.prepare('DELETE FROM entities WHERE kind=? AND id=?').run(kind, key); }
     deleteConversation(user: User, conversationId: string): void {
         this.transaction(() => {
@@ -129,7 +166,14 @@ export class Store {
     secret(key: string): string | undefined { const row = this.db.prepare('SELECT encrypted FROM secrets WHERE id=?').get(key); if (!row)
         return; const data = Buffer.from(String(row.encrypted), 'base64'); const decipher = createDecipheriv('aes-256-gcm', this.key, data.subarray(0, 12)); decipher.setAuthTag(data.subarray(12, 28)); return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'); }
     emit(event: Omit<RunEvent, 'id' | 'createdAt'>): RunEvent { const createdAt = now(); const value = { ...event, createdAt }; const result = this.db.prepare('INSERT INTO events(owner,project,run,data,created) VALUES (?,?,?,?,?)').run(event.ownerId, event.projectId ?? null, event.runId ?? null, JSON.stringify(value), createdAt); const out = { ...value, id: Number(result.lastInsertRowid) }; this.events.emit('event', out); return out; }
-    replay(owner: string, after = 0, limit = 500): RunEvent[] { return this.db.prepare('SELECT id,data FROM events WHERE owner=? AND id>? ORDER BY id LIMIT ?').all(owner, after, limit).map(r => ({ ...JSON.parse(String(r.data)), id: Number(r.id) })); }
+    replay(owner: string, after = 0, limit = 500, includeGranted = false): RunEvent[] {
+        const granted = includeGranted ? ` OR EXISTS (SELECT 1 FROM entities ra, json_each(ra.data,'$.grants') g
+            WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=events.run
+            AND json_extract(g.value,'$.userId')=? AND EXISTS (SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view'))` : '';
+        return this.db.prepare(`SELECT id,data FROM events WHERE (owner=?${granted}) AND id>? ORDER BY id LIMIT ?`)
+            .all(...(includeGranted ? [owner, owner, after, limit] : [owner, after, limit]))
+            .map(r => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
+    }
     projectFor(user: User, key: string): Project { const p = this.require<Project>('project', key); if (p.ownerId !== user.id && !p.memberIds.includes(user.id) && user.role !== 'admin')
         throw new AppError(404, 'NOT_FOUND', 'Progetto non trovato.'); return p; }
     own<T extends Entity>(user: User, kind: string, key: string): T { const x = this.require<T>(kind, key); if (x.ownerId !== user.id)
@@ -141,11 +185,12 @@ export class Store {
             const conversation = this.own<Conversation>(user, 'conversation', options.conversationId);
             assert(!options.projectId || conversation.projectId === options.projectId, 404, 'NOT_FOUND', 'Conversazione non trovata.');
         }
-        return this.historyPage<Run>(user, 'run', options);
+        const page = this.historyPage<Run>(user, 'run', options);
+        return {...page, items: page.items.map(run => presentRun(this, user, run))};
     }
     listEvidence(user: User, options: { projectId?: string; runId?: string; cursor?: string; limit?: number } = {}): HistoryPage<Evidence> {
         if (options.runId) {
-            const run = this.own<Run>(user, 'run', options.runId);
+            const run = accessibleRun(this, user, options.runId);
             assert(!options.projectId || run.projectId === options.projectId, 404, 'NOT_FOUND', 'Missione non trovata.');
         }
         return this.historyPage<Evidence>(user, 'evidence', options);
@@ -154,8 +199,14 @@ export class Store {
         if (options.projectId) this.projectFor(user, options.projectId);
         const limit = options.limit ?? (kind === 'run' ? 50 : 100);
         assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= (kind === 'run' ? 200 : 1000), 400, 'LIMIT', 'Dimensione pagina non valida.');
-        const filters = ["e.kind=?", "e.owner=?", "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
-        const values: Array<string | number> = [kind, user.id, user.id, user.role, user.id];
+        const runId = kind === 'run' ? 'e.id' : "json_extract(e.data,'$.runId')";
+        const grant = `EXISTS (SELECT 1 FROM entities ra, json_each(ra.data,'$.grants') g
+            JOIN entities rp ON rp.kind='project' AND rp.id=ra.project
+            WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=${runId} AND ra.project=e.project
+              AND json_extract(g.value,'$.userId')=? AND EXISTS(SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view')
+              AND (rp.owner=? OR EXISTS (SELECT 1 FROM json_each(rp.data,'$.memberIds') member WHERE member.value=?)))`;
+        const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+        const values: Array<string | number> = [kind, user.id, user.id, user.id, user.id, user.id, user.role, user.id];
         if (options.projectId) { filters.push('e.project=?'); values.push(options.projectId); }
         if (options.conversationId) { filters.push("json_extract(e.data,'$.conversationId')=?"); values.push(options.conversationId); }
         if (options.runId) { filters.push("json_extract(e.data,'$.runId')=?"); values.push(options.runId); }
@@ -173,7 +224,7 @@ export class Store {
         const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(' AND ')} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
         const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
         const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null;
-        return { items: visible.map(row => JSON.parse(String(row.data)) as T), nextCursor, total, hasMore };
+        return { items: visible.map(row => {const value=JSON.parse(String(row.data));return (kind==='run' ? this.hydrateRun(value) : value) as T;}), nextCursor, total, hasMore };
     }
     private latestCheckpoint(conversationId: string): ContextCheckpoint | undefined {
         const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);
@@ -280,26 +331,15 @@ export class Store {
         return manifest;
     }
     contextManifests(user: User, runId: string, options: { includeMessages?: boolean } = {}): ContextManifest[] {
-        const run = this.own<Run>(user, 'run', runId);
-        const payload = options.includeMessages ? 'data' : "json_remove(data,'$.assembledMessages') AS data";
-        const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(user.id, run.projectId, runId);
+        const run = accessibleRun(this, user, runId);
+        const personal = run.ownerId === user.id;
+        const payload = options.includeMessages && personal ? 'data' : "json_remove(data,'$.assembledMessages') AS data";
+        const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(run.ownerId, run.projectId, runId);
         return rows.map(row => {
             const manifest = JSON.parse(String(row.data)) as ContextManifest;
-            let accessible = true;
-            manifest.report.sources = manifest.report.sources.map(source => {
-                if (source.kind === 'project-note') {
-                    const record = this.get<{projectId:string}>(source.id.startsWith('jnote_') ? 'journey-note' : 'journey-publication',source.id);
-                    if (record?.projectId === run.projectId) return source;
-                    if (source.included) accessible = false;
-                    return {...source,title:'Fonte del progetto non più disponibile'};
-                }
-                if (!['memory', 'attachment'].includes(source.kind)) return source;
-                const current = this.get<Memory | Artifact>(source.kind === 'memory' ? 'memory' : 'artifact', source.id);
-                const allowed = current?.projectId === run.projectId && (current.ownerId === user.id || ('scope' in current && current.scope === 'project' && current.status === 'approved'));
-                const available = !!allowed && (!('status' in current!) || (current as Memory).status === 'approved');
-                if (!available && source.included) accessible = false;
-                return available ? source : { ...source, title: 'Fonte non più disponibile', citation: undefined };
-            });
+            const presentation = contextPresentation(this, user, run, manifest.report);
+            manifest.report = presentation.report;
+            const accessible = presentation.exactAvailable;
             if (!options.includeMessages || !accessible) delete manifest.assembledMessages;
             if (!accessible) manifest.unavailableReason = 'Una fonte non è più accessibile; il contesto originale non viene riesposto.';
             return manifest;

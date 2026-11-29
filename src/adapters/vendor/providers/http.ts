@@ -61,6 +61,10 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         details.status = response.status;
         if (!response.ok) {
           const raw = await readBody(response, signal, 16 * 1024, true);
+          try {
+            const payload=object(JSON.parse(raw)), code=string(object(payload.error).code) || string(payload.code);
+            if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code)) details.code=safeError(code,request);
+          } catch { /* Non-JSON diagnostics remain bounded and sanitized below. */ }
           throw new HttpProviderError(`Provider returned HTTP ${response.status}: ${safeError(errorText(raw), request)}`, details);
         }
         const contentType = (response.headers.get('content-type') ?? '').toLowerCase();

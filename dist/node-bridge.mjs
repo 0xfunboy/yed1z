@@ -164,11 +164,13 @@ var record = (value2) => value2 !== null && typeof value2 === "object" && !Array
 var AdapterError = class extends Error {
   status;
   quota;
-  constructor(message, status, quota) {
+  providerCode;
+  constructor(message, status, quota, providerCode) {
     super(message);
     this.name = "AdapterError";
     this.status = status;
     this.quota = quota;
+    this.providerCode = providerCode;
   }
 };
 async function readBoundedText(response, signal, max) {

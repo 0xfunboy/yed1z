@@ -2,7 +2,7 @@
   "name": "haloforge",
   "displayName": "yed1z Control Room",
   "description": "Il tuo orchestratore, le squadre di agenti, i progetti e l'infrastruttura distribuita nello stesso spazio di lavoro.",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "publisher": "funboy",
   "type": "module",
   "license": "SEE LICENSE.md",
@@ -23,7 +23,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Monitor e cronologia disponibili; nuove attivit\u00e0 e trasferimenti richiedono un workspace attendibile."
+      "description": "Monitor e cronologia disponibili; nuove attività e trasferimenti richiedono un workspace attendibile."
     },
     "virtualWorkspaces": {
       "supported": true

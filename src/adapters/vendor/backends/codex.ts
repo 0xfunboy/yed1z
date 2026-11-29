@@ -1,6 +1,8 @@
 import type { ExternalBackend, ExternalRequest, ExternalResult, Usage } from '../core/types.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
 import { quotaSnapshot } from '../inspect.ts';
+import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
+import { providerAccessFailure } from '../../../provider-access.ts';
 import {
   JsonRpcProcess, RpcMethodError, approveOnce, bounded, cancelled, deferred, preview, record, string,
   type BackendOptions,
@@ -82,6 +84,8 @@ export class CodexBackend implements ExternalBackend {
       else if (status === 'interrupted') completion.reject(cancelled());
       else {
         const code = string(record(turn.error).codexErrorInfo);
+        const access=providerAccessFailure({code,message:string(record(turn.error).message)});
+        if(access){completion.reject(Object.assign(new Error(access.message),{providerCode:access.code}));return;}
         const allowedCodes = ['contextWindowExceeded', 'usageLimitExceeded', 'badRequest', 'unauthorized', 'sandboxError'];
         completion.reject(new Error(`Codex turn ${status === 'failed' ? 'failed' : 'ended with an unsupported status'}${allowedCodes.includes(code) ? ` (${code})` : ''}. Check the official CLI for details.`));
       }
@@ -159,6 +163,8 @@ export class CodexBackend implements ExternalBackend {
       } else if (method === 'turn/plan/updated') {
         request.onEvent({ type: 'status', text: 'Codex updated its task plan.' });
       } else if (method === 'error' && params.willRetry === true) {
+        const details=record(params.error),access=providerAccessFailure({code:string(details.codexErrorInfo)||string(details.code),message:string(details.message)});
+        if(access){completion.reject(Object.assign(new Error(access.message),{providerCode:access.code}));return;}
         request.onEvent({ type: 'status', text: 'Codex is retrying a temporary runtime error.' });
       }
     };
@@ -216,7 +222,7 @@ export class CodexBackend implements ExternalBackend {
     const run = async (): Promise<ExternalResult> => {
       request.onEvent({ type: 'status', text: 'Connecting to the official Codex runtime…' });
       const initialized = await rpc.request('initialize', {
-        clientInfo: { name: 'haloforge_vscode', title: 'HaloForge', version: '0.1.0' },
+        clientInfo: NATIVE_CLIENT_INFO,
         capabilities: { experimentalApi: Boolean(workspaceTools), requestAttestation: false },
       }, { signal });
       rpc.notify('initialized');

@@ -7,6 +7,7 @@ import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
 import { nativeAccountBusy } from './adapters/native.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
+import { effectiveAccessPolicy, isAccessQuarantined } from './provider-access.ts';
 import { AppError, assert, endpoint, hash, id, now, object, safeError, str, textList } from './util.ts';
 
 const PRESETS: ConnectionPreset[] = [
@@ -81,6 +82,7 @@ export class Connections {
   startNativeLogin(user: User, accountId: string, signal: AbortSignal, onState: NativeLogin['onState']): NativeLoginSnapshot {
     this.nativeLogin(user, accountId);
     const account = this.catalog.store.require<Account>('account', accountId);
+    if (isAccessQuarantined(account)) this.catalog.assertAccessAvailable(account);
     const provider = this.catalog.store.require<Provider>('provider', account.providerId);
     assert(provider.enabled, 409, 'DISABLED', 'Questa connessione è disabilitata.');
     assert(NATIVE.has(provider.kind), 409, 'NATIVE_LOGIN_TERMINAL', 'Completa il login ufficiale tramite le istruzioni di collegamento dell’account.');
@@ -247,7 +249,9 @@ export class Connections {
       account.quotaDomain = domain;
     }
     const manualIds = body.modelIds === undefined ? [] : textList(body.modelIds, 32).map(value => str(value.trim(), 'Modello', 200));
-    if (secret && secret !== store.secret(account.id)) { account.hasSecret = true; account.status = 'unknown'; delete account.quota; delete account.catalogObservedAt; }
+    if (secret && secret !== store.secret(account.id)) { account.hasSecret = true; account.status = 'unknown'; delete account.quota; delete account.catalogObservedAt; if (account.accessIssue?.kind === 'authentication') delete account.accessIssue; }
+    account.accessPolicy = {...effectiveAccessPolicy(provider, account),source:account.accessPolicy?.source ?? (reusedAccount?'migration':'configuration')};
+    if (account.accessIssue) account.status = 'error';
     store.transaction(() => {
       if (!reusedProvider || previousTopology) store.put('provider', provider!);
       if (previousTopology) for (const route of store.all<ModelRoute>('model').filter(model => model.providerId === provider!.id)) {
@@ -267,8 +271,10 @@ export class Connections {
     const bindingWarnings = ['ollama', 'lmstudio'].includes(selected) && !provider.nodeIds.length ? [this.catalog.config.providers.some(configured => configured.id === provider!.id)
       ? 'Questo endpoint locale non è associato a un nodo. Aggiorna nodi e risorse nel file di configurazione del coordinator e riavvia il servizio.'
       : 'Questo endpoint locale non è associato a un nodo noto. Assegna il nodo nelle opzioni avanzate per coordinare le risorse hardware condivise.'] : [];
+    if (provider.kind === 'antigravity') bindingWarnings.push(account.accessPolicy.reason);
     const result = (status: ConnectionResult['status'], message: string, warnings: string[] = [], nextAction?: ConnectionResult['nextAction']): ConnectionResult => ({ provider: publicProvider(provider!), account: this.catalog.accounts(user).find(item => item.id === account!.id)!, models: store.all<ModelRoute>('model').filter(m => m.accountId === account!.id), status, message, warnings: [...warnings, ...bindingWarnings], reused: { provider: reusedProvider, account: reusedAccount }, ...(nextAction ? { nextAction } : {}) });
     const retry: ConnectionResult['nextAction'] = { kind: 'retry', label: 'Riprova', accountId: account.id };
+    if (isAccessQuarantined(account)) return result('quarantined', account.accessIssue!.message);
     const disableNative = () => { const current = store.require<Account>('account', account!.id); current.status = 'unknown'; store.put('account', current); for (const route of store.all<ModelRoute>('model').filter(m => m.accountId === current.id)) store.put('model', { ...route, enabled: false }); };
     if (native && !await executableAvailable(provider)) {
       disableNative();
@@ -293,10 +299,12 @@ export class Connections {
       return result('ready', discovered.models.length ? `${discovered.models.length} modelli rilevati. Scegli quello da usare.` : 'Endpoint raggiunto, ma il catalogo non contiene modelli. Carica un modello oppure inserisci gli ID nelle opzioni avanzate.', discovered.warnings);
     } catch (error) {
       if (signal.aborted) throw error;
+      const latest = store.require<Account>('account', account.id);
+      if (isAccessQuarantined(latest)) return result('quarantined', latest.accessIssue!.message);
       const message = safeError(error);
       const limited = error instanceof AppError && error.status === 429;
       const upstreamStatus = (error as { upstreamStatus?: number } | undefined)?.upstreamStatus;
-      const rejectedKey = upstreamStatus === 401 || upstreamStatus === 403 || /\bHTTP (401|403)\b/.test(message);
+      const rejectedKey = upstreamStatus === 401 || upstreamStatus === 403 || error instanceof AppError && error.code === 'PROVIDER_AUTH_REQUIRED' || /\bHTTP (401|403)\b/.test(message);
       if (native) disableNative();
       if (native && /version.*unsupported|not negotiate|Executable not found|isolated account|private \(0700\)|runtime exited/i.test(message)) return result('setup-required', 'Verifica il runtime ufficiale e la configurazione del suo profilo sul coordinator.', [message], { kind: 'configure-runtime', label: 'Guida al runtime', docsUrl: preset.docsUrl, accountId: account.id });
       if (!native && manualIds.length && !limited && !rejectedKey) { this.manualModels(provider, account, manualIds); return result('unverified', 'ID modello salvati. Il catalogo del provider non è stato verificato; nessuna inferenza è stata ancora eseguita.', [message], retry); }

@@ -2,6 +2,7 @@ import type { Account, AgentTask, Bootstrap, ContextReport, ModelRoute, Project,
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { activeRunStatuses, closedRunStatuses, statusTone, taskPaused } from './status.ts';
+import { taskBrowser, taskRoleLabel, taskState } from './task-browser.ts';
 
 export interface AgentViewControls extends ViewControls {
   labels: Record<string, string>;
@@ -20,12 +21,14 @@ interface PanelOptions extends GraphOptions {
   routeLabel(id: string): string | undefined;
   runAction(run: Run, action: 'pause' | 'resume' | 'cancel'): Promise<void>;
   steerDialog(run: Run): void;
+  accessDialog?(run: Run): void;
   openReleases(): void;
   renderRunOperations(parent: HTMLElement, run: Run, uncertainOnly: boolean): void;
 }
+export type TaskDetailTab = 'output' | 'events' | 'context' | 'changes' | 'evidence' | 'routing' | 'discussion';
 interface DetailOptions {
   selectedTaskId: string;
-  tab: 'output' | 'events' | 'context';
+  tab: TaskDetailTab;
   historical: boolean;
   run?: Run;
   project?: Project;
@@ -37,18 +40,21 @@ interface DetailOptions {
   events: RunEvent[];
   journeyEventId?: number;
   close(): void;
-  selectTab(tab: 'output' | 'events' | 'context'): void;
+  selectTab(tab: TaskDetailTab): void;
   contextElement(report: ContextReport): HTMLElement;
   modelDialog(task: AgentTask): void;
   taskAction(task: AgentTask, action: 'pause' | 'resume' | 'cancel'): Promise<void>;
   taskSteerDialog(task: AgentTask): void;
   textDialog(title: string, text: string): void;
+  openArtifact?(id: string, diff: boolean): Promise<void>;
+  discussion?(parent: HTMLElement, run: Run, task: AgentTask): void;
 }
 
 /** A presentation boundary: snapshots and callbacks in, rendered agent state out.
  * Execution permissions remain enforced by the coordinator. */
 export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, options: PanelOptions): { left: string; right: string } {
   const scrollTop = body.scrollTop;
+  const focusedControl = body.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
   const focusedTask = body.contains(ui.document.activeElement) ? ui.document.activeElement?.closest('[data-graph-task], [data-task-id]') : undefined;
   const focusKey = focusedTask?.getAttribute('data-graph-task') ?? focusedTask?.getAttribute('data-task-id');
   const run = options.run; body.replaceChildren(...options.approvals);
@@ -66,26 +72,18 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   else if (['paused', 'interrupted'].includes(run.status)) controls.append(ui.button(ui.t('Riprendi'), () => options.runAction(run, 'resume'), { className: 'button small primary', icon: 'play', disabled: !options.canWrite || !!run.operations?.some(operation => operation.state === 'uncertain') }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
   else if (run.status === 'awaiting_release') controls.append(ui.button(ui.t('Esamina la consegna'), options.openReleases, { className: 'button small primary', icon: 'rocket' }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small subtle', disabled: !options.canWrite }));
   else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Metti in pausa'), () => options.runAction(run, 'pause'), { className: 'button small', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
+  if (options.accessDialog) controls.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Team access' : 'Accesso alla missione', () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
   if (run.phase && run.phase !== run.status) card.append(ui.el('p', 'run-phase', run.phase));
   if (run.error) card.append(ui.el('p', 'fine-print', run.error)); if (controls.childElementCount) card.append(controls); body.append(card);
   options.renderRunOperations(body, run, true);
   const heading = ui.el('div', 'section-heading'); heading.append(ui.el('span', 'eyebrow', ui.t('AGENTI E DIPENDENZE')), ui.el('span', 'fine-print', ui.t`max ${run.maxParallel} in parallelo`)); body.append(heading);
   if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
-  const list = ui.el('div', 'task-list');
-  for (const [index, task] of run.tasks.entries()) {
-    const visibleStatus = taskPaused(task) ? 'paused' : task.status;
-    const button = ui.el('button', `task-card ${visibleStatus} ${task.id === options.selectedTaskId ? 'selected' : ''}`); button.type = 'button'; button.dataset.taskId = task.id;
-    const role = ui.el('div', 'task-role'); role.append(ui.el('i', `status-dot ${statusTone(visibleStatus)}`), ui.document.createTextNode(ui.roleLabels[task.role] ?? task.role), ui.el('span', 'task-number', String(index + 1).padStart(2, '0')));
-    const footer = ui.el('div', 'task-footer'); footer.append(ui.el('span', 'task-model', task.role === 'tester' ? ui.t('Verifiche eseguibili') : task.role === 'release' ? ui.t('Ricetta di rilascio') : task.routeId === 'service' ? 'Coordinator' : options.routeLabel(task.routeId) ?? task.routeId), ui.el('span', '', ui.labels[visibleStatus] ?? visibleStatus));
-    button.append(role, ui.el('p', 'task-title', task.label), footer);
-    if (task.dependencies.length) button.append(ui.el('p', 'task-deps', ui.t`Dopo: ${task.dependencies.map(id => run.tasks.find(item => item.id === id)?.label ?? id).join(' · ')}`));
-    button.addEventListener('click', () => options.selectTask(task.id)); list.append(button);
-  }
-  if (!run.tasks.length) list.append(ui.el('p', 'empty', run.mode === 'chat' ? closedRunStatuses.has(run.status) ? ui.t('Risposta diretta. Nessuna squadra avviata.') : ui.t('Risposta diretta, senza pianificazione della squadra.') : ui.t('L’orchestratore sta preparando il piano di lavoro.')));
-  body.append(list);
+  if (run.tasks.length) body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
+  else body.append(ui.el('p', 'empty', run.mode === 'chat' ? closedRunStatuses.has(run.status) ? ui.t('Risposta diretta. Nessuna squadra avviata.') : ui.t('Risposta diretta, senza pianificazione della squadra.') : ui.t('L’orchestratore sta preparando il piano di lavoro.')));
   const left = ui.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
   const right = ui.t`${ui.formatNumber(run.budget.outputTokensUsed)} token output`;
   body.scrollTop = scrollTop;
+  if (focusedControl?.isConnected && body.contains(focusedControl)) focusedControl.focus({ preventScroll: true });
   if (focusKey) Array.from(body.querySelectorAll<HTMLElement>('[data-graph-task], [data-task-id]')).find(element => (focusedTask?.hasAttribute('data-graph-task') ? element.getAttribute('data-graph-task') : element.getAttribute('data-task-id')) === focusKey)?.focus({ preventScroll: true });
   return { left, right };
 }
@@ -98,23 +96,24 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   const expanded = sameTask ? [...target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section][open]')].map(item => item.dataset.detailSection) : [];
   target.dataset.detailTask = options.selectedTaskId;
   const task = run?.tasks.find(item => item.id === options.selectedTaskId); target.replaceChildren(); target.hidden = !task; if (!task || !run) return;
-  const heading = ui.el('div', 'row spread'); heading.append(ui.el('h3', '', task.label), ui.button('', options.close, { className: 'icon-button', icon: 'close', title: ui.t('Chiudi dettaglio agente') })); target.append(heading);
+  const heading = ui.el('div', 'row spread'); heading.append(ui.el('h3', '', task.label), ui.button('', options.close, { className: 'icon-button', icon: 'close', title: ui.t('Chiudi dettaglio agente') })); target.append(heading, ui.pill(taskState(task)));
   const route = options.route(task.routeId); const account = options.account(route?.accountId); const meta = ui.el('dl', 'detail-meta');
   const coordinatorPlan = task.routeId === 'service';
   const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = options.data?.targets.find(item => item.id === (run.spec?.targetId ?? options.project?.targetId));
   const nodeNames = route?.nodeIds.map(id => options.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
-  for (const [label, text] of [[ui.t('Agente'), ui.roleLabels[task.role] ?? task.role], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? '.'}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
+  for (const [label, text] of [[ui.t('Agente'), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? '.'}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
   if (run.mode === 'mission') meta.append(ui.el('dt','',ui.t('Missione')),ui.el('dd','',run.id));
-  if (run.worktree) {
-    meta.append(ui.el('dt','','Base Git'),ui.el('dd','',run.worktree.baseCommit.slice(0,12)));
-    if (run.worktree.candidateCommit) meta.append(ui.el('dt','',ui.t('Candidato Git')),ui.el('dd','',run.worktree.candidateCommit.slice(0,12)));
+  const taskWorktree = task.worktree ?? run.worktree;
+  if (taskWorktree) {
+    meta.append(ui.el('dt','','Base Git'),ui.el('dd','',taskWorktree.baseCommit.slice(0,12)));
+    if (taskWorktree.candidateCommit) meta.append(ui.el('dt','',ui.t('Candidato Git')),ui.el('dd','',taskWorktree.candidateCommit.slice(0,12)));
   }
   if (task.plannerModel) meta.append(ui.el('dt','',ui.t('Assegnato dal planner')),ui.el('dd','',task.plannerModel.label));
-  target.append(meta);
+  const routePanel = ui.el('div', 'inspector-routing'); routePanel.append(meta);
   if (task.routing) {
     const decision = task.routing;
     const selection = decision.accountDecision ? ui.t`Modello selezionato · Account ${options.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? ui.t('Alternativa selezionata') : ui.t('Modello selezionato');
-    target.append(ui.el('p','routing-decision',ui.t`${selection} · ${decision.reason} · attesa osservata ${ui.value(decision.waitMs / 1000, ' s')}`));
+    routePanel.append(ui.el('p','routing-decision',ui.t`${selection} · ${decision.reason} · attesa osservata ${ui.value(decision.waitMs / 1000, ' s')}`));
   }
   if (task.routing?.estimate) {
     const estimate = task.routing.estimate;
@@ -123,16 +122,27 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
       `${ui.t('Costo stimato')}: ${estimate.cost.toLocaleString(ui.document.documentElement.lang,{maximumFractionDigits:6})} ${estimate.currency} · ${ui.formatNumber(estimate.inputTokens)} in / ${ui.formatNumber(estimate.outputTokens)} out · ${ui.t('Rotte confrontate')}: ${estimate.candidatesCompared}`),
       ui.el('p','fine-print',ui.t`Osservazione ${ui.dateTime(estimate.observedAt)}`));
     if (estimate.serviceMs !== undefined) detail.append(ui.el('p','fine-print',ui.t`Caricamento e generazione stimati: ${ui.value(estimate.serviceMs/1000,' s')}. Coda e strumenti esclusi.`));
-    target.append(detail);
+    routePanel.append(detail);
   }
+  const provenance = ui.el('details', 'task-provenance'); provenance.dataset.detailSection = 'provenance';
+  provenance.open = options.tab === 'routing';
+  provenance.append(ui.el('summary', '', (ui.document.documentElement.lang === 'en' ? 'Execution · ' : 'Esecuzione · ') + (coordinatorPlan ? 'Coordinator' : route?.label ?? task.routeId)), routePanel);
+  target.append(provenance);
   if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(ui.button(ui.t('Cambia modello'), () => options.modelDialog(task), { className: 'text-button', disabled: !options.operator }));
   const individualControl = !historical && options.operator && ['researcher', 'coder'].includes(task.role) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
   if (individualControl) {
     const controls = ui.el('div', 'run-controls agent-controls');
     controls.append(ui.button(taskPaused(task) ? ui.t('Riprendi agente') : ui.t('Pausa agente'), () => options.taskAction(task, taskPaused(task) ? 'resume' : 'pause'), { className: `button small ${taskPaused(task) ? 'primary' : 'subtle'}`, icon: taskPaused(task) ? 'play' : 'pause' }), ui.button(ui.t('Istruzione'), () => options.taskSteerDialog(task), { className: 'button small subtle', icon: 'edit' }), ui.button(ui.t('Annulla'), () => options.taskAction(task, 'cancel'), { className: 'button small danger', icon: 'stop', title: ui.t('Annulla questa attività e ferma le attività dipendenti') })); target.append(controls);
   }
+  const en = ui.document.documentElement.lang === 'en';
+  const instruction = ui.el('details', 'task-instruction'); instruction.dataset.detailSection = 'instruction';
+  instruction.append(ui.el('summary', '', en ? 'Assignment and scope' : 'Incarico e ambito'), ui.el('p', '', task.instruction));
+  if (task.roleDefinition) instruction.append(ui.el('p', 'fine-print', `${task.roleDefinition.name} · ${task.roleDefinition.authority} · ${en ? 'profile version' : 'profilo versione'} ${task.roleVersion ?? '—'}`));
+  if (task.parentTaskId) instruction.append(ui.el('p', 'fine-print', (en ? 'Delegated by: ' : 'Delegato da: ') + (run.tasks.find(item => item.id === task.parentTaskId)?.label ?? task.parentTaskId)));
+  target.append(instruction);
   const tabs = ui.el('div', 'detail-tabs');
-  for (const [id, title] of [['output', ui.t('Risultato')], ['events', ui.t('Attività')], ['context', ui.t('Contesto')]] as const) {
+  tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', en ? 'Task details' : 'Dettagli attività');
+  for (const [id, title] of [['output', ui.t('Risultato')], ['events', ui.t('Attività')], ['discussion', en ? 'Discussion' : 'Discussione'], ['context', ui.t('Contesto')], ['changes', 'Diff'], ['evidence', en ? 'Evidence' : 'Prove'], ['routing', 'Routing']] as const) {
     const button = ui.button(title, () => options.selectTab(id), { className: options.tab === id ? 'active' : '' });
     button.dataset.taskTab = id; button.setAttribute('aria-pressed', String(options.tab === id)); tabs.append(button);
   }
@@ -142,7 +152,24 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     const events = options.events.filter(item => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (options.journeyEventId ?? 0))).slice(-40);
     for (const event of events) { const row = ui.el('div', 'event-line'); row.append(ui.el('time', '', ui.time(event.createdAt)), ui.el('strong', '', event.text ?? event.type)); target.append(row); }
     if (!events.length) target.append(ui.el('p', 'fine-print', ui.t('Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.')));
-  } else if (task.context) target.append(options.contextElement(task.context)); else target.append(ui.el('p', 'fine-print', ui.t('Il contesto viene compilato quando l’agente parte.')));
+  } else if (options.tab === 'context') {
+    if (task.context) target.append(options.contextElement(task.context)); else target.append(ui.el('p', 'fine-print', ui.t('Il contesto viene compilato quando l’agente parte.')));
+  } else if (options.tab === 'routing') {
+    if (!task.routing) target.append(ui.el('p', 'fine-print', en ? 'The coordinator records the effective route when dispatching this task.' : 'Il coordinator registra la rotta effettiva quando invia questa attività.'));
+  } else if (options.tab === 'discussion') {
+    if (!historical && options.discussion) options.discussion(target, run, task);
+    else target.append(ui.el('p', 'fine-print', en ? 'Messages are available in the current mission. This is a historical snapshot.' : 'I messaggi sono consultabili nella missione corrente. Questa è una vista storica.'));
+  } else if (options.tab === 'changes') {
+    const worktree = task.worktree ?? run.worktree;
+    target.append(ui.el('p', 'fine-print', task.worktree ? (en ? 'Changes in this task’s isolated checkout.' : 'Modifiche nel checkout isolato di questa attività.') : (en ? 'Changes in the mission candidate; they are not attributed to this task alone.' : 'Modifiche del candidato della missione, non attribuite soltanto a questa attività.')));
+    if (worktree?.changedFiles?.length) {
+      const files = ui.el('ul', 'inspector-file-list'); for (const file of worktree.changedFiles) files.append(ui.el('li', '', file)); target.append(files);
+    }
+    if (worktree?.reviewArtifactId && options.openArtifact) target.append(ui.button(en ? 'Open recorded diff' : 'Apri diff registrato', () => options.openArtifact!(worktree.reviewArtifactId!, true), { className: 'button small subtle', icon: 'code' }));
+    else target.append(ui.el('p', 'fine-print', en ? 'No recorded diff is available yet.' : 'Non è ancora disponibile un diff registrato.'));
+    for (const receipt of run.integration?.filter(item => item.taskId === task.id) ?? []) target.append(ui.el('p', 'fine-print', `${receipt.state} · ${receipt.detail}`));
+  }
+
   const evidence = options.data?.evidence.filter(item => task.evidenceIds.includes(item.id)) ?? [];
   if (task.attempts?.length) {
     const history = ui.el('details', 'advanced'); history.dataset.detailSection = 'attempts'; history.append(ui.el('summary', '', ui.t('Tentativi')));
@@ -152,13 +179,29 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     }
     target.append(history);
   }
-  if (evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
+  if (options.tab === 'evidence' && !evidence.length) target.append(ui.el('p', 'fine-print', en ? 'No evidence recorded for this task yet. A model response is not an executable check.' : 'Nessuna prova registrata per questa attività. La risposta del modello non è una verifica eseguibile.'));
+  if (options.tab === 'evidence' && evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
   for (const details of target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section]')) if (expanded.includes(details.dataset.detailSection)) details.open = true;
   if (focusTab) [...tabs.querySelectorAll<HTMLButtonElement>('[data-task-tab]')].find(button => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
 }
 
 export function renderTaskGraph(run: Run, ui: AgentViewControls, options: GraphOptions): HTMLElement {
   const journey = options.journey === true;
+  if (run.tasks.length > 24) {
+    const overview = ui.el('div', 'task-role-overview');
+    overview.setAttribute('aria-label', ui.document.documentElement.lang === 'en' ? 'Tasks grouped by role' : 'Attività raggruppate per ruolo');
+    const groups = new Map<string, AgentTask[]>();
+    for (const task of run.tasks) { const key = task.roleId ?? task.role; groups.set(key, [...(groups.get(key) ?? []), task]); }
+    for (const tasks of groups.values()) {
+      const active = tasks.filter(task => taskState(task) === 'running').length;
+      const done = tasks.filter(task => task.status === 'succeeded').length;
+      const destination = tasks.find(task => taskState(task) === 'running') ?? tasks.find(task => ['failed','paused','blocked'].includes(taskState(task))) ?? tasks[0]!;
+      const button = ui.button('', () => options.selectTask(destination.id), { className: 'task-role-summary' });
+      button.append(ui.el('strong', '', taskRoleLabel(tasks[0]!, ui.roleLabels)), ui.el('small', '', ui.document.documentElement.lang === 'en' ? `${tasks.length} tasks · ${active} active · ${done} done` : `${tasks.length} attività · ${active} attive · ${done} concluse`));
+      overview.append(button);
+    }
+    return overview;
+  }
   const wrapper = ui.el('div', `task-graph${journey ? ' journey-graph' : ''}`);
   const svgNode = <K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}) => {
     const node = ui.document.createElementNS('http://www.w3.org/2000/svg', name);

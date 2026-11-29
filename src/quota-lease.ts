@@ -4,12 +4,14 @@ import type { QuotaObservation } from './adapters/types.ts';
 import type { CreditResult } from './quota-credit.ts';
 import { routeQuotaSignal } from './account-routing-policy.ts';
 import { AppError, now } from './util.ts';
+import { accessPolicyDenial, type ProviderAccessUse } from './provider-access.ts';
 
 export type InvokeWithCredit = <T extends CreditResult>(tokens: number, dispatch: (onQuota: (value: QuotaObservation) => void) => Promise<T>) => Promise<T>;
 
 /** One hardware lease can serve several inference rounds. Each dispatch consumes
  * its own credit, independently of the caller's release of the scheduler lease. */
-export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected: Account, routeId: string, estimate: number, signal: AbortSignal) {
+export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected: Account, routeId: string, estimate: number, signal: AbortSignal,
+    access: { use?: ProviderAccessUse; automaticSelection?: boolean } = {}) {
     const credits = catalog.credits;
     const id = credits.reserve(selected,selected.quota,actorId,routeId,estimate);
     let pending: string | undefined = id;
@@ -21,6 +23,8 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         const actor = catalog.store.require<User>('user',actorId);
         if (actor.role === 'viewer') throw new AppError(403,'FORBIDDEN','Il profilo lettore non può inviare richieste.');
         const {account,route,provider} = catalog.resolve(actor,routeId);
+        const denied = accessPolicyDenial(provider, account, actorId, access.use, access.automaticSelection);
+        if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
         if (['codex', 'antigravity'].includes(provider.kind) && !['admin', 'operator'].includes(actor.role))
             throw new AppError(403, 'TRUSTED_EXECUTION', 'La CLI richiede ancora un operatore fidato al momento dell’invio.');
         const quota = catalog.effectiveQuota(account);
@@ -35,15 +39,16 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         try {
             result = await dispatch(observation => catalog.store.transaction(() => record(observation)));
         } catch (error) {
+            const accessError = catalog.accessFailure(account.id, error);
             const failure = error as {status?: number;quota?: QuotaObservation} | undefined;
-            const observed = failure?.status === 429
+            const observed = accessError ? undefined : failure?.status === 429
                 ? {...failure.quota,state:'limited' as const,source:failure.quota?.source ?? 'provider-headers',observedAt:failure.quota?.observedAt ?? now()}
                 : failure?.quota;
             catalog.store.transaction(() => {
                 credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
                 if (observed) record(observed);
             });
-            throw error;
+            throw accessError ?? error;
         }
         catalog.store.transaction(() => {
             const usage = result.usage;

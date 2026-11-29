@@ -3,6 +3,8 @@ import type { RunEvent, User } from '../contracts.ts';
 import type { Store } from '../store.ts';
 import { journeyStreamEvent } from '../project-journey.ts';
 import { assert, now } from '../util.ts';
+import { canRunAccess } from '../run-access.ts';
+import type { Run } from '../contracts.ts';
 
 export interface EventStreamContext {
     store: Store;
@@ -41,13 +43,15 @@ export function openEventStream(context: EventStreamContext, req: IncomingMessag
     const write = (event: RunEvent) => {
         const current = actor();
         if (!current) return;
-        const delivery = journeyStreamEvent(context.store, current, event);
+        const run = event.runId ? context.store.get<Run>('run', event.runId) : undefined;
+        const delivery = run && canRunAccess(context.store, current, run, 'view')
+            ? event : journeyStreamEvent(context.store, current, event);
         if (!delivery) return;
         const {ownerId, ...visible} = delivery;
         const frame = `${delivery.id > 0 ? `id: ${delivery.id}\n` : ''}data: ${JSON.stringify(visible)}\n\n`;
         if (!res.write(frame) && res.writableLength > 1024 * 1024) res.end();
     };
-    const rows = context.store.replay(user.id, after);
+    const rows = context.store.replay(user.id, after, 500, true);
     for (const event of rows) write(event);
     if (rows.length === 500 && actor())
         res.write('data: ' + JSON.stringify({id: 0, type: 'state.changed', createdAt: now(), data: {replayTruncated: true}}) + '\n\n');

@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { AdapterError,baseURL,checkedJSON,cleanLabel,endpoint,headers,integer,pinnedFetch,quotaFromLimits,quotaHeaders,readJSON,record,unknownQuota } from './http-utils.ts';
+import { AdapterError,baseURL,checkedJSON,cleanLabel,endpoint,headers,integer,pinnedFetch,quotaFromLimits,quotaHeaders,readJSON,record,responseError,unknownQuota } from './http-utils.ts';
 import { addUsageMetrics,baseMetrics } from './metrics.ts';
 import { enrichOllamaModels } from './ollama-info.ts';
 import { completeOllama } from './ollama.ts';
@@ -48,7 +48,7 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
     request.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {
       const quota = quotaFromLimits(error.limits, error.status);
-      throw new AdapterError(error.message, error.status, quota);
+      throw new AdapterError(error.message, error.status, quota,error.code);
     }
     throw error;
   }
@@ -63,7 +63,7 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
     const url = endpoint(connection, connection.kind === 'ollama' ? '/api/tags' : '/models');
     if (connection.kind === 'gemini') { url.searchParams.set('pageSize', '1000'); if (pageToken) url.searchParams.set('pageToken', pageToken); }
     const response = await pinnedFetch(url, { headers: headers(connection, secret), signal }); quota = quotaHeaders(response.headers, response.status);
-    if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Model discovery returned HTTP ${response.status}.`, response.status, quota); }
+    if (!response.ok) throw await responseError(response,signal,quota,'Model discovery');
     const data = record(await readJSON(response, signal));
     const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : undefined;
     if (!rows || rows.length > 2000) throw new AdapterError('Incomplete model catalog. The previous catalog is preserved.');

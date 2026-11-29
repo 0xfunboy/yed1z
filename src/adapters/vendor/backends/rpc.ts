@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { join } from 'node:path';
 import type { ApprovalRequest, ExternalRequest } from '../core/types.ts';
 import { runtimeEnvironment } from '../environment.ts';
+import { providerAccessFailure } from '../../../provider-access.ts';
 
 type ObjectValue = Record<string, unknown>;
 type RpcId = string | number;
@@ -60,15 +61,18 @@ export class RpcMethodError extends Error {
 export class RpcRemoteError extends Error {
   readonly code: number;
   readonly category: string;
+    readonly providerCode?: string;
   constructor(label: string, method: string, value: unknown) {
     const error = record(value);
     const category = string(record(error.data).type);
     const knownCategory = category === 'modelProviderMismatch' ? category : '';
     const code = typeof error.code === 'number' ? error.code : -32603;
+    const access = providerAccessFailure({ code: typeof error.code === 'string' ? error.code : category, message: string(error.message) });
     super(`${label}: ${method} failed (RPC ${code}${knownCategory ? `, ${knownCategory}` : ''}). Check the official CLI's login and configuration.`);
     this.name = 'RpcRemoteError';
     this.code = code;
     this.category = knownCategory;
+    this.providerCode = access?.code;
   }
 }
 

@@ -1,10 +1,11 @@
 import { closeSync,mkdirSync,openSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Artifact,ContextReport,KnowledgePassage,KnowledgeSearchResult,KnowledgeSource,Memory,Project,User } from './contracts.ts';
+import type { Artifact,ContextReport,KnowledgePassage,KnowledgeSearchResult,KnowledgeSource,Memory,Project,Run,User } from './contracts.ts';
 import { relativePath } from './execution/workspace.ts';
 import { querySlots,readSemanticSlots,selectMemoryPassages,type ReaderPassage,type SemanticSignal,type VectorPassage } from './knowledge-reader.ts';
 import { decodeOutput,MAX_DELIVERY_BYTES,MAX_DELIVERY_FILES,outputMime,type OutputFile } from './output-file.ts';
 import { Store } from './store.ts';
+import { canRunAccess } from './run-access.ts';
 import { assert,hash,id,now,str } from './util.ts';
 export type Retrieved = Omit<KnowledgePassage, 'citation' | 'signals'> & Partial<Pick<KnowledgePassage, 'citation' | 'signals'>>;
 export interface EmbeddingFunction {
@@ -77,7 +78,12 @@ export class Knowledge {
     }
     artifacts(user: User, projectId: string): Artifact[] { this.store.projectFor(user, projectId); return this.store.all<Artifact>('artifact').filter(a => a.projectId === projectId && a.ownerId === user.id); }
     artifactBytes(user: User, key: string): { artifact: Artifact; bytes: Buffer } {
-        const artifact = this.ownSource<Artifact>(user, 'artifact', key);
+        const artifact = this.store.require<Artifact>('artifact', key);
+        if (artifact.ownerId !== user.id) {
+            assert(artifact.runId && artifact.kind !== 'attachment', 404, 'NOT_FOUND', 'Fonte non disponibile.');
+            const run = this.store.get<Run>('run', artifact.runId);
+            assert(run && run.ownerId === artifact.ownerId && run.projectId === artifact.projectId && canRunAccess(this.store, user, run, 'view'), 404, 'NOT_FOUND', 'Fonte non disponibile.');
+        }
         this.store.projectFor(user, artifact.projectId);
         assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, 'INTEGRITY', 'Hash allegato non valido.');
         const bytes = readFileSync(path.join(this.blobDir, artifact.sha256));

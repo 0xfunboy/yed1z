@@ -1,6 +1,7 @@
 import type { Profile } from './core/types.ts';
 import { JsonRpcProcess, RpcMethodError, record, string, bounded } from './backends/rpc.ts';
 import { codexArgs, confirmCodexProfile } from './backends/codex-profile.ts';
+import { NATIVE_CLIENT_INFO } from '../client-info.ts';
 
 type Data = Record<string, unknown>;
 export interface ObservedModel { id: string; name: string; context_window?: number; }
@@ -53,7 +54,7 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
   });
   const run = async () => {
     const initialized = await rpc.request('initialize', {
-      clientInfo: { name: 'yed1z_harness', title: 'yed1z', version: '0.2.0' },
+      clientInfo: NATIVE_CLIENT_INFO,
       capabilities: { experimentalApi: false, requestAttestation: false },
     }, { signal });
     rpc.notify('initialized');

@@ -1,6 +1,6 @@
-import type { Conversation, User } from './contracts.ts';
+import type { Conversation, HistoryPage, User } from './contracts.ts';
 import type { Store } from './store.ts';
-import { assert } from './util.ts';
+import { AppError, assert, hash } from './util.ts';
 
 const visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
  WHERE c.kind='conversation' AND c.owner=? AND (p.owner=? OR ?='admin' OR EXISTS
@@ -25,6 +25,46 @@ export function archiveIndex(store: Store, user: User, limit=24, selected='') {
         SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
         WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user),limit,selected).map(metadata);
     return {conversations,chatArchive:{ids:ids.map(row=>String(row.id)),totals}};
+}
+
+/** Bounded metadata pages, ordered by immutable creation time. Unlike activity
+ * time, this key cannot move an unread thread ahead of an existing cursor when
+ * a colleague or another client appends messages. ACL is checked on every page.
+ * Search matches content in SQLite; transcripts never leave the DB for indexing. */
+export function conversationPage(store: Store, user: User, options: {
+    projectId?: string; q?: string; cursor?: string; limit?: number;
+} = {}): HistoryPage<Conversation> {
+    const limit = options.limit ?? 24, query = (options.q ?? '').trim();
+    assert(Number.isSafeInteger(limit) && limit > 0 && limit <= 100, 400, 'CHAT_LIMIT', 'Dimensione della pagina non valida.');
+    assert(query.length <= 500, 400, 'CHAT_SEARCH', 'Ricerca troppo lunga.');
+    if (options.projectId) store.projectFor(user, options.projectId);
+    let filter = visible;
+    const values: Array<string | number> = args(user);
+    if (options.projectId) { filter += ' AND c.project=?'; values.push(options.projectId); }
+    if (query) {
+        filter += ` AND (instr(lower(json_extract(c.data,'$.title')),lower(?))>0 OR EXISTS
+            (SELECT 1 FROM json_each(c.data,'$.messages') msg WHERE instr(lower(json_extract(msg.value,'$.text')),lower(?))>0))`;
+        values.push(query, query);
+    }
+    const total = Number(store.db.prepare('SELECT count(*) AS n ' + filter).get(...values)!.n);
+    const created = "COALESCE(json_extract(c.data,'$.createdAt'),'')";
+    const scope = [1, user.id, options.projectId ?? '', hash(query)];
+    if (options.cursor) {
+        let cursor: unknown;
+        try {
+            assert(options.cursor.length <= 2048 && /^[A-Za-z0-9_-]+$/.test(options.cursor), 400, 'CURSOR', 'Cursore non valido.');
+            cursor = JSON.parse(Buffer.from(options.cursor, 'base64url').toString());
+        } catch { throw new AppError(400, 'CURSOR', 'Cursore non valido.'); }
+        assert(Array.isArray(cursor) && cursor.length === 6 && JSON.stringify(cursor.slice(0, 4)) === JSON.stringify(scope)
+            && typeof cursor[4] === 'string' && typeof cursor[5] === 'string', 400, 'CURSOR', 'Cursore non valido per questa ricerca.');
+        filter += ` AND (${created} < ? OR (${created} = ? AND c.id < ?))`;
+        values.push(cursor[4], cursor[4], cursor[5]);
+    }
+    const rows = store.db.prepare(`SELECT ${summary},c.id,${created} AS created ${filter}
+        ORDER BY ${created} DESC,c.id DESC LIMIT ?`).all(...values, limit + 1);
+    const hasMore = rows.length > limit, page = rows.slice(0, limit), last = page.at(-1);
+    return { items: page.map(metadata), total, hasMore,
+        nextCursor: hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null };
 }
 
 export function messagePage(store: Store, user: User, id: string, cursor: string | null): Conversation {

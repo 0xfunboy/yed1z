@@ -13,6 +13,8 @@ import type { Store } from '../../store.ts';
 import { AppError,assert,endpoint,id,integer,now,safeError,str,textList } from '../../util.ts';
 import { operator } from '../auth.ts';
 import { body,json } from '../http.ts';
+import { effectiveAccessPolicy } from '../../provider-access.ts';
+import { reviewProviderAccess } from '../provider-access-review.ts';
 
 export interface ConnectionRoutesContext {
     config: Config;
@@ -30,6 +32,11 @@ export interface ConnectionRoutesContext {
 export async function connectionRoutes(context: ConnectionRoutesContext, req: IncomingMessage, res: ServerResponse, user: User, url: URL): Promise<boolean> {
     const pathname = url.pathname, method = req.method ?? 'GET';
     const segments = pathname.split('/').filter(Boolean), key = segments[2];
+    if (segments[1]==='accounts' && segments.length===4 && segments[3]==='access-review' && method==='POST') {
+        const disconnected=new AbortController();res.once('close',()=>disconnected.abort());
+        const result=await reviewProviderAccess(context,user,key,await body(req),AbortSignal.any([disconnected.signal,context.shutdown,AbortSignal.timeout(45000)]));
+        json(res,200,result);return true;
+    }
     if (pathname === '/api/connections/options' && method === 'GET') {
         json(res, 200, context.connections.options(user));
         return true;
@@ -69,7 +76,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
                 throw error;
             }
         };
-        const lease = await new RouteRouter(context.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
+        // The capability being exercised need not already be declared or verified.
+        // Otherwise a successful tools-only test can make plain-chat verification
+        // impossible for an initially unknown catalog entry.
+        const lease = await new RouteRouter(context.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', accessUse:'probe', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
         const health = new ConnectionHealth(context.catalog);
         let probe: ReturnType<ConnectionHealth['begin']> | undefined;
         try {
@@ -89,7 +99,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             health.finish(lease.route,probe, {
                 reachability: { state: 'verified', detail: 'Risposta ricevuta dal servizio', source: 'generation' },
                 identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' },
-                chat: { state: usable ? 'verified' : 'failed', detail: usable ? 'Generazione verificata' : 'Risposta vuota', source: 'generation' },
+                ...(!input.tools ? { chat: { state: usable ? 'verified' as const : 'failed' as const, detail: usable ? 'Generazione chat verificata senza strumenti' : 'Risposta vuota', source: 'generation' as const } } : {}),
                 ...(input.tools ? { tools: { state: validCall ? 'verified' as const : 'failed' as const, detail: validCall ? 'Tool call con nome e argomenti verificati; nessun effetto eseguito' : 'La richiesta non ha prodotto il tool call richiesto', source: 'generation' as const } } : {}),
                 metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Il provider non ha riportato token', source: 'generation' }
             }, user.id);
@@ -98,8 +108,16 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         } catch (error) {
             if (!probe || scope.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','UNAUTHORIZED','NOT_FOUND'].includes(error.code))) throw error;
             const upstream=(error as {status?:number})?.status;
-            health.finish(lease.route,probe, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' },
-                ...(input.tools && upstream===400 ? { tools: { state:'failed' as const,detail:'La richiesta di prova con tool è stata rifiutata dal provider',source:'generation' as const } } : {}) }, user.id);
+            const account=context.store.require<Account>('account',lease.account.id);
+            const detail=safeError(error).slice(0,500);
+            const failure={state:'failed' as const,detail,source:'generation' as const};
+            // Separate requests establish separate capabilities. A rejected tool
+            // request cannot erase the successful plain-chat observation.
+            health.finish(lease.route,probe, account.accessIssue
+                ? {identity:failure,chat:failure,tools:failure}
+                : input.tools ? {tools:{...failure,detail:upstream===400 ? 'La richiesta di prova con tool è stata rifiutata dal provider' : detail}}
+                : {chat:failure}, user.id);
+            if (account.accessIssue) throw error;
             throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
         } finally { if (probe) health.release(key,probe); lease.release(); }
         return true;
@@ -141,6 +159,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
 
     if (pathname === '/api/accounts' && method === 'POST') {
         const b = await body(req);
+        assert(b.accessPolicy===undefined && b.authKind===undefined && b.accessIssue===undefined,400,'INVALID','La policy di accesso è determinata dal server e dal metodo effettivo del provider.');
         const a = context.catalog.addAccount(user, str(b.providerId, 'Provider'), str(b.label, 'Nome account', 120), b.secret ? str(b.secret, 'Credenziale', 65536) : undefined, b.shared === true);
         context.changed(user);
         json(res, 201, a);
@@ -152,12 +171,14 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         const account=context.store.own<Account>(user,'account',key);
         const provider=context.store.require<Provider>('provider',account.providerId);
         const native=['antigravity','codex'].includes(provider.kind);
+        const accessPolicy=effectiveAccessPolicy(provider,account);
         const team=new Set(context.store.all<Project>('project').filter(p=>p.ownerId===user.id || p.memberIds.includes(user.id)).flatMap(p=>[p.ownerId,...p.memberIds]));
-        const eligible=context.store.all<User>('user').filter(u=>u.id!==user.id && u.role!=='viewer' && (user.role==='admin' || team.has(u.id)) &&
+        const eligible=context.store.all<User>('user').filter(u=>accessPolicy.permissions.delegate && u.id!==user.id && u.role!=='viewer' && (user.role==='admin' || team.has(u.id)) &&
             (!native || ['operator','admin'].includes(u.role))).map(({id,name,role})=>({id,name,role}));
         if (method==='PUT') {
             const input=await body(req), allowed=new Set(eligible.map(u=>u.id));
             const userIds=[...new Set(textList(input.userIds,128))];
+            assert((!userIds.length && input.shared===false) || accessPolicy.permissions.delegate,403,'PROVIDER_ACCESS_POLICY',accessPolicy.reason);
             assert(typeof input.shared==='boolean' && !(input.shared && native),400,'ACCOUNT','Per una CLI nativa scegli gli operatori autorizzati.');
             assert(userIds.every(id=>allowed.has(id)),400,'ACCOUNT','Membro del team non disponibile per questo account.');
             const before=new Set(account.grantedUserIds ?? []), oldShared=account.shared;
@@ -166,7 +187,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             const updated=oldShared!==account.shared ? context.store.all<User>('user').map(u=>u.id) : [...before,...userIds];
             for(const ownerId of new Set(updated)) if(ownerId!==user.id) context.store.emit({ownerId,type:'state.changed'});
         }
-        json(res,200,{eligible,userIds:account.grantedUserIds ?? [],shared:account.shared}); return true;
+        json(res,200,{eligible,userIds:account.grantedUserIds ?? [],shared:account.shared,accessPolicy}); return true;
     }
 
     if (segments[1] === 'accounts' && segments[3] === 'discover' && method === 'POST') {

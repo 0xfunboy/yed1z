@@ -1,0 +1,364 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Application } from '../src/server.ts';
+import { defaultConfig, type Config } from '../src/config.ts';
+import type { AgentTask, Conversation, ModelRoute, Project, Run } from '../src/contracts.ts';
+import type { Completion } from '../src/orchestrator.ts';
+import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
+import { effectiveTaskRole, getTeamProfile, READ_TOOLS, updateTeamProfile, WRITE_TOOLS } from '../src/team-profile.ts';
+import type { RoleDefinition } from '../src/team-contracts.ts';
+import { id, now } from '../src/util.ts';
+import { Store } from '../src/store.ts';
+import { assertRunRevision, replaceRunGrants } from '../src/run-access.ts';
+
+const reply = (text: string, toolCalls: ToolCall[] = []): InferenceResult => ({ text, toolCalls,
+    usage: { inputTokens: 10, outputTokens: 10 }, finishReason: toolCalls.length ? 'tool_calls' : 'stop',
+    metrics: {totalMs: 1, sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}, quota:{state:'unknown',source:'unknown',observedAt:now()} });
+const roleOf = (request: InferenceRequest) => request.messages.find(message => message.role === 'system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
+const review = () => reply('{"approved":true,"issues":[],"summary":"Fixture inspected the candidate","methodCandidate":null}');
+
+async function fixture(t: test.TestContext, complete: Completion, options: { git?: boolean; verification?: string } = {}) {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-rc6-team-'));
+    const workspace = path.join(root, 'workspace');
+    await mkdir(workspace);
+    if (options.git) {
+        execFileSync('git', ['init', '-q'], {cwd:workspace});
+        execFileSync('git', ['config','user.name','Fixture'], {cwd:workspace});
+        execFileSync('git', ['config','user.email','fixture@localhost'], {cwd:workspace});
+        await writeFile(path.join(workspace,'base.txt'),'initial\n');
+        execFileSync('git',['add','base.txt'],{cwd:workspace});
+        execFileSync('git',['commit','-qm','base'],{cwd:workspace});
+    }
+    const config: Config = { ...defaultConfig(), port:0, telemetryIntervalMs:300000, links:[],
+        nodes:[{id:'node',label:'Fixture host',kind:'server',capabilities:['execution']}],
+        resourceGroups:[{id:'inference',label:'Fake inference capacity',nodeIds:[],capacity:8}],
+        providers:[{id:'fake',label:'Fake inference',kind:'openai-compatible',baseUrl:'http://127.0.0.1:1/v1',nodeIds:[],resourceGroupIds:['inference'],enabled:true,
+            models:['planner','worker','reviewer'].map(model=>({model,label:model,contextWindow:32768,maxOutputTokens:4096,capabilities:['chat','tools']}))}],
+        targets:[{id:'target',nodeId:'node',kind:'local',workspaceRoot:workspace,commands:[{id:'verify',label:'Real executable verification',verification:true,
+            argv:[process.execPath,'-e',options.verification ?? 'console.log("fixture verified")']}],deployments:[]}] };
+    const directory=path.join(root,'state');
+    const app=new Application({directory,config,complete});
+    t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
+    const owner=app.store.createUser('Alice','admin').user;
+    app.catalog.seed(owner);
+    const models=Object.fromEntries(app.catalog.models(owner).map(model=>[model.model,model])) as Record<string,ModelRoute>;
+    const project:Project={id:id('prj'),ownerId:owner.id,memberIds:[],name:'RC6 team fixture',description:'',targetId:'target',workspace:'.',
+        workspaceIsolation:options.git?'git-worktree':'shared',routes:{primary:models.planner.id,coder:models.worker.id,researcher:models.worker.id,reviewer:models.reviewer.id},
+        verifyRecipeIds:['verify'],createdAt:now(),updatedAt:now()};
+    app.store.put('project',project);
+    const conversation=app.store.put<Conversation>('conversation',{id:id('conv'),ownerId:owner.id,projectId:project.id,title:'Team fixture',messages:[],createdAt:now(),updatedAt:now()});
+    const configure=(roles:RoleDefinition[],limits:Record<string,number>={})=>updateTeamProfile(app.catalog,owner,project.id,{roles,limits},getTeamProfile(app.store,owner,project.id).version);
+    const role=(key:string,authority:'read'|'write'|'review'='read',mayDelegate=false):RoleDefinition=>({id:key,name:key,instructions:'Keep the original user intent and report evidence.',authority,
+        modelRouteIds:[models.worker.id],tools:authority==='write'?[...WRITE_TOOLS]:[...READ_TOOLS],maxToolRounds:10,mayDelegate});
+    const start=(text='Inspect the configured repository and produce an audit grounded in observations.',input:Record<string,unknown>={})=>app.orchestrator.start(owner,conversation.id,{text,mode:'mission',maxIterations:1,permissions:{write:true,commands:true},...input});
+    const done=async(run:Run)=>{await app.orchestrator.idle(run.id);return app.store.require<Run>('run',run.id);};
+    return {root,workspace,directory,app,owner,models,project,conversation,configure,role,start,done};
+}
+
+test('team profile is a non-destructive legacy projection, versions edits and rejects privilege escalation',async t=>{
+    const f=await fixture(t,async()=>reply('unused'));
+    const legacy=getTeamProfile(f.app.store,f.owner,f.project.id);
+    assert.equal(legacy.version,0);assert.equal(legacy.source,'legacy');
+    assert.equal(f.app.store.require<Project>('project',f.project.id).teamProfile,undefined);
+    const profile=f.configure([f.role('designer'),f.role('security','review')]);
+    assert.equal(profile.version,1);
+    assert.equal(f.app.store.all('team-profile-version').length,1);
+    assert.throws(()=>updateTeamProfile(f.app.catalog,f.owner,f.project.id,{roles:[f.role('designer')]},0),{code:'TEAM_VERSION'});
+    assert.throws(()=>f.configure([{...f.role('admin'),tools:['write_file']}]),{code:'TEAM_AUTHORITY'});
+    assert.throws(()=>f.configure([f.role('designer')],{maxTasks:128}),{code:'TEAM_BUDGET'});
+    const task={roleId:'designer',roleDefinition:profile.roles[0]} as AgentTask;
+    const run={projectId:f.project.id} as Run;
+    f.configure([f.role('security','review')]);
+    assert.throws(()=>effectiveTaskRole(f.app.store,run,task),{code:'TEAM_ROLE_REVOKED'});
+});
+
+test('128 logical tasks complete with a shared configured budget and bounded active workers',async t=>{
+    let active=0,peak=0,calls=0;
+    const f=await fixture(t,async request=>{
+        calls++;
+        if(roleOf(request)==='primary') return reply(JSON.stringify({tasks:Array.from({length:128},(_,i)=>({id:'t'+i,title:'Inspect '+i,role:'analyst',instruction:'Inspect bounded unit '+i,dependsOn:[]}))}));
+        if(roleOf(request)==='reviewer')return review();
+        active++;peak=Math.max(peak,active);
+        await new Promise(resolve=>setTimeout(resolve,8));active--;
+        return reply('Inspected this bounded unit; no changes.');
+    });
+    f.configure([f.role('analyst')],{maxTasks:128,maxModelCalls:130,maxOutputTokens:200000,maxParallel:6});
+    const started=performance.now();const run=await f.done(f.start(undefined,{maxParallel:6}));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.tasks.filter(task=>task.roleId==='analyst').length,128);
+    assert.equal(calls,130);assert(peak<=6&&peak>1);assert.equal(run.budget.callsUsed,130);
+    assert.equal(Object.keys(run.taskCallReservations??{}).length,0);
+    const first=f.app.orchestrator.taskPage(f.owner,run.id,{limit:32});
+    assert.equal(first.items.length,32);assert(first.nextCursor);
+    const second=f.app.orchestrator.taskPage(f.owner,run.id,{cursor:first.nextCursor,limit:32});
+    assert(!first.items.some(task=>second.items.some(other=>other.id===task.id)));
+    const database=await stat(path.join(f.directory,'control.sqlite'));
+    t.diagnostic(JSON.stringify({fixture:true,logicalWorkers:128,configuredActive:6,observedPeak:peak,calls,elapsedMs:Math.round(performance.now()-started),databaseBytes:database.size,rssBytes:process.memoryUsage().rss}));
+});
+
+test('invalid plans are repaired before effects without consuming a mission iteration',async t=>{
+    let plans=0,workers=0;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(++plans===1?'invalid plan':JSON.stringify({tasks:[{id:'ok',title:'Audit',role:'researcher',instruction:'Inspect actual workspace',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        workers++;return reply('Checked');
+    });
+    const run=await f.done(f.start());
+    assert.equal(run.status,'succeeded',run.error);assert.equal(plans,2);assert.equal(workers,1);
+    assert.equal(run.tasks.filter(task=>task.role==='primary'&&task.status==='failed').length,1);
+    assert(f.app.store.all<{title:string}>('evidence').some(item=>item.title==='Diagnostica piano'));
+});
+
+test('exhausted plan repair has diagnostics and starts no worker or filesystem mutation',async t=>{
+    let calls=0;
+    const f=await fixture(t,async()=>{calls++;return reply('not JSON');});
+    const run=await f.done(f.start());
+    assert.equal(run.status,'failed');assert.equal(calls,3);assert.equal(run.tasks.filter(task=>task.role!=='primary').length,0);
+    assert.match(run.error??'',/non è stato ammesso/u);assert.equal(run.operations,undefined);
+});
+
+test('runtime delegation is durable, idempotent, budgeted and joins children before the dependent',async t=>{
+    let parentCalls=0;const order:string[]=[];
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
+            {id:'parent',title:'Parent',role:'lead',instruction:'PARENT_DELEGATE',dependsOn:[]},
+            {id:'dependent',title:'Dependent',role:'analyst',instruction:'DEPENDENT_AFTER_CHILD',dependsOn:['parent']}]}));
+        if(roleOf(request)==='reviewer')return review();
+        const prompt=request.messages.filter(message=>message.role==='user').map(message=>message.content).join('\n');
+        if(prompt.includes('PARENT_DELEGATE')) {
+            if(parentCalls++===0)return reply('',[{id:id('tool'),name:'delegate_task',arguments:JSON.stringify({idempotencyKey:'child-once',roleId:'analyst',title:'Child',instruction:'CHILD_AUDIT'})}]);
+            order.push('parent');return reply('Delegated and yielded.');
+        }
+        if(prompt.includes('DEPENDENT_AFTER_CHILD')){order.push('dependent');return reply('Combined parent and child reports.');}
+        order.push('child');return reply('Child audited the workspace.');
+    });
+    f.configure([f.role('lead','read',true),f.role('analyst')]);
+    let checkedRevision = false;
+    f.app.store.events.on('event',event=>{
+        if(event.type !== 'task.delegated') return;
+        const current=f.app.store.require<Run>('run',event.runId!);
+        // Use the run revision saved before the structural mutation, even if
+        // the clock returned the same millisecond for both changes.
+        assert(current.updatedAt > priorRevision!);
+        assert.throws(()=>assertRunRevision(current,f.owner,priorRevision),{code:'RUN_CHANGED'});
+        checkedRevision=true;
+    });
+    let priorRevision:string|undefined;
+    // The actual model tool invokes the leaf function directly, so observe its
+    // last saved revision at the inference boundary as well.
+    const complete=f.app.orchestrator.completion;
+    f.app.orchestrator.completion=async request=>{
+        const result=await complete(request);
+        if(result.toolCalls?.some(call=>call.name==='delegate_task')) priorRevision=[...f.app.orchestrator.active.values()][0].run.updatedAt;
+        return result;
+    };
+    const run=await f.done(f.start());
+    assert(checkedRevision);
+    assert.equal(run.status,'succeeded',run.error);assert.deepEqual(order,['parent','child','dependent']);
+    const child=run.tasks.find(task=>task.label==='Child')!;assert(child.parentTaskId);assert.equal(run.planRevision,2);
+    const message=f.app.orchestrator.sendTaskMessage(f.owner,run.id,undefined,{recipientTaskId:child.id,text:'Preserve this decision for the next session.',idempotencyKey:'human-1'});
+    assert.equal(f.app.orchestrator.sendTaskMessage(f.owner,run.id,undefined,{recipientTaskId:child.id,text:message.text,idempotencyKey:'human-1'}).id,message.id);
+    assert.throws(()=>f.app.orchestrator.sendTaskMessage(f.owner,run.id,undefined,{recipientTaskId:child.id,text:'different',idempotencyKey:'human-1'}),{code:'IDEMPOTENCY_CONFLICT'});
+    const reopened=new Store(f.directory,{lock:false});
+    try{assert.equal(reopened.require<{text:string}>('task-message',message.id).text,message.text);assert.equal(reopened.require<Run>('run',run.id).tasks.find(task=>task.id===child.id)?.parentTaskId,child.parentTaskId);}finally{reopened.close();}
+});
+
+test('two local writers use separate worktrees and the combined candidate receives real executable verification',async t=>{
+    let active=0,peak=0;const paths=new Set<string>();
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
+            {id:'a',title:'Writer A',role:'developer',instruction:'WRITE_ALPHA',dependsOn:[]},
+            {id:'b',title:'Writer B',role:'developer',instruction:'WRITE_BETA',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(request.messages.some(message=>message.role==='tool'))return reply('File implemented.');
+        active++;peak=Math.max(peak,active);await new Promise(resolve=>setTimeout(resolve,40));active--;
+        const alpha=request.messages.some(message=>message.content.includes('WRITE_ALPHA'));
+        const file=alpha?'alpha.txt':'beta.txt';paths.add(file);
+        return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:file,content:file+'\n'})}]);
+    },{git:true,verification:'const fs=require("node:fs");for(const f of ["alpha.txt","beta.txt"]){if(fs.readFileSync(f,"utf8")!==f+"\\n")process.exit(7)}console.log("combined artifacts verified")'});
+    f.configure([f.role('developer','write')],{maxWriterParallel:2,maxParallel:2});
+    const run=await f.done(f.start('Implement two independent files and verify the combined implementation.',{maxParallel:2}));
+    assert.equal(run.status,'succeeded',run.error);assert.equal(paths.size,2);assert.equal(peak,2);
+    const writers=run.tasks.filter(task=>task.roleId==='developer');
+    assert.equal(new Set(writers.map(task=>task.worktree?.workspace)).size,2);
+    assert.equal(run.integration?.filter(item=>item.state==='integrated').length,2);
+    assert(run.verificationPassed&&run.verification?.candidateCommit);
+    await assert.rejects(readFile(path.join(f.workspace,'alpha.txt')),{code:'ENOENT'});
+    assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'alpha.txt'),'utf8'),'alpha.txt\n');
+    assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'beta.txt'),'utf8'),'beta.txt\n');
+});
+
+test('a read-only parent cannot delegate a writer, forge a model or exceed the logical task budget',async t=>{
+    let checked=false;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'parent',title:'Parent',role:'lead',instruction:'Inspect and delegate only if authorized',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        const run=[...f.app.orchestrator.active.values()][0].run;
+        const parent=run.tasks.find(task=>task.label==='Parent')!;
+        const base={idempotencyKey:'denied-child',title:'Child',instruction:'Bounded child'};
+        assert.throws(()=>f.app.orchestrator.delegateTask(f.owner,run.id,parent.id,{...base,roleId:'developer'}),{code:'TASK_DELEGATION_AUTHORITY'});
+        assert.throws(()=>f.app.orchestrator.delegateTask(f.owner,run.id,parent.id,{...base,roleId:'lead',modelKey:'m_'+ '0'.repeat(24)}),{code:'PLAN_MODEL_DENIED'});
+        assert.throws(()=>f.app.orchestrator.delegateTask(f.owner,run.id,parent.id,{...base,roleId:'lead'}),{code:'TEAM_TASK_LIMIT'});
+        checked=true;return reply('The coordinator refused all unauthorized delegation requests.');
+    });
+    f.configure([f.role('lead','read',true),f.role('developer','write')],{maxTasks:1,maxModelCalls:4});
+    const run=await f.done(f.start());
+    assert.equal(run.status,'succeeded',run.error);assert(checked);assert.equal(run.tasks.filter(task=>task.parentTaskId).length,0);
+    assert.equal(run.budget.callsUsed,3);assert.equal(Object.keys(run.taskCallReservations??{}).length,0);
+});
+
+test('role tool revocation while a model is answering prevents the returned filesystem write',async t=>{
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'worker',title:'Worker',role:'developer',instruction:'Write denied.txt only through authorized tools',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        f.configure([{...f.role('developer','write'),tools:['read_file']}]);
+        return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:'denied.txt',content:'must never be written'})}]);
+    });
+    f.configure([f.role('developer','write')]);
+    const run=await f.done(f.start());
+    assert.notEqual(run.status,'succeeded');
+    await assert.rejects(readFile(path.join(f.workspace,'denied.txt')),{code:'ENOENT'});
+    assert.equal(run.operations?.some(operation=>operation.kind==='write'),undefined);
+});
+
+test('removing the running model from a multi-model role cancels that call even when another model remains',async t=>{
+    let revoked = false;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'worker',title:'Worker',role:'analyst',instruction:'Inspect the repository',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        f.configure([{...f.role('analyst'),modelRouteIds:[f.models.reviewer.id]}]);
+        revoked = request.signal.aborted;
+        request.signal.throwIfAborted();
+        return reply('must not complete after revocation');
+    });
+    f.configure([{...f.role('analyst'),modelRouteIds:[f.models.worker.id,f.models.reviewer.id]}]);
+    const run=await f.done(f.start());
+    assert(revoked);assert.notEqual(run.status,'succeeded');
+    assert.equal(run.tasks.filter(task=>task.roleId==='analyst'&&task.status==='succeeded').length,0);
+});
+
+test('replacing a plan releases only undispatched reservations and keeps the already spent budget',async t=>{
+    let plans=0,entered!:()=>void;
+    const working = new Promise<void>(resolve=>{entered=resolve;});
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary') return reply(JSON.stringify({tasks:++plans===1 ? [
+            {id:'running',title:'Old running',role:'analyst',instruction:'Inspect old task',dependsOn:[]},
+            {id:'pending',title:'Old queued',role:'analyst',instruction:'Inspect pending task',dependsOn:['running']}
+        ] : [{id:'new',title:'Replacement',role:'analyst',instruction:'Respect the corrected scope',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(plans===1){
+            entered();
+            return await new Promise<InferenceResult>((_resolve,reject)=>{
+                request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true});
+                if(request.signal.aborted)reject(request.signal.reason);
+            });
+        }
+        return reply('Corrected work completed.');
+    });
+    f.configure([f.role('analyst')],{maxTasks:3,maxModelCalls:5});
+    const started=f.start(undefined,{maxParallel:1});
+    await working;
+    f.app.orchestrator.control(f.owner,started.id,'pause','Use the corrected scope and discard the pending old assignment.');
+    const paused=await f.done(started);
+    assert.equal(paused.status,'paused');
+    assert.equal(paused.budget.callsUsed,2,'The interrupted inference call remains spent');
+    assert.equal(Object.keys(paused.taskCallReservations??{}).length,0);
+    assert.equal(paused.tasks.find(task=>task.label==='Old queued')?.status,'cancelled');
+    f.app.orchestrator.control(f.owner,started.id,'resume');
+    const final=await f.done(started);
+    assert.equal(final.status,'succeeded',final.error);assert.equal(final.budget.callsUsed,5);
+});
+
+test('shared task HTTP controls enforce the viewed revision and route using the owner authority',async t=>{
+    let first=true,entered!:()=>void;
+    const working=new Promise<void>(resolve=>{entered=resolve;});
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'worker',title:'Worker',role:'analyst',instruction:'Inspect repository',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(first){first=false;entered();return await new Promise<InferenceResult>((_resolve,reject)=>{
+            request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true});
+            if(request.signal.aborted)reject(request.signal.reason);
+        });}
+        return reply('Resumed by a colleague, executed under the owner.');
+    });
+    const colleague=f.app.store.createUser('Bob','operator');
+    f.app.store.put('project',{...f.project,memberIds:[colleague.user.id]});
+    f.configure([f.role('analyst')]);
+    const started=f.start();await working;
+    replaceRunGrants(f.app.store,f.owner,started.id,{expectedRevision:0,grants:[{userId:colleague.user.id,capabilities:['steer']}]});
+    const state=()=>f.app.store.require<Run>('run',started.id), worker=state().tasks.find(task=>task.roleId==='analyst')!;
+    const base='http://127.0.0.1:'+await f.app.listen(),headers={authorization:'Bearer '+colleague.token,'content-type':'application/json'};
+    const post=(action:string,value:unknown)=>fetch(base+'/api/tasks/'+worker.id+'/'+action,{method:'POST',headers,body:JSON.stringify(value)});
+    assert.equal((await post('pause',{})).status,409);
+    assert.equal((await post('route',{routeId:f.models.worker.id})).status,409);
+    const revision=state().updatedAt;
+    assert.equal((await post('pause',{expectedUpdatedAt:revision})).status,200);
+    assert.equal((await post('resume',{expectedUpdatedAt:revision})).status,409);
+    const until=Date.now()+3000;
+    while(f.app.orchestrator.taskControls.has(worker.id)){assert(Date.now()<until,'Task failed to pause');await new Promise(resolve=>setTimeout(resolve,5));}
+    const routed=await post('route',{routeId:f.models.worker.id,expectedUpdatedAt:state().updatedAt});
+    assert.equal(routed.status,200,await routed.text());
+    assert.equal((await post('resume',{expectedUpdatedAt:state().updatedAt})).status,200);
+    const final=await f.done(started);assert.equal(final.status,'succeeded',final.error);
+    assert.equal(final.ownerId,f.owner.id);
+    assert(f.app.store.replay(f.owner.id).some(event=>event.type==='task.model_changed'&&event.data?.actorId===colleague.user.id));
+});
+
+test('a failed legacy plan releases unused dependent reservations before its next iteration',async t=>{
+    let plans=0;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:++plans===1 ? [
+            {id:'a',title:'Fail once',role:'researcher',instruction:'Inspect first unit',dependsOn:[]},
+            {id:'b',title:'Unused dependent',role:'researcher',instruction:'Inspect dependent unit',dependsOn:['a']}
+        ] : [{id:'fixed',title:'Recovered',role:'researcher',instruction:'Re-evaluate the failed observation',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(plans===1)throw new Error('Repeatable inference fixture failure');
+        return reply('Recovered using current evidence.');
+    });
+    const started=f.start(undefined,{maxIterations:2,maxParallel:1});
+    f.app.orchestrator.active.get(started.id)!.run.budget.maxModelCalls=5;
+    const final=await f.done(started);
+    assert.equal(final.status,'succeeded',final.error);assert.equal(final.budget.callsUsed,5);
+    assert.equal(Object.keys(final.taskCallReservations??{}).length,0);
+});
+
+test('a successful isolated sibling survives another writer pause and is integrated on resume',async t=>{
+    let firstAlpha=true;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
+            {id:'a',title:'Writer A',role:'developer',instruction:'WRITE_ALPHA',dependsOn:[]},
+            {id:'b',title:'Writer B',role:'developer',instruction:'WRITE_BETA',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(request.messages.some(message=>message.role==='tool'))return reply('File implemented.');
+        const alpha=request.messages.some(message=>message.content.includes('WRITE_ALPHA'));
+        if(alpha&&firstAlpha){
+            firstAlpha=false;
+            return await new Promise<InferenceResult>((_resolve,reject)=>{
+                request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true});
+                if(request.signal.aborted)reject(request.signal.reason);
+            });
+        }
+        const file=alpha?'alpha.txt':'beta.txt';
+        return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:file,content:file+'\n'})}]);
+    },{git:true,verification:'const fs=require("node:fs");for(const f of ["alpha.txt","beta.txt"]){if(fs.readFileSync(f,"utf8")!==f+"\\n")process.exit(7)}'});
+    f.configure([f.role('developer','write')],{maxWriterParallel:2,maxParallel:2});
+    const started=f.start('Implement the two independent files and verify the combined result.',{maxParallel:2});
+    const state=()=>f.app.store.require<Run>('run',started.id);
+    const wait=async(predicate:()=>boolean)=>{const until=Date.now()+5000;while(!predicate()){assert(Date.now()<until,'Timed out waiting for isolated writer state');await new Promise(resolve=>setTimeout(resolve,5));}};
+    await wait(()=>state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
+    const a=state().tasks.find(task=>task.label==='Writer A')!;
+    f.app.orchestrator.controlTask(f.owner,a.id,'pause');
+    await wait(()=>state().tasks.find(task=>task.id===a.id)?.control==='paused'&&!f.app.orchestrator.taskControls.has(a.id));
+    assert.equal(state().tasks.find(task=>task.label==='Writer B')?.status,'succeeded');
+    assert.equal(state().integration?.length??0,0);
+    f.app.orchestrator.controlTask(f.owner,a.id,'resume');
+    const run=await f.done(started);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.integration?.filter(item=>item.state==='integrated').length,2);
+    assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'beta.txt'),'utf8'),'beta.txt\n');
+    assert.equal(run.tasks.find(task=>task.label==='Writer B')?.attempts?.length,1,'Completed sibling must not be replayed');
+});

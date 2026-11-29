@@ -1,0 +1,81 @@
+import type { Account, Provider } from './contracts.ts';
+
+/** Server-owned access facts. A client acknowledgement never grants provider rights. */
+export interface ProviderAccessPolicy {
+    version: 1;
+    authKind: 'consumer' | 'api' | 'cloud' | 'enterprise' | 'unknown';
+    source: 'runtime' | 'configuration' | 'migration';
+    permissions: { interactive: boolean; orchestrate: boolean; delegate: boolean; rotate: boolean };
+    reason: string;
+    reviewedAt?: string;
+}
+export interface ProviderAccessIssue {
+    kind: 'service-disabled' | 'terms-restricted' | 'authentication';
+    code: string;
+    message: string;
+    observedAt: string;
+}
+export type ProviderAccessUse = 'interactive' | 'orchestration' | 'probe';
+export const ANTIGRAVITY_ACCESS_DOCS = 'https://antigravity.google/docs/faq';
+const PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate: false };
+const DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
+
+/** The installed native adapter does not implement Gemini API/Cloud/Enterprise
+ * authentication selection. Metadata claiming such a mode cannot enable it. */
+export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>): ProviderAccessPolicy {
+    const stored = account.accessPolicy;
+    if (provider.kind === 'antigravity') {
+        const unsupported = stored && !['unknown', 'consumer'].includes(stored.authKind);
+        return {
+            version: 1, authKind: stored?.authKind ?? 'unknown', source: stored?.source ?? 'migration',
+            permissions: { ...(unsupported ? DISABLED : PERSONAL) },
+            reason: unsupported
+                ? 'Questo adapter ACP non ha verificato il metodo API, Cloud o Enterprise dichiarato. Usa il collegamento Gemini API; una dichiarazione del piano non abilita il runtime.'
+                : 'Profilo Antigravity personale con account fisso: solo uso interattivo del titolare. Deleghe, orchestrazione e rotazione non abilitate; il piano del provider non è attestato dal login.',
+            ...(stored?.reviewedAt ? { reviewedAt: stored.reviewedAt } : {})
+        };
+    }
+    // Existing HTTP/API and Codex capabilities retain their application policy.
+    // This is not an assertion about an unseen provider subscription contract.
+    return {
+        version: 1, authKind: provider.kind === 'gemini' || account.hasSecret ? 'api' : 'unknown',
+        source: 'configuration', permissions: {
+            interactive: stored?.permissions.interactive !== false,
+            orchestrate: stored?.permissions.orchestrate !== false,
+            delegate: stored?.permissions.delegate !== false,
+            rotate: stored?.permissions.rotate !== false
+        },
+        reason: provider.kind === 'codex' ? 'Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato.'
+            : 'Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati.'
+    };
+}
+
+export function accessPolicyDenial(provider: Pick<Provider, 'kind'>, account: Account, actorId: string,
+    use: ProviderAccessUse = 'orchestration', automatedSelection = false): string | undefined {
+    const policy = effectiveAccessPolicy(provider, account);
+    if (account.ownerId !== actorId && !policy.permissions.delegate) return 'Il profilo del provider è personale e non può essere delegato.';
+    if (automatedSelection && !policy.permissions.rotate) return 'Questo profilo richiede un account fisso: selezione automatica, pool e rotazione non sono autorizzati.';
+    if (use === 'orchestration' && !policy.permissions.orchestrate) return policy.reason;
+    if ((use === 'interactive' || use === 'probe') && !policy.permissions.interactive) return policy.reason;
+}
+
+/** Classify provider failures only, never model text or a guessed quota balance.
+ * Store bounded generic diagnostics: upstream error bodies may contain secrets. */
+export function providerAccessFailure(error: unknown): Omit<ProviderAccessIssue, 'observedAt'> | undefined {
+    if (!error || typeof error !== 'object') return;
+    const details = error as { code?: unknown; providerCode?: unknown; message?: unknown; status?: unknown; upstreamStatus?: unknown };
+    const code = typeof details.providerCode === 'string' ? details.providerCode : typeof details.code === 'string' ? details.code : '';
+    if (['PROVIDER_ACCESS_POLICY', 'PROVIDER_SUSPENDED', 'PROVIDER_AUTH_REQUIRED', 'FORBIDDEN', 'NOT_FOUND'].includes(code)) return;
+    const text = `${code} ${typeof details.message === 'string' ? details.message.slice(0, 8192) : ''}`;
+    if (/\b(?:service[_ -]disabled|account[_ -]suspended)\b|\b(?:account|service)\s+(?:has been\s+|is\s+)?(?:disabled|suspended)\b/i.test(text))
+        return { kind: 'service-disabled', code: 'SERVICE_DISABLED', message: 'Il provider ha disabilitato o sospeso l’accesso. Connessione in quarantena; nessuna rotazione automatica. Verifica lo stato con il provider.' };
+    if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text))
+        return { kind: 'terms-restricted', code: 'TERMS_RESTRICTED', message: 'Il provider ha segnalato una restrizione delle condizioni di accesso. Connessione in quarantena; nessun retry o passaggio automatico ad altri account.' };
+    if (details.status === 401 || details.status === 403 || details.upstreamStatus === 401 || details.upstreamStatus === 403 ||
+        /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text))
+        return { kind: 'authentication', code: 'AUTHENTICATION_REQUIRED', message: 'Il provider ha rifiutato l’autenticazione di questo account. Ripara la credenziale o completa il login ufficiale.' };
+}
+
+export function isAccessQuarantined(account: Pick<Account, 'accessIssue'>): boolean {
+    return !!account.accessIssue && account.accessIssue.kind !== 'authentication';
+}

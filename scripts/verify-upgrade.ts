@@ -1,7 +1,7 @@
 /** Upgrade/restore gate against an actual prior release, using disposable state.
  * No server, remote provider, runtime login or production state is contacted.
  *
- * node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC4 \
+ * node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC5 \
  *   --output release/evidence/upgrade.json
  */
 import { randomBytes } from 'node:crypto';
@@ -44,7 +44,7 @@ const args = process.argv.slice(2), options = new Map<string, string>();
 for (let i = 0; i < args.length; i += 2) {
     const flag = args[i], value = args[i + 1];
     if (!['--baseline', '--output'].includes(flag) || !value || value.startsWith('--') || options.has(flag)) {
-        process.stderr.write('Usage: node scripts/verify-upgrade.ts --baseline /path/to/RC1-through-RC4 [--output report.json]\n');
+        process.stderr.write('Usage: node scripts/verify-upgrade.ts --baseline /path/to/RC1-through-RC5 [--output report.json]\n');
         process.exit(2);
     }
     options.set(flag, value);
@@ -128,7 +128,7 @@ try {
         readFile(path.join(baseline, 'src/store.ts')), readFile(path.join(baseline, 'src/knowledge.ts'))
     ]);
     const original = JSON.parse(baselinePackage) as { version: string }, candidate = JSON.parse(candidatePackage) as { version: string };
-    check(['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0-rc.3', '1.0.0-rc.4'].includes(original.version), 'supported_prior_release_selected');
+    check(['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0-rc.3', '1.0.0-rc.4', '1.0.0-rc.5'].includes(original.version), 'supported_prior_release_selected');
     check(original.version !== candidate.version, 'candidate_version_differs_from_baseline');
     candidateVersion = candidate.version;
     baselineInfo = { version: original.version, storeSha256: hash(storeCode), knowledgeSha256: hash(knowledgeCode) };
@@ -169,7 +169,7 @@ try {
     await writeFile(path.join(originalState, profilePath), profileBytes, { mode: 0o600 });
     await writeFile(path.join(originalState, 'config.json'), configBytes, { mode: 0o600 });
     let rc4: RC4Fixture | undefined, previousRC4Modules: Awaited<ReturnType<typeof baselineModules>> | undefined;
-    if (original.version === '1.0.0-rc.4') {
+    if (['1.0.0-rc.4', '1.0.0-rc.5'].includes(original.version)) {
         previousRC4Modules = await baselineModules(baseline);
         // An RC4 archive missing its advertised modules is a failed gate, never a
         // successful skip. Earlier releases keep their original fixture path.
@@ -319,8 +319,8 @@ try {
 }
 const report = { schema: 2, checkedAt: now(), runtime: process.version, status: failure ? 'failed' : 'passed',
     scope: 'Disposable synthetic state; actual baseline persistence, release, credit and session APIs where applicable; no production server, Git command or external inference',
-    reproduction: { command: 'node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC4 --output release/evidence/upgrade.json',
-        baselineRequirement: 'Extract an original 1.0.0-rc.1 through 1.0.0-rc.4 source archive into a separate directory. The script reads its modules and writes only disposable fixture state.' },
+    reproduction: { command: 'node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC5 --output release/evidence/upgrade.json',
+        baselineRequirement: 'Extract an original 1.0.0-rc.1 through 1.0.0-rc.5 source archive into a separate directory. The script reads its modules and writes only disposable fixture state.' },
     baseline: baselineInfo, candidateVersion, backup: { method: 'Complete state-directory copy after Store.close()', files: backupFiles },
     recovery: { legacyPendingRunsRecovered: recoveredRuns, commandsExecuted: 0 }, checks, ...(failure ? { failure } : {}),
     fixtureRemoved: true, limitations: [

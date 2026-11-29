@@ -17,8 +17,13 @@ export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-t
 
 import type { Candidate } from './routing/candidate.ts';
 import { reserveQuotaAttempt, type InvokeWithCredit } from './quota-lease.ts';
+import { accessPolicyDenial, isAccessQuarantined, type ProviderAccessUse } from './provider-access.ts';
 
 export interface RouteRequirements {
+    /** Set by the trusted caller; missing intent cannot admit a personal runtime. */
+    accessUse?: ProviderAccessUse;
+    /** Reserve derives this from its strategy; callers cannot downgrade auto routing. */
+    accessAccountRotation?: boolean;
     creditTokens?: number;
     plannedWorker?: {antigravityWriter: boolean};
     accountSelection?: 'same-model';
@@ -31,6 +36,8 @@ export interface RouteRequirements {
 }
 export interface RoutingRequest extends RouteRequirements {
     user: User;
+    /** Trusted project context for fair scheduling; not a client-supplied grant. */
+    projectId?: string;
     preferredRouteId: string;
     /** Keep the original model profile when reselecting after an upstream quota error. */
     originalRouteId?: string;
@@ -97,6 +104,9 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (account.accessIssue) return deny(isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
+        const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
+        if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
         candidate.credit=this.catalog.credits.inspect(account,account.quota);
@@ -247,7 +257,8 @@ export class RouteRouter {
         if (family && (strategy !== 'auto' || request.alternativeRouteIds?.length)) throw new AppError(400, 'ROUTING', 'La selezione del modello consente solo i suoi account.');
         const automaticSwitch=request.automaticSwitch ?? (strategy==='auto' && !family);
         const ids = [...new Set([request.preferredRouteId, ...(strategy === 'auto' ? request.alternativeRouteIds ?? [] : [])])];
-        const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false };
+        const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false,
+            accessAccountRotation: strategy === 'auto' || family || !!request.alternativeRouteIds?.length };
         let lastFailure: AppError | undefined;
         let requireFullPreflight = false;
         const excluded = new Set<string>();
@@ -264,6 +275,17 @@ export class RouteRouter {
             const visible = new Map(this.catalog.models(user).map(route => [route.id, route]));
             const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
             if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, 'NOT_FOUND', 'Modello non disponibile.');
+            const originalAccount = this.catalog.store.require<Account>('account', original.accountId);
+            // An enforcement/authentication failure is not a quota routing signal.
+            // A suspended preferred identity cannot silently select its neighbour.
+            this.catalog.assertAccessAvailable(originalAccount);
+            const originalProvider = this.catalog.store.require<Provider>('provider', original.providerId);
+            if (['codex','antigravity'].includes(originalProvider.kind) && !['admin','operator'].includes(user.role))
+                throw new AppError(403,'TRUSTED_EXECUTION','La CLI richiede un operatore fidato.');
+            if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false)
+                throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+            const denied = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
+            if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
             const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map(route => route.id) : ids;
@@ -318,6 +340,7 @@ export class RouteRouter {
             let lease: Reservation;
             try {
                 lease = await this.catalog.scheduler.acquireAny(eligible.map(candidate => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
+                    scope: { userId: request.user.id, projectId: request.projectId },
                     priority: request.priority ?? (request.purpose === 'chat' ? 'interactive' : 'normal'),
                     maxWaitMs: immediateOnly ? 0 : Math.max(0, maxWaitMs - (Date.now() - started)),
                     onQueued: request.onQueued
@@ -355,7 +378,8 @@ export class RouteRouter {
                 const resolved = this.catalog.resolve(user, lease.choiceId);
                 const switched = lease.choiceId !== request.preferredRouteId;
                 const estimate = eligible.find(item => item.route.id === lease.choiceId)?.estimate;
-                const credit = reserveQuotaAttempt(this.catalog,user.id,candidate.account,current.id,request.creditTokens ?? 1,signal);
+                const credit = reserveQuotaAttempt(this.catalog,user.id,candidate.account,current.id,request.creditTokens ?? 1,signal,
+                    { use: options.accessUse, automaticSelection: options.accessAccountRotation });
                 let released = false;
                 return {
                     automaticSwitch, creditAttemptId:credit.id, invoke:credit.invoke,

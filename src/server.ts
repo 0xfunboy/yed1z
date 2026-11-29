@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
 import { Catalog } from './catalog.ts';
-import { archiveIndex,legacyChats,messagePage } from './chat-archive.ts';
+import { archiveIndex,conversationPage,legacyChats,messagePage } from './chat-archive.ts';
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { Connections } from './connections.ts';
@@ -24,6 +24,8 @@ import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts
 import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
 import { routingInput,routingPreferences } from './request-policy.ts';
 import { RouteRouter } from './routing.ts';
+import { accessibleRun, assertRunRevision, canRunAccess } from './run-access.ts';
+import { presentRun } from './run-presentation.ts';
 import { verifyRuntime } from './runtime-identity.ts';
 import { Scheduler } from './scheduler.ts';
 import { cookie,inferenceKey,operator,rejectCredentialQuery } from './server/auth.ts';
@@ -31,6 +33,7 @@ import { openEventStream } from './server/event-stream.ts';
 import { body,hasJsonBody,json,sendHttpError } from './server/http.ts';
 import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
+import { teamRoutes } from './server/routes/team.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -199,7 +202,7 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
@@ -216,9 +219,19 @@ export class Application {
             telemetry: [...this.catalog.telemetry.values()],
             runs: runPage.items,
             history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
-            approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => a.ownerId === user.id && ids.has(a.projectId)),
+            approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => {
+                if (!ids.has(a.projectId)) return false;
+                if (a.ownerId === user.id) return true;
+                const run = a.runId ? this.store.get<Run>('run', a.runId) : undefined;
+                return !!run && canRunAccess(this.store, user, run, 'view');
+            }),
             memories: this.knowledge.visibleMemories(user, ids),
-            artifacts: this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id && ids.has(a.projectId)),
+            artifacts: this.store.all<Artifact>('artifact').filter(a => {
+                if (!ids.has(a.projectId)) return false;
+                if (a.ownerId === user.id) return true;
+                const run = a.kind !== 'attachment' && a.runId ? this.store.get<Run>('run', a.runId) : undefined;
+                return !!run && run.ownerId === a.ownerId && run.projectId === a.projectId && canRunAccess(this.store, user, run, 'view');
+            }),
             evidence: evidencePage.items,
             targets: this.config.targets.map(t => ({
                 id: t.id,
@@ -231,6 +244,10 @@ export class Application {
             })),
             resourceUsage: this.scheduler.snapshot(),
             routeAvailability: new RouteRouter(this.catalog).availability(user),
+            interactiveRouteAvailability: new RouteRouter(this.catalog).availability(user, {
+                purpose:'chat',accessUse:'interactive',accessAccountRotation:false,
+                nativeAllowed:['admin','operator'].includes(user.role) && this.config.targets.some(target=>target.kind==='local')
+            }),
             residency: this.config.providers.filter(p=>providerIds.has(p.id) && (p.activation || p.residency)).map(p=>({
                 providerId:p.id, service:p.residency?.service ?? 'chat', priority:p.residency?.priority ?? 0,
                 control:p.residency?.mode ?? 'manual', ready:this.engineStatus(p.id), resourceGroupIds:p.resourceGroupIds,
@@ -491,6 +508,9 @@ export class Application {
         const knowledgeSearch = method === 'POST' && segments[1] === 'projects' && segments.length === 5 && segments[3] === 'knowledge' && segments[4] === 'search';
         assert(method === 'GET' || knowledgeSearch || user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può modificare dati.');
 
+        if (await teamRoutes({store:this.store, catalog:this.catalog, orchestrator:this.orchestrator,
+            changed:(actor, projectId) => this.changed(actor, projectId)}, req, res, user, url)) return;
+
         if (method === 'POST' && segments.length === 4 && segments[1] === 'targets' && segments[3] === 'inspect-ssh') {
             assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'La verifica SSH richiede un operatore.');
             const target = this.config.targets.find(item => item.id === key && item.kind === 'ssh');
@@ -673,11 +693,20 @@ export class Application {
             return;
         }
 
+        if (pathname === '/api/conversations' && method === 'GET') {
+            const page = conversationPage(this.store, user, {
+                projectId: url.searchParams.get('projectId') ?? undefined,
+                q: url.searchParams.get('q') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
+                limit: integer(url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined, 24, 1, 100)
+            });
+            json(res, 200, {...page, items: page.items.map(c => personalConversationModel(this.catalog, c, this.catalog.models(user)))});
+            return;
+        }
         if (pathname === '/api/conversations' && method === 'POST') {
             const b = await body(req), project = this.store.projectFor(user, str(b.projectId, 'Progetto'));
             assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
             if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection);
-            assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
+            assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 100000, 413, 'LIMIT', 'Archivio personale pieno: esporta le conversazioni prima di crearne altre.');
             const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
             this.store.put('conversation', c);
             this.changed(user, c.projectId);
@@ -714,18 +743,21 @@ export class Application {
             return;
         }
         if (segments[1] === 'evidence' && segments.length === 3 && method === 'GET') {
-            json(res, 200, this.store.own<Evidence & { ownerId: string }>(user, 'evidence', key)); return;
+            const evidence = this.store.require<Evidence & { ownerId: string }>('evidence', key);
+            const run = accessibleRun(this.store, user, evidence.runId);
+            assert(evidence.projectId === run.projectId, 404, 'NOT_FOUND', 'Evidenza non disponibile.');
+            json(res, 200, evidence); return;
         }
         if (segments[1] === 'runs' && segments.length === 3 && method === 'GET') {
-            json(res, 200, this.store.own<Run>(user, 'run', key)); return;
+            json(res, 200, presentRun(this.store, user, accessibleRun(this.store, user, key))); return;
         }
         if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'context' && method === 'GET') {
             json(res, 200, this.store.contextManifests(user, key, { includeMessages: url.searchParams.get('includeMessages') === 'true' })); return;
         }
         if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'dossier' && method === 'GET') {
-            const run = this.store.own<Run>(user, 'run', key);
-            json(res, 200, { run, contextManifests: this.store.contextManifests(user, key), evidence: this.store.listEvidence(user, { runId: key, limit: 100 }),
-                artifacts: this.store.all<Artifact>('artifact').filter(artifact => artifact.ownerId === user.id && artifact.projectId === run.projectId && artifact.runId === key),
+            const run = accessibleRun(this.store, user, key);
+            json(res, 200, { run: presentRun(this.store, user, run), contextManifests: this.store.contextManifests(user, key), evidence: this.store.listEvidence(user, { runId: key, limit: 100 }),
+                artifacts: this.store.all<Artifact>('artifact').filter(artifact => artifact.ownerId === run.ownerId && artifact.kind !== 'attachment' && artifact.projectId === run.projectId && artifact.runId === key),
                 verification: run.verification ?? null, sourceMessageId: run.sourceMessageId, parentRunId: run.parentRunId }); return;
         }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'checkpoint') {
@@ -741,11 +773,11 @@ export class Application {
             }
         }
         if (segments[1] === 'runs' && segments.length === 4 && segments[3] === 'events' && method === 'GET') {
-            const run = this.store.own<Run>(user, 'run', key);
+            const run = accessibleRun(this.store, user, key);
             this.store.projectFor(user, run.projectId);
             const after = Number(url.searchParams.get('after') ?? 0);
             assert(Number.isSafeInteger(after) && after >= 0, 400, 'CURSOR', 'Cursore non valido.');
-            const rows = this.store.db.prepare('SELECT id,data FROM events WHERE owner=? AND run=? AND id>? ORDER BY id LIMIT 201').all(user.id, key, after);
+            const rows = this.store.db.prepare('SELECT id,data FROM events WHERE owner=? AND run=? AND id>? ORDER BY id LIMIT 201').all(run.ownerId, key, after);
             const events = rows.slice(0, 200).map(row => ({ ...JSON.parse(String(row.data)), id: Number(row.id) }));
             json(res, 200, { events, nextCursor: rows.length > 200 ? events.at(-1)!.id : null });
             return;
@@ -843,7 +875,7 @@ export class Application {
                 attachmentIds: b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12),
                 permissions: p,
                 maxIterations: integer(b.maxIterations, 3, 1, 6),
-                maxParallel: integer(b.maxParallel, 3, 1, 6),
+                maxParallel: integer(b.maxParallel, 3, 1, 16),
                 parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
                 workspaceIsolation
             });
@@ -854,13 +886,17 @@ export class Application {
         if (segments[1] === 'runs' && segments.length === 4 && method === 'POST') {
             const action = segments[3];
             if (['pause', 'resume', 'cancel'].includes(action)) {
+                const b = hasJsonBody(req) ? await body(req) : {};
+                assertRunRevision(accessibleRun(this.store, user, key, 'steer'), user, b.expectedUpdatedAt);
                 json(res, 200, this.orchestrator.control(user, key, action as 'pause' | 'resume' | 'cancel'));
                 return;
             }
             if (action === 'steer') {
                 const b = await body(req);
-                const run = this.store.own<Run>(user, 'run', key);
+                const run = accessibleRun(this.store, user, key, 'steer');
+                assertRunRevision(run, user, b.expectedUpdatedAt);
                 const attachments = b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12);
+                assert(!attachments.length || run.ownerId === user.id, 400, 'SHARED_ATTACHMENT', 'Pubblica il documento nella conoscenza condivisa prima di richiamarlo nello steering di una missione altrui.');
                 for (const key of attachments) {
                     const a = this.store.own<Artifact>(user, 'artifact', key);
                     assert(a.projectId === run.projectId, 400, 'PROJECT', 'Allegato di un altro progetto.');
@@ -870,6 +906,7 @@ export class Application {
             }
             if (action === 'release') {
                 const b = (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding']) ? await body(req) : {};
+                assertRunRevision(accessibleRun(this.store, user, key, 'release'), user, b.expectedUpdatedAt);
                 const digest = b.verificationDigest === undefined ? undefined : str(b.verificationDigest, 'Digest di verifica', 64);
                 assert(!digest || /^[0-9a-f]{64}$/u.test(digest), 400, 'INVALID', 'Digest di verifica non valido.');
                 json(res, 202, await this.orchestrator.release(user, key, digest));
@@ -897,12 +934,18 @@ export class Application {
 
         if (segments[1] === 'tasks' && segments[3] === 'route' && method === 'POST') {
             const b = await body(req);
+            const run = this.store.all<Run>('run').find(item => item.tasks.some(task => task.id === key));
+            assert(run, 404, 'NOT_FOUND', 'Agente non trovato.');
+            assertRunRevision(accessibleRun(this.store, user, run.id, 'steer'), user, b.expectedUpdatedAt);
             json(res, 200, this.orchestrator.setTaskRoute(user, key, str(b.routeId, 'Modello'), b.accountSelection as 'same-model' | undefined));
             return;
         }
 
         if (segments[1] === 'tasks' && segments.length === 4 && method === 'POST' && ['pause', 'resume', 'cancel', 'steer'].includes(segments[3])) {
             const b = await body(req);
+            const run = this.store.all<Run>('run').find(item => item.tasks.some(task => task.id === key));
+            assert(run, 404, 'NOT_FOUND', 'Agente non trovato.');
+            assertRunRevision(accessibleRun(this.store, user, run.id, 'steer'), user, b.expectedUpdatedAt);
             json(res, 200, this.orchestrator.controlTask(user, key, segments[3] as 'pause' | 'resume' | 'cancel' | 'steer', segments[3] === 'steer' ? str(b.text, 'Istruzione agente', 12000) : undefined));
             return;
         }

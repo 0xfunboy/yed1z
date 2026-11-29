@@ -31,15 +31,17 @@ export class ConnectionHealth {
     return nonce;
   }
   finish(route: ModelRoute, nonce: string, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId:string): void {
+    this.catalog.store.transaction(()=>this.finishInTransaction(route,nonce,checks,actorId));
+  }
+  /** Caller owns the enclosing transaction when evidence and access repair commit together. */
+  finishInTransaction(route: ModelRoute, nonce: string, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId:string): void {
     const store=this.catalog.store;
-    store.transaction(()=>{
       const active=store.get<{nonce:string;fingerprint:string}>('active-model-probe','probe_'+route.id);
       const current=store.require<ModelRoute>('model',route.id);
       if(active?.nonce!==nonce || !current.enabled || current.archived || current.discoveryStatus==='missing' || active.fingerprint!==this.fingerprint(current))
         throw new AppError(409,'STALE_PROBE','La prova è stata annullata, sostituita o la connessione è cambiata.');
       this.record(current,checks,actorId);
       store.remove('active-model-probe','probe_'+route.id);
-    });
   }
   release(routeId:string,nonce:string):void {
     const store=this.catalog.store;
@@ -61,10 +63,16 @@ export class ConnectionHealth {
   effectiveCapabilities(route:ModelRoute):string[] {
     const checks=this.observed(route);
     const capabilities=new Set(route.capabilities);
+    const account=this.catalog.store.require<Account>('account',route.accountId);
+    if (account.accessIssue || checks.identity?.state === 'failed') {
+      capabilities.delete('chat'); capabilities.delete('tools');
+      return [...capabilities];
+    }
     for(const cap of ['chat','tools'] as const){
       const check=checks[cap];
       if(check?.source!=='generation')continue;
-      if(cap==='tools'&&check.state==='failed')capabilities.delete(cap);
+      if(check.state==='failed')capabilities.delete(cap);
+      if(cap==='tools' && check.state==='unknown')capabilities.delete(cap);
       if(check.state==='verified'&&!route.capabilitiesOverridden)capabilities.add(cap);
     }
     return [...capabilities];
@@ -82,7 +90,7 @@ export class ConnectionHealth {
   list(user: User): RouteReadiness[] { return this.catalog.models(user).map(route => this.route(route)); }
 
   route(route: ModelRoute): RouteReadiness {
-    const account = this.catalog.store.require<{ status: string; catalogObservedAt?: string }>('account', route.accountId);
+    const account = this.catalog.store.require<Account>('account', route.accountId);
     const provider = this.catalog.store.require<{ kind: string; enabled: boolean }>('provider', route.providerId);
     const unknown = (): CapabilityCheck => ({ state: 'unknown', detail: 'Non ancora verificato' });
     const checks: RouteReadiness['checks'] = {
@@ -102,7 +110,11 @@ export class ConnectionHealth {
     const checkedAt=Object.values(evidence).map(c=>c.observedAt).filter((at):at is string=>!!at).sort().at(-1);
     // Unsupported runtime contracts cannot be promoted by a successful text response.
     if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio', source: 'runtime' };
-    if (account.status === 'error') checks.identity = { state: 'failed', detail: 'Ripara l’accesso di questo account', source: 'runtime' };
+    if (account.status === 'error') checks.identity = { state: 'failed', detail: account.accessIssue?.message ?? 'Ripara l’accesso di questo account', source: 'runtime', ...(account.accessIssue ? { observedAt: account.accessIssue.observedAt } : {}) };
+    if (account.accessIssue) {
+      checks.chat = { state: 'failed', detail: account.accessIssue.message, source: 'runtime', observedAt: account.accessIssue.observedAt };
+      checks.tools = { state: 'failed', detail: account.accessIssue.message, source: 'runtime', observedAt: account.accessIssue.observedAt };
+    }
     const stage = !provider.enabled || !route.enabled || account.status === 'error' ? 'unavailable'
       : checks.chat.state === 'verified' ? checks.tools.state === 'verified' ? 'tools' : 'chat'
       : checks.catalog.state === 'verified' ? 'catalog' : 'unknown';

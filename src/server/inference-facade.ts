@@ -284,7 +284,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 status?: number;
                 quota?: import('../adapters/types.ts').QuotaObservation;
             };
-            if (error instanceof AppError && ['CREDIT_STATE','FORBIDDEN','UNAUTHORIZED','VISION_CONTEXT_REJECTED'].includes(error.code) && !streamed) throw error;
+            if (error instanceof AppError && ['CREDIT_STATE','FORBIDDEN','UNAUTHORIZED','VISION_CONTEXT_REJECTED','PROVIDER_ACCESS_POLICY','PROVIDER_SUSPENDED','PROVIDER_AUTH_REQUIRED'].includes(error.code) && !streamed) throw error;
             if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
                 exhaustedAccounts.add(resolved.account.id);
                 remaining = remaining.filter(routeId => family ? !exhaustedAccounts.has(context.store.require<ModelRoute>('model', routeId).accountId) : routeId !== route.id);
@@ -297,7 +297,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             if (streamed && responseOutput) {
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
-                chunk({ error: { message: safeError(error), type: 'upstream_error', code: status } });
+                chunk({ error: { message: safeError(error), type: 'upstream_error', code: error instanceof AppError && error.code.startsWith('PROVIDER_') ? error.code : status } });
                 res.end('data: [DONE]\n\n');
             }
             else {

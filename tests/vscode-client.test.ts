@@ -31,6 +31,27 @@ test('native transport preserves scoped history and historical source queries', 
   for (const path of [source + '&historical=false', '/api/runs?limit=200&limit=201', '/api/evidence?conversationId=c1', '/api/runs?token=x']) assert.throws(() => apiPath(path));
 });
 
+test('RC6 editor transport supports Unicode chat search and bounded task pages without permitting encoded paths or credential queries', () => {
+  const query=new URLSearchParams({projectId:'p1',q:'memoria è corretta? C++',limit:'24'});
+  for(const value of ['/api/conversations?'+query,'/api/conversations?cursor=YWJj&limit=100',
+    '/api/runs/r1/tasks?limit=24&cursor=24','/api/runs/r1/tasks/t1/messages?limit=24&cursor=2']) assert.equal(apiPath(value),value);
+  for(const value of ['/api/projects/p1/%2e%2e/p2','/api/conversations?token=secret','/api/conversations?limit=101',
+    '/api/conversations?q='+encodeURIComponent('a'.repeat(501)),'/api/conversations?q=ok&q=else',
+    '/api/runs/r1/tasks?cursor=notanumber','/api/runs/r1/tasks/t1/messages?secret=x']) assert.throws(()=>apiPath(value));
+});
+
+test('RC6 editor sends scoped team and grant PUTs and provider recheck POSTs with the existing credential boundary', async t => {
+  const received:Array<{method:string;url:string;auth:string}>=[];
+  const server=createServer((req,res)=>{received.push({method:req.method!,url:req.url!,auth:req.headers.authorization!});req.resume();res.setHeader('Content-Type','application/json');res.end('{}');});
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
+  const address=server.address();assert.ok(address&&typeof address!=='string');const client=new GatewayClient('http://127.0.0.1:'+address.port,'fixture-key');
+  for(const [method,url] of [['PUT','/api/projects/p1/team-profile'],['PUT','/api/runs/r1/grants'],['POST','/api/accounts/a1/access-review'],['POST','/api/runs/r1/tasks/t1/messages']]) {
+    assert.equal((await client.request(method,url,{expectedRevision:0},AbortSignal.timeout(2000))).status,200);
+  }
+  assert.equal(received.length,4);assert.ok(received.every(request=>request.auth==='Bearer fixture-key'));
+  await assert.rejects(client.request('PUT','/api/accounts/a1/access-review',{},AbortSignal.timeout(2000)),/Metodo/);
+});
+
 test('native draft and message transfers round-trip legal escaped large-context text', async t => {
   const server = createServer(async (req, res) => {
     const buffers: Buffer[] = [];

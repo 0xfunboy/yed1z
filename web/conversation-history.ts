@@ -33,8 +33,6 @@ export class ConversationHistory {
     this.hint.setAttribute('role', 'tooltip');
     this.hint.hidden = true;
     list.closest('#shell')!.append(this.hint);
-    this.hint.addEventListener('pointerenter', () => clearTimeout(this.hideTimer));
-    this.hint.addEventListener('pointerleave', () => this.leave());
     doc.addEventListener('keydown', event => {
       if (event.key === 'Escape' && this.anchor) {
         this.hide(); event.preventDefault(); event.stopPropagation();
@@ -55,7 +53,7 @@ export class ConversationHistory {
   private leave(): void {
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => {
-      if (this.list.ownerDocument.activeElement !== this.anchor && !this.hint.matches(':hover')) this.hide();
+      if (this.list.ownerDocument.activeElement !== this.anchor) this.hide();
     }, 140);
   }
 
@@ -65,10 +63,13 @@ export class ConversationHistory {
     this.hint.textContent = button.querySelector('strong')?.textContent ?? '';
     button.setAttribute('aria-describedby', this.hint.id);
     this.hint.hidden = false;
-    const rect = button.getBoundingClientRect();
+    // Anchor outside the complete row, including its options control. A tooltip
+    // is descriptive, never an interactive overlay above the next action.
+    const rect = (button.closest('.history-row') ?? button).getBoundingClientRect();
     const box = this.hint.getBoundingClientRect(), view = this.list.ownerDocument.defaultView!;
-    const left = rect.right + box.width + 6 <= view.innerWidth ? rect.right : Math.max(6, Math.min(rect.left, view.innerWidth - box.width - 6));
-    const top = left === rect.right ? rect.top : rect.bottom + box.height < view.innerHeight ? rect.bottom : rect.top - box.height;
+    const beside = rect.right + box.width + 12 <= view.innerWidth;
+    const left = beside ? rect.right + 8 : Math.max(6, Math.min(rect.left, view.innerWidth - box.width - 6));
+    const top = beside ? rect.top : rect.bottom + box.height + 8 < view.innerHeight ? rect.bottom + 4 : rect.top - box.height - 4;
     this.hint.style.left = left + 'px';
     this.hint.style.top = Math.max(6, Math.min(top, view.innerHeight - box.height - 6)) + 'px';
   }
@@ -86,6 +87,8 @@ export class ConversationHistory {
     open.addEventListener('pointerleave', () => this.leave());
     open.addEventListener('focus', () => this.show(open)); open.addEventListener('blur', () => this.hide());
     options.addEventListener('click', () => { this.hide(); this.manage(id); });
+    options.addEventListener('pointerenter', () => this.hide());
+    options.addEventListener('focus', () => this.hide());
     row.append(open, options);
     return { row, open, title, detail, options };
   }

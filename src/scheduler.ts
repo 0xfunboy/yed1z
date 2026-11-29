@@ -15,12 +15,15 @@ export interface QueueWait {
     busyResourceIds: string[];
 }
 export interface ScheduleOptions {
+    /** Trusted caller identity for fair service across teammates and projects. */
+    scope?: { userId: string; projectId?: string };
     priority?: SchedulePriority;
     maxWaitMs?: number;
     onQueued?: (wait: QueueWait) => void;
 }
 export interface Reservation { choiceId: string; release: () => void; waitMs: number; }
 interface Waiter {
+    scope?: ScheduleOptions['scope'];
     choices: ScheduleChoice[];
     groups: string[];
     signal: AbortSignal;
@@ -54,6 +57,9 @@ export class Scheduler {
     private sequence = 0;
     private draining = false;
     private dirty = false;
+    private lastUserGrant = new Map<string, number>();
+    private lastProjectGrant = new Map<string, number>();
+    private grantSequence = 0;
 
     constructor(groups: ResourceGroup[]) {
         this.groups = new Map();
@@ -94,6 +100,10 @@ export class Scheduler {
 
     acquireAny(input: ScheduleChoice[], signal: AbortSignal, options: ScheduleOptions = {}): Promise<Reservation> {
         signal.throwIfAborted();
+        if (options.scope && (!options.scope.userId || options.scope.userId.length > 200 || (options.scope.projectId?.length ?? 0) > 200))
+            throw new AppError(400, 'QUEUE_SCOPE', 'Identità della coda non valida.');
+        if (this.queue.length >= 4096 || options.scope && this.queue.filter(waiter => waiter.scope?.userId === options.scope!.userId).length >= 256)
+            throw new AppError(429, 'QUEUE_LIMIT', 'Limite richieste in coda raggiunto. Attendi il completamento dei task già accettati.');
         if (!input.length || input.length > 64 || new Set(input.map(c => c.id)).size !== input.length)
             throw new AppError(400, 'RESOURCE', 'Elenco delle alternative non valido.');
         if (options.maxWaitMs !== undefined && (!Number.isSafeInteger(options.maxWaitMs) || options.maxWaitMs < 0 || options.maxWaitMs > 300000))
@@ -106,7 +116,7 @@ export class Scheduler {
             if (!this.groups.has(key)) throw new AppError(400, 'RESOURCE', 'Risorsa non configurata: ' + key);
         return new Promise((resolve, reject) => {
             const item: Waiter = {
-                choices, groups, signal, priority: options.priority ?? 'normal', queuedAt: Date.now(), sequence: ++this.sequence, bypasses: 0,
+                choices, groups, signal, scope: options.scope, priority: options.priority ?? 'normal', queuedAt: Date.now(), sequence: ++this.sequence, bypasses: 0,
                 resolve, reject, onQueued: options.onQueued,
                 abort: () => this.reject(item, signal.reason instanceof Error ? signal.reason : new DOMException('Cancelled', 'AbortError'))
             };
@@ -142,9 +152,15 @@ export class Scheduler {
         return [...this.queue].sort((a, b) => {
             const protectedA = a.bypasses >= 3, protectedB = b.bypasses >= 3;
             if (protectedA !== protectedB) return protectedA ? -1 : 1;
-            return (protectedA ? 0 : rank[a.priority] - rank[b.priority]) || a.sequence - b.sequence;
+            const priority = protectedA ? 0 : rank[a.priority] - rank[b.priority];
+            if (priority || protectedA) return priority || a.sequence - b.sequence;
+            const userOrder = (a.scope ? this.lastUserGrant.get(a.scope.userId) ?? 0 : 0) - (b.scope ? this.lastUserGrant.get(b.scope.userId) ?? 0 : 0);
+            const projectOrder = (this.lastProjectGrant.get(this.projectKey(a)) ?? 0) - (this.lastProjectGrant.get(this.projectKey(b)) ?? 0);
+            return userOrder || projectOrder || a.sequence - b.sequence;
         });
     }
+
+    private projectKey(item: Waiter): string { return JSON.stringify([item.scope?.userId, item.scope?.projectId ?? '']); }
 
     drain(): void {
         if (this.draining) { this.dirty = true; return; }
@@ -163,12 +179,20 @@ export class Scheduler {
                     }
                     let newlyProtected = false;
                     for (const other of this.queue) {
-                        if (other.sequence < item.sequence && other.priority !== item.priority && other.groups.some(g => choice.groups.includes(g))) {
+                        if (other.sequence < item.sequence && other.groups.some(g => choice.groups.includes(g))) {
                             other.bypasses++;
                             newlyProtected ||= other.bypasses === 3;
                         }
                     }
                     this.remove(item);
+                    if (item.scope) {
+                        const sequence = ++this.grantSequence;
+                        this.lastUserGrant.set(item.scope.userId, sequence);
+                        this.lastProjectGrant.set(this.projectKey(item), sequence);
+                        // Bound telemetry-free fairness state even on a long-lived coordinator.
+                        if (this.lastUserGrant.size > 4096) this.lastUserGrant.delete(this.lastUserGrant.keys().next().value!);
+                        if (this.lastProjectGrant.size > 8192) this.lastProjectGrant.delete(this.lastProjectGrant.keys().next().value!);
+                    }
                     for (const group of choice.groups) this.used.set(group, (this.used.get(group) ?? 0) + 1);
                     let released = false;
                     item.resolve({ choiceId: choice.id, waitMs: Math.max(0, Date.now() - item.queuedAt), release: () => {
@@ -177,7 +201,7 @@ export class Scheduler {
                         for (const group of choice.groups) this.used.set(group, Math.max(0, (this.used.get(group) ?? 0) - 1));
                         this.drain();
                     } });
-                    if (newlyProtected) { this.dirty = true; break; }
+                    if (newlyProtected || item.scope) { this.dirty = true; break; }
                 }
                 const remaining = this.ordered();
                 for (const item of remaining) {

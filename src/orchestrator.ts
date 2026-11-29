@@ -1,9 +1,15 @@
+import { executeWorkerBatch } from './orchestration/task-dispatch.ts';
+import { validateAndRepairPlan } from './orchestration/plan-repair.ts';
+import { admitTaskCalls, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
+import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
+import { assertRunAccess } from './run-access.ts';
+import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
-import { parsePlan, parseReview } from './orchestration/structured-output.ts';
+import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
 import { uncertainCodes, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
-import { availableTaskModels, offeredTaskModels, resolveTaskModel } from './task-model-pool.ts';
+import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
@@ -55,6 +61,29 @@ export class Orchestrator {
     outputReservations = new Map<string, number>();
     taskControls = new Map<string, TaskControl>();
     taskWakeups = new Map<string, Set<() => void>>();
+    private teamProfileChanged = (event: {type: string; projectId?: string}) => {
+        if (event.type !== 'team.profile_updated') return;
+        for (const active of this.active.values()) if (active.run.projectId === event.projectId) {
+            for (const task of active.run.tasks) {
+                const control = this.taskControls.get(task.id);
+                if (!control || !task.roleDefinition) continue;
+                try {
+                    const current = effectiveTaskRole(this.store, active.run, task)!;
+                    assert(task.roleDefinition.tools.every(tool => current.tools.includes(tool)) &&
+                        (!task.roleDefinition.modelRouteIds.length || current.modelRouteIds.length > 0),
+                        409, 'TEAM_ROLE_REVOKED', 'Il profilo ha revocato una capacità del task in corso.');
+                    const assigned = task.operatorModel ?? task.plannerModel;
+                    if (assigned) assert(availableTaskModels(this.catalog, this.store.require<User>('user', active.run.ownerId), active.run)
+                        .some(choice => choice.key === assigned.key && choice.roleId === task.roleId),
+                        409, 'TEAM_ROLE_REVOKED', 'Il modello del task in corso è stato rimosso dal profilo.');
+                } catch (error) {
+                    // Native execution is cancelled as a whole; if completion
+                    // cannot be confirmed its existing journal quarantines it.
+                    control.controller.abort(error);
+                }
+            }
+        }
+    };
     constructor(options: {
         store: Store;
         knowledge: Knowledge;
@@ -62,10 +91,10 @@ export class Orchestrator {
         config: Config;
         scheduler: Scheduler;
         complete?: Completion;
-    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.completion = options.complete ?? complete; }
+    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.completion = options.complete ?? complete; this.store.events.on('event',this.teamProfileChanged); }
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
-    save(run: Run): void { run.updatedAt = now(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
+    save(run: Run): void { run.updatedAt = new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
     start(user: User, conversationId: string, input: {
         text: unknown;
         routeId?: string;
@@ -136,14 +165,18 @@ export class Orchestrator {
             }
         }
         if (input.permissions?.deploy) assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Il rilascio richiede il ruolo operatore.');
+        const team = projectTeamProfile(project);
+        const parallel = input.maxParallel ?? Math.min(3, team.limits.maxParallel);
+        assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
+        assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation },
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', tasks: [], iteration: 0,
-            maxIterations: input.maxIterations ?? 3, maxParallel: input.maxParallel ?? 3,
-            budget: { maxModelCalls: intent.mode === 'chat' ? 1 + (routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : 48, maxOutputTokens: intent.mode === 'chat' ? 4096 : 64000, callsUsed: 0, outputTokensUsed: 0 },
+            maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
+            budget: { maxModelCalls: intent.mode === 'chat' ? 1 + (routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: input.permissions?.write === true, commands: input.permissions?.commands === true, deploy: input.permissions?.deploy === true },
             createdAt: now(), updatedAt: now()
         };
@@ -240,7 +273,7 @@ export class Orchestrator {
     }
     runSpec(project: Project): RunSpec {
         return {
-            capturedAt: now(), targetId: project.targetId, workspace: project.workspace,
+            teamProfile: projectTeamProfile(project), capturedAt: now(), targetId: project.targetId, workspace: project.workspace,
             workspaceIsolation: project.workspaceIsolation, releaseProfile:structuredClone(project.releaseProfile),
             routes: structuredClone(project.routes), teamModelGuidance: project.teamModelGuidance, taskModelPool: structuredClone(project.taskModelPool), verifyRecipeIds: [...project.verifyRecipeIds],
             deploymentRecipeId: project.deploymentRecipeId, definitionDigest: this.definitionDigest(project)
@@ -282,8 +315,8 @@ export class Orchestrator {
         let releaseWorkspace: (() => void) | undefined;
         const started = Date.now();
         const active = this.active.get(run.id);
-        const abort = () => active?.controller.abort(new Error(run.mode === 'chat' ? 'Tempo massimo della chat superato. Le parti ricevute sono conservate.' : 'Missione oltre il limite di 60 minuti.'));
-        let deadline = setTimeout(abort, run.mode === 'chat' ? 120_000 : 60 * 60_000).unref();
+        const abort = () => active?.controller.abort(new Error(run.mode === 'chat' ? 'Tempo massimo della chat superato. Le parti ricevute sono conservate.' : 'Missione oltre la durata massima configurata.'));
+        let deadline = setTimeout(abort, run.mode === 'chat' ? 120_000 : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
         if (active && run.mode === 'chat') {
             active.extendChatDeadline = () => {
                 // Keep one absolute deadline for routing, inference and quota retries.
@@ -348,12 +381,19 @@ export class Orchestrator {
         this.save(run);
     }
     task(run: Run, label: string, role: AgentTask['role'], instruction: string, routeId: string, dependencies: string[]): AgentTask { return { id: id('task'), runId: run.id, label, role, instruction, dependencies, routeId, status: 'queued', attempt: run.iteration + 1, evidenceIds: [] }; }
+    taskPage(user: User, runId: string, input: {cursor?: string; limit?: number} = {}) { return taskPage.call(this, user, runId, input); }
+    taskMessages(user: User, runId: string, taskId: string, input: {cursor?: string; limit?: number} = {}) { return taskMessages.call(this, user, runId, taskId, input); }
+    delegateTask(user: User, runId: string, parentTaskId: string, input: unknown) { return delegateTask.call(this, user, runId, parentTaskId, input); }
+    sendTaskMessage(user: User, runId: string, senderTaskId: string | undefined, input: unknown) { return sendTaskMessage.call(this, user, runId, senderTaskId, input); }
+    cancelTaskBranch(user: User, runId: string, taskId: string) { return cancelTaskBranch.call(this, user, runId, taskId); }
     private antigravityRoute(routeId: string): boolean {
         const route = this.store.get<ModelRoute>('model', routeId);
         return !!route && this.store.get<Provider>('provider', route.providerId)?.kind === 'antigravity';
     }
     async mission(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         let feedback = '';
+        const teamProfile = runTeamProfile(this.store, run);
+        const configuredRoles = teamProfile.source === 'configured' ? '\nUse only these project role IDs, whose authority and tools are enforced by the coordinator: ' + JSON.stringify(teamProfile.roles.map(({id,name,authority,instructions}) => ({id,name,authority,instructions}))) : '';
         const needsFiles = requestsSoftwareDelivery(run.goal);
         run.verificationPassed = false;
         if (run.tasks.length)
@@ -384,37 +424,26 @@ export class Orchestrator {
                 }
                 if (!planner) {
                     const offered = availableTaskModels(this.catalog,user,run);
-                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most 8 tasks. Use researcher for read-only inspection, coder for changes. Capture dependencies; avoid overlapping edits. No release task.${offeredTaskModels(offered)}`, run.routeId, []);
+                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most ${teamProfile.limits.maxTasks} logical tasks. Use researcher for read-only inspection, coder for changes unless project roles below are configured. Capture dependencies; avoid overlapping edits. No release task.${configuredRoles}${offeredTaskModels(offered)}`, run.routeId, []);
                     if (offered.length) planner.offeredModels = offered;
                     run.tasks.push(planner);
                     checkpoint.plannerTaskId = planner.id;
                 }
                 this.save(run);
-                const planResult = planner.status === 'succeeded' ? planner.output ?? '' : (await this.agent(user, project, run, planner, true, signal)).text;
-                let planned: ReturnType<typeof parsePlan>;
-                try {
-                    planned = parsePlan(planResult);
-                    const current = planned.some(row => row.modelKey) ? availableTaskModels(this.catalog,user,run) : [];
-                    for (const row of planned) {
-                        if (row.modelKey) row.assignedModel = resolveTaskModel(row.modelKey,row.role,planner.offeredModels ?? [],current);
-                    }
-                } catch (error) {
-                    planner.status = 'failed';
-                    planner.error = safeError(error);
-                    this.emit(run,'plan.rejected',planner.error,{plannerTaskId:planner.id},planner.id);
-                    if (String((error as {code?:string}).code).startsWith('PLAN_MODEL')) throw error;
-                    feedback = 'Repair the structured plan JSON: ' + safeError(error);
-                    if (run.iteration + 1 < run.maxIterations) continue;
-                    throw error;
-                }
+                const validated = await validateAndRepairPlan.call(this, user, project, run, planner, signal);
+                planner = validated.planner;
+                const planned = validated.planned;
                 const mapping = new Map(planned.map(t => [t.id, id('task')]));
                 tasks = planned.map(p => {
                     const routeId = p.assignedModel?.requestedRouteId ?? project.routes[p.role] ?? run.routeId;
                     const task = this.task(run,p.title,p.role,p.instruction,routeId,p.dependsOn.map(d=>mapping.get(d)!));
                     task.id = mapping.get(p.id)!;
+                    if (p.roleDefinition) { task.roleId = p.roleId; task.roleVersion = teamProfile.version; task.roleDefinition = p.roleDefinition; }
                     if (p.assignedModel) {task.plannerModel = p.assignedModel; task.accountSelection = 'same-model';}
                     return task;
                 });
+                admitTaskCalls(run, tasks, teamProfile.limits.maxTasks);
+                run.planRevision = (run.planRevision ?? 0) + 1;
                 run.tasks.push(...tasks);
                 checkpoint.taskIds = tasks.map(t => t.id);
                 this.emit(run, 'plan.created', 'Piano e dipendenze registrati', { planningSource: planner.routeId === 'service' ? 'coordinator' : 'model', iteration: run.iteration, plannerTaskId: planner.id, taskIds: checkpoint.taskIds, assignments:tasks.filter(t=>t.plannerModel).map(t=>({taskId:t.id,...t.plannerModel})) });
@@ -424,7 +453,7 @@ export class Orchestrator {
             this.save(run);
             while (tasks.some(t => t.status === 'queued' || t.control === 'paused')) {
                 signal.throwIfAborted();
-                const ready = tasks.filter(t => t.status === 'queued' && t.dependencies.every(d => tasks.find(x => x.id === d)?.status === 'succeeded'));
+                const ready = tasks.filter(t => t.status === 'queued' && t.dependencies.every(d => run.tasks.find(x => x.id === d)?.status === 'succeeded'));
                 if (tasks.some(t => t.status === 'cancelled'))
                     throw new AppError(409, 'TASK_CANCELLED', 'Un agente è stato annullato. Missione in pausa; puoi indirizzare di nuovo l’orchestratore.');
                 if (!ready.length) {
@@ -436,10 +465,11 @@ export class Orchestrator {
                     }
                     throw new AppError(409, 'DEPENDENCY', 'Task bloccati dalle dipendenze.');
                 }
-                // Writers run alone; independent read-only agents may execute in parallel.
                 const writer = ready.find(t => t.role === 'coder');
-                const batch = writer ? [writer] : ready.slice(0, run.maxParallel);
-                const results = await Promise.allSettled(batch.map(t => this.agent(user, project, run, t, t.role !== 'coder', signal)));
+                const writerParallel = run.worktree && this.target(project).kind === 'local' ? Math.min(run.maxParallel, teamProfile.limits.maxWriterParallel) : 1;
+                const batch = writer ? ready.filter(task => task.role === 'coder').slice(0, writerParallel) : ready.slice(0, run.maxParallel);
+                const results = await executeWorkerBatch.call(this, user, project, run, batch, signal);
+                tasks = checkpoint.taskIds!.map(key => run.tasks.find(task => task.id === key)!);
                 const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected' && r.reason?.code !== 'TASK_PAUSED');
                 const uncertain = failures.find(f => uncertainCodes.has(String(f.reason?.code)));
                 if (uncertain) throw uncertain.reason;
@@ -461,6 +491,10 @@ export class Orchestrator {
                 for (const t of tasks)
                     if (t.status === 'queued')
                         t.status = 'blocked';
+                // This plan is finished as a failed attempt. Its undispatched
+                // dependents must not retain call reservations in the next plan.
+                for (const task of tasks) if (run.taskCallReservations) delete run.taskCallReservations[task.id];
+                if (run.taskCallReservations) delete run.taskCallReservations.$review;
                 if (run.iteration + 1 < run.maxIterations)
                     continue;
                 throw new AppError(409, 'TASK_FAILED', feedback);
@@ -630,12 +664,9 @@ export class Orchestrator {
         task.control = undefined;
         task.error = undefined;
         const scoped = AbortSignal.any([signal, control.controller.signal]);
-        let partial = '', lastCheckpoint = 0;
+        let partial = '';
         try {
-            const result = await this.agentInternal(user, project, run, task, readOnly, scoped, delta => { partial += delta; task.output = partial; onText?.(delta); if (Date.now() - lastCheckpoint > 500) {
-                lastCheckpoint = Date.now();
-                this.store.put('run', run);
-            } });
+            const result = await this.agentInternal(user, project, run, task, readOnly, scoped, delta => { partial += delta; task.output = partial; onText?.(delta); });
             this.finishAttempt(run, task, attempt, 'succeeded');
             return result;
         }
@@ -659,6 +690,10 @@ export class Orchestrator {
         }
         finally {
             this.taskControls.delete(task.id);
+            if (run.taskCallReservations && Object.hasOwn(run.taskCallReservations,task.id) && ['succeeded','cancelled'].includes(task.status)) {
+                delete run.taskCallReservations[task.id];
+                this.store.put('run',run);
+            }
         }
     }
     /** Provider/tool execution lives in its own module; all authority remains on this coordinator. */
@@ -677,13 +712,23 @@ export class Orchestrator {
         const conversation = this.store.own<Conversation>(current, 'conversation', run.conversationId);
         const checkpoint = run.checkpoint;
         const ids = new Set([checkpoint?.plannerTaskId, ...(checkpoint?.taskIds ?? []), checkpoint?.reviewTaskId]);
-        for (const task of run.tasks) if (ids.has(task.id) && task.context) this.assertCurrentInputs(current, conversation, task.context, run);
+        for (const task of run.tasks) if (ids.has(task.id)) {
+            effectiveTaskRole(this.store, run, task);
+            if (task.context) this.assertCurrentInputs(current, conversation, task.context, run);
+        }
     }
     async assertExecutionWritable(project: Project, run: Run): Promise<void> {
         await this.assertWorkspaceWritable(project);
         this.assertExecutionAuthority(run);
     }
-    reserveCall(run: Run): void { assert(run.budget.callsUsed < run.budget.maxModelCalls && run.budget.outputTokensUsed < run.budget.maxOutputTokens, 409, 'BUDGET', 'Budget della missione esaurito.'); run.budget.callsUsed++; this.store.put('run', run); }
+    reserveCall(run: Run, task?: AgentTask): void {
+        const reservationKey = task && task.id === run.checkpoint?.reviewTaskId ? '$review' : task?.id;
+        const own = reservationKey && run.taskCallReservations?.[reservationKey] || 0;
+        const reserved = Object.values(run.taskCallReservations ?? {}).reduce((sum, value) => sum + value, 0);
+        assert(run.budget.callsUsed + reserved - own < run.budget.maxModelCalls && run.budget.outputTokensUsed < run.budget.maxOutputTokens, 409, 'BUDGET', 'Budget condiviso esaurito o riservato ad altri task.');
+        if (reservationKey && run.taskCallReservations) delete run.taskCallReservations[reservationKey];
+        run.budget.callsUsed++; this.store.put('run', run);
+    }
     waitForTask(runId: string, signal: AbortSignal): Promise<void> { signal.throwIfAborted(); return new Promise((resolve, reject) => { const list = this.taskWakeups.get(runId) ?? new Set<() => void>(); const done = () => { signal.removeEventListener('abort', abort); list.delete(done); if (!list.size)
         this.taskWakeups.delete(runId); resolve(); }; const abort = () => { list.delete(done); if (!list.size)
         this.taskWakeups.delete(runId); reject(signal.reason); }; list.add(done); this.taskWakeups.set(runId, list); signal.addEventListener('abort', abort, { once: true }); }); }
@@ -691,23 +736,24 @@ export class Orchestrator {
         wake(); }
     controlTask(user: User, key: string, action: 'pause' | 'resume' | 'cancel' | 'steer', text?: string): Run {
         assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Controllo agenti riservato a operatori.');
-        const stored = this.store.all<Run>('run').find(r => r.ownerId === user.id && r.tasks.some(t => t.id === key));
+        const stored = this.store.all<Run>('run').find(r => r.tasks.some(t => t.id === key));
         assert(stored, 404, 'NOT_FOUND', 'Agente non trovato.');
+        assertRunAccess(this.store, user, stored, 'steer');
         const active = this.active.get(stored.id);
         assert(active && active.run.mode === 'mission', 409, 'STATE', 'L’agente non appartiene a una missione attiva.');
         const run = active.run, task = run.tasks.find(t => t.id === key)!;
         this.store.projectFor(user, run.projectId);
-        assert(['researcher', 'coder'].includes(task.role), 409, 'STATE', 'Per orchestratore, revisione e rilascio usa i controlli della missione.');
+        assert(!!task.roleId || ['researcher', 'coder'].includes(task.role), 409, 'STATE', 'Per orchestratore, revisione e rilascio usa i controlli della missione.');
         assert(['queued', 'running'].includes(task.status) || task.control === 'paused', 409, 'STATE', 'Agente già concluso.');
         const control = this.taskControls.get(key);
         if (action === 'steer') {
             assert(text && text.length <= 12000, 400, 'INVALID', 'Istruzione agente non valida.');
             assert(task.instruction.length + text.length < 24000, 413, 'CONTEXT', 'Istruzioni agente troppo lunghe.');
             task.instruction += `\n\nUSER STEERING:\n${text}`;
-            this.emit(run, 'user.task_steer', text, undefined, key);
+            this.emit(run, 'user.task_steer', text, { actorId: user.id }, key);
             if (task.status === 'queued') {
-                this.store.put('run', run);
-                return structuredClone(run);
+                this.save(run);
+                return presentRun(this.store, user, run);
             }
             action = 'pause';
         }
@@ -735,9 +781,11 @@ export class Orchestrator {
             this.emit(run, 'task.updated', task.error, { status: task.status, control: task.control }, key);
             this.wakeTask(run.id);
         }
-        return structuredClone(run);
+        this.save(run);
+        this.emit(run, 'user.task_control', action, { actorId: user.id }, key);
+        return presentRun(this.store, user, run);
     }
-    reserveOutput(run: Run, requested: number): number { const available = run.budget.maxOutputTokens - run.budget.outputTokensUsed - (this.outputReservations.get(run.id) ?? 0); assert(available >= 128, 409, 'BUDGET', 'Budget output impegnato o esaurito.'); const reserved = Math.min(requested, available); this.outputReservations.set(run.id, (this.outputReservations.get(run.id) ?? 0) + reserved); return reserved; }
+    reserveOutput(run: Run, requested: number, task?: AgentTask): number { const reservedTasks = Object.values(run.taskCallReservations ?? {}).reduce((sum, value) => sum + value, 0) - (task && run.taskCallReservations?.[task.id === run.checkpoint?.reviewTaskId ? '$review' : task.id] || 0); const available = run.budget.maxOutputTokens - run.budget.outputTokensUsed - reservedTasks * 128 - (this.outputReservations.get(run.id) ?? 0); assert(available >= 128, 409, 'BUDGET', 'Budget output impegnato o esaurito.'); const reserved = Math.min(requested, available); this.outputReservations.set(run.id, (this.outputReservations.get(run.id) ?? 0) + reserved); return reserved; }
     async activate(providerId: string, signal: AbortSignal, run: Run, task: AgentTask, automaticSwitch?:boolean): Promise<void> {
         await this.catalog.activate(providerId, signal, text => this.emit(run, 'engine.status', text, undefined, task.id), { userId: run.ownerId, runId: run.id, taskId: task.id, automaticSwitch });
     }
@@ -768,7 +816,7 @@ export class Orchestrator {
         }
     }
     beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string): RunOperation {
-        const operation: RunOperation = { id: id('op'), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
+        const operation: RunOperation = { id: id('op'), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: task.worktree?.resource ? structuredClone(task.worktree.resource) : run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
         const targetId = run.spec?.targetId ?? this.store.get<Project>('project', run.projectId)?.targetId;
         if (['write', 'command', 'verify', 'deploy'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
         (run.operations ??= []).push(operation);
@@ -896,7 +944,9 @@ export class Orchestrator {
             abort(); });
     }
     decide(user: User, key: string, approved: boolean): Approval {
-        const a = this.store.own<Approval>(user, 'approval', key);
+        const a = this.store.require<Approval>('approval', key);
+        const run = this.store.require<Run>('run', a.runId);
+        assertRunAccess(this.store, user, run, ['release','promotion','cleanup'].includes(a.kind) ? 'release' : 'approve');
         assert(a.status === 'pending' && Date.parse(a.expiresAt) > Date.now() && this.approvalWaiters.has(key), 409, 'EXPIRED', 'Approvazione non più attiva.');
         a.status = approved ? 'approved' : 'denied';
         a.decidedAt = now();
@@ -907,7 +957,9 @@ export class Orchestrator {
         return a;
     }
     control(user: User, key: string, action: 'pause' | 'resume' | 'cancel', steer?: string, attachmentIds?: string[]): Run {
-        const stored = this.store.own<Run>(user, 'run', key);
+        const stored = this.store.require<Run>('run', key);
+        assertRunAccess(this.store, user, stored, 'steer');
+        assert(user.id === stored.ownerId || !attachmentIds?.length, 403, 'ATTACHMENT_OWNER', 'Condividi esplicitamente gli allegati con il titolare prima di usarli nello steering.');
         const active = this.active.get(key);
         const run = active?.run ?? stored;
         if (steer) {
@@ -921,6 +973,18 @@ export class Orchestrator {
             conversation.updatedAt = now();
             this.store.put('conversation', conversation);
             const previous = run.checkpoint;
+            // A replacement plan must not retain credit reserved for workers
+            // which will never be dispatched. Used calls and output remain spent.
+            for (const taskId of previous?.taskIds ?? []) {
+                if (run.taskCallReservations) delete run.taskCallReservations[taskId];
+                const task = run.tasks.find(item => item.id === taskId);
+                if (task?.status === 'queued') {
+                    task.status = 'cancelled';
+                    task.error = 'Piano sostituito dallo steering dell’operatore.';
+                    task.endedAt = now();
+                }
+            }
+            if (run.taskCallReservations) delete run.taskCallReservations.$review;
             run.checkpoint = undefined;
             this.store.put('run', run);
             this.emit(run, 'user.steer', steer, { messageId, actorId: user.id, supersededPlan: previous });
@@ -943,11 +1007,12 @@ export class Orchestrator {
                     task.instruction += '\nResume from the persisted checkpoint. Inspect the current workspace and prior evidence before making changes. Never replay earlier side effects.';
             }
             this.save(run);
-            this.launch(user, run);
+            this.launch(this.store.require<User>('user', run.ownerId), run);
         }
         else if (active) {
             active.requested = action;
             active.controller.abort(new Error(action));
+            this.save(run);
         }
         else {
             assert(!terminal.has(run.status), 409, 'STATE', 'Task già concluso.');
@@ -956,7 +1021,8 @@ export class Orchestrator {
             run.phase = action === 'cancel' ? 'Annullato' : 'In pausa';
             this.save(run);
         }
-        return structuredClone(run);
+        this.emit(run, 'user.run_control', action, { actorId: user.id });
+        return presentRun(this.store, user, run);
     }
     async reconcile(user: User, key: string, operationId: string, outcome: NonNullable<RunOperation['reconciliation']>['outcome'], note: string, executorStopped = false): Promise<Run> {
         assert(executorStopped === true, 409, 'EXECUTOR_STOP_REQUIRED', 'Conferma con evidenza che il vecchio esecutore sia terminato o non possa più modificare la risorsa.');
@@ -1027,8 +1093,12 @@ export class Orchestrator {
         return run;
     }
     setTaskRoute(user: User, key: string, routeId: string, accountSelection?: 'same-model'): Run {
-        const saved = this.store.all<Run>('run').find(run => run.ownerId === user.id && run.tasks.some(task => task.id === key));
+        const saved = this.store.all<Run>('run').find(run => run.tasks.some(task => task.id === key));
         assert(saved, 404, 'NOT_FOUND', 'Task non trovato.');
+        assertRunAccess(this.store, user, saved, 'steer');
+        const actor = user;
+        const actorId = user.id;
+        user = this.store.require<User>('user', saved.ownerId);
         this.store.projectFor(user, saved.projectId);
         const run = this.active.get(saved.id)?.run ?? saved;
         const task = run.tasks.find(task => task.id === key)!;
@@ -1038,7 +1108,7 @@ export class Orchestrator {
         if (task.plannerModel) {
             const wanted = this.catalog.models(user).find(route=>route.id===routeId)!;
             const allowed = availableTaskModels(this.catalog,user,run);
-            const model = allowed.find(option=>option.role===task.plannerModel!.role && accountsForModel(this.catalog,wanted,[this.store.require<ModelRoute>('model',option.requestedRouteId)]).length);
+            const model = allowed.find(option=>option.role===task.plannerModel!.role && (!task.roleId || option.roleId===task.roleId) && accountsForModel(this.catalog,wanted,[this.store.require<ModelRoute>('model',option.requestedRouteId)]).length);
             assert(model,409,'PLAN_MODEL_DENIED','Il modello selezionato non è ammesso dal progetto per questo ruolo.');
             task.operatorModel = {...model,requestedRouteId:routeId};
         }
@@ -1050,9 +1120,9 @@ export class Orchestrator {
             run.budget.maxModelCalls = 1 + Math.min(MAX_QUOTA_RESELECTIONS, siblings);
         }
         control?.initialAdmission?.abort();
-        this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection}, task.id);
+        this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection, actorId}, task.id);
         this.save(run);
-        return structuredClone(run);
+        return presentRun(this.store, actor, run);
     }
     async manageWorktree(user: User, key: string, action: 'promote' | 'cleanup', verificationDigest?: string): Promise<Run> {
         const run = this.store.own<Run>(user, 'run', key);
@@ -1140,7 +1210,10 @@ export class Orchestrator {
         finally { this.active.delete(key); }
     }
     async release(user: User, key: string, verificationDigest?: string): Promise<Run> {
-        const run = this.store.own<Run>(user, 'run', key);
+        const run = this.store.require<Run>('run', key);
+        assertRunAccess(this.store, user, run, 'release');
+        const actor = user;
+        user = this.store.require<User>('user', run.ownerId);
         assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Ruolo operatore richiesto.');
         assert(!this.active.has(key) && run.status === 'awaiting_release' && run.verificationPassed, 409, 'STATE', 'Rilascio richiede verifiche superate e nessun task attivo.');
         assert(!run.verification || verificationDigest === run.verification.digest, 409, 'VERIFICATION_CHANGED', 'La verifica approvata è cambiata. Controlla la consegna aggiornata.');
@@ -1154,7 +1227,8 @@ export class Orchestrator {
             try {
                 unlock = await acquireWorkspace(this.target(project), project.workspace ?? '.', controller.signal);
                 await this.assertExecutionWritable(project, run); await this.captureResource(project, run);
-                if (run.verification) await this.deploy(user, project, run, controller.signal, { actorId: user.id, digest: verificationDigest });
+                assertRunAccess(this.store, actor, run, 'release');
+                if (run.verification) await this.deploy(user, project, run, controller.signal, { actorId: actor.id, digest: verificationDigest });
                 else await this.verifyLegacyRelease(user, project, run, controller.signal);
             } catch (error) {
                 const code = String((error as { code?: string })?.code);
@@ -1175,7 +1249,7 @@ export class Orchestrator {
                 this.active.delete(key);
             }
         })();
-        return structuredClone(run);
+        return presentRun(this.store, actor, run);
     }
     async verifyLegacyRelease(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         assert(project.verifyRecipeIds.length > 0, 409, 'VERIFICATION_REQUIRED', 'Configura ricette di verifica eseguibili per questa consegna.');
@@ -1200,6 +1274,8 @@ export class Orchestrator {
     }
     async deploy(user: User, project: Project, run: Run, signal: AbortSignal, explicit?: { actorId: string; digest?: string }): Promise<void> {
         assert(['admin', 'operator'].includes(user.role) && (explicit || run.permissions.deploy) && run.verificationPassed && project.deploymentRecipeId, 403, 'RELEASE', 'Gate rilascio non soddisfatto.');
+        const releaseAuthority = () => { if (explicit) assertRunAccess(this.store, this.store.require<User>('user', explicit.actorId), run, 'release'); };
+        releaseAuthority();
         const recipeId = project.deploymentRecipeId;
         const receipt = run.verification;
         const source = run.spec ? { ...project, workspace: run.spec.workspace } : project;
@@ -1223,13 +1299,14 @@ export class Orchestrator {
         }
         const target = this.target(project);
         const expectedRecipeDigest = recipeDigest(target, 'deploy', recipeId);
-        const result = await this.controllerOperation(run, t, 'deploy', 'Rilascio e health check', operation => execute({ target, workspace: project.workspace, operation: { kind: 'deploy', recipeId, expectedWorkspaceDigest: receipt.workspaceDigest, expectedArtifactDigest: receipt.artifactDigest, expectedRecipeDigest }, signal, operationId: operation.id, assertWritable: () => this.assertExecutionWritable(project, run), recordStep: async step => {
+        const result = await this.controllerOperation(run, t, 'deploy', 'Rilascio e health check', operation => execute({ target, workspace: project.workspace, operation: { kind: 'deploy', recipeId, expectedWorkspaceDigest: receipt.workspaceDigest, expectedArtifactDigest: receipt.artifactDigest, expectedRecipeDigest }, signal, operationId: operation.id, assertWritable: async () => { releaseAuthority(); await this.assertExecutionWritable(project, run); }, recordStep: async step => {
             const existing = (operation.steps ??= []).findIndex(item => item.id === step.id);
             if (existing < 0) operation.steps.push(structuredClone(step)); else operation.steps[existing] = structuredClone(step);
             this.store.put('run', run);
             this.emit(run, 'deployment.step', `${step.phase === 'rollback' ? 'Ripristino' : 'Rilascio'} · ${step.recipeId}`, { operationId: operation.id, stepId: step.id, state: step.state, phase: step.phase }, t.id);
         }, approve: async approval => {
             if (approval.kind !== 'deployment' || signal.aborted) return false;
+            releaseAuthority();
             this.assertExecutionAuthority(run);
             const authorization: Approval = { id: id('apr'), ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId: t.id, kind: 'release', title: approval.title, detail: approval.detail, createdAt: now(), expiresAt: now(), status: 'approved', operationId: operation.id, digest: receipt.digest, decidedAt: now(), decidedBy: explicit?.actorId ?? run.ownerId };
             (operation.approvalIds ??= []).push(authorization.id);
@@ -1255,6 +1332,6 @@ export class Orchestrator {
     }
     finalMessage(run: Run, text: string, attachmentIds?: string[]): void { const c = this.store.require<Conversation>('conversation', run.conversationId); c.messages.push({ id: id('msg'), role: 'assistant', text, createdAt: now(), routeId: run.routeId, runId: run.id, status: 'complete', attachmentIds }); c.updatedAt = now(); this.store.put('conversation', c); }
     async idle(key: string): Promise<void> { await this.active.get(key)?.promise; }
-    async close(): Promise<void> { for (const a of this.active.values())
+    async close(): Promise<void> { this.store.events.off('event',this.teamProfileChanged); for (const a of this.active.values())
         a.controller.abort(new Error('Coordinator shutting down')); await Promise.allSettled([...this.active.values()].map(a => a.promise)); }
 }

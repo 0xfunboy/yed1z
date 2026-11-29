@@ -1,4 +1,5 @@
 import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult } from '../core/types.ts';
+import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import {
   JsonRpcProcess, RpcMethodError, approveOnce, bounded, cancelled, preview, record, string,
   type BackendOptions,
@@ -112,7 +113,7 @@ export class AntigravityBackend implements ExternalBackend {
       const initialized = record(await rpc.request('initialize', {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: 'haloforge', title: 'HaloForge', version: '0.1.0' },
+        clientInfo: NATIVE_CLIENT_INFO,
       }, { signal }));
       if (initialized.protocolVersion !== 1) throw new Error('Antigravity did not negotiate ACP version 1. Update the CLI or this extension.');
       if (request.resumeId && record(initialized.agentCapabilities).loadSession !== true) {

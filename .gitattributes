@@ -5,3 +5,6 @@
 *.zip binary
 *.vsix binary
 *.bundle binary
+# Preserve the vendor license bytes recorded by dist/build.json in source bundles.
+dist/typescript-libs/LICENSE.txt -text
+dist/typescript-libs/ThirdPartyNoticeText.txt -text

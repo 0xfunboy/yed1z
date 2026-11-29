@@ -309,12 +309,13 @@ test('fastest policy includes declared cold-load cost and minimum quality preser
     await assert.rejects(f.router.reserve({...request,minimumQualityTier:4}),{code:'QUALITY_TIER'});
 });
 
-test('Antigravity readonly roles are unavailable before any account reservation while writer capacity remains explicit',async t=>{
+test('Antigravity readonly remains unavailable and a personal writer requires explicitly interactive admission',async t=>{
     const f=await fixture(t);
     const provider=f.store.require<Provider>('provider',f.routes.native.providerId);f.store.put('provider',{...provider,kind:'antigravity'});
     f.store.put('model',{...f.routes.native,enabled:true,discoveryStatus:'present'});
-    await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'reviewer',signal:signal()}),{code:'READ_ONLY_UNSUPPORTED'});
-    const coder=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'coder',signal:signal()});assert.equal(coder.provider.kind,'antigravity');coder.release();
+    await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,accessUse:'interactive',purpose:'reviewer',signal:signal()}),{code:'READ_ONLY_UNSUPPORTED'});
+    await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,purpose:'coder',signal:signal()}),{code:'PROVIDER_ACCESS_POLICY'});
+    const coder=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,accessUse:'interactive',purpose:'coder',signal:signal()});assert.equal(coder.provider.kind,'antigravity');coder.release();
 });
 
 test('model account pools select the greatest comparable observed quota across providers, then priority, without admitting outsiders', async t => {

@@ -8,6 +8,8 @@ export interface ActivityOptions {
   routeLabel?: string;
   serviceReply?: boolean;
   expanded?: boolean;
+  detailsOpen?: boolean;
+  onDetailsToggle?(open: boolean): void;
   onSelect(destination: ActivityDestination): void;
 }
 
@@ -41,13 +43,21 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const serviceWork = options.serviceReply || (runningTasks.length > 0 && usedRoutes.length === 0);
   const modelLabels = usedRoutes.map(id => data.models.find(model => model.id === id)?.label ?? t('Modello precedente'));
   const title = run?.mode === 'chat' && run.status === 'succeeded' ? t('Risposta ricevuta') : waiting ? run!.phase : run ? phases[run.status] ? t(phases[run.status]!) : run.phase : t('Il tuo sistema, pronto a lavorare');
-  const section = create('section', `hud-activity ${options.expanded ? 'expanded' : ''}`);
+  const section = create('section', `hud-activity ${options.expanded ? 'expanded' : ''}${!options.expanded && run?.mode === 'chat' ? ' direct' : ''}`);
+  section.dataset.activityKey = run?.id ?? 'idle:' + (options.project?.id ?? '');
   section.dataset.phase = waiting ? 'queued' : run?.status ?? 'idle';
   section.setAttribute('aria-label', t('Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze'));
   const head = create('header', 'hud-section-head');
-  const caption = create('span', 'hud-section-label', options.expanded ? 'SEC.01 / COMMAND FABRIC' : 'LIVE / COMMAND FABRIC');
+  const caption = create('span', 'hud-section-label', document.documentElement.lang === 'en' ? 'ACTIVITY' : 'ATTIVITÀ');
   const state = create('span', 'hud-phase', title); state.prepend(create('i', `status-dot ${active ? 'active' : run?.status === 'failed' ? 'error' : ''}`));
   head.append(caption, state);
+  if (!options.expanded && run?.mode === 'chat') {
+    const compact = create('div','activity-compact');
+    compact.append(state);
+    const model = create('button','activity-compact-model', serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'));
+    model.type = 'button'; model.dataset.activityNode = 'models'; model.addEventListener('click', () => options.onSelect('models'));
+    compact.append(model); section.append(compact); return section;
+  }
   const flow = create('div', 'activity-flow');
   const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: string }> = [
     { id: 'knowledge', index: '01', label: 'KNOWLEDGE', value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: '▤' },
@@ -68,6 +78,16 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   }
   const footer = create('footer', 'activity-caption');
   footer.append(create('span', '', data.demo ? t('DATI DI ESEMPIO') : t('STATO OSSERVATO DAL COORDINATOR')), create('span', '', run ? `RUN ${run.id.slice(-8).toUpperCase()}` : t('L’attività compare quando avvii una richiesta')));
-  section.append(head, flow, footer);
+  if (options.expanded) section.append(head, flow, footer);
+  else {
+    const details = create('details','activity-disclosure'); details.open = options.detailsOpen === true;
+    const summary = create('summary','activity-compact'); summary.dataset.activityToggle = 'true';
+    summary.append(state);
+    if (running) summary.append(create('span','',document.documentElement.lang === 'en' ? `${running} active agents` : `${running} agenti al lavoro`));
+    summary.append(create('span','activity-compact-model',serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello')));
+    details.append(summary,flow,footer);
+    details.addEventListener('toggle',()=>{if(details.isConnected)options.onDetailsToggle?.(details.open);});
+    section.append(details);
+  }
   return section;
 }

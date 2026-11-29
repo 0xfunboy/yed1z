@@ -169,8 +169,12 @@ try {
         const response = await responsePromise, run = await response.json();
         assert.equal(response.status(), 202); assert.equal(run.intent, 'service'); assert.equal(run.status, 'succeeded'); assert.equal(run.budget.callsUsed, 0);
         await page.waitForFunction(() => document.querySelector('#messages')?.textContent?.includes('come stai?'));
+        await page.locator('#activity-strip .activity-compact').waitFor();
+        assert.equal(await page.locator('#activity-strip .activity-flow').count(),0);
+        assert.equal(await page.locator('#activity-strip .activity-node.live').count(),0);
+        assert.ok((await page.locator('#activity-strip').boundingBox()).height <= 68);
         assert.equal(modelCalls, 0);
-        return { intent: run.intent, status: run.status, modelCalls };
+        return { intent: run.intent, status: run.status, modelCalls, compactActivity:true, simulatedAgents:false };
     });
     await check('stream-preserves-earlier-reading-and-focus',async()=>{
         const stored=application!.store.require<Conversation>('conversation',conversation.id);
@@ -274,7 +278,9 @@ try {
             await page.locator('[data-catalog-route]').first().waitFor();
             await layout(page, `catalog-${width}`);
             await navigate(page, 'agents');
-            assert.equal(await page.locator('[data-agent-role]').count(), 4);
+            await page.locator('[data-role-definition]').first().waitFor();
+            assert.equal(await page.locator('[data-agent-role], [data-role-definition]').count(), 4);
+            assert.equal(await page.locator('[data-agent-role=primary], [data-agent-role=reviewer]').count(), 2);
             await layout(page, `agents-${width}`);
             await navigate(page, 'workspace');
             await page.locator('.workspace-git').waitFor();
@@ -444,6 +450,83 @@ try {
             return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, transport: 'HTTP + SQLite with delayed upload response' };
         } finally { release(); await uploader.close(); }
     });
+    await check('rc6-history-tooltip-menu-and-account-actions', async () => {
+        const ui = await context.newPage(); observe(ui, 'rc6-ergonomics');
+        try {
+            await ui.setViewportSize({width:1440,height:1000});
+            await ui.goto(controlUrl, {waitUntil:'domcontentloaded'});
+            const row=ui.locator(`.history-row:has([data-conversation-id="${conversation.id}"])`);
+            await row.locator('.history-item').hover();
+            await ui.locator('#history-title-tooltip').waitFor({state:'visible'});
+            const overlap=await row.locator('.history-options').evaluate((button:HTMLElement)=>{
+                const tooltip=document.querySelector<HTMLElement>('#history-title-tooltip')!;
+                const a=button.getBoundingClientRect(),b=tooltip.getBoundingClientRect();
+                return {overlap:a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top,pointerEvents:getComputedStyle(tooltip).pointerEvents};
+            });
+            assert.equal(overlap.overlap,false);assert.equal(overlap.pointerEvents,'none');
+            await row.locator('.history-options').click();await ui.getByRole('dialog').waitFor();await ui.keyboard.press('Escape');
+            for(const width of [320,480,1440]) {
+                await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
+                const broken=await ui.locator('.connection-card .card-actions button').evaluateAll((buttons:HTMLElement[])=>buttons.flatMap(button=>{
+                    const b=button.getBoundingClientRect(),card=button.closest('.connection-card')!.getBoundingClientRect();
+                    return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
+                }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
+            }
+            return {tooltipDoesNotCoverMenu:true,pointerEvents:'none',accountActionWidths:[320,480,1440]};
+        } finally {await ui.close();}
+    });
+    await check('rc6-large-team-inspector-and-zoom', async () => {
+        const stamp=now();
+        const mission:Run={id:'qa-rc6-large-team',ownerId:user.id,projectId:project.id,conversationId:conversation.id,goal:'RC6 · 128 attività, stato e contesto per ogni agente',mode:'mission',status:'paused',phase:'Fixture di consultazione, nessuna esecuzione',routeId:route.id,createdAt:stamp,updatedAt:stamp,iteration:1,maxIterations:3,maxParallel:8,budget:{callsUsed:0,maxModelCalls:512,outputTokensUsed:0,maxOutputTokens:100000},permissions:{write:false,commands:false,deploy:false},tasks:Array.from({length:128},(_,index)=>({id:'qa-task-'+index,runId:'qa-rc6-large-team',label:'Attività '+index+' · modulo condiviso',role:index%2?'coder':'researcher',instruction:'Fixture di sola consultazione del gruppo '+(index%2?'sviluppo':'ricerca'),routeId:route.id,dependencies:index?[ 'qa-task-'+(index-1) ]:[],status:index<8?'succeeded':'queued',attempt:index<8?1:0,evidenceIds:[],...(index<8?{output:'Risultato di fixture, non una verifica eseguita.'}:{})}))};
+        application!.store.put('run',mission);
+        const ui=await context.newPage();observe(ui,'rc6-team');
+        try {
+            await ui.setViewportSize({width:1440,height:1000});
+            await ui.goto(`${origin}/control#project=${project.id}&conversation=${conversation.id}&run=${mission.id}&view=control`,{waitUntil:'domcontentloaded'});
+            await ui.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor();
+            const disclosure=ui.locator('#activity-strip .activity-disclosure');
+            assert.equal(await disclosure.evaluate((node:HTMLDetailsElement)=>node.open),false);
+            await disclosure.locator('summary').focus();await ui.keyboard.press('Enter');
+            await ui.waitForFunction(()=>document.querySelector<HTMLDetailsElement>('#activity-strip .activity-disclosure')?.open);
+            const updated=ui.waitForResponse((response:any)=>response.url().includes('/api/bootstrap')&&response.status()===200);
+            application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});await updated;
+            await ui.waitForFunction(()=>document.querySelector<HTMLDetailsElement>('#activity-strip .activity-disclosure')?.open&&document.activeElement?.hasAttribute('data-activity-toggle'));
+            await ui.keyboard.press('Enter');
+            assert.equal(await ui.locator('#team-body .task-card').count(),24);
+            await ui.locator('#team-body .task-page-controls').getByRole('button',{name:'Successive',exact:true}).click();
+            await ui.locator('#team-body [data-task-id="qa-task-24"]').waitFor();
+            await ui.locator('#team-body .task-filter-bar input').fill('Attività 127');
+            assert.equal(await ui.locator('#team-body .task-card').count(),1);
+            await ui.locator('#team-body [data-task-id="qa-task-127"]').click();
+            await ui.locator('#task-detail [data-task-tab="discussion"]').click();
+            await ui.locator('.task-message-list').waitFor();
+            for(const theme of ['dark','light'] as const) {await appearance(ui,theme);await layout(ui,`rc6-team-${theme}-1440`);}
+            for(const width of [320,480]) {await ui.setViewportSize({width,height:900});await ui.locator('#show-team').click();await layout(ui,`rc6-team-${width}`);await ui.keyboard.press('Escape');}
+            // Browser zoom changes the effective CSS viewport. CSS `zoom:2`
+            // alone does not trigger media queries and is not a faithful test.
+            const zoomContext=await browser.newContext({viewport:{width:720,height:500},deviceScaleFactor:2,locale:'it-IT',storageState:await context.storageState(),reducedMotion:'reduce'});
+            zoomContext.setDefaultTimeout(12000);
+            await zoomContext.route('**/*',async(route:any)=>{
+                const url=route.request().url();
+                if(url.startsWith(origin+'/')||url.startsWith('data:')||url.startsWith('blob:'))await route.continue();
+                else {networkFailures.push({page:'zoom-context',url,error:'External browser request blocked'});await route.abort();}
+            });
+            try {
+                const zoom=await zoomContext.newPage();observe(zoom,'rc6-zoom-reflow');
+                await zoom.goto(`${origin}/control#project=${project.id}&conversation=${conversation.id}&run=${mission.id}&task=qa-task-127&view=control`,{waitUntil:'domcontentloaded'});
+                await zoom.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor({state:'attached'});
+                if(await zoom.locator('#show-team').getAttribute('aria-expanded')==='true')await zoom.keyboard.press('Escape');
+                await layout(zoom,'rc6-team-zoom-200-reflow');
+                for(const selector of ['#message-input','#model-picker','#send']) {
+                    const box=await zoom.locator(selector).boundingBox();
+                    assert.ok(box&&box.y>=0&&box.y+box.height<=500&&box.x>=0&&box.x+box.width<=720,`Zoom reflow hides a composer control: ${selector} ${JSON.stringify(box)}`);
+                }
+                await zoom.locator('#show-team').click();await layout(zoom,'rc6-inspector-zoom-200-reflow');
+                assert.equal(await zoom.evaluate(()=>innerWidth),720);assert.equal(await zoom.evaluate(()=>innerHeight),500);
+            } finally {await zoomContext.close();}
+            return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
+        } finally {await ui.close();}
+    });
     assert.equal(modelCalls, 0);
 } catch (error) { fatal = errorText(error); }
 finally {
@@ -460,7 +543,7 @@ finally {
         environment: 'Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data',
         ok: !fatal && checks.every(item => item.ok) && clientErrors.length === 0 && networkFailures.length === 0 && modelCalls === 0,
         assets, modelCalls, checks, layouts, clientErrors, networkFailures, ...(fatal ? { fatal } : {}),
-        limitations: ['320/480px are browser viewport checks, not a native VS Code host session.', 'OAuth completion, external providers, physical GPUs, production deployment and real collaboration accounts were not exercised.', 'Screenshots, when enabled, are local inspection artifacts and are not included in release evidence.', 'Visual smoke checks do not certify accessibility conformance or every user workflow.'] };
+        limitations: ['320/480px are browser viewport checks, not a native VS Code host session.', 'OAuth completion, external providers, physical GPUs, production deployment and real collaboration accounts were not exercised.', 'Screenshots are synthetic fixture evidence; packaging lists selected captures.', 'Visual smoke checks do not certify accessibility conformance or every user workflow.'] };
     await mkdir(path.dirname(reportFile), { recursive: true });
     await writeFile(reportFile, JSON.stringify(report, null, 2) + '\n');
     process.stdout.write(JSON.stringify({ ok: report.ok, passed: checks.filter(item => item.ok).length, total: checks.length, clientErrors, networkFailures, fatal, report: reportFile }) + '\n');

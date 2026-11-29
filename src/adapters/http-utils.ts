@@ -1,6 +1,7 @@
 import { pinnedFetch } from './vendor/providers/transport.ts';
 import { observedLimits, type ObservedLimits } from './vendor/providers/limits.ts';
 import type { AdapterConnection, QuotaObservation } from './types.ts';
+import { providerAccessFailure } from '../provider-access.ts';
 
 export { pinnedFetch };
 export const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -44,7 +45,15 @@ export function quotaFromLimits(limits: ObservedLimits | undefined, status?: num
 export class AdapterError extends Error {
   readonly status?: number;
   readonly quota?: QuotaObservation;
-  constructor(message: string, status?: number, quota?: QuotaObservation) { super(message); this.name = 'AdapterError'; this.status = status; this.quota = quota; }
+  readonly providerCode?: string;
+  constructor(message: string, status?: number, quota?: QuotaObservation, providerCode?: string) { super(message); this.name = 'AdapterError'; this.status = status; this.quota = quota; this.providerCode=providerCode; }
+}
+/** Inspect a bounded error body for known access failures, without publishing it. */
+export async function responseError(response: Response, signal: AbortSignal, quota: QuotaObservation, prefix = 'Provider'): Promise<AdapterError> {
+  let text='';
+  try { text=await readBoundedText(response,signal,16*1024); } catch { signal.throwIfAborted(); }
+  const access=providerAccessFailure({status:response.status,message:text});
+  return new AdapterError(access?.message ?? `${prefix} returned HTTP ${response.status}.`,response.status,quota,access?.code);
 }
 export async function readBoundedText(response: Response, signal: AbortSignal, max: number): Promise<string> {
   if (!response.body) throw new AdapterError('Provider returned an empty body.', response.status);
@@ -61,6 +70,6 @@ export async function readJSON(response: Response, signal: AbortSignal, max = 16
 export async function checkedJSON(connection: AdapterConnection, suffix: string, secret: string | undefined, signal: AbortSignal, body?: unknown): Promise<{ data: unknown; quota: QuotaObservation }> {
   const response = await pinnedFetch(endpoint(connection, suffix), { method: body === undefined ? 'GET' : 'POST', headers: headers(connection, secret), ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal });
   const quota = quotaHeaders(response.headers, response.status);
-  if (!response.ok) { await response.body?.cancel(); throw new AdapterError(`Provider returned HTTP ${response.status}.`, response.status, quota); }
+  if (!response.ok) throw await responseError(response,signal,quota);
   return { data: await readJSON(response, signal), quota };
 }

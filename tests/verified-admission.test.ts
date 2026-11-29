@@ -17,7 +17,8 @@ test('a real verify request admits an unknown catalog model to an HTTP coder, an
     const reached=Promise.withResolvers<void>(),finish=Promise.withResolvers<void>();
     const app=new Application({directory,config:{...defaultConfig(),port:0,nodes:[],resourceGroups:[],targets:[],links:[],providers:[{id:'cloud',kind:'openai-compatible',label:'Cloud',baseUrl:'http://127.0.0.1:1/v1',enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'m',label:'M'}]}]},
         complete:async req=>{
-            assert.equal(req.tools?.[0].name,'yed1z_probe_echo');
+            if (!req.tools?.length) return {text:'OK',toolCalls:[],quota:{state:'unknown',source:'unknown',observedAt:now()},metrics:{totalMs:1,sources:{usage:'unknown',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}};
+            assert.equal(req.tools[0].name,'yed1z_probe_echo');
             if(mode==='stalled'){reached.resolve();await finish.promise;}
             return {text:'',toolCalls:[{id:'echo',name:'yed1z_probe_echo',arguments:mode==='bad'?'{"value":"ready","unrequested":true}':'{"value":"ready"}'}],
                 quota:{state:'unknown',source:'unknown',observedAt:now()},metrics:{totalMs:1,sources:{usage:'unknown',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}};
@@ -26,7 +27,11 @@ test('a real verify request admits an unknown catalog model to an HTTP coder, an
     const owner=app.store.createUser('Operator','operator');app.catalog.seed(owner.user);
     const route=app.store.put<ModelRoute>('model',{...app.catalog.models(owner.user)[0],capabilities:[],capabilitySource:'unknown',discoveryStatus:'present'});
     const base='http://127.0.0.1:'+await app.listen(),url=base+'/api/models/'+route.id+'/verify';
-    const probe=(method='POST')=>fetch(url,{method,headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify({tools:true})}:{})});
+    const probe=async(method='POST')=>{
+        const headers={Authorization:'Bearer '+owner.token,'Content-Type':'application/json'};
+        if (method==='POST') { const chat=await fetch(url,{method,headers,body:'{}'}); assert.equal(chat.status,200); }
+        return fetch(url,{method,headers,...(method==='POST'?{body:JSON.stringify({tools:true})}:{})});
+    };
     const reserve=()=>new RouteRouter(app.catalog).reserve({user:owner.user,preferredRouteId:route.id,purpose:'coder',signal:AbortSignal.timeout(2000)});
     const blocked=async()=>{await assert.rejects(reserve(),(e:unknown)=>(e as {code:string}).code==='CAPABILITY');};
     const pool=()=>configureTaskModelPool(app.catalog,owner.user,{} as Project,{coder:[route.id]});

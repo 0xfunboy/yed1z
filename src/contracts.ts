@@ -2,6 +2,9 @@
 export type { RouteAvailability, RouteDecision } from './routing-types.ts';
 export type { ConnectionInput, ConnectionResult, ConnectionOptions, ConnectionDetection, ConnectionPreset } from './connection-types.ts';
 export type { ProviderLoadObservation } from './load-types.ts';
+export type { TeamProfile, RoleDefinition, TeamLimits, TaskWorktree, TaskIntegrationReceipt, TaskMessage, TaskDelegation, TaskPage, TaskMessagePage } from './team-contracts.ts';
+export type { ProviderAccessPolicy, ProviderAccessIssue } from './provider-access.ts';
+export type { RunCapability, RunGrant, RunAccess, RunAccessView } from './run-access.ts';
 export type RequestedMode = 'auto' | 'chat' | 'mission';
 export interface RoutingPreferences {
     accountSelection?: 'same-model';
@@ -145,6 +148,8 @@ export interface Quota {
     observationSource?: 'provider-headers' | 'official-runtime';
 }
 export interface Account {
+    accessPolicy?: import('./provider-access.ts').ProviderAccessPolicy;
+    accessIssue?: import('./provider-access.ts').ProviderAccessIssue;
     grantedUserIds?: string[];
     id: string;
     providerId: string;
@@ -192,6 +197,7 @@ export interface ModelRoute {
     enabled: boolean;
 }
 export interface PlannedModel {
+    roleId?: string;
     role: 'coder' | 'researcher';
     key: string;
     label: string;
@@ -229,6 +235,7 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
+    teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: import('./release-candidates.ts').ReleaseProfile;
     workspaceId?: string;
     membershipRevision?: number;
@@ -372,6 +379,7 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: Project['releaseProfile'];
     teamModelGuidance?: boolean;
     taskModelPool?: Project['taskModelPool'];
@@ -428,6 +436,12 @@ export interface RunWorktree {
     removedAt?: string;
 }
 export interface AgentTask {
+    roleId?: string;
+    roleVersion?: number;
+    roleDefinition?: import('./team-contracts.ts').RoleDefinition;
+    parentTaskId?: string;
+    delegationKey?: string;
+    worktree?: import('./team-contracts.ts').TaskWorktree;
     offeredModels?: PlannedModel[];
     plannerModel?: PlannedModel;
     operatorModel?: PlannedModel;
@@ -456,6 +470,9 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
+    planRevision?: number;
+    taskCallReservations?: Record<string, number>;
+    integration?: import('./team-contracts.ts').TaskIntegrationReceipt[];
     id: string;
     projectId: string;
     conversationId: string;
@@ -711,7 +728,7 @@ export interface DeliveryNotice { runId: string; projectId: string; goal: string
 export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];
@@ -733,6 +750,8 @@ export interface Bootstrap {
     targets: TargetSummary[];
     resourceUsage: Record<string, number>;
     routeAvailability?: import('./routing-types.ts').RouteAvailability[];
+    /** Personal pinned chat readiness; never authority for an autonomous pool. */
+    interactiveRouteAvailability?: import('./routing-types.ts').RouteAvailability[];
     connectionHealth?: import('./connection-types.ts').RouteReadiness[];
     residency?: Array<{ providerId:string; service:'chat'|'embedding'|'vision'; priority:number; control:'observe'|'guarded'|'manual'; ready:'ready'|'standby'|'unknown'; resourceGroupIds:string[]; measuredReloadMs?:number }>;
     providerLoads?: import('./load-types.ts').ProviderLoadObservation[];

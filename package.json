@@ -1,6 +1,6 @@
 {
   "name": "yed1z-command",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "private": true,
   "type": "module",
   "description": "Distributed agent control room: one coordinator, many inference and execution nodes",

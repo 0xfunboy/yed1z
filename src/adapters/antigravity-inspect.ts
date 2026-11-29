@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AdapterConnection, DiscoveryResult, DiscoveredModel } from './types.ts';
 import { cleanLabel, unknownQuota } from './http-utils.ts';
+import { NATIVE_CLIENT_INFO } from './client-info.ts';
+import { providerAccessFailure } from '../provider-access.ts';
 import { JsonRpcProcess, RpcMethodError, RpcRemoteError, bounded, record } from './vendor/backends/rpc.ts';
 
 /** Metadata-only ACP handshake. No prompt, tool capability, permission grant or OAuth-token read. */
@@ -20,7 +22,7 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     const initialized = record(await rpc.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, auth: { terminal: true } },
-      clientInfo: { name: 'yed1z', title: 'yed1z Control Room', version: '0.4.0' }
+      clientInfo: NATIVE_CLIENT_INFO
     }, { signal: options.signal }));
     if (initialized.protocolVersion !== 1) throw new Error('Antigravity ACP version is unsupported. Update the official CLI or this adapter.');
     const authMethods = (Array.isArray(initialized.authMethods) ? initialized.authMethods : []).slice(0, 16)
@@ -30,6 +32,8 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     try {
       session = record(await rpc.request('session/new', { cwd: directory, mcpServers: [] }, { signal: options.signal }));
     } catch (error) {
+      const access=providerAccessFailure(error);
+      if (access && access.kind !== 'authentication') throw error;
       if (!(error instanceof RpcRemoteError) || error.code !== -32000) throw error;
       return { models: [], authenticated: false, quota: unknownQuota(), capabilities,
         warnings: ['Accesso Antigravity richiesto. Completa il login ufficiale nel profilo indicato, poi verifica l’account.'] };

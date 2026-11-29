@@ -37,7 +37,7 @@ export interface ConnectionInput {
   /** Explicit operator declarations for endpoints without model discovery. */
   modelIds?: string[];
 }
-export type ConnectionStatus = 'ready' | 'standby' | 'login-required' | 'setup-required' | 'unverified' | 'unavailable';
+export type ConnectionStatus = 'ready' | 'standby' | 'login-required' | 'setup-required' | 'unverified' | 'unavailable' | 'quarantined';
 export interface ConnectionResult {
   provider: PublicConnectionProvider;
   account: Account;
