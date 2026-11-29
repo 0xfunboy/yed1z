@@ -150,6 +150,8 @@ La UI non può impostare comandi, argomenti o variabili d'ambiente arbitrari.
 
 ## Antigravity
 
+**RC6:** il profilo personale o dal piano ignoto è utilizzabile soltanto dal titolare, in modalità interattiva con account fisso. Le deleghe storiche non concedono più l’uso e le pool autonome non possono ruotare questi account. Il login non certifica un contratto API/Enterprise. Per orchestrazione condivisa usare Gemini API o una modalità realmente autorizzata. [Policy, migrazione e riparazione dell’accesso](RC6-PROVIDERS.md).
+
 Il coordinator verifica il protocollo ACP del runtime ufficiale. Esegue `initialize` e
 `session/new` in una directory temporanea vuota, senza inviare un prompt e senza
 concedere capacità di filesystem, terminale o tool. Legge soltanto le scelte di

@@ -1,0 +1,101 @@
+# RC6 · Accesso ai provider e verifica delle capacità
+
+Questo incremento chiude CON-01 dell’[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.md) e aggiunge una policy applicata dal backend all’uso degli account Antigravity. Conserva identità, directory dei profili, chat e provenienza delle prove. Le verifiche di questa consegna sono locali: nessun nuovo consenso Google, chiamata a un account commerciale o modifica del cluster.
+
+## Due autorizzazioni distinte
+
+L’ACL di yed1z stabilisce chi può usare una risorsa nel team. Non concede diritti che il contratto del provider non prevede. Un login riuscito prova l’accesso al runtime; non attesta automaticamente uso condiviso, orchestrazione o rotazione.
+
+La [FAQ Antigravity](https://antigravity.google/docs/faq), consultata il 29 novembre 2026, dichiara non supportati sotto piani consumer wrapper headless e rotazione automatica. La [documentazione ACP](https://antigravity.google/docs/ide/extensions/acp/) descrive client esterni e diversi metodi di autenticazione. Il [chiarimento del 2 novembre](https://discuss.ai.google.dev/t/conflicting-guidance-on-using-t3-code-with-personal-google-ai-subscriptions/197131) e la [discussione del 20 novembre](https://discuss.ai.google.dev/t/tos-clarification-is-opencode-antigravity-acp-official-agy-acp-in-opencode-permitted-under-the-antigravity-terms-of-service/202970) non autorizzano a certificare qualsiasi orchestratore solo perché avvia il binario ufficiale. Nel secondo thread la distinzione fra client e harness è contestata. Consultare anche i [termini correnti](https://antigravity.google/terms).
+
+La restrizione introdotta è una policy conservativa del prodotto. Non è una garanzia legale che ogni possibile uso personale sia autorizzato. Un’accettazione nella UI non può elevarla.
+
+## Contratto applicato
+
+`Account.accessPolicy` espone versione, `authKind` (`consumer`, `api`, `cloud`, `enterprise`, `unknown`), provenienza e quattro permessi: `interactive`, `orchestrate`, `delegate`, `rotate`. È una proiezione determinata dal server; i payload di connessione e creazione account non possono impostarla. Nessun campo browser consente di dichiararsi Enterprise.
+
+| Connessione | Comportamento RC6 |
+|---|---|
+| Antigravity consumer o metodo ignoto | Account fisso, solo uso interattivo del titolare. Niente delega, pool autonomo, orchestrazione o selezione automatica. |
+| Antigravity marcato API/Cloud/Enterprise | Rifiutato dall’adapter attuale: quel metodo non viene realmente negoziato. Un’etichetta non abilita una capacità. |
+| Gemini API | Adapter HTTP con la chiave API effettivamente trasmessa. Può partecipare al routing autorizzato e al budget del team. |
+| Altri endpoint e Codex | Conservano la policy applicativa esistente; il programma non certifica i termini di una sottoscrizione che non ha osservato. |
+
+Il chiamante fidato del router distingue `accessUse: interactive | orchestration | probe`. L’assenza del campo è conservativa. `auto`, `same-model` e alternative automatiche non sono ammessi per un account Antigravity personale. Il controllo viene ripetuto dopo la coda e prima di ogni invio. L’API HTTP compatibile OpenAI continua a escludere i runtime nativi.
+
+I profili Antigravity personali sono anche esclusi dal refresh automatico del catalogo: una verifica metadata deve essere richiesta dal titolare. Le restrizioni più strette eventualmente registrate dal server sugli altri account sono conservate; un valore mancante mantiene la policy applicativa preesistente.
+
+L’accesso interattivo non rimuove i vincoli di esecuzione. La sola lettura ordinaria Antigravity resta rifiutata. La modalità testuale richiede ancora `isolatedAntigravityText` e il preflight Bubblewrap; non viene attivata automaticamente dalla migrazione. Il percorso testuale esistente monta in sola lettura il file di credenziali della CLI e inoltra TLS verso host configurati: non va presentato come un’integrazione che non interagisce mai con lo storage delle credenziali. La sicurezza del filesystem non certifica il contratto del provider.
+
+## Migrazione senza spostare credenziali
+
+Gli account RC5 senza policy vengono arricchiti al primo accesso al catalogo. Per Antigravity la provenienza è `migration`, il metodo resta `unknown` e i permessi sono quelli personali conservativi. Non cambiano ID, proprietario, directory nativa, segreti, saldo o storico.
+
+I grant storici sono conservati nel record per ispezione, ma non autorizzano più un collega a usare un profilo Antigravity personale. Il titolare può revocarli; non può crearne di nuovi. Le preferenze di progetto e le pool storiche non vengono riscritte silenziosamente: una scelta non più ammissibile viene spiegata e deve essere sostituita da una connessione autorizzata.
+
+Prima del cutover:
+
+1. Eseguire il backup offline previsto dal prodotto.
+2. Inventariare gli account Antigravity, i titolari e le assegnazioni del progetto. La presenza di un dominio Workspace non dimostra una licenza Enterprise.
+3. Configurare Gemini API o un endpoint consentito per i ruoli autonomi che prima usavano Antigravity consumer. Conservare il profilo personale per l’uso interattivo compatibile.
+4. Verificare con due operatori che i vecchi grant non rendano il profilo visibile al collega, e che le pool non lo usino come fallback.
+5. Provare una chat personale fissa, separatamente dalla missione con provider API. Se mancano runtime o sandbox, riportare il limite; non abilitare fallback non isolati.
+
+Un rollback al codice RC5 non applica queste nuove policy, anche se i campi aggiunti restano nel database. Per mantenere la restrizione durante un rollback, disabilitare preventivamente i provider Antigravity nella configurazione del candidato RC5 e verificarne il catalogo prima di riaprire il traffico. Non cancellare profili o chiavi per eseguire il rollback.
+
+## Quota, autenticazione e sospensione
+
+`Account.accessIssue` distingue:
+
+- `authentication`: accesso rifiutato, riparabile con nuova credenziale o login ufficiale. `PROVIDER_AUTH_REQUIRED` usa HTTP 502 per non confondere l’errore del provider con la sessione del portale.
+- `service-disabled`: il provider ha esplicitamente disabilitato o sospeso il servizio.
+- `terms-restricted`: errore esplicito relativo alle condizioni di accesso.
+
+Gli ultimi due casi mettono l’account in quarantena persistente (`PROVIDER_SUSPENDED`, HTTP 403). Non generano retry né selezione di un altro account, anche se il messaggio è arrivato con HTTP 429. Una quota positiva, una risposta in volo riuscita, un nuovo catalogo o la sostituzione della chiave non cancellano la quarantena. Lo stato è riferito all’account che ha ricevuto l’errore; non disabilita arbitrariamente tutte le identità del provider.
+
+Le error response HTTP e ACP sono classificate prima che i payload vengano scartati. Nel record persistono codice e messaggio generico, senza body, token o stderr. Una 429 ordinaria mantiene il comportamento quota/cooldown; non viene classificata come ban per deduzione.
+
+## Revisione esplicita di un accesso ripristinato
+
+Per un endpoint HTTP senza lifecycle o risorse hardware registrate è disponibile:
+
+```http
+POST /api/accounts/:id/access-review
+Content-Type: application/json
+
+{
+  "expectedIssueObservedAt": "data esatta restituita da account.accessIssue",
+  "routeId": "ID di un modello dello stesso account",
+  "note": "Evidenza della verifica con il provider e del ripristino"
+}
+```
+
+La nota deve contenere almeno 20 caratteri. Serve il proprietario con ruolo operatore o amministratore; la delega di un account non delega il potere di ripararlo. Lo stato è confrontato prima e dopo l’invio, insieme a credenziale e configurazione. Due revisioni simultanee vengono serializzate.
+
+La revisione rispetta quota e lease, invia **una** richiesta di testo allo stesso account/modello, senza strumenti e senza alternative, poi conserva una ricevuta `provider-access-review`. Se il provider rifiuta o la configurazione cambia, la quarantena resta. Soltanto una risposta valida rimuove l’issue; la policy di accesso resta invariata. Viene riverificata la chat: gli strumenti tornano `unknown` e richiedono una prova separata. Un esito storico positivo non viene inventato per la nuova credenziale.
+
+La revisione non chiama endpoint privati delle quote. Non aggira un cooldown ancora valido. Una vecchia versione dell’issue riceve `ACCESS_REVIEW_CHANGED`; una connessione nativa o con risorse del cluster riceve `ACCESS_REVIEW_UNSUPPORTED` prima di qualsiasi invio.
+
+### Procedura per profili nativi e nodi del cluster
+
+Per questi casi la RC6 mantiene la quarantena. La sola discovery ACP non dimostra che l’inferenza sia stata riabilitata; un probe che aggirasse il lifecycle del nodo non sarebbe una prova corretta.
+
+L’operatore deve conservare ID account, codice/data dell’issue e ricevuta di supporto; verificare lo **stesso** profilo nella CLI ufficiale o con l’amministratore del nodo, senza creare identità alternative; mantenere il provider escluso dalle missioni e proseguire sul provider API autorizzato. La riattivazione nel coordinator richiede una revisione operativa del runtime con un probe nativo/di nodo verificato. Questa consegna non include un comando per eliminare ciecamente l’issue dal database. Non usare una modifica SQL, un nuovo account o un rollback per far apparire risolto il problema.
+
+## CON-01: capacità indipendenti
+
+`POST /api/models/:id/verify` con `{}` esercita solo chat; con `{ "tools": true }` esercita solo la chiamata echo controllata. Il successo dei tool non promuove automaticamente una chat mai provata. Un rifiuto 400 dei tool aggiorna solo quella prova: la chat precedentemente verificata e il suo timestamp restano disponibili. Un errore di autenticazione o una sospensione rende invece entrambe non utilizzabili finché l’accesso non viene riparato.
+
+Le prove restano legate a account, credenziale, modello e configurazione. Il cambio di chiave invalida i risultati precedenti. Cancellazione della verifica, cambio del contratto o un probe concorrente non possono salvare un risultato ormai obsoleto.
+
+## Identità del client
+
+Discovery, login Codex e backend nativi usano `NATIVE_CLIENT_INFO` con nome `yed1z`, titolo `yed1z Control Room` e versione da `src/version.ts`/`package.json`. Non dichiarano HaloForge, una vecchia versione o un altro editor. Questo identifica il client; non attesta la firma del binario installato né concede accesso a modelli non pubblicati dalla sessione.
+
+## Prove ripetibili e limiti
+
+```sh
+node --test tests/provider-access-rc6.test.ts tests/connection-health.test.ts tests/connections.test.ts tests/verified-admission.test.ts tests/adapters-native.test.ts tests/routing.test.ts tests/facade.test.ts
+```
+
+La suite RC6 aggiunge HTTP reale su loopback, Store SQLite e processi ACP locali per policy, anti-escalation, migrazione, quote/enforcement, revisione CAS, credenziale Gemini API effettiva, separazione chat/tool e metadata della release. Le fixture non dimostrano che un account Google reale sia stato sbloccato né qualificano il contratto del team. Il collaudo del runtime ufficiale installato, della sandbox sul coordinator e dei piani effettivi resta nel handoff sul cluster.

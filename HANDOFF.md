@@ -1,24 +1,25 @@
-# yed1z Control Room 1.0.0-rc.5
+# yed1z Control Room 1.0.0-rc.6
 
-Il monorepo aggiornato e i bundle sono inclusi in questa confezione. La base
-è la RC4 fornita dal team. **RC5 installata sul servizio pubblico il 29 novembre 2026 alle 17:33 Europe/Rome**, con runner e VSIX allineati.
+Monorepo, bundle standalone e VSIX sono inclusi in questa confezione. La base
+è la RC5 `main-b479a3c` fornita dal team. La RC6 ha superato i gate locali;
+non è stata distribuita sul cluster durante questa sessione.
 
-- [Rollout effettivo: link, identità, prove e rollback](docs/ROLLOUT-RC5.md)
-- [Audit live del prodotto: difetti riprodotti, requisiti e piano](docs/AUDIT-PRODOTTO-RC5-LIVE.md)
-- [Squadre dinamiche: limiti attuali e percorso verso 128 task](docs/RC5-AUDIT-AGENTI.md)
-
-- [Handoff completo: installazione, upgrade, rollback e gate sul cluster](docs/HANDOFF-RC5.md)
-- [Audit: requisiti originali, problemi corretti e lavoro ancora aperto](docs/AUDIT-RC5.md)
-- [Verifiche eseguite e limiti](docs/VERIFICA-RC5.md)
-- [Alberatura e confini del codice](docs/ARCHITETTURA-RC5.md)
+- [Installazione, aggiornamento, canary e rollback](docs/HANDOFF-RC6.md)
+- [Matrice dei requisiti e limiti](docs/REQUISITI-RC6.md)
+- [Verifiche ripetibili e risultati](docs/VERIFICA-RC6.md)
+- [Alberatura e confini del codice](docs/ARCHITETTURA-RC6.md)
+- [Squadre, delega, budget e writer](docs/RC6-ORCHESTRATION.md)
+- [Provider, Antigravity e riparazione accessi](docs/RC6-PROVIDERS.md)
+- [Interfaccia e prove UX](docs/RC6-UX.md)
 - [Manifest, Git e contenuto della confezione](release/README.md)
 
-La [replica del team sul checkout integrato](docs/VERIFICA-RC5.md#replica-sul-coordinator-del-team--29-novembre-2026) riporta 588/588 test, il confronto dei bundle, il canary sul backup reale e la prova nel workbench Microsoft.
+**626 test superati, 0 fallimenti, 1 skip namespace dichiarato; 43/43 controlli
+Chromium; 227 controlli di upgrade/restore; 17/17 file della dashboard invariati.**
 
-Risultati all’origine del pacchetto: **587 test passati, 0 fallimenti, 1 skip dichiarato**;
-**42 scenari Chromium passati**; **227 invarianti di upgrade/restore**.
-Le prove live ricevute con la RC4 mantengono versione e condizioni originali.
+La certificazione sul vostro ambiente richiede i canary nell'handoff: account
+reali, namespace, nodi, runner, VSCode e ricette di produzione. La revisione
+riguarda la Control Room; la dashboard principale conserva byte e stile.
 
-Il precedente handoff 0.4 è conservato in
-[docs/HANDOFF-0.4.md](docs/HANDOFF-0.4.md). L'handoff RC4 allegato dal team è in
-[docs/HANDOFF-RC4-ALLEGATO.md](docs/HANDOFF-RC4-ALLEGATO.md).
+Il [rollout RC5](docs/ROLLOUT-RC5.md) e gli [audit ricevuti](docs/AUDIT-PRODOTTO-RC5-LIVE.md)
+restano documentazione storica. Il vecchio handoff della radice è preservato in
+`release/history/rc5/HANDOFF.md`.

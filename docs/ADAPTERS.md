@@ -108,7 +108,7 @@ server MCP esterno attivo, il runtime segnala la configurazione richiesta prima
 di avviare il turno. Chat, login e discovery usano il percorso del profilo
 ordinario. Il round trip del tool locale è stato provato con Codex CLI 0.153.4.
 
-**Antigravity.** Il coordinator avvia la CLI ufficiale e negozia ACP v1. Per i nuovi account assegna `--gemini-dir`, `--app-data-dir` e directory XDG private. Il profilo di servizio già esistente conserva la propria configurazione e la serializzazione delle operazioni. Discovery, login e turni di un account usano il relativo profilo.
+**Antigravity.** Il coordinator avvia la CLI ufficiale e negozia ACP v1. Per i nuovi account assegna `--gemini-dir`, `--app-data-dir` e directory XDG private. Il profilo di servizio già esistente conserva la propria configurazione e la serializzazione delle operazioni. Discovery, login e turni di un account usano il relativo profilo. Dalla RC6 i controlli tecnici sotto sono subordinati alla [policy del provider](RC6-PROVIDERS.md): consumer/metodo ignoto non abilitano orchestrazione, deleghe o rotazione; una scrittura tecnicamente supportata dal backend non autorizza l’inserimento in una squadra autonoma.
 
 **Accedi con Google** avvia `agy acp --login` sul coordinator. Il titolare concede l’accesso nella pagina ufficiale. Se il processo attende un codice, la UI invia il codice o l’URL di ritorno all’operazione di login aperta, quindi viene eseguita la discovery. La guida del profilo può anche fornire il comando di terminale con gli stessi parametri di isolamento. La discovery legge i modelli o il corrente dichiarati da ACP. Quando la sessione è autenticata ma non espone un selettore, `current` indica il modello corrente della CLI.
 

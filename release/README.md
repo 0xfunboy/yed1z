@@ -1,49 +1,49 @@
-# Confezione Control Room 1.0.0-rc.5
+# Confezione Control Room 1.0.0-rc.6
 
-Il [manifest del pacchetto ricevuto](manifest.json) conserva la revisione originale. La [ricevuta del build del team](evidence/rc5/main.json) identifica il commit integrato su main e il VSIX ricompilato. La tabella seguente descrive la distribuzione ZIP completa.
+Questa release parte dall'archivio RC5 `main-b479a3c` fornito dal team. Il
+[manifest](manifest.json) identifica la nuova revisione locale, il digest dei
+bundle e le verifiche. Non attribuisce i collaudi live RC5 alla RC6.
 
-Lo ZIP contiene l'intera codebase aggiornata dalla RC4 ricevuta, i bundle
-standalone, l'estensione VS Code, documentazione e prove. Non contiene
-`node_modules`, stato operativo, nuovi profili di login o screenshot di QA.
+Lo ZIP contiene sorgenti, bundle standalone, VSIX, documentazione, evidenze,
+patch e storia Git locale clonabile. Non contiene `node_modules`, database
+operativi, profili di login o credenziali. La dashboard hardware principale
+è confrontata byte per byte con la base ricevuta.
 
 | Percorso | Contenuto |
 |---|---|
-| `release/manifest.json` | Versione, revisione locale, base ricevuta, identità runtime, hash del VSIX e gate. |
-| `release/SHA256SUMS` | Hash dei file della confezione, esclusa la lista stessa. |
-| `dist/build.json` | Identità dei componenti e asset del runtime, verificata dal servizio. |
-| `dist/` | Coordinator, CLI, runner, bridge, worker TypeScript, Web e compatibilità nativa. |
-| `artifacts/yed1z-control-room-1.0.0-rc.5.vsix` | Estensione con ID invariato `funboy.haloforge`. |
-| `release/source.bundle` | Storia locale autonoma: import della RC4 ricevuta e commit RC5. Non è la storia remota completa. |
-| `release/changes-from-rc4.patch` | Differenza dal commit di import locale, inclusi i bundle distribuiti. |
-| `release/history/rc4/` | Manifest, checksum, README e bundle incrementale originali ricevuti. |
-| `release/changes-from-main.patch` | Patch storica presente nella RC4; non rappresenta le modifiche RC5. |
-| `release/evidence/rc5/` | Risultati consolidati della sessione RC5 e inventari della base. |
-| `release/evidence/rc5-*.txt`, `rc5-upgrade-from-rc4.json` | Prove mirate di orchestrazione, workspace e migrazione RC5. |
-| Altri file in `release/evidence/`, `qa/` e `docs/evidence/` | Evidenze ricevute, conservate con la rispettiva versione. |
+| `release/manifest.json` | Versione, commit locale, base ricevuta, runtime, VSIX e gate. |
+| `release/SHA256SUMS` | Hash di tutti i file confezionati, esclusa la lista stessa. |
+| `dist/build.json` | Identità degli entrypoint e degli asset distribuiti. |
+| `dist/` | Coordinator, CLI, runner, bridge e client Web pronti all'avvio. |
+| `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione, con ID invariato `funboy.haloforge`. |
+| `release/source.bundle` | Import locale della RC5 fornita e commit RC6; non è la storia remota completa. |
+| `release/changes-from-rc5.patch` | Differenza applicabile alla base ricevuta, inclusi i bundle aggiornati. |
+| `release/evidence/rc6/` | Gate finali, migrazione, browser, prestazioni fixture e screenshot selezionati. |
+| `release/history/rc5/` | Manifest, checksum, README e bundle originali RC5, conservati prima dell'aggiornamento. |
+| `release/evidence/rc5/`, `qa/`, `docs/evidence/` | Prove storiche ricevute, con attribuzione e data originali. |
+| `release/history/rc4/`, patch precedenti | Provenienza storica già inclusa nell'archivio del team. |
 
-## Verifica
+## Verifica e integrazione
 
 ```bash
 sha256sum -c release/SHA256SUMS
-git clone release/source.bundle /percorso/nuovo-checkout-rc5
+git clone release/source.bundle /percorso/nuovo-checkout-rc6
 ```
 
-Il bundle RC5 è clonabile senza possedere la storia remota. Il commit iniziale
-è un import locale del sorgente ricevuto, identificato nel manifest; non viene
-attribuito alla linea `main` del repository del team. Le evidenze ignorate da Git
-e il VSIX sono nello ZIP, quindi una clone del bundle da sola non li riproduce.
+Il bundle è autonomo; il suo commit iniziale importa l'archivio ricevuto e non
+pretende di ricostruire la storia privata del team. Le evidenze ignorate da Git
+e i VSIX sono nello ZIP: una clone del bundle da sola non li contiene.
 
-Il bundle originale RC4 è incrementale e richiede invece il suo commit di base,
-indicato nel manifest storico. Non è stata recuperata o ridistribuita la storia
-remota precedente che il team aveva escluso dalla confezione.
+Per integrare nel repository del team, esaminare la patch oppure importare e
+selezionare i commit successivi alla base locale. Non unire implicitamente le
+due radici Git. Conservare prima le modifiche locali e verificare eventuali
+avanzamenti del ramo remoto rispetto a `b479a3c`.
 
-Per integrare nel clone del team, esaminare la patch o importare e selezionare
-i commit RC5 successivi all'import. Non unire implicitamente due radici Git
-come se condividessero la stessa storia.
+`GET /health` e l'header `X-Yed1z-Artifact` devono corrispondere al manifest
+quando il team avvia questa release. Non è stato effettuato un deployment
+sulla vostra infrastruttura durante la confezione RC6. Il candidato ha superato
+i gate locali indicati nel [rapporto](../docs/VERIFICA-RC6.md); la promozione in
+produzione richiede i canary dell'[handoff](../docs/HANDOFF-RC6.md).
 
-Il servizio espone versione e `artifactDigest` in `GET /health`, oltre all'header
-`X-Yed1z-Artifact`. Il manifest identifica il candidato confezionato. Nessun
-servizio di produzione era stato aggiornato nella sessione di confezionamento originale. Il successivo [rollout sul team](../docs/ROLLOUT-RC5.md) ha installato la RC5 su dominio pubblico, runner e VS Code Server. Le [prove live e fixture dell'audit](evidence/rc5/live/) sono aggiunte alle evidenze ricevute, con attribuzione separata.
-
-Per ricostruzione, canary e restore usare [HANDOFF-RC5](../docs/HANDOFF-RC5.md).
-Per il dettaglio delle prove usare [VERIFICA-RC5](../docs/VERIFICA-RC5.md).
+Gli screenshot rappresentano dati sintetici: documentano la UI e non mostrano
+inferenze reali o attività effettuate sul cluster.

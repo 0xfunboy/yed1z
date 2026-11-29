@@ -5,7 +5,18 @@
 
 Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
 
-## Consegna corrente — RC5
+## Consegna corrente — RC6
+
+- [Installazione, collaudo sul cluster e rollback](HANDOFF-RC6.md)
+- [Requisiti, risultato e limiti del rilascio](REQUISITI-RC6.md)
+- [Verifiche locali e canary ancora da eseguire](VERIFICA-RC6.md)
+- [Squadra versionata, mailbox, delegazione e writer isolati](RC6-ORCHESTRATION.md)
+- [Policy di accesso, capacità indipendenti e riparazione connessioni](RC6-PROVIDERS.md)
+- [Control Room sobria, storico e inspector](RC6-UX.md)
+- [Alberatura, persistenza e costo dello streaming](ARCHITETTURA-RC6.md)
+- [Profilo squadra da adattare ai modelli del progetto](../examples/team-profile-rc6.json)
+
+## Base installata e audit — RC5
 
 - [Rollout live: ingressi, runtime installato, prove e rollback](ROLLOUT-RC5.md)
 - [Audit del prodotto sul cluster, finding e piano di completamento](AUDIT-PRODOTTO-RC5-LIVE.md)

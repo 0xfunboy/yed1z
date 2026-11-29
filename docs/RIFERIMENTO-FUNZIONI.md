@@ -1,5 +1,25 @@
 # Riferimento delle interfacce HTTP
 
+## Control Room RC6
+
+| Metodo e percorso | Funzione |
+|---|---|
+| `GET /api/conversations` | Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con `projectId`, `q`, `cursor`, `limit`. |
+| `GET /api/projects/{projectId}/team-profile` | Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti. |
+| `PUT /api/projects/{projectId}/team-profile` | Salva ruoli, strumenti e limiti mediante `expectedVersion`; non può concedere strumenti oltre la classe di autorità. |
+| `GET /api/runs/{runId}/tasks` | Consulta i task persistenti a pagine, separando numero logico e agenti attivi. |
+| `GET /api/runs/{runId}/tasks/{taskId}/messages` | Consulta la discussione e le conferme di lettura del task. |
+| `POST /api/runs/{runId}/tasks/{taskId}/messages` | Invia un messaggio attribuito all’operatore con `idempotencyKey`, testo e prove della missione. |
+| `POST /api/runs/{runId}/tasks/{taskId}/delegate` | Ammette un figlio nei limiti del padre, senza creare autorità o credito aggiuntivi. |
+| `POST /api/runs/{runId}/tasks/{taskId}/cancel-branch` | Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti. |
+| `GET /api/runs/{runId}/grants` | Legge accessi espliciti, capacità effettive e revisione della condivisione. |
+| `PUT /api/runs/{runId}/grants` | Il titolare concede o revoca view/steer/approve/release ai membri, usando `expectedRevision`. |
+| `POST /api/accounts/{accountId}/access-review` | Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell’incidente. Nessun cambio di policy o rotazione. |
+
+Per intervenire su una missione di un collega inviare anche `expectedUpdatedAt`.
+La delega non rende accessibili la sua chat privata, il prompt completo o le
+credenziali. Il riferimento dettagliato è in [API.md](API.md).
+
 Usa questo indice per scegliere il metodo, il percorso, l’identità e i dati di una richiesta. Gli ID fra parentesi graffe provengono dal bootstrap o dalla risposta di creazione. L’origine del servizio condiviso è `https://yed1z.ai`. Il servizio di inferenza eventualmente installato su un altro nodo ha un proprio indirizzo e una propria credenziale.
 
 - [Dashboard, sessione e preferenze](#dashboard-sessione-e-preferenze)

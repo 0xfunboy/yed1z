@@ -1,5 +1,24 @@
 # yed1z · Control Room
 
+## 1.0.0-rc.6
+
+Questa consegna parte dal `main` RC5 `b479a3c` fornito dal team. La Control Room
+ha un'interfaccia più sobria in tema chiaro/scuro, storico ricercabile a pagine,
+ruoli e budget configurabili, discussione dei task, missioni condivise tramite
+deleghe esplicite e writer Git locali isolati con verifica del risultato comune.
+La dashboard hardware principale mantiene i propri file e il proprio stile.
+
+Le prove di chat e strumenti sono indipendenti. Le quote e le code rimangono
+distinte dagli errori di autenticazione o dalle sospensioni del servizio. I
+profili Antigravity personali/ignoti restano fuori dalla squadra e dalla
+rotazione automatica: il login non concede una diversa modalità d'uso.
+
+**Installazione e collaudo:** [handoff RC6](docs/HANDOFF-RC6.md) ·
+[matrice requisiti](docs/REQUISITI-RC6.md) · [verifiche](docs/VERIFICA-RC6.md) ·
+[squadre](docs/RC6-ORCHESTRATION.md) · [provider](docs/RC6-PROVIDERS.md) ·
+[UX](docs/RC6-UX.md). Le evidenze RC5 descrivono la precedente installazione;
+non attestano un rollout RC6 sul cluster.
+
 [Catalogo del team](https://yed1z.ai/control#view=models) · [Gemini 4 Hydrogen per account](https://yed1z.ai/control#view=models&q=hydrogen) · [Squadra del progetto](https://yed1z.ai/control#view=agents) · [Workspace e Git](https://yed1z.ai/control#view=workspace) · [Manuale illustrato](https://yed1z.ai/control#view=manual)
 
 Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anche le rotte personali e delegate. Apri la scheda di una rotta per distinguerne fonte, account e capacità. Per scegliere chi lavora sul codice entra nel progetto, apri **Agenti**, seleziona modello e account per **Sviluppatore** e premi **Assegna**. Il manuale ha percorsi dedicati per [collegare un account API](https://yed1z.ai/control#view=manual&topic=api-account), [autenticare una CLI](https://yed1z.ai/control#view=manual&topic=cli-account) e [sincronizzare un repository](https://yed1z.ai/control#view=manual&topic=git-sync).
@@ -9,13 +28,13 @@ Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anc
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
-**Versione 1.0.0-rc.5** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
+**Versione 1.0.0-rc.6** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
 
 Apri il workspace, scegli il progetto e il modello che vuoi alla guida. Puoi fare una domanda in chat o affidare un piano alla squadra. In **Journey** segui il lavoro del progetto e puoi condividere un passaggio con un collega. In **Cluster** vedi le risorse in uso. Nella scheda del run trovi il worktree, gli strumenti invocati, i test e i file consegnati.
 
-La RC5 corregge concorrenza e continuità: cancellazione indipendente delle sonde condivise, tempi di attesa del router, autorità dopo le attese, review legata al candidato e stabilità di allegati, storico e selezione della chat. Separa trasporto HTTP, orchestrazione, routing e componenti UI, con un gate automatico sui confini delle dipendenze. Il ledger delle quote, le distinte dei moduli e il picker personale condiviso introdotti nella RC4 restano presenti. [Audit RC5](docs/AUDIT-RC5.md) · [Aggiornamento e canary](docs/HANDOFF-RC5.md) · [Verifiche](docs/VERIFICA-RC5.md) · [Alberatura](docs/ARCHITETTURA-RC5.md).
+La base RC5 aveva corretto concorrenza e continuità: cancellazione indipendente delle sonde condivise, tempi di attesa del router, autorità dopo le attese, review legata al candidato e stabilità di allegati, storico e selezione della chat. Separa trasporto HTTP, orchestrazione, routing e componenti UI, con un gate automatico sui confini delle dipendenze. Il ledger delle quote, le distinte dei moduli e il picker personale condiviso introdotti nella RC4 restano presenti. [Audit RC5](docs/AUDIT-RC5.md) · [Aggiornamento e canary](docs/HANDOFF-RC5.md) · [Verifiche](docs/VERIFICA-RC5.md) · [Alberatura](docs/ARCHITETTURA-RC5.md).
 
-**RC5 è online dal 29 novembre 2026 alle 17:33 Europe/Rome**, con runner Strix/CUDA e VSIX allineati. Il [registro di rollout](docs/ROLLOUT-RC5.md) identifica runtime, backup e prove. L'[audit live del prodotto](docs/AUDIT-PRODOTTO-RC5-LIVE.md) documenta i difetti UX ancora aperti, i limiti della squadra e il piano fino al prodotto completo. La verticale Qwen con deploy/rollback è riuscita in una delle due esecuzioni: l'esito fallito resta nel dossier. Le misure delle sezioni storiche e del [registro RC4](docs/CONSEGNA-RC4.md) mantengono condizioni e data originali.
+**Il rollout storico RC5 è datato 29 novembre 2026, 17:33 Europe/Rome**, con runner Strix/CUDA e VSIX allineati. Il [registro di rollout](docs/ROLLOUT-RC5.md) identifica runtime, backup e prove. L'[audit live del prodotto](docs/AUDIT-PRODOTTO-RC5-LIVE.md) documenta i difetti UX ancora aperti, i limiti della squadra e il piano fino al prodotto completo. La verticale Qwen con deploy/rollback è riuscita in una delle due esecuzioni: l'esito fallito resta nel dossier. Le misure delle sezioni storiche e del [registro RC4](docs/CONSEGNA-RC4.md) mantengono condizioni e data originali.
 
 Le precedenti [verifiche RC3](docs/VERIFICA-RC3.md), la [consegna RC2](docs/INTEGRAZIONE-GATEWAY-RC2.md) e le misure RC1 più avanti conservano le date e le condizioni originali.
 

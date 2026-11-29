@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.0-rc.6 · 29 novembre 2026
+
+Base del team `main-b479a3c`, con dati e dashboard principale preservati.
+[Handoff](docs/HANDOFF-RC6.md) · [Requisiti](docs/REQUISITI-RC6.md) ·
+[Verifiche](docs/VERIFICA-RC6.md) · [Architettura](docs/ARCHITETTURA-RC6.md).
+
+- Control Room più sobria, temi neutri, attività compatta, task a pagine e
+  dettagli progressivi. Corrette navigazione stretta, menu, login e reflow.
+- Storico SQL ricercabile e paginato oltre il bootstrap; cursori coerenti
+  durante modifiche concorrenti, senza caricare trascrizioni nell'indice.
+- Profili squadra versionati, 128 task logici, delega/mailbox persistenti,
+  budget condivisi e riparazione limitata dei piani prima degli effetti.
+- Writer locali in worktree separati, integrazione controllata e verifiche
+  sul candidato comune; conflitti conservati, target remoti ancora seriali.
+- Grant per missione, revisione attesa sui comandi, attore distinto dal
+  titolare, revoca live e redazione delle fonti private su tutte le viste.
+- Checkpoint di testo per task, recupero dopo restart e rilascio corretto
+  delle prenotazioni abbandonate. Revoche modello/tool applicate in corsa.
+- Equità di ammissione fra utenti/progetti, risorse multiple atomiche,
+  limiti di coda e preservazione delle strategie di routing autorizzate.
+- Chat e tool verificati separatamente. Antigravity consumer/ignoto fuori
+  da pool e rotazione; enforcement distinto da quota, riparazione esplicita.
+- Bundle Web/VSCode allineati, API protette e packaging completo. Nessuna
+  nuova dipendenza runtime o modifica a servizi e account reali.
+- Gate finale: 626 test passati, 0 fallimenti, 1 skip namespace; Chromium
+  43/43; upgrade/restore 227; dashboard byte-identica 17/17. Canary live RC6
+  ancora da eseguire sul vostro ambiente.
+
 ## 1.0.0-rc.5 · 29 novembre 2026
 
 Revisione della RC4 fornita dal team, con le sue variazioni conservate.

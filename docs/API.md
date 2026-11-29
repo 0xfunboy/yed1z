@@ -1,4 +1,43 @@
-# API di yed1z Control Room 1.0 RC5
+# API di yed1z Control Room 1.0 RC6
+
+## Aggiunte RC6
+
+Le API precedenti restano disponibili. Il bootstrap annuncia `conversationPaging`,
+`teamProfiles`, `taskMailbox` e `runGrants` in `workbenchFeatures`.
+
+| Metodo e percorso | Contratto |
+|---|---|
+| `GET /api/conversations` | `projectId`, `q`, `cursor`, `limit` (1–100). Restituisce `{items,nextCursor,total,hasMore}` con metadati senza trascrizioni. Ricerca nei titoli e nei messaggi del titolare. Cursore legato a utente, progetto e ricerca; ordinamento per creazione immutabile e ID. |
+| `GET /api/projects/:id/team-profile` | Profilo versionato della squadra, oppure proiezione legacy versione 0 senza riscrivere il progetto. |
+| `PUT /api/projects/:id/team-profile` | `{expectedVersion,roles,limits}`. Gestione operatore titolare/amministratore, limiti fino a 128 task logici e 16 attivi. I permessi dei ruoli sono controllati dal coordinator. |
+| `GET /api/runs/:id/tasks` | Pagina `{items,nextCursor?,total}` del DAG persistente, parametri `cursor` e `limit`. Richiede accesso alla missione. |
+| `GET /api/runs/:id/tasks/:taskId/messages` | Pagina della discussione persistente del task; non una nuova conversazione privata. |
+| `POST /api/runs/:id/tasks/:taskId/messages` | `{text,idempotencyKey,evidenceIds?,expectedUpdatedAt?}`. Mittente autenticato, destinatario fissato nell’URL. Le prove devono appartenere alla missione. |
+| `POST /api/runs/:id/tasks/:taskId/delegate` | `{roleId,title,instruction,modelKey?,idempotencyKey,expectedUpdatedAt?}`. Figlio nei limiti del ruolo padre, della profondità e del budget della missione. Non riceve credito indipendente. |
+| `POST /api/runs/:id/tasks/:taskId/cancel-branch` | `{expectedUpdatedAt?}`. Ferma il ramo selezionato senza modificare l’autorità dei fratelli. |
+| `GET /api/runs/:id/grants` | `{revision,grants,canManage,capabilities,candidates,...}`. Le capacità sono `view`, `steer`, `approve`, `release`. |
+| `PUT /api/runs/:id/grants` | `{expectedRevision,grants:[{userId,capabilities}]}`. Solo titolare, membri correnti del progetto, controllo di concorrenza obbligatorio. |
+| `POST /api/accounts/:id/access-review` | Verifica mirata di un accesso HTTP ripristinato, con nota e confronto dell’incidente osservato. Non modifica i diritti del provider. Contratto e limiti in `RC6-PROVIDERS.md`. |
+
+Le liste `/api/runs` e `/api/evidence`, il dossier e lo stream includono anche
+le missioni esplicitamente condivise. Le conversazioni originali, gli allegati
+privati e i prompt completi rimangono del titolare. Il collaboratore può leggere
+risultati, prove e artefatti della missione concessa; il contesto mostra provenienza
+con fonti private oscurate. La revoca è controllata anche sui frame già aperti.
+Uno steering con allegati privati su una missione altrui richiede prima la
+pubblicazione del documento nella conoscenza condivisa.
+
+Per i controlli di una missione condivisa inviare `expectedUpdatedAt` della
+versione letta. `RUN_CHANGED` significa che occorre ricaricare prima di intervenire.
+Le vecchie chiamate del titolare restano compatibili. L'esecutore continua a usare
+l'identità e i limiti del titolare; l'evento registra il collega che ha impartito
+il comando. Riconciliazione degli effetti incerti, promozione Git e pulizia del
+worktree restano riservate al titolare. Nessuna membership concede il deploy.
+
+L'indice delle chat non è più limitato a 250 conversazioni: il limite di creazione
+è 100.000 per persona, con pagine e ricerca autorizzata. Il bootstrap legacy rimane
+compatibile; i client nuovi devono usare l'indice compatto e le pagine, non caricare
+tutte le trascrizioni. Una bozza non cambia identità durante una ricerca.
 
 Web e VS Code usano la stessa API del coordinator. I tipi pubblici sono in
 [`src/contracts.ts`](../src/contracts.ts); il comportamento HTTP è in

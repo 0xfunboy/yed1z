@@ -1,0 +1,9 @@
+{
+  "expectedVersion": 0,
+  "roles": [
+    {"id":"investigator","name":"Analisi e diagnostica","authority":"read","instructions":"Raccogli fatti e riferimenti precisi. Riassumi i log pertinenti, separando osservazioni e ipotesi. Non modificare file.","modelRouteIds":[],"tools":["list_files","read_file","search_files","query_typescript"],"maxToolRounds":10,"mayDelegate":true},
+    {"id":"developer","name":"Sviluppo","authority":"write","instructions":"Implementa nel checkout assegnato. Rispetta la RC, i contratti e i test richiesti. Per analisi indipendenti puoi delegare a un ruolo di lettura.","modelRouteIds":[],"tools":["list_files","read_file","search_files","query_typescript","write_file","apply_patch","run_command"],"maxToolRounds":16,"mayDelegate":true},
+    {"id":"reviewer","name":"Revisione","authority":"review","instructions":"Controlla il candidato comune, le prove e i requisiti. Segnala errori concreti con file e motivazione. Non approvare un risultato sulla sola dichiarazione di un agente.","modelRouteIds":[],"tools":["list_files","read_file","search_files","query_typescript"],"maxToolRounds":12,"mayDelegate":false}
+  ],
+  "limits": {"maxTasks":128,"maxParallel":6,"maxWriterParallel":2,"maxDelegationDepth":3,"maxModelCalls":512,"maxOutputTokens":256000,"maxDurationMs":3600000,"planRepairAttempts":2}
+}
