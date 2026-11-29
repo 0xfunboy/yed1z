@@ -32,7 +32,7 @@ export async function runProcess(argv: string[], options: { cwd?: string; signal
       environment[key] = value;
     }
     const child = spawn(options.onProcess ? process.execPath : argv[0], options.onProcess ? ['-e', GATED_PROCESS, JSON.stringify(argv)] : argv.slice(1), { cwd: options.cwd, shell: false, env: environment, windowsHide: true,
-      detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+      detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe', options.onProcess ? 'pipe' : 'ignore'] });
     let output = '', size = 0, timedOut = false, cancelled = false, stopping = false;
     const digest = createHash('sha256');
     const append = (chunk: Buffer) => {
@@ -53,8 +53,9 @@ export async function runProcess(argv: string[], options: { cwd?: string; signal
     options.signal.addEventListener('abort', onAbort, { once: true });
     const cleanup = () => { clearTimeout(timer); options.signal.removeEventListener('abort', onAbort); };
     child.on('spawn', () => {
+      if (!options.onProcess) return;
       const gate = child.stdio[3] as Writable;
-      try { if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: 'started' }); gate.end(options.onProcess ? 'execute' : undefined); }
+      try { if (child.pid) options.onProcess({ pid: child.pid, state: 'started' }); gate.end('execute'); }
       catch (error) { gate.end(); cleanup(); stop(); reject(error); }
     });
     child.stdio[3]?.on('error', () => {});
