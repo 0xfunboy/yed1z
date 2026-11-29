@@ -987,26 +987,38 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'DELETE') {
+            const route=this.store.require<ModelRoute>('model',key);
+            this.store.own<Account>(user,'account',route.accountId);
+            const health=new ConnectionHealth(this.catalog);
+            this.store.transaction(()=>health.clear(key));
+            this.changed(user);
+            json(res,200,health.route(route));return;
+        }
         if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'POST') {
             const input = await body(req);
             assert(Object.keys(input).every(k => k === 'tools'), 400, 'INVALID', 'Opzione di verifica non valida.');
             assert(input.tools === undefined || typeof input.tools === 'boolean', 400, 'INVALID', 'Verifica strumenti non valida.');
             const route = this.catalog.resolve(user, key);
             assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
-            const scope = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(60000)]);
+            const disconnected=new AbortController();
+            res.once('close',()=>disconnected.abort());
+            const scope = AbortSignal.any([disconnected.signal,this.shutdown.signal, AbortSignal.timeout(60000)]);
             const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
             const health = new ConnectionHealth(this.catalog);
+            const probe=health.begin(lease.route,user.id);
             try {
                 await this.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
                 const result = await lease.invoke(220,()=>this.orchestrator.completion({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
                     messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
                     tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
                     signal: scope, timeoutMs: 45000, onText: () => {} }));
-                const validCall = result.toolCalls.some(call => {
-                    try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready'; } catch { return false; }
+                scope.throwIfAborted();
+                const validCall = result.toolCalls.length===1 && result.toolCalls.some(call => {
+                    try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready' && Object.keys(args).length===1; } catch { return false; }
                 });
                 const usable = Boolean(result.text.trim() || validCall);
-                health.record(lease.route, {
+                health.finish(lease.route,probe, {
                     reachability: { state: 'verified', detail: 'Risposta ricevuta dal servizio', source: 'generation' },
                     identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' },
                     chat: { state: usable ? 'verified' : 'failed', detail: usable ? 'Generazione verificata' : 'Risposta vuota', source: 'generation' },
@@ -1016,10 +1028,12 @@ export class Application {
                 this.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
                 json(res, 200, health.route(lease.route));
             } catch (error) {
-                if (error instanceof AppError && error.code==='QUOTA') throw error;
-                health.record(lease.route, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' } }, user.id);
+                if (scope.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','NOT_FOUND'].includes(error.code))) throw error;
+                const upstream=(error as {status?:number})?.status;
+                health.finish(lease.route,probe, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' },
+                    ...(input.tools && upstream===400 ? { tools: { state:'failed' as const,detail:'La richiesta di prova con tool è stata rifiutata dal provider',source:'generation' as const } } : {}) }, user.id);
                 throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
-            } finally { lease.release(); }
+            } finally { health.release(key,probe);lease.release(); }
             return;
         }
 

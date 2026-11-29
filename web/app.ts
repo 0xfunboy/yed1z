@@ -387,9 +387,9 @@ export class ControlRoom {
   private usableRoute(route: ModelRoute, writeRole = false, textOnly = true): boolean {
     const kind = this.provider(route.providerId)?.kind;
     return route.enabled && !route.archived && route.discoveryStatus !== 'missing' &&
-      !(route.capabilities.includes('embedding') && !route.capabilities.includes('chat')) &&
+      !((route.effectiveCapabilities ?? route.capabilities).includes('embedding') && !(route.effectiveCapabilities ?? route.capabilities).includes('chat')) &&
       (this.operator || !['codex','antigravity'].includes(kind ?? '')) &&
-      (!writeRole || ['codex','antigravity'].includes(kind ?? '') || route.capabilities.includes('tools')) &&
+      (!writeRole || ['codex','antigravity'].includes(kind ?? '') || (route.effectiveCapabilities ?? route.capabilities).includes('tools')) &&
       (kind !== 'antigravity' || writeRole || (textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true));
   }
   private routeCompatible(route: ModelRoute): boolean {
@@ -1514,7 +1514,7 @@ export class ControlRoom {
       const account = this.account(route.accountId);
       if (!provider?.enabled || !account || account.providerId !== provider.id || account.status === 'error') return false;
       if (!this.usableRoute(route,false,false) || !this.routeCompatible(route)) return false;
-      if (route.capabilities.length && !route.capabilities.includes('chat')) return false;
+      if ((route.effectiveCapabilities ?? route.capabilities).length && !(route.effectiveCapabilities ?? route.capabilities).includes('chat')) return false;
       return policy.accountSelection === 'same-model' ? modelIdentity(route,provider) === modelIdentity(reviewer,source) : policy.fallbackRouteIds.includes(route.id);
     });
   }
@@ -2672,7 +2672,7 @@ export class ControlRoom {
       const kind = this.provider(route.providerId)?.kind;
       const native = kind === 'codex' || kind === 'antigravity';
       if (native) return local && !['','current','default'].includes(route.model.toLowerCase());
-      return route.capabilities.includes('chat') || role === 'researcher' && !route.capabilities.length;
+      return (route.effectiveCapabilities ?? route.capabilities).includes('chat') || role === 'researcher' && !(route.effectiveCapabilities ?? route.capabilities).length;
     });
     return modelChoices(this.data,routes,()=>true);
   }
@@ -3207,7 +3207,7 @@ export class ControlRoom {
     if (!this.data || !this.canWrite) return;
     const { dialog, body } = this.modal(existingAccount ? this.t`Verifica ${existingAccount.label}` : this.t('Collega un modello'), this.t('Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.'), 'connection-dialog');
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, existingAccount,
-      canUse: (model, provider) => !(model.capabilities.includes('embedding') && !model.capabilities.includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
+      canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes('embedding') && !(model.effectiveCapabilities ?? model.capabilities).includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {
         await this.refresh();
         const route = this.route(routeId);
@@ -3227,13 +3227,19 @@ export class ControlRoom {
     if (native) body.append(this.info(provider?.kind === 'antigravity' ? this.data?.workbenchFeatures?.isolatedAntigravityText
       ? this.t('Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all’avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.')
       : this.t('Antigravity è disponibile per attività con scrittura autorizzata. La sola lettura non è garantita: questa rotta non viene usata per chat, planner o reviewer.') : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
-    else if (this.canWrite && model.capabilities.includes('chat')) {
+    else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!model.capabilities.length && (!model.capabilitySource || model.capabilitySource==='unknown')))) {
       const probes = this.el('div', 'row');
       for (const [tools, label] of [[false, this.t('Prova risposta')], [true, this.t('Prova chiamata tool')]] as const) {
         const button = this.button(label, async () => {
           const value = await this.api.request<RouteReadiness>('POST', `/api/models/${encodeURIComponent(model.id)}/verify`, { tools });
           drawHealth(value); await this.refresh();
         }, { icon: 'check' }); probes.append(button);
+      }
+      if(this.account(model.accountId)?.ownerId===this.data?.user.id && this.data?.connectionHealth?.find(h=>h.routeId===model.id)?.checkedAt) {
+        probes.append(this.button(this.english?'Clear verification':'Azzera verifica',async()=>{
+          const value=await this.api.request<RouteReadiness>('DELETE',`/api/models/${encodeURIComponent(model.id)}/verify`);
+          drawHealth(value);await this.refresh();
+        }));
       }
       body.append(this.el('p', 'fine-print', this.t('La prova usa il modello e può consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi né modifica file.')), probes);
     }

@@ -773,3 +773,20 @@ richiesta e restituisce 404 per un ID estraneo. I campi comprendono
 Nel bootstrap, `routeAvailability[].credit[]` presenta separatamente
 dimensione, saldo osservato, importo prenotato, totale ancora da detrarre,
 disponibilità, istante dell'osservazione e reset quando noto.
+
+### Verifica comportamentale degli strumenti
+
+`POST /api/models/{id}/verify` con `{"tools":true}` esegue una generazione
+isolata con il solo tool echo. Un tool call valido con nome e argomenti attesi
+rende il modello utilizzabile per i task con strumenti. Il bootstrap conserva
+le dichiarazioni in `models[].capabilities` e, quando differiscono, riporta
+le capacità applicate dal coordinator in `effectiveCapabilities`.
+Il pannello del modello espone la prova anche per gli endpoint che pubblicano
+soltanto gli ID. Una verifica negativa del tool rimuove l'ammissione del coder.
+
+La prova scade dopo 24 ore e vale per quella rotta, quel modello, quella
+credenziale e quella configurazione runtime. Il proprietario dell'account può
+usare **Azzera verifica** nella scheda del modello o
+`DELETE /api/models/{id}/verify`. Una prova iniziata prima dell'azzeramento,
+o prima di un cambio di configurazione, riceve 409 se prova a registrare
+l'esito tardivo. Le dichiarazioni manuali dell'operatore rimangono nel catalogo.

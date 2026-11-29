@@ -88,6 +88,7 @@ export class RouteRouter {
         const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
         // Every route must retain the provider's own resource constraints. A route
         // override cannot remove either node of a configured distributed engine.
+        route = this.catalog.withObservedCapabilities(route);
         const hardware = routeResources({
             ...route,
             nodeIds: [...new Set([...route.nodeIds, ...provider.nodeIds])],
@@ -120,9 +121,9 @@ export class RouteRouter {
             return deny('QUALITY_TIER', 'Livello richiesto non attestato dalla configurazione corrente del modello.');
         const required = new Set(options.requiredCapabilities ?? []);
         if (options.purpose === 'embedding') required.add('embedding');
-        else if (options.purpose && !(route.capabilities.length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
+        else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
         if (options.purpose === 'coder' && !native) required.add('tools');
-        if ([...required].some(capability => !route.capabilities.includes(capability))) return deny('CAPABILITY', 'Capacità necessarie non dichiarate per questo modello.');
+        if ([...required].some(capability => !(route.effectiveCapabilities ?? route.capabilities).includes(capability))) return deny('CAPABILITY', 'Capacità necessarie non dichiarate per questo modello.');
         if (options.minimumContextTokens !== undefined && (route.contextWindow ?? 16384) < options.minimumContextTokens)
             return deny('CONTEXT', 'Finestra di contesto insufficiente per questa richiesta.');
         try {
@@ -223,7 +224,7 @@ export class RouteRouter {
         if (inspection.busyResourceIds.length || inspection.queueCount) return {
             ...base, status: 'busy', reason: inspection.busyResourceIds.length ? 'Risorse o concorrenza account occupate da richieste in corso.' : 'Richieste precedenti in attesa sulle stesse risorse.'
         };
-        if (!route.capabilities.length && (!route.capabilitySource || route.capabilitySource === 'unknown')) return { ...base, reason: 'Capacità del modello non dichiarate dal provider; la chat può essere provata senza dichiararle verificate.' };
+        if (!(route.effectiveCapabilities ?? route.capabilities).length && (!route.capabilitySource || route.capabilitySource === 'unknown')) return { ...base, reason: 'Capacità del modello non dichiarate dal provider; la chat può essere provata senza dichiararle verificate.' };
         if (account.status === 'ready') return { ...base, status: 'available', reason: 'Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio.' };
         return base;
     }

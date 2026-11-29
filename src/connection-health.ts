@@ -1,7 +1,7 @@
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { CapabilityCheck, ReadinessCapability, RouteReadiness } from './connection-types.ts';
-import { Catalog } from './catalog.ts';
-import { hash, now } from './util.ts';
+import type { Catalog } from './catalog.ts';
+import { AppError, hash, id, now } from './util.ts';
 
 interface Observation {
   id: string; ownerId: string; routeId: string; fingerprint: string;
@@ -21,6 +21,53 @@ export class ConnectionHealth {
     return hash(JSON.stringify([route.providerId, route.accountId, route.model, provider.kind, provider.baseUrl, provider.command, provider.args, provider.env,
       route.mayaAbliteration, route.capabilities, route.capabilitySource, route.contextWindow, route.maxOutputTokens,
       provider.nodeIds, provider.resourceGroupIds, route.nodeIds, route.resourceGroupIds, account.nativeProfile, secret ? hash(secret) : null]));
+  }
+
+  /** A probe response belongs to the credential and model that actually sent it. */
+  begin(route: ModelRoute, actorId: string): string {
+    const key='probe_'+route.id;
+    const nonce=id('probe');
+    this.catalog.store.put('active-model-probe',{id:key,ownerId:actorId,nonce,fingerprint:this.fingerprint(route)});
+    return nonce;
+  }
+  finish(route: ModelRoute, nonce: string, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId:string): void {
+    const store=this.catalog.store;
+    store.transaction(()=>{
+      const active=store.get<{nonce:string;fingerprint:string}>('active-model-probe','probe_'+route.id);
+      const current=store.require<ModelRoute>('model',route.id);
+      if(active?.nonce!==nonce || !current.enabled || current.archived || current.discoveryStatus==='missing' || active.fingerprint!==this.fingerprint(current))
+        throw new AppError(409,'STALE_PROBE','La prova è stata annullata, sostituita o la connessione è cambiata.');
+      this.record(current,checks,actorId);
+      store.remove('active-model-probe','probe_'+route.id);
+    });
+  }
+  release(routeId:string,nonce:string):void {
+    const store=this.catalog.store;
+    if(store.get<{nonce:string}>('active-model-probe','probe_'+routeId)?.nonce===nonce)store.remove('active-model-probe','probe_'+routeId);
+  }
+  clear(routeId:string):void {
+    this.catalog.store.remove('active-model-probe','probe_'+routeId);
+    this.catalog.store.remove('route-health','route-health_'+routeId);
+  }
+  private observed(route:ModelRoute) {
+    const saved=this.catalog.store.get<Observation>('route-health','route-health_'+route.id);
+    if(!saved || saved.fingerprint!==this.fingerprint(route))return {};
+    const time=Date.now();
+    return Object.fromEntries(Object.entries(saved.checks).filter(([,check])=>{
+      const age=time-Date.parse(check.observedAt??'');
+      return age>=0 && age<=MAX_AGE;
+    })) as Observation['checks'];
+  }
+  effectiveCapabilities(route:ModelRoute):string[] {
+    const checks=this.observed(route);
+    const capabilities=new Set(route.capabilities);
+    for(const cap of ['chat','tools'] as const){
+      const check=checks[cap];
+      if(check?.source!=='generation')continue;
+      if(cap==='tools'&&check.state==='failed')capabilities.delete(cap);
+      if(check.state==='verified'&&!route.capabilitiesOverridden)capabilities.add(cap);
+    }
+    return [...capabilities];
   }
 
   record(route: ModelRoute, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId: string): void {
@@ -50,14 +97,9 @@ export class ConnectionHealth {
     if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Il runtime non garantisce sola lettura; planner, reviewer e chat nativa disabilitati', source: 'runtime' };
     if (provider.kind === 'codex') checks.readOnly = { state: 'declared', detail: 'Policy sandbox del runtime; verificare la CLI installata', source: 'runtime' };
     if (!['codex', 'antigravity'].includes(provider.kind)) checks.readOnly = { state: 'declared', detail: 'Strumenti applicati dal coordinator secondo il ruolo', source: 'configuration' };
-    const saved = this.catalog.store.get<Observation>('route-health', 'route-health_' + route.id);
-    let checkedAt: string | undefined;
-    if (saved?.fingerprint === this.fingerprint(route)) {
-      for (const [key, value] of Object.entries(saved.checks)) if (value.observedAt && Date.now() >= Date.parse(value.observedAt) && Date.now() - Date.parse(value.observedAt) <= MAX_AGE) {
-        checks[key as ReadinessCapability] = value;
-        if (!checkedAt || value.observedAt > checkedAt) checkedAt = value.observedAt;
-      }
-    }
+    const evidence=this.observed(route);
+    Object.assign(checks,evidence);
+    const checkedAt=Object.values(evidence).map(c=>c.observedAt).filter((at):at is string=>!!at).sort().at(-1);
     // Unsupported runtime contracts cannot be promoted by a successful text response.
     if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio', source: 'runtime' };
     if (account.status === 'error') checks.identity = { state: 'failed', detail: 'Ripara l’accesso di questo account', source: 'runtime' };

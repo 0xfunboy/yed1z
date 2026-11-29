@@ -134,7 +134,7 @@ export class Orchestrator {
                     const provider = this.store.get<Provider>('provider',model.providerId);
                     return reviewer && compatibleModelProfile(reviewer,model) && model.enabled && !model.archived && model.discoveryStatus !== 'missing' &&
                         provider?.enabled && provider.kind !== 'antigravity' && (provider.kind !== 'codex' || localTarget) &&
-                        (model.capabilities.includes('chat') || (!model.capabilities.length && (!model.capabilitySource || model.capabilitySource === 'unknown')));
+                        ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === 'unknown')));
                 });
                 assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
             }
@@ -778,7 +778,7 @@ export class Orchestrator {
                 if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
                 else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
                 if (run.mode === 'mission' && provider.kind === 'codex') instructions.push('For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.');
-                if (run.mode === 'mission' && readOnly && !chosen.capabilities.includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
+                if (run.mode === 'mission' && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
                     instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
                 }
                 const assembled = compileContext({
@@ -786,7 +786,7 @@ export class Orchestrator {
                     history: conversation.messages.filter(m => m.runId !== run.id), memories: this.knowledge.visibleMemory(user, project.id), retrieved,
                     dependencies: [...run.tasks.filter(t => task.dependencies.includes(t.id)), ...(previousEvidence ? [{ ...task, id: task.id + '_checkpoint', label: 'Evidenze precedenti del task', output: previousEvidence }] : [])],
                     instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
-                    reservedToolTokens: localTarget && run.mode === 'mission' && chosen.capabilities.includes('tools') ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
+                    reservedToolTokens: localTarget && run.mode === 'mission' && (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
                     attachmentText: [...attachmentIds.map(key => {
                         const { artifact, content } = this.knowledge.artifact(user, key);
                         return { id: key, name: artifact.name, content, sha256: artifact.sha256 };
@@ -925,7 +925,7 @@ export class Orchestrator {
             for (let round = 0; round < 10; round++) {
                 signal.throwIfAborted();
                 if (!reservation) reservation = await selectRoute(route.id, false);
-                const tools = route.capabilities.includes('tools') ? workspaceTools : [];
+                const tools = (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? workspaceTools : [];
                 if (round === 0 && workspaceTools.length && !tools.length) {
                     this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
                 }

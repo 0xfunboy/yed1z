@@ -16,8 +16,8 @@ function compatible(route: ModelRoute, provider: Provider, role: WorkerRole, loc
     if (!provider.enabled || !route.enabled || route.archived || route.discoveryStatus === 'missing') return false;
     if (provider.kind === 'codex' || provider.kind === 'antigravity')
         return local && !['','current','default'].includes(route.model.toLowerCase()) && (provider.kind !== 'antigravity' || role === 'coder');
-    return role === 'coder' ? route.capabilities.includes('tools') && route.capabilities.includes('chat') :
-        !route.capabilities.length || route.capabilities.includes('chat');
+    return role === 'coder' ? (route.effectiveCapabilities ?? route.capabilities).includes('tools') && (route.effectiveCapabilities ?? route.capabilities).includes('chat') :
+        !(route.effectiveCapabilities ?? route.capabilities).length || (route.effectiveCapabilities ?? route.capabilities).includes('chat');
 }
 
 export function configureTaskModelPool(catalog: Catalog, user: User, project: Project, value: unknown): Project['taskModelPool'] {
@@ -89,7 +89,7 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
                     const context = candidate.contextWindow;
                     return {
                         availability: observations.get(candidate.id) as 'available' | 'unknown' | 'busy',
-                        capabilities: candidate.capabilities.filter(value => ['chat', 'tools', 'vision', 'embedding'].includes(value)),
+                        capabilities: (candidate.effectiveCapabilities ?? candidate.capabilities).filter(value => ['chat', 'tools', 'vision', 'embedding'].includes(value)),
                         capabilitySource: candidate.capabilitySource ?? 'unknown',
                         ...(context !== undefined && Number.isSafeInteger(context) && context > 0 ? { contextWindow: context } : {}),
                         quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at),

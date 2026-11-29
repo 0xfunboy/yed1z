@@ -169,6 +169,8 @@ export interface AccountRoutingPolicy {
     updatedAt: string;
 }
 export interface ModelRoute {
+    /** Computed at read time from fresh capability probes and the configured declaration. */
+    effectiveCapabilities?: string[];
     accountRouting?: AccountRoutingPolicy;
     /** Persisted identity of an operator-configured Project Maya request profile. */
     mayaAbliteration?: { baseModel: string };

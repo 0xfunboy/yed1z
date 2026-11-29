@@ -4,6 +4,7 @@ import type { Project, Account, Metrics, ModelRoute, NetworkLink, Provider, Quot
 import { routeResources, type Config } from './config.ts';
 import { Store } from './store.ts';
 import { Scheduler } from './scheduler.ts';
+import { ConnectionHealth } from './connection-health.ts';
 import { RouteRouter } from './routing.ts';
 import { InferenceLoadMonitor } from './inference-load.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
@@ -148,10 +149,15 @@ export class Catalog {
         const route=this.models(user).find(m=>m.providerId===providerId && m.enabled && m.capabilities.includes('embedding'));
         return route ? {embedding:route.id} : {};
     }
+    withObservedCapabilities(route: ModelRoute): ModelRoute {
+        const {effectiveCapabilities:_,...declared}=route;
+        const effective=new ConnectionHealth(this).effectiveCapabilities(declared);
+        return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
+    }
     models(user: User): ModelRoute[] {
         const accounts = new Set(this.accounts(user).map(a => a.id));
         return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId))
-            .map(m => m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m);
+            .map(m => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
     }
     resolve(user: User, routeId: string): {
         route: ModelRoute;
@@ -172,7 +178,7 @@ export class Catalog {
         } else if (configured?.models?.some(m => m.mayaAbliteration?.baseModel === route.model)) {
             connection.maya = { baseModel: route.model, ablate: false };
         }
-        return { route, provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
+        return { route:this.withObservedCapabilities(route), provider, account: { ...account, quota }, connection, secret: this.store.secret(account.id) };
     }
     connection(p: Provider, a: Account): AdapterConnection {
         const connection: AdapterConnection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : undefined };
