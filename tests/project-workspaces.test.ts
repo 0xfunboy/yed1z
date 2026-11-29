@@ -97,3 +97,69 @@ test('remote paths are scoped by configured physical machine, including differen
     await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:alias.id}),/directory/i);
     await assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:cuda.id});
 });
+
+test('project creation and rebinding recheck current actor after the serialized workspace queue',async t=>{
+    const f=await fixture(t);
+    const serial=f.app as unknown as {serializeWorkspaceEdit<T>(action:()=>Promise<T>):Promise<T>};
+    const original=serial.serializeWorkspaceEdit.bind(f.app);
+    async function delayed<T>(request:()=>Promise<T>,revoke:()=>void):Promise<T> {
+        const gate=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();
+        const held=original(()=>gate.promise);
+        serial.serializeWorkspaceEdit=action=>{entered.resolve();return original(action);};
+        try {const pending=request();await entered.promise;revoke();gate.resolve();return await pending;}
+        finally {gate.resolve();await held;serial.serializeWorkspaceEdit=original;}
+    }
+    const created=await delayed(()=>f.create(f.owner.token,{}),()=>f.app.store.put('user',{...f.owner.user,role:'viewer'}));
+    assert.equal(created.status,403);assert.equal(f.app.store.all<Project>('project').length,0);
+    assert.deepEqual(await (await import('node:fs/promises')).readdir(f.workspaceRoot),[],'revoked queued creation must not create a directory');
+    const existing=(await f.create(f.admin.token,{workspace:'original'})).data;
+    const moved=await delayed(()=>f.api(f.admin.token,'/api/projects/'+existing.id,'PATCH',{workspace:'moved'}),()=>f.app.store.put('user',{...f.admin.user,role:'viewer'}));
+    assert.equal(moved.status,403);assert.equal(f.app.store.require<Project>('project',existing.id).workspace,'original');
+    await assert.rejects(stat(path.join(f.workspaceRoot,'moved')),{code:'ENOENT'});
+});
+
+test('project preparation rechecks permission after waiting for a workspace writer lease',async t=>{
+    const f=await fixture(t),target=f.app.config.targets.find(target=>target.id==='local')!;
+    const {acquireWorkspace}=await import('../src/execution/leases.ts');
+    const release=await acquireWorkspace(target,'.',new AbortController().signal);
+    const original=f.app.prepareProject.bind(f.app),entered=Promise.withResolvers<void>();
+    f.app.prepareProject=async(project,authorize)=>{entered.resolve();return original(project,authorize);};
+    try {
+        const pending=f.create(f.owner.token,{});await entered.promise;f.app.store.put('user',{...f.owner.user,role:'viewer'});release();
+        assert.equal((await pending).status,403);assert.equal(f.app.store.all<Project>('project').length,0);
+        assert.deepEqual(await (await import('node:fs/promises')).readdir(f.workspaceRoot),[]);
+    }finally {release();f.app.prepareProject=original;}
+});
+
+test('private dynamic targets require a server grant for allocation while project grants still authorize existing files',async t=>{
+    const f=await fixture(t),target=f.app.config.targets.find(t=>t.id==='local')!;
+    // The local fixture transport makes allocation effects observable; the
+    // durable marker and server delegation are the same as provisioned SSH targets.
+    f.app.store.put('workbench-target',{id:target.id,schema:1,target,node:{id:target.nodeId,label:'Private',kind:'server'},runnerDigest:'f'.repeat(64),createdAt:new Date().toISOString()});
+    f.app.store.put('workbench-server',{id:'private-server',label:'Private server',targetId:target.id,ownerId:f.owner.user.id,memberIds:[],developerIds:[],kind:'local',source:'manual',rootPath:f.workspaceRoot,state:'verified',version:1,diagnostics:[]});
+    assert.equal((await f.create(f.stranger.token,{})).status,403,'an operator without the server grant cannot allocate a directory');
+    const own=await f.create(f.owner.token,{memberIds:[f.collaborator.user.id]});assert.equal(own.status,201);
+    await (await import('node:fs/promises')).writeFile(path.join(f.workspaceRoot,own.data.workspace!,'shared.txt'),'authorized project file');
+    const read=await f.api<{content:string}>(f.collaborator.token,`/api/projects/${own.data.id}/file?path=shared.txt`);assert.equal(read.status,200);assert.equal(read.data.content,'authorized project file');
+    assert.equal((await f.create(f.collaborator.token,{})).status,403,'project membership does not delegate the whole server');
+    const personalChat=(await f.create(f.collaborator.token,{targetId:''})).data;
+    assert.equal((await f.api(f.collaborator.token,'/api/projects/'+personalChat.id,'PATCH',{targetId:target.id,workspace:''})).status,403);
+    // Revoking the server grant does not make the already-owned project metadata
+    // inaccessible, but it must prohibit a new allocation or changed binding.
+    const {acquireWorkspace}=await import('../src/execution/leases.ts');
+    const release=await acquireWorkspace(target,'.',new AbortController().signal),entered=Promise.withResolvers<void>(),prepare=f.app.prepareProject.bind(f.app);
+    f.app.prepareProject=async(project,authorize)=>{entered.resolve();return prepare(project,authorize);};
+    try {
+        const queued=f.create(f.owner.token,{});await entered.promise;
+        const server=f.app.store.require<any>('workbench-server','private-server');server.ownerId=f.admin.user.id;f.app.store.put('workbench-server',server);release();
+        assert.equal((await queued).status,403,'server grant revoked during the workspace wait must be checked before effects');
+    }finally {release();f.app.prepareProject=prepare;}
+    assert.equal((await f.api(f.owner.token,'/api/projects/'+own.data.id,'PATCH',{name:'Still my project'})).status,200);
+    assert.equal((await f.create(f.owner.token,{})).status,403);
+    target.kind='ssh';target.sshHost='fixture-private-host';let probes=0;
+    t.mock.method(f.app.sshInspector,'inspect',async()=>{probes++;return{targetId:target.id,checkedAt:new Date().toISOString(),durationMs:1};});
+    assert.equal((await f.api(f.stranger.token,'/api/targets/'+target.id+'/inspect-ssh','POST',{})).status,403);
+    assert.equal(probes,0,'unauthorized inspection must not start SSH');
+    assert.equal((await f.api(f.collaborator.token,'/api/targets/'+target.id+'/inspect-ssh','POST',{})).status,200);
+    assert.equal(probes,1,'project members can inspect their existing execution connection');
+});

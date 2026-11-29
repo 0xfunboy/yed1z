@@ -196,7 +196,11 @@ export class Application {
     }
 
     bootstrap(user: User, compact = false, limit=24, selected=''): Bootstrap {
-        if (user.id === 'guest') return publicBootstrap(VERSION, this.config, this.catalog, this.store);
+        if (user.id === 'guest') {
+            const state=publicBootstrap(VERSION,this.config,this.catalog,this.store);
+            const visible=new Set(state.nodes.filter(node=>this.workbench.canBrowseNode(user,node.id)).map(node=>node.id));
+            return {...state,nodes:state.nodes.filter(node=>visible.has(node.id)),telemetry:state.telemetry.filter(value=>visible.has(value.nodeId)),links:state.links.filter(link=>visible.has(link.from)&&visible.has(link.to))};
+        }
         const projects = this.store.all<Project>('project').filter(p => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === 'admin');
         const ids = new Set(projects.map(p => p.id));
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
@@ -219,10 +223,10 @@ export class Application {
             accounts,
             models,
             connectionHealth: new ConnectionHealth(this.catalog).list(user),
-            nodes: this.config.nodes.map(n => { const { telemetry, ...visible } = n; return visible; }),
-            links: this.catalog.measuredLinks(),
+            nodes: this.config.nodes.filter(n=>this.workbench.canBrowseNode(user,n.id)).map(n => { const { telemetry, ...visible } = n; return visible; }),
+            links: this.catalog.measuredLinks().filter(link=>this.workbench.canBrowseNode(user,link.from)&&this.workbench.canBrowseNode(user,link.to)),
             resourceGroups: this.config.resourceGroups,
-            telemetry: [...this.catalog.telemetry.values()],
+            telemetry: [...this.catalog.telemetry.values()].filter(value=>this.workbench.canBrowseNode(user,value.nodeId)),
             runs: runPage.items,
             history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
             approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => {
@@ -239,7 +243,7 @@ export class Application {
                 return !!run && run.ownerId === a.ownerId && run.projectId === a.projectId && canRunAccess(this.store, user, run, 'view');
             }),
             evidence: evidencePage.items,
-            targets: this.config.targets.map(t => ({
+            targets: this.config.targets.filter(t=>this.workbench.canBrowseTarget(user,t.id)).map(t => ({
                 id: t.id,
                 label: t.id,
                 nodeId: t.nodeId,
@@ -277,7 +281,7 @@ export class Application {
     }
 
     publicDashboard() {
-        const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
+        const state = this.bootstrap(guestUser);
         return {
             version: VERSION,
             clusterId: 'yed1z',
@@ -525,7 +529,9 @@ export class Application {
             const target = this.config.targets.find(item => item.id === key && item.kind === 'ssh');
             assert(target, 404, 'TARGET', 'Target SSH non configurato.');
             assert(Object.keys(await body(req)).length === 0, 400, 'INVALID', 'La verifica accetta solo la destinazione registrata.');
-            json(res, 200, await this.sshInspector.inspect(target, this.shutdown.signal));
+            const readable=()=>{const actor=this.store.require<User>('user',user.id);assert(['admin','operator'].includes(actor.role)&&this.workbench.canBrowseTarget(actor,target.id),403,'SERVER_READ','Accesso al server non autorizzato.');};
+            readable();const observation=await this.sshInspector.inspect(target, this.shutdown.signal);readable();
+            json(res, 200, observation);
             return;
         }
         if (method === 'GET' && segments.length === 4 && segments[1] === 'projects' && segments[3] === 'execution-context') {
@@ -627,15 +633,26 @@ export class Application {
             const b = await body(req);
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
+            const seed=structuredClone(project);
             this.configureProject(user, project, b);
             bindProjectWorkspace(user,project,b);
+            const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===project.targetId));
+            const authorize=()=>{
+                const actor=this.store.require<User>('user',user.id);
+                assert(actor.role!=='viewer',403,'FORBIDDEN','Il ruolo di scrittura è stato ritirato.');
+                const candidate=structuredClone(seed);this.configureProject(actor,candidate,b);bindProjectWorkspace(actor,candidate,b);
+                if(project.targetId)this.workbench.assertCanUseTarget(actor,project.targetId);
+                assert(targetDefinition===JSON.stringify(this.config.targets.find(t=>t.id===project.targetId)),409,'TARGET_CHANGED','Il server è cambiato durante l’attesa.');
+                assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length<100,413,'LIMIT','Limite progetti raggiunto.');
+            };
             await this.serializeWorkspaceEdit(async () => {
+                authorize();
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
                 if (project.targetId) {
                     await assertDisjointWorkspace(this.store,this.config,project);
-                    await this.prepareProject(project);
+                    await this.prepareProject(project,authorize);
                 }
-                this.store.put('project', project);
+                authorize();this.store.put('project', project);
             });
             notifyProjectMembers(this.store,user,project,[]);
             json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog,user,project) : project);
@@ -651,17 +668,30 @@ export class Application {
             const original = structuredClone(p);
             this.configureProject(user, p, b);
             const changedBinding = bindProjectWorkspace(user,p,b,original);
+            const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===p.targetId));
+            const authorize=()=>{
+                const actor=this.store.require<User>('user',user.id),current=this.store.projectFor(actor,key);
+                assert(actor.role!=='viewer' && (current.ownerId===actor.id || actor.role==='admin'),403,'FORBIDDEN','La modifica del progetto non è più autorizzata.');
+                assert(JSON.stringify(current)===JSON.stringify(original),409,'PROJECT_CHANGED','Il progetto è cambiato durante l’attesa.');
+                assert(!this.store.all<Run>('run').some(r=>r.projectId===key&&!closed.has(r.status)),409,'ACTIVE_RUN','Concludi i task aperti prima di cambiare configurazione.');
+                const candidate=structuredClone(original);this.configureProject(actor,candidate,b);bindProjectWorkspace(actor,candidate,b,original);
+                if(changedBinding && p.targetId)this.workbench.assertCanUseTarget(actor,p.targetId);
+                assert(targetDefinition===JSON.stringify(this.config.targets.find(t=>t.id===p.targetId)),409,'TARGET_CHANGED','Il server è cambiato durante l’attesa.');
+                if(changedBinding)assertWorkspaceRebindable(this.store,key);
+            };
             const persist = () => {
+                authorize();
                 assert(JSON.stringify(this.store.projectFor(user,key)) === JSON.stringify(original),409,'PROJECT_CHANGED','Il progetto è cambiato. Riaprilo per applicare le modifiche alla versione corrente.');
                 assert(!this.store.all<Run>('run').some(r=>r.projectId===key && !closed.has(r.status)),409,'ACTIVE_RUN','Concludi i task aperti prima di cambiare configurazione.');
                 if (changedBinding) assertWorkspaceRebindable(this.store,key);
                 p.updatedAt = now(); this.store.put('project',p);
             };
             if (changedBinding) await this.serializeWorkspaceEdit(async () => {
+                authorize();
                 assertWorkspaceRebindable(this.store,key);
                 if (p.targetId) {
                     await assertDisjointWorkspace(this.store,this.config,p);
-                    await this.prepareProject(p);
+                    await this.prepareProject(p,authorize);
                 }
                 persist();
             });
@@ -1054,7 +1084,7 @@ export class Application {
         }
 
         if (pathname === '/api/telemetry/refresh' && method === 'POST') {
-            json(res, 200, { telemetry: await this.catalog.refresh(this.shutdown.signal) });
+            json(res, 200, { telemetry: (await this.catalog.refresh(this.shutdown.signal)).filter(value=>this.workbench.canBrowseNode(user,value.nodeId)) });
             return;
         }
 
@@ -1138,14 +1168,15 @@ export class Application {
         }
     }
 
-    async prepareProject(project: Project): Promise<void> {
+    async prepareProject(project: Project, authorize?:()=>void): Promise<void> {
         if (!project.targetId) return;
         const target = this.config.targets.find(t => t.id === project.targetId);
         assert(target, 400, 'TARGET', 'Target sconosciuto.');
         const signal = AbortSignal.timeout(30_000);
         const release = await acquireWorkspace(target, project.workspace, signal);
         try {
-            const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, assertWritable: () => this.orchestrator.assertWorkspaceWritable(project), signal, approve: async () => true });
+            authorize?.();
+            const result = await execute({ target, workspace: project.workspace, operation: { kind: 'prepare' }, assertWritable: async () => {authorize?.();await this.orchestrator.assertWorkspaceWritable(project);authorize?.();}, signal, approve: async () => {authorize?.();return true;} });
             assert(result.ok, 409, 'WORKSPACE', 'Impossibile preparare il workspace: ' + result.output);
         } finally {
             release();
@@ -1201,6 +1232,8 @@ export class Application {
             '/assets/guide-team-profile-rc6.png': ['guide-team-profile-rc6.png', 'image/png'],
             '/assets/guide-mission-access-rc6.png': ['guide-mission-access-rc6.png', 'image/png'],
             '/assets/guide-task-discussion-rc6.png': ['guide-task-discussion-rc6.png', 'image/png'],
+            '/assets/guide-workbench-rc6.png': ['guide-workbench-rc6.png', 'image/png'],
+            '/assets/guide-server-folders-rc6.png': ['guide-server-folders-rc6.png', 'image/png'],
             '/assets/guide-picker.webp': ['guide-picker.webp', 'image/webp'],
             '/assets/guide-models.webp': ['guide-models.webp', 'image/webp'],
             '/assets/guide-connections.webp': ['guide-connections.webp', 'image/webp'],
@@ -1246,11 +1279,11 @@ export class Application {
         for (const user of this.store.all<User>('user')) {
             const allowed = new Set(this.catalog.accounts(user).map(a => a.providerId));
             this.store.events.emit('event', { id: 0, ownerId: user.id, type: 'telemetry', data: {
-                telemetry, resourceUsage: this.scheduler.snapshot(), routeAvailability: router.availability(user),
+                telemetry:telemetry.filter(value=>this.workbench.canBrowseNode(user,value.nodeId)), resourceUsage: this.scheduler.snapshot(), routeAvailability: router.availability(user),
                 providerLoads: this.catalog.loadMonitor.snapshot(this.config.providers).filter(p => allowed.has(p.providerId))
             }, createdAt: now() });
         }
-        if (this.config.publicDashboard !== false) this.store.events.emit('event', { id: 0, ownerId: 'guest', type: 'telemetry', data: { telemetry: publicTelemetry(telemetry), resourceUsage: this.scheduler.snapshot() }, createdAt: now() });
+        if (this.config.publicDashboard !== false) this.store.events.emit('event', { id: 0, ownerId: 'guest', type: 'telemetry', data: { telemetry: publicTelemetry(telemetry.filter(value=>this.workbench.canBrowseNode(guestUser,value.nodeId))), resourceUsage: this.scheduler.snapshot() }, createdAt: now() });
     }
 
     broadcastRouting(): void {
