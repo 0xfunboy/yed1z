@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cp, mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
@@ -20,6 +21,20 @@ try {
   await mkdir(workspace);
   await mkdir(payload);
   await cp(path.join(repository, 'dist'), path.join(payload, 'dist'), { recursive: true });
+  const tsWorker=new Worker(path.join(payload,'dist/typescript-worker.cjs'),{workerData:{
+    query:{file:'fixture.ts',mode:'diagnostics'},
+    sources:[{path:'fixture.ts',text:'const a: number = "wrong";',sha256:createHash('sha256').update('const a: number = "wrong";').digest('hex')}],
+    standardLibrary:await readFile(path.join(payload,'dist/typescript-libs/lib.es5.d.ts'),'utf8')
+  },env:{}});
+  try {
+    const reply=await new Promise<{ok:boolean;data:{matches:Array<{code:number}>}}>((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(new Error('Bundled TypeScript worker timed out')),6000);
+      tsWorker.once('message',value=>{clearTimeout(timeout);resolve(value);});
+      tsWorker.once('error',error=>{clearTimeout(timeout);reject(error);});
+    });
+    assert.ok(reply.ok && reply.data.matches.some(d=>d.code===2322),'Standalone TS workspace diagnostics');
+  } finally {await tsWorker.terminate();}
+
   await symlink(payload, release, 'dir');
   const cli = path.join(release, 'dist/cli.mjs');
   const init = spawnSync(process.execPath, [cli, 'init', '--name', 'Release smoke', '--state', state, '--workspace', workspace], { encoding: 'utf8' });
@@ -52,6 +67,11 @@ try {
       if (match) { clearTimeout(timer); resolve(match[0]); }
     });
   });
+  const manifest=JSON.parse(await readFile(path.join(payload,'dist/build.json'),'utf8'));
+  const health=await fetch(url+'/health');
+  assert.match(manifest.artifactDigest,/^[a-f0-9]{64}$/);
+  assert.equal(health.headers.get('x-yed1z-artifact'),manifest.artifactDigest);
+  assert.equal((await health.json()).artifactDigest,manifest.artifactDigest);
   const dashboard = await fetch(url);
   assert.equal(dashboard.status, 200);
   const dashboardHtml = await dashboard.text();

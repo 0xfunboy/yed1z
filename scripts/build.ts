@@ -1,9 +1,11 @@
+import { runtimeIdentity } from '../src/runtime-identity.ts';
 import { build } from 'esbuild';
 import copilotGroups from '../examples/vscode-local-models.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { buildRoot, sourceRoot as root } from './build-root.ts';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 await mkdir(path.join(buildRoot,'dist/web'),{recursive:true});await mkdir(path.join(buildRoot,'vscode/dist'),{recursive:true});
 await cp(path.join(root,'static'),path.join(buildRoot,'dist/classic'),{recursive:true});
@@ -22,12 +24,17 @@ await Promise.all([
   build({entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(buildRoot,'dist/classic/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
   build({entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(buildRoot,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(buildRoot,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
+  build({entryPoints:[path.join(root,'src/execution/typescript-worker.ts')],outfile:path.join(buildRoot,'dist/typescript-worker.cjs'),bundle:true,minify:true,platform:'node',format:'cjs',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(buildRoot,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'src/cli.ts')],outfile:path.join(buildRoot,'dist/cli.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'src/execution/runner-entry.ts')],outfile:path.join(buildRoot,'dist/runner.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
   build({entryPoints:[path.join(root,'web/app.ts')],define:{__YED1Z_MANUAL_API__:JSON.stringify(Object.fromEntries(manualApi))},outfile:path.join(buildRoot,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
   build({entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(buildRoot,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
 ]);
+await mkdir(path.join(buildRoot,'dist/typescript-libs'),{recursive:true});
+const typescriptPackage=path.join(path.dirname(fileURLToPath(import.meta.resolve('typescript'))),'..');
+for(const file of ['lib/lib.es5.d.ts','LICENSE.txt','ThirdPartyNoticeText.txt'])
+  await cp(path.join(typescriptPackage,file),path.join(buildRoot,'dist/typescript-libs',path.basename(file)));
 for(const file of ['index.html','style.css','favicon.svg','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
 const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
 await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n'));
@@ -60,5 +67,5 @@ if (path.resolve(root) !== buildRoot) {
 }
 await cp(path.join(root,'LICENSE.md'),path.join(buildRoot,'vscode/LICENSE.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
-await writeFile(path.join(buildRoot,'dist/build.json'),JSON.stringify({version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs']},null,2)+'\n');
+await writeFile(path.join(buildRoot,'dist/build.json'),JSON.stringify({...runtimeIdentity(path.join(buildRoot,'dist')),version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs','typescript-worker.cjs']},null,2)+'\n');
 process.stdout.write('Build server, CLI, runner SSH, web e VS Code completata.\n');
