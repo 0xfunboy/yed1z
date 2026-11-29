@@ -99,11 +99,15 @@ test('SSH import reads only the chosen config and rejects private keys before re
   h.vscode.workspace.fs.readFile=async()=>Buffer.from('Host node-a\n HostName 192.0.2.20\n IdentityFile ~/.ssh/private-key\n');
   const value=await h.send({type:'importSshConfig',id:'ssh-config',path:'/etc/passwd'});
   assert.equal(value.ok,true);assert.match(String(value.data),/^Host node-a/);assert.equal(choices,1);
+  assert.doesNotMatch(String(value.data),/~\/.ssh\/private-key/);
+  h.vscode.workspace.fs.readFile=async()=>Buffer.from('Host node-b\n HostName example.invalid\n ProxyCommand sshpass -p fixture-secret ssh host\n SetEnv TOKEN=fixture-secret\n');
+  const sanitized=await h.send({type:'importSshConfig',id:'ssh-command'});
+  assert.equal(sanitized.ok,true);assert.match(String(sanitized.data),/OMITTED_BY_YED1Z/);assert.doesNotMatch(JSON.stringify(h.posts),/fixture-secret|sshpass/);
   h.vscode.workspace.fs.readFile=async()=>Buffer.from('-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----');
   assert.equal((await h.send({type:'importSshConfig',id:'private-key'})).ok,false);
   assert.doesNotMatch(JSON.stringify(h.posts),/BEGIN OPENSSH|secret/);
   h.vscode.workspace.isTrusted=false;
-  assert.equal((await h.send({type:'importSshConfig',id:'untrusted-config'})).ok,false);assert.equal(choices,2);
+  assert.equal((await h.send({type:'importSshConfig',id:'untrusted-config'})).ok,false);assert.equal(choices,3);
 });
 test('host proxy authenticates in SecretStorage and returns API shape without the token',async t=>{
   const h=await host(t);let auth='';const endpoint=await server(t,(req,res)=>{auth=req.headers.authorization??'';res.setHeader('Content-Type','application/json');res.end('{"projects":[]}');});h.connect(endpoint);

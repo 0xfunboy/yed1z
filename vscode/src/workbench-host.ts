@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { WorkspaceEditorProposal } from '../../src/workbench-types.ts';
+import { previewSshImport } from '../../src/workbench-server-import.ts';
 
 /** Observes the extension host, never a path or identity supplied by the webview. */
 export async function editorFolder(): Promise<WorkspaceEditorProposal | undefined> {
@@ -30,5 +31,20 @@ export async function importSshConfig(): Promise<string | undefined> {
   if (bytes.length > 128000) throw new Error('Il file SSH config supera 128 KB.');
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (text.includes('\0') || /-----BEGIN .*PRIVATE KEY-----/.test(text)) throw new Error('Seleziona il file config SSH, non una chiave privata.');
-  return text;
+  // An SSH config can embed a password in ProxyCommand or SetEnv. Only parsed
+  // connection metadata crosses into the webview, including safe diagnostics.
+  const preview = previewSshImport(text), lines: string[] = [];
+  for (const warning of preview.diagnostics) lines.push('# ' + warning);
+  if (preview.diagnostics.some(message => message.startsWith('Include '))) lines.push('Include OMITTED_BY_YED1Z');
+  for (const alias of preview.aliases) {
+    lines.push('Host ' + alias.alias);
+    if (alias.hostname) lines.push('  HostName ' + alias.hostname);
+    if (alias.username) lines.push('  User ' + alias.username);
+    if (alias.port) lines.push('  Port ' + alias.port);
+    if (alias.identityConfigured) lines.push('  IdentityFile CONFIGURED_ON_ORIGINAL_HOST');
+    if (alias.proxyJump) lines.push('  ProxyJump ' + alias.proxyJump);
+    for (const warning of alias.diagnostics) lines.push('  # ' + warning);
+    if (!alias.supported) lines.push('  ProxyCommand OMITTED_BY_YED1Z');
+  }
+  return lines.join('\n') + '\n';
 }
