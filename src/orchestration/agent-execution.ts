@@ -329,8 +329,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let completeUsage = true;
         let reselections = 0;
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
+        const assertRoundAuthorized = (round: number) => {
+            const currentMaximum = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? maximumRounds;
+            assert(round < Math.min(maximumRounds, currentMaximum), 409, 'TEAM_TOOL_ROUNDS_REVOKED',
+                'Il profilo ha ridotto i giri strumenti consentiti. Nessuna nuova chiamata o effetto del giro revocato è autorizzato; le prove precedenti sono conservate.');
+        };
         for (let round = 0; round < maximumRounds; round++) {
             signal.throwIfAborted();
+            assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
             const tools = (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
             if (round === 0 && workspaceTools.length && !tools.length) {
@@ -346,15 +352,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const activationStarted = Date.now();
                 await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
                 this.assertCurrentInputs(user, conversation, task.context!, run);
+                assertRoundAuthorized(round);
                 loadMs += Date.now() - activationStarted;
                 checkAssignment(route.id);
                 this.reserveCall(run, task);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                 startedHttp = true;
-                result = await reservation.invoke(packed.inputTokens+maximum,()=>this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
                     secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                     onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
-                    onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }));
+                    onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }); });
                 if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
             }
             catch (error) {
@@ -425,6 +432,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             task.actions = task.actions ?? [];
             for (const call of result.toolCalls) {
                 signal.throwIfAborted();
+                // A role may shrink while the already-dispatched response is in flight.
+                // Preserve that response, but do not execute effects outside its new limit.
+                assertRoundAuthorized(round);
                 this.assertCurrentInputs(user, conversation, task.context!, run);
                 assert(scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
                 if (TEAM_TOOLS.includes(call.name)) {
@@ -457,8 +467,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     resultTool = completed
                         ? { ok: true, output: 'This operation was already performed in a previous attempt. Inspect the workspace before taking further action.', evidence: [] }
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
-                            assertReadable:()=>{ this.assertCurrentInputs(user,conversation,task.context!,run); },
-                            assertWritable: async () => { this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); await this.assertWorkspaceWritable(project); },
+                            assertReadable:()=>{ assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run); },
+                            assertWritable: async () => { assertRoundAuthorized(round); this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); await this.assertWorkspaceWritable(project); },
                             approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly);
                 }
                 catch (error) {

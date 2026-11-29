@@ -362,3 +362,108 @@ test('a successful isolated sibling survives another writer pause and is integra
     assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'beta.txt'),'utf8'),'beta.txt\n');
     assert.equal(run.tasks.find(task=>task.label==='Writer B')?.attempts?.length,1,'Completed sibling must not be replayed');
 });
+
+test('a live tool-round reduction applies before the next dispatch and before returned effects',async t=>{
+    for (const scenario of [
+        {name:'next dispatch',changeAt:1,limit:1,expectedCalls:1,expected:'interrupted'},
+        {name:'response already in flight',changeAt:2,limit:1,expectedCalls:2,expected:'interrupted'},
+        {name:'remaining round still permitted',changeAt:1,limit:2,expectedCalls:2,expected:'succeeded'}
+    ]) await t.test(scenario.name,async t=>{
+        let workerCalls=0;
+        const f=await fixture(t,async request=>{
+            if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'a',title:'Writer',role:'developer',instruction:'Make the bounded fixture change',dependsOn:[]}]}));
+            if(roleOf(request)==='reviewer')return review();
+            workerCalls++;
+            if(workerCalls===scenario.changeAt)f.configure([{...f.role('developer','write'),maxToolRounds:scenario.limit}]);
+            if(workerCalls===1)return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:'first.txt',content:'first'})}]);
+            if(scenario.expected==='succeeded')return reply('The permitted change is complete.');
+            return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:'second.txt',content:'must not be written'})}]);
+        });
+        f.configure([f.role('developer','write')]);
+        const run=await f.done(f.start());
+        assert.equal(run.status,scenario.expected,run.error);
+        assert.equal(workerCalls,scenario.expectedCalls);
+        assert.equal(await readFile(path.join(f.workspace,'first.txt'),'utf8'),'first');
+        await assert.rejects(readFile(path.join(f.workspace,'second.txt')),{code:'ENOENT'});
+        if(scenario.expected==='interrupted')assert.match(run.error??'',/giri strumenti/u);
+        assert.equal(run.operations?.filter(op=>op.kind==='write'&&op.state==='succeeded').length,1);
+    });
+});
+
+test('resuming completed isolated writers integrates them before review without replaying either writer',async t=>{
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
+            {id:'a',title:'Writer A',role:'developer',instruction:'WRITE_ALPHA',dependsOn:[]},
+            {id:'b',title:'Writer B',role:'developer',instruction:'WRITE_BETA',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer') {
+            const run=[...f.app.orchestrator.active.values()][0].run;
+            assert.equal(run.integration?.filter(receipt=>receipt.state==='integrated').length,2);
+            return review();
+        }
+        if(request.messages.some(message=>message.role==='tool'))return reply('File implemented.');
+        const file=request.messages.some(message=>message.content.includes('WRITE_ALPHA'))?'alpha.txt':'beta.txt';
+        return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:file,content:file+'\n'})}]);
+    },{git:true,verification:'const f=require("node:fs");for(const n of ["alpha.txt","beta.txt"])if(f.readFileSync(n,"utf8")!==n+"\\n")process.exit(7)'});
+    f.configure([f.role('developer','write')],{maxWriterParallel:2,maxParallel:2});
+    let paused=false;
+    f.app.store.events.on('event',event=>{
+        if(paused||event.type!=='task.updated'||!event.runId)return;
+        const run=f.app.store.require<Run>('run',event.runId),writers=run.tasks.filter(task=>task.roleId==='developer');
+        if(writers.length===2&&writers.every(task=>task.status==='succeeded')) {
+            paused=true;f.app.orchestrator.control(f.owner,run.id,'pause');
+        }
+    });
+    const started=f.start('Implement two independent files and verify their combined contents.',{maxParallel:2});
+    const stopped=await f.done(started);
+    assert(paused);assert.equal(stopped.status,'paused');assert.equal(stopped.integration?.length??0,0);
+    assert(stopped.tasks.filter(task=>task.roleId==='developer').every(task=>task.status==='succeeded'));
+    f.app.orchestrator.control(f.owner,stopped.id,'resume');
+    const run=await f.done(started);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.integration?.filter(receipt=>receipt.state==='integrated').length,2);
+    assert(run.verificationPassed);
+    for(const writer of run.tasks.filter(task=>task.roleId==='developer'))assert.equal(writer.attempts?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'alpha.txt'),'utf8'),'alpha.txt\n');
+    assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'beta.txt'),'utf8'),'beta.txt\n');
+});
+
+test('a dependent reader waits for integration while an isolated writer sibling is paused',async t=>{
+    let alphaFirst=true,readerCalls=0;
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
+            {id:'a',title:'Writer A',role:'developer',instruction:'WRITE_ALPHA',dependsOn:[]},
+            {id:'b',title:'Writer B',role:'developer',instruction:'WRITE_BETA',dependsOn:[]},
+            {id:'r',title:'Inspect B',role:'analyst',instruction:'Inspect the integrated beta file',dependsOn:['b']}]}));
+        if(roleOf(request)==='reviewer')return review();
+        if(roleOf(request)==='researcher') {
+            readerCalls++;
+            const run=[...f.app.orchestrator.active.values()][0].run;
+            assert.equal(await readFile(path.join(f.workspace,run.worktree!.workspace,'beta.txt'),'utf8'),'beta.txt\n');
+            return reply('Read the integrated beta candidate.');
+        }
+        if(request.messages.some(message=>message.role==='tool'))return reply('Done');
+        const alpha=request.messages.some(message=>message.content.includes('WRITE_ALPHA'));
+        if(alpha&&alphaFirst) {
+            alphaFirst=false;
+            return new Promise<InferenceResult>((_resolve,reject)=>{
+                request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true});
+                if(request.signal.aborted)reject(request.signal.reason);
+            });
+        }
+        const file=alpha?'alpha.txt':'beta.txt';
+        return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:file,content:file+'\n'})}]);
+    },{git:true});
+    f.configure([f.role('developer','write'),f.role('analyst')],{maxWriterParallel:2,maxParallel:2});
+    const started=f.start('Implement and inspect the candidate.',{maxParallel:2});
+    const state=()=>f.app.store.require<Run>('run',started.id);
+    const wait=async(predicate:()=>boolean)=>{const until=Date.now()+5000;while(!predicate()){assert(Date.now()<until,'Timed out waiting for candidate integration');await new Promise(resolve=>setTimeout(resolve,5));}};
+    await wait(()=>state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
+    const a=state().tasks.find(task=>task.label==='Writer A')!;
+    f.app.orchestrator.controlTask(f.owner,a.id,'pause');
+    await wait(()=>state().phase==='Attesa di un agente in pausa');
+    assert.equal(readerCalls,0,'A successful child checkout is not yet the common candidate');
+    f.app.orchestrator.controlTask(f.owner,a.id,'resume');
+    const run=await f.done(started);
+    assert.equal(run.status,'succeeded',run.error);assert.equal(readerCalls,1);
+    assert.equal(run.tasks.find(task=>task.label==='Writer B')?.attempts?.length,1);
+});

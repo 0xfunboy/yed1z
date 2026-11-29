@@ -33,6 +33,17 @@ export async function executeWorkerBatch(this: Orchestrator, user: User, project
     // No combination is published after an uncertain sibling. Its exclusive
     // resource stays quarantined by the existing operation journal.
     if (results.some(result => result.status === 'rejected')) return results;
+    await integrateCompletedWriters.call(this, user, project, run, signal);
+    return results;
+}
+
+/** A completed worker may have been persisted just before pause/restart, before
+ * its batch could integrate. Drain those candidates without invoking it again.
+ * Prepared siblings still paused/running must finish before the batch is joined. */
+export async function integrateCompletedWriters(this: Orchestrator, user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
+    if (!run.worktree || this.target(project).kind !== 'local') return;
+    const current = run.tasks.filter(task => run.checkpoint?.taskIds?.includes(task.id));
+    if (current.some(task => task.worktree && !task.worktree.integratedCommit && task.status !== 'succeeded')) return;
     const pending = run.tasks.filter(task => run.checkpoint?.taskIds?.includes(task.id) && task.role === 'coder' && task.status === 'succeeded' && task.worktree && !task.worktree.integratedCommit);
     for (const task of pending) {
         signal.throwIfAborted();
@@ -71,6 +82,5 @@ export async function executeWorkerBatch(this: Orchestrator, user: User, project
             throw error instanceof AppError ? error : new AppError(409, 'EXECUTION_UNCERTAIN', safeError(error));
         }
     }
-    await this.captureCandidate(user, project, run, signal);
-    return results;
+    if (pending.length) await this.captureCandidate(user, project, run, signal);
 }

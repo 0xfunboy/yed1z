@@ -1,4 +1,4 @@
-import { executeWorkerBatch } from './orchestration/task-dispatch.ts';
+import { executeWorkerBatch, integrateCompletedWriters } from './orchestration/task-dispatch.ts';
 import { validateAndRepairPlan } from './orchestration/plan-repair.ts';
 import { admitTaskCalls, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
@@ -451,9 +451,13 @@ export class Orchestrator {
             run.status = 'executing';
             run.phase = 'Squadra al lavoro';
             this.save(run);
+            await integrateCompletedWriters.call(this, user, project, run, signal);
             while (tasks.some(t => t.status === 'queued' || t.control === 'paused')) {
                 signal.throwIfAborted();
-                const ready = tasks.filter(t => t.status === 'queued' && t.dependencies.every(d => run.tasks.find(x => x.id === d)?.status === 'succeeded'));
+                const ready = tasks.filter(t => t.status === 'queued' && t.dependencies.every(d => {
+                    const predecessor = run.tasks.find(x => x.id === d);
+                    return predecessor?.status === 'succeeded' && (!predecessor.worktree || !!predecessor.worktree.integratedCommit);
+                }));
                 if (tasks.some(t => t.status === 'cancelled'))
                     throw new AppError(409, 'TASK_CANCELLED', 'Un agente è stato annullato. Missione in pausa; puoi indirizzare di nuovo l’orchestratore.');
                 if (!ready.length) {
@@ -499,6 +503,8 @@ export class Orchestrator {
                     continue;
                 throw new AppError(409, 'TASK_FAILED', feedback);
             }
+            await integrateCompletedWriters.call(this, user, project, run, signal);
+            assert(tasks.every(task => !task.worktree || !!task.worktree.integratedCommit), 409, 'TASK_INTEGRATION_PENDING', 'Un writer concluso non è ancora integrato nel candidato comune. Riprendi o riconcilia la missione prima della revisione.');
             run.status = 'reviewing';
             run.phase = 'Revisione indipendente';
             if (run.worktree) await this.captureCandidate(user, project, run, signal);
