@@ -11,6 +11,7 @@ export class ApiError extends Error {
 
 export interface ClientApi {
   readonly native: boolean;
+  readonly windowedHistory?: boolean;
   getLanguage?(): Language | undefined;
   saveLanguage?(language: Language): void;
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
@@ -48,7 +49,7 @@ export function createApi(win: Window = window): ClientApi {
 export function createBrowserApi(win: Window): ClientApi {
   const t = translator(win.document);
   return {
-    native: false,
+    native: false, windowedHistory: true,
     async request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
       const response = await win.fetch(path, { method, credentials: 'same-origin', redirect: 'error',
@@ -140,7 +141,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     });
   }
   return {
-    native: true,
+    native: true, windowedHistory: true,
     getLanguage() {
       const language = host.getState?.()?.language;
       return language === 'it' || language === 'en' ? language : undefined;

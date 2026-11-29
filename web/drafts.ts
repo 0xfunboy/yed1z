@@ -1,15 +1,16 @@
 import type { ConversationDraft } from '../src/session-types.ts';
 import type { ClientApi } from './api.ts';
 
-export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId'>;
-const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId });
-const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing'>;
+const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...(draft.routing && {routing:structuredClone(draft.routing)}) });
+const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
 
 /** Per-conversation optimistic concurrency. Never replace another client's unsent text silently. */
 export class DraftSync {
   readonly api: ClientApi;
   readonly changed: (key: string, draft: DraftContent) => void;
   readonly conflict: (key: string, remote: ConversationDraft) => void;
+  private readonly personalPicker: boolean;
   private values = new Map<string, DraftContent>();
   private revisions = new Map<string, number>();
   private dirty = new Set<string>();
@@ -22,8 +23,8 @@ export class DraftSync {
     this.forgotten.add(key); this.values.delete(key); this.revisions.delete(key);
     this.dirty.delete(key); this.conflicts.delete(key);
   }
-  constructor(api: ClientApi, changed: (key: string, draft: DraftContent) => void, conflict: (key: string, remote: ConversationDraft) => void) {
-    this.api = api; this.changed = changed; this.conflict = conflict;
+  constructor(api: ClientApi, changed: (key: string, draft: DraftContent) => void, conflict: (key: string, remote: ConversationDraft) => void, personalPicker = false) {
+    this.personalPicker=personalPicker; this.api = api; this.changed = changed; this.conflict = conflict;
   }
   private path(key: string): string { const [project, conversation] = key.split('/'); return `/api/projects/${encodeURIComponent(project!)}/drafts/${encodeURIComponent(conversation!)}`; }
   async load(key: string): Promise<void> {
@@ -34,7 +35,7 @@ export class DraftSync {
       this.revisions.set(key, remote.revision);
       const local = this.values.get(key);
       if (this.dirty.has(key) && local && !same(local, remote)) {
-        if (remote.text || remote.attachmentIds.length) { this.conflicts.add(key); this.conflict(key, remote); }
+        if (remote.text || remote.attachmentIds.length || remote.routing) { this.conflicts.add(key); this.conflict(key, remote); }
         return;
       }
       this.values.set(key, content(remote)); this.changed(key, remote);
@@ -58,7 +59,7 @@ export class DraftSync {
     if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key)) return;
     const sent = this.values.get(key); if (!sent) return;
     try {
-      const remote = await this.api.request<ConversationDraft>('PUT', this.path(key), { ...sent, expectedRevision: this.revisions.get(key) });
+      const remote = await this.api.request<ConversationDraft>('PUT', this.path(key), { ...sent, ...(this.personalPicker ? {routing:sent.routing ?? null} : {}), expectedRevision: this.revisions.get(key) });
       if (this.unavailable(key) || !remote || !Number.isInteger(remote.revision)) return;
       this.revisions.set(key, remote.revision);
       if (same(this.values.get(key)!, sent)) this.dirty.delete(key);
@@ -84,7 +85,7 @@ export class DraftSync {
     if (this.unavailable(key) || this.conflicts.has(key)) return;
     const current = this.values.get(key);
     if (!current || !same(current, sent)) return;
-    const empty = { text: '', attachmentIds: [], routeId: current.routeId };
+    const empty = { ...current, text: '', attachmentIds: [] };
     this.values.set(key, empty); this.dirty.add(key); this.changed(key, empty);
     await this.save(key);
   }

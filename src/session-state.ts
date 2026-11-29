@@ -1,5 +1,7 @@
 import type { Artifact, Conversation, Run, User } from './contracts.ts';
-import type { ConversationDraft, WorkspacePosition } from './session-types.ts';
+import { routingInput } from './request-policy.ts';
+import type { Catalog } from './catalog.ts';
+import type { ConversationDraft, PickerPreference, WorkspacePosition } from './session-types.ts';
 import { MAX_MESSAGE_CHARS } from './message-limits.ts';
 import { Store } from './store.ts';
 import { assert, hash, now, object, str, textList } from './util.ts';
@@ -7,7 +9,8 @@ import { assert, hash, now, object, str, textList } from './util.ts';
 /** Private, durable UI state. Draft CAS protects colleagues using one identity in different clients. */
 export class SessionState {
   readonly store: Store;
-  constructor(store: Store) { this.store = store; }
+  private readonly catalog?: Catalog;
+  constructor(store: Store, catalog?: Catalog) { this.store = store; this.catalog = catalog; }
 
   position(user: User): WorkspacePosition | undefined {
     const value = this.store.get<WorkspacePosition>('ui-position', 'position_' + user.id);
@@ -60,7 +63,7 @@ export class SessionState {
 
   saveDraft(user: User, projectId: string, conversationId: string, raw: unknown): ConversationDraft {
     const key = this.draftId(user, projectId, conversationId), b = object(raw);
-    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
+    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, 'DRAFT_REVISION', 'Revisione della bozza richiesta.');
     const text = str(b.text, 'Bozza', MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, 'Modello', 200) : '';
@@ -71,7 +74,15 @@ export class SessionState {
     return this.store.transaction(() => {
       const current = this.store.get<ConversationDraft>('ui-draft', key);
       assert((current?.revision ?? 0) === b.expectedRevision, 409, 'DRAFT_CONFLICT', 'La bozza è stata modificata in un’altra finestra. La tua copia resta disponibile: confronta le due versioni.');
-      const saved = { id: key, ownerId: user.id, projectId, conversationId, text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
+      let routing = current?.routing;
+      if (b.routing === null) routing = undefined;
+      else if (b.routing !== undefined) {
+        assert(this.catalog,400,'ROUTING','Catalogo non disponibile.');
+        const policy = routingInput(user,this.catalog,b.routing);
+        assert(policy.strategy && Array.isArray(policy.fallbackRouteIds),400,'ROUTING','La preferenza personale richiede strategia e alternative.');
+        routing = policy as PickerPreference;
+      }
+      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...(routing ? {routing} : {}), text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
       this.store.put('ui-draft', saved);
       return saved;
     });

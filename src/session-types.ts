@@ -1,3 +1,6 @@
+import type { RoutingPreferences, RoutingPreferencesInput } from './contracts.ts';
+export type PickerPreference = RoutingPreferencesInput & Pick<RoutingPreferences, 'strategy' | 'fallbackRouteIds'>;
+
 /** Navigation is shared on explicit reopen; an active client is never redirected by another client. */
 export interface WorkspacePosition {
   projectId: string;
@@ -13,6 +16,7 @@ export interface ConversationDraft {
   text: string;
   attachmentIds: string[];
   routeId: string;
+  routing?: PickerPreference;
   revision: number;
   updatedAt?: string;
 }
