@@ -94,7 +94,7 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
   return { app, config, owner, route, account, workspace, url, request };
 }
 
-test('a vision prompt-boundary engine failure replays the turn once from text instead of failing it', async t => {
+test('an explicitly permitted vision fallback retries once and reports omitted images', async t => {
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const calls: Array<{ images: number }> = [];
   const f = await fixture(t, { capabilities: ['chat', 'tools', 'vision'], completion: async request => {
@@ -103,14 +103,16 @@ test('a vision prompt-boundary engine failure replays the turn once from text in
     if (images) throw Object.assign(new Error('Provider returned HTTP 500: Qwen stable prefix is not a token boundary'), { status: 500 });
     return result('text only answer');
   } });
-  const response = await f.request('/v1/chat/completions', { model: f.route.id, messages: [
+  const response = await f.request('/v1/chat/completions', { model: f.route.id, vision_fallback: 'text-only', messages: [
     { role: 'user', content: [{ type: 'text', text: 'what is on the page?' }, { type: 'image_url', image_url: { url: png } }] },
   ] });
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-yed1z-degraded'), 'vision-omitted');
   assert.equal(calls.length, 2);
   assert.equal(calls[0].images, 1);
   assert.equal(calls[1].images, 0);
   const body = await response.json() as ChatResponse;
+  assert.deepEqual((body as ChatResponse & {yed1z: unknown}).yed1z, {reason:'vision-omitted', omittedImages:1});
   assert.equal(body.choices[0].message?.content, 'text only answer');
 });
 

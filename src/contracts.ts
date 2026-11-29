@@ -400,6 +400,8 @@ export interface VerificationReceipt {
     outputFiles?: Array<{ path: string; sha256: string; artifactId: string }>;
 }
 export interface RunCheckpoint {
+    /** Source snapshot inspected by the current review attempt, retained on resume. */
+    reviewWorkspaceDigest?: string;
     iteration: number;
     plannerTaskId?: string;
     taskIds?: string[];

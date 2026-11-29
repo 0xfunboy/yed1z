@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { AdapterError, endpoint, headers, integer, pinnedFetch, quotaHeaders, record, count } from './http-utils.ts';
-import { addUsageMetrics, baseMetrics } from './inference.ts';
+import { addUsageMetrics, baseMetrics } from './metrics.ts';
 import type { InferenceRequest, InferenceResult, Message, ToolCall } from './types.ts';
 
 function history(messages: Message[]): Record<string, unknown>[] {

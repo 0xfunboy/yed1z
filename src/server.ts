@@ -1,133 +1,50 @@
-import { verifyRuntime } from './runtime-identity.ts';
-import { archiveIndex, legacyChats, messagePage } from './chat-archive.ts';
-import { candidates, publishModule, releaseProfile } from './release-candidates.ts';
-import { developerCandidates, editProjectDevelopers, notifyProjectMembers, projectDevelopers, replaceProjectMembers } from './project-developers.ts';
-import { configureTaskModelPool } from './task-model-pool.ts';
-import { accountsForModel, personalConversationModel, personalProjectModels, validateModelSelection } from './model-accounts.ts';
-import { Readable } from 'node:stream';
-import { deliveryZip, threadDeliveries } from './thread-deliveries.ts';
-import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync,readFileSync,realpathSync } from 'node:fs';
+import { createServer,type IncomingMessage,type Server,type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { pendingDeliveries, acknowledgeDelivery } from './delivery-notices.ts';
-import { addJourneyNote, continueJourney, journeyDetail, journeyNotes, journeyStreamEvent, listJourney, removeJourneyNote, shareJourney } from './project-journey.ts';
-import { assertDisjointWorkspace, assertWorkspaceRebindable, bindProjectWorkspace, describeWorkspace, visibleWorkspaces } from './project-workspaces.ts';
-import type { Account, Artifact, Bootstrap, ChatMessage, Conversation, Evidence, Memory, ModelRoute, Project, Provider, Role, Run, RunEvent, User } from './contracts.ts';
-import { defaultConfig, loadConfig, type Config, routeResources } from './config.ts';
-import { Store } from './store.ts';
-import { Scheduler } from './scheduler.ts';
-import { Catalog } from './catalog.ts';
-import { Knowledge } from './knowledge.ts';
-import { Connections } from './connections.ts';
-import { SessionState } from './session-state.ts';
-import { ConnectionHealth } from './connection-health.ts';
-import type { ConnectionInput } from './connection-types.ts';
-import { routingInput, routingPreferences } from './request-policy.ts';
-import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from './model-aliases.ts';
-import { chatMessages, chatTools, generationOptions } from './chat-wire.ts';
-import { accountUsage } from './usage.ts';
-import { DashboardUsage } from './dashboard-usage.ts';
-import { SpeculativeTelemetry } from './speculative-telemetry.ts';
-import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from './message-limits.ts';
-import { fromResponses, ResponsesOutput } from './responses-facade.ts';
-import { compatibleModelProfile, RouteRouter } from './routing.ts';
-import { validateRouteCostEstimate } from './route-cost.ts';
-import { publicBootstrap, publicTelemetry, guestUser } from './public-dashboard.ts';
-import type { RoutingPreferences, RequestedMode } from './contracts.ts';
-import { updateAccountRoutingPolicy } from './account-routing-settings.ts';
-import { SshInspector } from './ssh-inspection.ts';
-import { WorkspaceGit } from './workspace-git.ts';
-import { Orchestrator, type Completion } from './orchestrator.ts';
-import { lifecycleJournal, reconcileLifecycleOperation, stopLifecycleOperation } from './lifecycle-journal.ts';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
-import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
-import { acquireWorkspace, execute } from './execution/index.ts';
-import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
+import { Catalog } from './catalog.ts';
+import { archiveIndex,legacyChats,messagePage } from './chat-archive.ts';
+import { loadConfig,type Config } from './config.ts';
+import { ConnectionHealth } from './connection-health.ts';
+import { Connections } from './connections.ts';
+import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,RequestedMode,Role,Run,User } from './contracts.ts';
+import { DashboardUsage } from './dashboard-usage.ts';
+import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
+import { acquireWorkspace,execute } from './execution/index.ts';
+import { Knowledge } from './knowledge.ts';
+import { lifecycleJournal,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
+import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
+import { Orchestrator,type Completion } from './orchestrator.ts';
+import { developerCandidates,editProjectDevelopers,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
+import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
+import { assertDisjointWorkspace,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
+import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
+import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
+import { routingInput,routingPreferences } from './request-policy.ts';
+import { RouteRouter } from './routing.ts';
+import { verifyRuntime } from './runtime-identity.ts';
+import { Scheduler } from './scheduler.ts';
+import { cookie,inferenceKey,operator,rejectCredentialQuery } from './server/auth.ts';
+import { openEventStream } from './server/event-stream.ts';
+import { body,hasJsonBody,json,sendHttpError } from './server/http.ts';
+import { apiFacade } from './server/inference-facade.ts';
+import { connectionRoutes } from './server/routes/connections.ts';
+import { SessionState } from './session-state.ts';
+import { SpeculativeTelemetry } from './speculative-telemetry.ts';
+import { SshInspector } from './ssh-inspection.ts';
+import { Store } from './store.ts';
+import { configureTaskModelPool } from './task-model-pool.ts';
+import { deliveryZip,threadDeliveries } from './thread-deliveries.ts';
+import { accountUsage } from './usage.ts';
+import { AppError,assert,id,integer,now,object,safeError,str,textList } from './util.ts';
+import { VERSION } from './version.ts';
+import { WorkspaceGit } from './workspace-git.ts';
 
-const VERSION = '1.0.0-rc.4';
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
-
-function json(res: ServerResponse, status: number, data: unknown): void {
-    if (res.writableEnded) return;
-    res.writeHead(status, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
-    });
-    res.end(JSON.stringify(data));
-}
-
-// Gufo's vision prompt builder asserts that the cached shared prefix ends on a
-// token boundary. The failure is deterministic for a payload, so the facade
-// detects it and degrades the retry to text instead of failing the turn.
-function isPrefixBoundaryFailure(error: unknown): boolean {
-    return safeError(error).includes("stable prefix is not a token boundary");
-}
-
-function sendHttpError(res: ServerResponse, error: unknown, inference = false): void {
-    if (res.headersSent) {
-        res.end();
-        return;
-    }
-    const status = error instanceof AppError ? error.status : 500;
-    const code = error instanceof AppError ? error.code : 'INTERNAL';
-    const message = error instanceof AppError ? error.message : 'Errore interno. Controlla la configurazione e i log locali.';
-    if (inference) {
-        const types: Record<number, string> = {401: 'authentication_error', 403: 'permission_error', 429: 'rate_limit_error'};
-        const type = types[status] ?? (status >= 500 ? 'server_error' : 'invalid_request_error');
-        const apiCode = status === 401 ? 'unauthorized' : status === 429 ? 'rate_limit_exceeded' : code;
-        json(res, status, {error: {message, type, code: apiCode}, code, message});
-    } else json(res, status, {error: message, code});
-    if (!(error instanceof AppError)) process.stderr.write('[yed1z] ' + safeError(error) + '\n');
-}
-
-const MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
-const STANDARD_CONTEXT_CHARS = 500_000;
-
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
-    assert((req.headers['content-type'] ?? '').split(';')[0] === 'application/json', 415, 'CONTENT_TYPE', 'Usa application/json.');
-    let bytes = 0;
-    const parts: Buffer[] = [];
-    for await (const part of req) {
-        bytes += part.length;
-        assert(bytes <= MAX_HTTP_BODY_BYTES, 413, 'SIZE', 'Richiesta troppo grande.');
-        parts.push(Buffer.from(part));
-    }
-    try {
-        return object(JSON.parse(Buffer.concat(parts).toString('utf8')));
-    } catch (e) {
-        if (e instanceof AppError) throw e;
-        throw new AppError(400, 'JSON', 'JSON non valido.');
-    }
-}
-
-/** Inference credentials are explicit and never fall back to the browser session. */
-function inferenceKey(req: IncomingMessage): string {
-    const fields = [...(req.headersDistinct.authorization ?? []), ...(req.headersDistinct['x-api-key'] ?? [])];
-    assert(fields.length <= 1, 400, 'AUTH', 'Indica una sola credenziale di inferenza.');
-    const token = req.headersDistinct.authorization
-        ? fields[0]?.match(/^Bearer +([a-z0-9_-]{1,1024})$/i)?.[1]
-        : fields[0]?.match(/^[a-zA-Z0-9_-]{1,1024}$/)?.[0];
-    assert(token, 401, 'UNAUTHORIZED', 'Fornisci una chiave del gateway con Authorization: Bearer oppure X-API-Key.');
-    return token;
-}
-
-function rejectCredentialQuery(url: URL): void {
-    assert(![...url.searchParams.keys()].some(k => /key|token|password|secret/i.test(k)), 400, 'AUTH', 'Credenziali nella query non ammesse.');
-}
-
-function operator(user: User): void {
-    assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Operazione riservata agli operatori.');
-}
-
-function cookie(req: IncomingMessage): string | undefined {
-    const values = (req.headers.cookie ?? '').split(';').map(s => s.trim()).filter(s => s.startsWith('yed1z_session='));
-    assert(values.length <= 1, 400, 'COOKIE', 'Cookie duplicato.');
-    return values[0]?.slice('yed1z_session='.length);
-}
 
 export class Application {
     config: Config;
@@ -486,8 +403,16 @@ export class Application {
             return;
         }
 
-        const { user, session, isGuest } = this.guestOrUser(req);
-        this.csrf(req, session);
+        let identity = this.guestOrUser(req);
+        this.csrf(req, identity.session);
+        // A slow upload must not retain the authority captured at its first byte.
+        // Route handlers reuse the same parsed body without buffering it twice.
+        if (hasJsonBody(req)) {
+            await body(req);
+            identity = this.guestOrUser(req);
+            this.csrf(req, identity.session);
+        }
+        const { user, session, isGuest } = identity;
 
         if (pathname === '/api/logout' && method === 'POST') {
             if (session)
@@ -990,238 +915,13 @@ export class Application {
             return;
         }
 
-        if (pathname === '/api/connections/options' && method === 'GET') {
-            json(res, 200, this.connections.options(user));
-            return;
-        }
-
-        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'DELETE') {
-            const route=this.store.require<ModelRoute>('model',key);
-            this.store.own<Account>(user,'account',route.accountId);
-            const health=new ConnectionHealth(this.catalog);
-            this.store.transaction(()=>health.clear(key));
-            this.changed(user);
-            json(res,200,health.route(route));return;
-        }
-        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'POST') {
-            const input = await body(req);
-            assert(Object.keys(input).every(k => k === 'tools'), 400, 'INVALID', 'Opzione di verifica non valida.');
-            assert(input.tools === undefined || typeof input.tools === 'boolean', 400, 'INVALID', 'Verifica strumenti non valida.');
-            const route = this.catalog.resolve(user, key);
-            assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
-            const disconnected=new AbortController();
-            res.once('close',()=>disconnected.abort());
-            const scope = AbortSignal.any([disconnected.signal,this.shutdown.signal, AbortSignal.timeout(60000)]);
-            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
-            const health = new ConnectionHealth(this.catalog);
-            const probe=health.begin(lease.route,user.id);
-            try {
-                await this.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
-                const result = await lease.invoke(220,()=>this.orchestrator.completion({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
-                    messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
-                    tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
-                    signal: scope, timeoutMs: 45000, onText: () => {} }));
-                scope.throwIfAborted();
-                const validCall = result.toolCalls.length===1 && result.toolCalls.some(call => {
-                    try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready' && Object.keys(args).length===1; } catch { return false; }
-                });
-                const usable = Boolean(result.text.trim() || validCall);
-                health.finish(lease.route,probe, {
-                    reachability: { state: 'verified', detail: 'Risposta ricevuta dal servizio', source: 'generation' },
-                    identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' },
-                    chat: { state: usable ? 'verified' : 'failed', detail: usable ? 'Generazione verificata' : 'Risposta vuota', source: 'generation' },
-                    ...(input.tools ? { tools: { state: validCall ? 'verified' as const : 'failed' as const, detail: validCall ? 'Tool call con nome e argomenti verificati; nessun effetto eseguito' : 'La richiesta non ha prodotto il tool call richiesto', source: 'generation' as const } } : {}),
-                    metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Il provider non ha riportato token', source: 'generation' }
-                }, user.id);
-                this.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
-                json(res, 200, health.route(lease.route));
-            } catch (error) {
-                if (scope.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','NOT_FOUND'].includes(error.code))) throw error;
-                const upstream=(error as {status?:number})?.status;
-                health.finish(lease.route,probe, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' },
-                    ...(input.tools && upstream===400 ? { tools: { state:'failed' as const,detail:'La richiesta di prova con tool è stata rifiutata dal provider',source:'generation' as const } } : {}) }, user.id);
-                throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
-            } finally { health.release(key,probe);lease.release(); }
-            return;
-        }
-
-        if (pathname === '/api/connections/detect' && method === 'POST') {
-            await body(req);
-            json(res, 200, await this.connections.detect(user, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(8000)])));
-            return;
-        }
-
-        if (pathname === '/api/connections' && method === 'POST') {
-            const input = await body(req);
-            const result = await this.connections.connect(user, input as ConnectionInput, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(15000)]));
-            this.changed(user);
-            json(res, 200, result);
-            return;
-        }
-
-        if (pathname === '/api/providers' && method === 'POST') {
-            operator(user);
-            const b = await body(req);
-            assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity'].includes(String(b.kind)), 400, 'PROVIDER', 'Tipo provider non valido.');
-            const p: Provider = { id: id('prv'), label: str(b.label, 'Nome', 120), kind: b.kind as Provider['kind'], nodeIds: b.nodeIds ? textList(b.nodeIds) : [], resourceGroupIds: b.resourceGroupIds ? textList(b.resourceGroupIds) : [], enabled: true, ownerId: user.id, createdAt: now() };
-            if (!['codex', 'antigravity'].includes(p.kind))
-                p.baseUrl = endpoint(b.baseUrl ?? (p.kind === 'openai-responses' ? 'https://api.openai.com/v1' : p.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : undefined));
-            else
-                p.command = p.kind === 'codex' ? 'codex' : 'agy';
-            if (b.tag !== undefined) {
-                assert(['gemrouter', 'cluster', 'cloud', 'local'].includes(String(b.tag)), 400, 'INVALID', 'Tag non valido.');
-                p.tag = b.tag as Provider['tag'];
-            }
-            assert(p.nodeIds.every(n => this.config.nodes.some(x => x.id === n)) && p.resourceGroupIds.every(g => this.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
-            this.store.put('provider', p);
-            this.changed(user);
-            json(res, 201, p);
-            return;
-        }
-
-        if (pathname === '/api/accounts' && method === 'POST') {
-            const b = await body(req);
-            const a = this.catalog.addAccount(user, str(b.providerId, 'Provider'), str(b.label, 'Nome account', 120), b.secret ? str(b.secret, 'Credenziale', 65536) : undefined, b.shared === true);
-            this.changed(user);
-            json(res, 201, a);
-            return;
-        }
-
-        if (segments[1]==='accounts' && segments.length===4 && segments[3]==='delegates' && ['GET','PUT'].includes(method)) {
-            operator(user);
-            const account=this.store.own<Account>(user,'account',key);
-            const provider=this.store.require<Provider>('provider',account.providerId);
-            const native=['antigravity','codex'].includes(provider.kind);
-            const team=new Set(this.store.all<Project>('project').filter(p=>p.ownerId===user.id || p.memberIds.includes(user.id)).flatMap(p=>[p.ownerId,...p.memberIds]));
-            const eligible=this.store.all<User>('user').filter(u=>u.id!==user.id && u.role!=='viewer' && (user.role==='admin' || team.has(u.id)) &&
-                (!native || ['operator','admin'].includes(u.role))).map(({id,name,role})=>({id,name,role}));
-            if (method==='PUT') {
-                const input=await body(req), allowed=new Set(eligible.map(u=>u.id));
-                const userIds=[...new Set(textList(input.userIds,128))];
-                assert(typeof input.shared==='boolean' && !(input.shared && native),400,'ACCOUNT','Per una CLI nativa scegli gli operatori autorizzati.');
-                assert(userIds.every(id=>allowed.has(id)),400,'ACCOUNT','Membro del team non disponibile per questo account.');
-                const before=new Set(account.grantedUserIds ?? []), oldShared=account.shared;
-                account.grantedUserIds=userIds; account.shared=input.shared;
-                this.store.put('account',account); this.changed(user);
-                const updated=oldShared!==account.shared ? this.store.all<User>('user').map(u=>u.id) : [...before,...userIds];
-                for(const ownerId of new Set(updated)) if(ownerId!==user.id) this.store.emit({ownerId,type:'state.changed'});
-            }
-            json(res,200,{eligible,userIds:account.grantedUserIds ?? [],shared:account.shared}); return;
-        }
-
-        if (segments[1] === 'accounts' && segments[3] === 'discover' && method === 'POST') {
-            const result = await this.catalog.discover(user, key, AbortSignal.timeout(45000));
-            this.catalogChanged(result.account);
-            json(res, 200, result);
-            return;
-        }
-
-        if (segments[1] === 'accounts' && segments[3] === 'login' && segments[4] === 'respond' && segments.length === 5 && method === 'POST') {
-            const input=await body(req);
-            json(res,202,this.connections.respondNativeLogin(user,key,str(input.operationId,'Richiesta'),str(input.code,'Codice di autorizzazione',16384)));
-            return;
-        }
-
-        if (segments[1] === 'accounts' && segments[3] === 'login' && segments.length === 4 && ['GET', 'POST', 'DELETE'].includes(method)) {
-            res.setHeader('Cache-Control', 'no-store');
-            if (method === 'GET') json(res, 200, this.connections.nativeLogin(user, key));
-            else if (method === 'DELETE') json(res, 200, this.connections.cancelNativeLogin(user, key));
-            else json(res, 202, this.connections.startNativeLogin(user, key, this.shutdown.signal, state => {
-                this.store.events.emit('event', { id: 0, ownerId: user.id, type: 'account.login', createdAt: now(), data: { ...state } });
-                if (state.status === 'complete') this.changed(user);
-            }));
-            return;
-        }
-
-        if (pathname === '/api/models' && method === 'POST') {
-            operator(user);
-            const b = await body(req);
-            const providerId = str(b.providerId, 'Provider');
-            const accountId = str(b.accountId, 'Account');
-            const provider = this.store.require<Provider>('provider', providerId);
-            const account = this.store.require<Account>('account', accountId);
-            this.store.own<Account>(user, 'account', account.id);
-            const modelName = str(b.model, 'ID modello', 200);
-            assert(account.providerId === providerId, 400, 'ACCOUNT', 'Account e provider devono corrispondere.');
-            assert(!this.store.all<ModelRoute>('model').some(m => m.accountId === accountId && m.model === modelName), 409, 'MODEL_EXISTS', 'Modello già registrato. Modifica la rotta esistente.');
-            const label = b.label === undefined ? modelName : str(b.label, 'Nome', 200);
-            const contextWindow = b.contextWindow === undefined ? undefined : integer(b.contextWindow, 16384, 4096, 2000000);
-            const capabilities = b.capabilities ? textList(b.capabilities) : [];
-            assert(capabilities.every(c => ['chat', 'tools', 'embedding', 'vision'].includes(c)), 400, 'CAPABILITY', 'Capacità non valida.');
-            const m = this.store.put<ModelRoute>('model', {
-                id: id('mdl'),
-                providerId,
-                accountId,
-                label,
-                model: modelName,
-                nodeIds: provider.nodeIds,
-                resourceGroupIds: provider.resourceGroupIds,
-                contextWindow,
-                capabilities,
-                capabilitySource: capabilities.length ? 'operator' : 'unknown',
-                enabled: true
-            });
-            this.changed(user);
-            json(res, 201, m);
-            return;
-        }
-
-        if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'account-routing' && method === 'PATCH') {
-            const input = await body(req);
-            const route = this.store.require<ModelRoute>('model', key);
-            const account = this.store.own<Account>(user, 'account', route.accountId);
-            const currentUser = this.store.require<User>('user', user.id);
-            assert(currentUser.role !== 'viewer', 403, 'FORBIDDEN', 'La configurazione richiede un profilo abilitato.');
-            const provider = this.store.require<Provider>('provider', route.providerId);
-            if (provider.kind === 'antigravity' || provider.kind === 'codex') operator(currentUser);
-            const policy = updateAccountRoutingPolicy(route.accountRouting,input);
-            if (policy !== route.accountRouting) {
-                this.store.put<ModelRoute>('model',{...route,accountRouting:policy});
-                this.catalogChanged(account);
-            }
-            json(res, 200, policy);
-            return;
-        }
-        if (segments[1] === 'models' && segments.length === 3 && method === 'PATCH') {
-            operator(user);
-            const b = await body(req);
-            const m = this.store.require<ModelRoute>('model', key);
-            this.store.own<Account>(user, 'account', m.accountId);
-            if (b.label !== undefined)
-                m.label = str(b.label, 'Nome', 200);
-            if (b.enabled !== undefined) {
-                assert(typeof b.enabled === 'boolean', 400, 'MODEL', 'Stato modello non valido.');
-                m.enabled = b.enabled;
-                m.archived = !b.enabled;
-            }
-            if (b.routingEstimate !== undefined) { if (b.routingEstimate === null) delete m.routingEstimate; else m.routingEstimate = validateRouteCostEstimate(b.routingEstimate); }
-            if (b.contextWindow !== undefined)
-                m.contextWindow = integer(b.contextWindow, 16384, 4096, 2000000);
-            if (b.capabilities !== undefined) {
-                m.capabilities = textList(b.capabilities);
-                assert(m.capabilities.every(x => ['chat', 'tools', 'embedding', 'vision'].includes(x)), 400, 'CAPABILITY', 'Capacità non valida.');
-                m.capabilitySource = 'operator';
-                m.capabilitiesOverridden = true;
-            }
-            if (b.resourceGroupIds !== undefined) {
-                m.resourceGroupIds = textList(b.resourceGroupIds);
-                assert(m.resourceGroupIds.every(g => this.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
-            }
-            this.store.put('model', m);
-            this.changed(user);
-            json(res, 200, m);
-            return;
-        }
-
-        if (segments[1] === 'models' && segments.length === 3 && method === 'DELETE') {
-            operator(user);
-            const m = this.store.require<ModelRoute>('model', key);
-            this.store.own<Account>(user, 'account', m.accountId);
-            this.store.put('model', { ...m, enabled: false, archived: true });
-            this.changed(user);
-            json(res, 200, { ok: true });
-            return;
-        }
+        if (await connectionRoutes({
+            config: this.config, store: this.store, catalog: this.catalog, connections: this.connections,
+            shutdown: this.shutdown.signal, complete: request => this.orchestrator.completion(request),
+            changed: (actor, projectId) => this.changed(actor, projectId),
+            catalogChanged: account => this.catalogChanged(account),
+            authenticate: () => this.user(req).user
+        }, req, res, user, url)) return;
 
         if (pathname === '/api/artifacts' && method === 'POST') {
             const b = await body(req);
@@ -1395,34 +1095,7 @@ export class Application {
     }
 
     events(req: IncomingMessage, res: ServerResponse, user: User, after: number): void {
-        assert(Number.isSafeInteger(after) && after >= 0, 400, 'CURSOR', 'Cursore non valido.');
-        let set = this.streams.get(user.id);
-        if (!set) {
-            set = new Set();
-            this.streams.set(user.id, set);
-        }
-        const limit = user.id === 'guest' ? 128 : 8;
-        assert(set.size < limit, 429, 'STREAMS', user.id === 'guest' ? 'La dashboard pubblica ha raggiunto il limite complessivo di connessioni live.' : 'Troppe connessioni eventi per questo account.');
-        set.add(res);
-        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
-        res.write(': connected\n\n');
-        const write = (event: RunEvent) => {
-            if (res.writableEnded) return;
-            const delivery = journeyStreamEvent(this.store,user,event);
-            if (!delivery) return;
-            const { ownerId, ...visible } = delivery;
-            const frame = `${delivery.id > 0 ? `id: ${delivery.id}\n` : ''}data: ${JSON.stringify(visible)}\n\n`;
-            if (!res.write(frame) && res.writableLength > 1024 * 1024) res.end();
-        };
-        const rows = this.store.replay(user.id, after);
-        for (const e of rows) write(e);
-        if (rows.length === 500)
-            res.write('data: ' + JSON.stringify({ id: 0, type: 'state.changed', createdAt: now(), data: { replayTruncated: true } }) + '\n\n');
-        this.store.events.on('event', write);
-        const ping = setInterval(() => { if (!res.writableEnded) res.write(': heartbeat\n\n'); }, 15000);
-        const clean = () => { clearInterval(ping); this.store.events.off('event', write); set!.delete(res); };
-        res.once('close', clean);
-        req.once('aborted', () => res.end());
+        openEventStream({store: this.store, streams: this.streams, authenticate: () => this.guestOrUser(req).user}, req, res, user, after);
     }
 
     static(pathname: string, method: string, res: ServerResponse): void {
@@ -1495,265 +1168,16 @@ export class Application {
     }
 
     async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
-        if (pathname === '/v1/models' && (req.method === 'GET' || req.method === 'HEAD')) {
-            const models = this.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(this.config,models);
-            const health = new ConnectionHealth(this.catalog);
-            const data = models.map(m => {
-                const provider = this.store.require<Provider>('provider', m.providerId);
-                return { id: m.id, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
-                    readiness: health.route(m),
-                    owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
-                    ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
-                    aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
-                    endpoints: ['codex', 'antigravity'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
-            });
-            const byId = new Map(data.map(record => [record.id, record]));
-            const stableIds = legacyCatalogEntries(aliases).filter(entry => !byId.has(entry.id))
-                .map(({ id, route, max_input_tokens, max_output_tokens }) => ({
-                    ...byId.get(route.id), id, route_id: route.id, max_input_tokens, max_output_tokens
-                }));
-            json(res, 200, { object: 'list', data: [...data, ...stableIds] });
-            return;
-        }
-        const responses = pathname === '/v1/responses';
-        assert((responses || pathname === '/v1/chat/completions') && req.method === 'POST', 404, 'NOT_FOUND', 'Endpoint non supportato.');
-        assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
-        const input = await body(req);
-        const missingModel = input.model === undefined || (typeof input.model === 'string' && !input.model.trim());
-        const selected = str(!responses && missingModel ? defaultChatModel : input.model, 'Modello'), available = this.catalog.models(user);
-        const candidates = matchApiModel(this.config, available, selected);
-        // ACP/CLI routes belong to conversations. Only HTTP routes can resolve a shared
-        // underlying name here. Explicit route IDs still receive their usual policy errors.
-        const httpMatches = candidates.filter(route => {
-            const kind = this.store.require<Provider>('provider', route.providerId).kind;
-            return kind !== 'antigravity' && kind !== 'codex';
-        });
-        const matches = httpMatches.length ? httpMatches : candidates;
-        const preferences = routingPreferences(user, this.catalog, input.routing, { strategy: 'pinned', fallbackRouteIds: [] });
-        const family = preferences.accountSelection === 'same-model';
-        assert(matches.length <= 1 || (family && accountsForModel(this.catalog, matches[0], matches).length === matches.length), 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
-        const route = matches[0];
-        assert(route, 404, 'MODEL', 'Modello non trovato.');
-        const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
-        // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
-        // more UTF-16 code units than that envelope. Tokenization belongs to the engine.
-        const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
-        const b: Record<string, unknown> = responses ? fromResponses(input, maxMessageChars) : input;
-        const messages = chatMessages(b.messages, maxMessageChars);
-        const tools = chatTools(b.tools);
-        const hasImages = messages.some(message => message.contentParts?.some(part => part.type === 'image_url'));
-        const requiredCapabilities = [...(tools.length ? ['tools'] : []), ...(hasImages ? ['vision'] : [])];
-        // Text, tool arguments and schemas consume context. Image bytes have a separate HTTP size limit.
-        const textSize = JSON.stringify({ messages: messages.map(({contentParts, ...textMessage}) => textMessage), tools }).length;
-        const needsLargeWindow = messages.some(message => message.content.length > STANDARD_MESSAGE_CHARS) || textSize > STANDARD_CONTEXT_CHARS;
-        assert(largeWindow || !needsLargeWindow, 413, 'SIZE', 'Contesto troppo grande.');
-        const controller = new AbortController();
-        res.once('close', () => controller.abort());
-        const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(10 * 60000)]);
-        const options = generationOptions(b, tools);
-        const preferredId = route.id;
-        const configured = this.config.providers.find(provider => provider.id === route.providerId);
-        const local = configured?.tag === 'local' || configured?.tag === 'cluster';
-        const limit = local ? Math.max(32000, route.maxOutputTokens ?? route.contextWindow ?? 32000) : 32000;
-        const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
-        const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
-        // Admission can exclude an underfunded account before switching hardware.
-        // Each individual adapter call is priced again with its selected model.
-        const creditInput = Math.ceil(Buffer.byteLength(JSON.stringify([messages,tools])) / 3);
-        const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
-        const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
-        const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
-            ? Date.now() + 90_000 : undefined;
-        const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
-        const exhaustedAccounts = new Set<string>();
-        let remaining = family ? accountsForModel(this.catalog, route, available).filter(candidate => {
-            const kind = this.store.require<Provider>('provider', candidate.providerId).kind;
-            return kind !== 'codex' && kind !== 'antigravity';
-        }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
-        // A single local generation can hold the hardware through a long prefill.
-        // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
-        const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
-        const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
-        const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
-        const created = Math.floor(Date.now() / 1000);
-        assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
-        while (remaining.length) {
-            const lease = await new RouteRouter(this.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
-                optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
-                creditTokens: creditInput + (maxOutputTokens ?? 1),
-                accountSelection: preferences.accountSelection, excludedAccountIds: exhaustedAccounts,
-                alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
-                minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
-            const resolved = lease; const route = lease.route;
-            const release = lease.release;
-            res.setHeader('X-Yed1z-Route', route.id);
-            res.setHeader('X-Yed1z-Credit-Attempt',lease.creditAttemptId);
-            res.setHeader('X-Yed1z-Queue-Ms', String(lease.waitMs));
-            let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
-            let heartbeat: NodeJS.Timeout | undefined;
-            let loadingTimer: NodeJS.Timeout | undefined;
-            let repliedLoading = false;
-            const stopLoadingTimer = () => { if (loadingTimer) clearTimeout(loadingTimer); };
-            const stopHeartbeat = () => { if (heartbeat) clearInterval(heartbeat); };
-            const begin = () => { if (!streamed) {
-                res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
-                streamed = true;
-            } };
-            const comment = () => {
-                if (!heartbeat || signal.aborted || res.destroyed || res.writableEnded) return;
-                begin(); res.write(': keepalive\n\n');
-            };
-            const chunk = (value: unknown) => { begin(); res.write('data: ' + JSON.stringify(value) + '\n\n'); heartbeat?.refresh(); };
-            const responseModel = preferredId === route.id && isLegacyModelName(route.providerId, selected) ? selected : route.id;
-            const envelope = { id: requestId, created, model: responseModel };
-            const chatChunk = (delta: object, finishReason: string | null, usage?: object) => {
-                chunk({ ...envelope, object: 'chat.completion.chunk', choices: [{ index: 0, delta: sentChatChunk ? delta : { role: 'assistant', ...delta }, finish_reason: finishReason }], usage });
-                sentChatChunk = true;
-            };
-            const responseOutput = responses ? new ResponsesOutput(route.id, event => {
-                begin(); res.write('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
-            }) : undefined;
-            if (responseOutput) responseOutput.names = b.names as ResponsesOutput['names'];
-            const tStart = Date.now();
-            this.inFlightCount++;
-            try {
-                const kind = resolved.connection.kind;
-                const compatible = ['cluster', 'openai-compatible', 'gemrouter'].includes(kind);
-                if (b.ablate !== undefined)
-                    assert(typeof b.ablate === 'boolean' && b.ablate === resolved.connection.maya?.ablate, 400, 'MODEL_VARIANT', 'Il flag ablate deve corrispondere al profilo Maya selezionato. Scegli il modello dal catalogo.');
-                const toolControls = options.toolChoice !== undefined || options.parallelToolCalls !== undefined || tools.some(tool => tool.strict !== undefined);
-                assert(compatible || !(hasImages || messages.some(message => message.reasoningContent)), 400, 'CHAT_PROTOCOL', 'Questa rotta non accetta immagini o cronologia di ragionamento nel formato chat richiesto.');
-                assert(compatible || kind === 'openai-responses' || !toolControls, 400, 'CHAT_PROTOCOL', 'Questa rotta non supporta le opzioni per gli strumenti richieste.');
-                assert(compatible || (options.templateReasoningEffort === undefined && (options.enableThinking === undefined || kind === 'ollama')), 400, 'TEMPLATE', 'Il protocollo del modello non supporta queste opzioni di template.');
-                assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
-                assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
-                if (pinnedChatStream) {
-                    const intervalMs = 10_000;
-                    heartbeat = setInterval(comment, intervalMs);
-                    heartbeat.unref();
-                    signal.addEventListener('abort', stopHeartbeat, { once: true });
-                    // After a long queue wait, send the headers before the edge read deadline.
-                    if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
-                }
-                await this.catalog.activate(route.providerId, signal, status => {
-                    if (!streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();
-                    // Only the controller recipe holds this lease through a disconnected client's launch.
-                    if (status === 'Attivazione del modello configurato' && coldJsonDeadline !== undefined && !loadingTimer) {
-                        loadingTimer = setTimeout(() => {
-                            if (signal.aborted || res.destroyed || res.headersSent) return;
-                            repliedLoading = true;
-                            res.setHeader('Retry-After', '45');
-                            sendHttpError(res, new AppError(503, 'MODEL_LOADING', 'Caricamento del modello in corso. Riprova tra 45 secondi.'), true);
-                        }, Math.max(0, coldJsonDeadline - Date.now()));
-                        loadingTimer.unref();
-                        signal.addEventListener('abort', stopLoadingTimer, { once: true });
-                    }
-                }, { userId: user.id, automaticSwitch:lease.automaticSwitch }, this.shutdown.signal);
-                stopLoadingTimer();
-                if (repliedLoading) return;
-                signal.throwIfAborted();
-                inferenceStarted = true;
-                const legacyProvider = isLegacyModelName(route.providerId, selected) ? route.providerId : undefined;
-                const defaultBudget = historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096;
-                const engineOptions = legacyProvider === 'strix-deepseek' ? { ...options,
-                    enableThinking: options.enableThinking ?? (options.reasoningEffort !== 'none' && options.templateReasoningEffort !== 'none'),
-                    templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? 'xhigh'
-                } : options;
-                const inferenceRequest: InferenceRequest = { connection: resolved.connection,
-                    model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? defaultBudget },
-                    secret: resolved.secret, messages, tools, signal, onText: text => {
-                        receivedOutput ||= Boolean(text);
-                        if (b.stream === true && responseOutput) responseOutput.text(text);
-                        else if (b.stream === true) chatChunk({content:text}, null);
-                    }, onReasoning: reasoning => {
-                        receivedOutput ||= Boolean(reasoning);
-                        if (reasoning && b.stream === true && !responses)
-                            chatChunk({ reasoning_content: reasoning, cot_id: requestId + '-0' }, null);
-                    }, onToolDelta: delta => {
-                        receivedOutput = true;
-                        if (b.stream === true && !responses) {
-                            chatChunk({ tool_calls: [delta] }, null);
-                            sentToolDeltas = true;
-                        }
-                    } };
-                const invoke = (payload: InferenceRequest) => lease.invoke(
-                    Math.ceil(Buffer.byteLength(JSON.stringify([payload.messages,payload.tools]))/3)+(payload.model.maxOutputTokens ?? defaultBudget),
-                    ()=>this.orchestrator.completion(payload));
-                let result: InferenceResult;
-                try {
-                    result = await invoke(inferenceRequest);
-                }
-                catch (error) {
-                    // The engine vision shared-prefix cache can fail deterministically on
-                    // some prompt boundaries; replaying the same payload never recovers, so
-                    // answer once from the text context instead of killing the turn.
-                    if (!hasImages || receivedOutput || streamed || !isPrefixBoundaryFailure(error)) throw error;
-                    this.store.emit({ ownerId: user.id, type: 'inference.vision_degraded', data: { requestId, routeId: route.id } });
-                    result = await invoke({ ...inferenceRequest, messages: messages.map(({ contentParts, ...textMessage }) => textMessage) });
-                }
-                const toolCalls = result.toolCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } }));
-                const usage = result.usage ? { prompt_tokens: result.usage.inputTokens, completion_tokens: result.usage.outputTokens, total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-                    ...(result.usage.cachedInputTokens !== undefined ? {prompt_tokens_details:{cached_tokens:result.usage.cachedInputTokens}} : {}),
-                    ...(result.usage.reasoningTokens !== undefined ? {completion_tokens_details:{reasoning_tokens:result.usage.reasoningTokens}} : {}) } : undefined;
-                const finish = toolCalls.length ? 'tool_calls' : result.finishReason ?? 'stop';
-
-                this.store.db.prepare('INSERT INTO inference_usage(id,owner,route,account,input_tokens,output_tokens,total_ms,ttft_ms,decode_tps,prefill_tps,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(
-                    requestId, user.id, route.id, route.accountId, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null,
-                    Date.now() - tStart, result.metrics.ttftMs ?? null, result.metrics.decodeTokensPerSecond ?? null, result.metrics.prefillTokensPerSecond ?? null, now());
-
-                if (responseOutput) {
-                    const response = responseOutput.finish(result,b.stream === true);
-                    if (b.stream === true) res.end(); else json(res,200,response);
-                    return;
-                }
-                if (b.stream === true) {
-                    if (toolCalls.length && !sentToolDeltas)
-                        chatChunk({ tool_calls: toolCalls.map((t, index) => ({ ...t, index })) }, null);
-                    chatChunk({}, finish, usage);
-                    res.end('data: [DONE]\n\n');
-                }
-                else
-                    json(res, 200, { ...envelope, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: result.text || null, ...(result.reasoningContent ? {reasoning_content:result.reasoningContent} : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finish }], usage });
+        return apiFacade({
+            config: this.config, store: this.store, catalog: this.catalog, shutdown: this.shutdown.signal,
+            complete: request => this.orchestrator.completion(request),
+            trackInFlight: delta => { this.inFlightCount = Math.max(0, this.inFlightCount + delta); },
+            authenticate: () => {
+                const current = this.store.authenticate(inferenceKey(req), 'key');
+                assert(current && current.id === user.id, 401, 'UNAUTHORIZED', 'La credenziale è stata revocata. Accedi di nuovo.');
+                return current;
             }
-            catch (error) {
-                if (repliedLoading || res.destroyed) return;
-                if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL','MODEL_VARIANT'].includes(error.code)) throw error;
-                const details = error as {
-                    status?: number;
-                    quota?: import('./adapters/types.ts').QuotaObservation;
-                };
-                if (error instanceof AppError && ['CREDIT_STATE','FORBIDDEN'].includes(error.code)) throw error;
-                if (details.status === 429 && inferenceStarted && !receivedOutput && !streamed && remaining.length > 1 && !signal.aborted) {
-                    exhaustedAccounts.add(resolved.account.id);
-                    remaining = remaining.filter(routeId => family ? !exhaustedAccounts.has(this.store.require<ModelRoute>('model', routeId).accountId) : routeId !== route.id);
-                    if (remaining.length) {
-                        this.store.emit({ownerId:user.id,type:'routing.quota_fallback',data:{requestId,routeId:route.id}});
-                        continue;
-                    }
-                }
-                const status = details.status && details.status >= 400 && details.status <= 599 ? details.status : 502;
-                if (streamed && responseOutput) {
-                    responseOutput.fail(safeError(error)); res.end();
-                } else if (streamed) {
-                    chunk({ error: { message: safeError(error), type: 'upstream_error', code: status } });
-                    res.end('data: [DONE]\n\n');
-                }
-                else {
-                    if (details.quota?.retryAfterMs !== undefined)
-                        res.setHeader('Retry-After', String(Math.ceil(details.quota.retryAfterMs / 1000)));
-                    throw new AppError(status, 'UPSTREAM', safeError(error));
-                }
-            }
-            finally {
-                stopLoadingTimer();
-                signal.removeEventListener('abort', stopLoadingTimer);
-                stopHeartbeat();
-                signal.removeEventListener('abort', stopHeartbeat);
-                this.inFlightCount = Math.max(0, this.inFlightCount - 1);
-                release();
-            }
-            return;
-        }
+        }, req, res, user, pathname, defaultChatModel);
     }
 
     broadcastTelemetry(): void {

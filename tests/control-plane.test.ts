@@ -203,7 +203,7 @@ test('SSE replay contains only the authenticated owner and removes the subscript
   const f=await fixture(t);f.app.store.emit({ownerId:f.alice.user.id,type:'private.alice',text:'alice-secret-event'});f.app.store.emit({ownerId:f.bob.user.id,type:'private.bob',text:'bob-visible-event'});
   const controller=new AbortController(),response=await fetch(f.url+'/api/events?after=0',{headers:{Authorization:'Bearer '+f.bob.token},signal:controller.signal}),reader=response.body!.getReader();let text='';
   while(!text.includes('bob-visible-event')){const part=await reader.read();assert.equal(part.done,false);text+=new TextDecoder().decode(part.value);}
-  assert.ok(!text.includes('alice-secret-event'));await reader.cancel();controller.abort();await eventually(()=>f.app.streams.get(f.bob.user.id)?.size===0);
+  assert.ok(!text.includes('alice-secret-event'));await reader.cancel();controller.abort();await eventually(()=>(f.app.streams.get(f.bob.user.id)?.size ?? 0)===0);
 });
 test('pause cancels a live model call and resuming requires an explicit action',async t=>{
   let calls=0,entered=false;const f=await fixture(t,{completion:async request=>{calls++;entered=true;return await new Promise<InferenceResult>((_resolve,reject)=>request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true}));}}),conversation=f.conversation();
@@ -290,7 +290,8 @@ test('release authorization is tied to the verified revision, and drift resumes 
   const current = f.app.store.require<Run>('run', f.runId);
   assert.equal(current.status, 'awaiting_release');
   assert.equal(current.checkpoint?.plannerTaskId, first.checkpoint?.plannerTaskId);
-  assert.equal(f.calls.length, 4);
+  assert.equal(f.calls.length, 5, 'Only the read-only review repeats for the changed source revision');
+  assert.equal(current.tasks.find(task => task.id === current.checkpoint?.reviewTaskId)?.attempts?.length, 2);
   assert.ok(current.verification);
   assert.notEqual(current.verification.digest, first.verification.digest);
   assert.equal((await f.api(`${pathToRun}/release`, { body: { verificationDigest: current.verification.digest } })).status, 202);

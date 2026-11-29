@@ -50,11 +50,16 @@ export class Workspace {
     return target;
   }
   async readOutput(relative: string): Promise<Buffer> {
+    return this.readBytes(relative, MAX_OUTPUT_BYTES, '8 MiB');
+  }
+  /** One byte reader for context, patches and delivery: same identity boundary,
+   * different explicit size ceilings. Validate before allocating or decoding. */
+  private async readBytes(relative: string, maximum: number, limit: string): Promise<Buffer> {
     const target = await this.resolve(relative);
     const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_OUTPUT_BYTES) throw new Error('Expected a regular file up to 8 MiB without hard links.');
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
       const bytes = Buffer.alloc(stat.size);
       let offset = 0;
       while (offset < bytes.length) {
@@ -64,18 +69,15 @@ export class Workspace {
         offset += bytesRead;
       }
       const after = await lstat(await this.resolve(relative));
-      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) throw new Error('File changed during delivery.');
+      if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs || after.nlink !== 1) throw new Error('File changed during delivery.');
       return bytes;
     } finally { await handle.close(); }
   }
   async read(relative: string): Promise<string> {
-    const target = await this.resolve(relative), handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error('Only text files up to 500 KB are supported.');
-      const value = await handle.readFile('utf8'); if (value.includes('\0')) throw new Error('Binary files are not text context.');
-      return value;
-    } finally { await handle.close(); }
+    const bytes = await this.readBytes(relative, MAX_FILE_BYTES, '500 KB');
+    if (bytes.includes(0)) throw new Error('Binary files are not text context.');
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+    catch { throw new Error('Workspace text must be valid UTF-8.'); }
   }
   async list(directory = '.'): Promise<{ files: string[]; truncated: boolean }> {
     const start = await this.resolve(directory), files: string[] = []; let directories = 0, truncated = false;

@@ -1,7 +1,7 @@
 /** Upgrade/restore gate against an actual prior release, using disposable state.
  * No server, remote provider, runtime login or production state is contacted.
  *
- * node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC2 \
+ * node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC4 \
  *   --output release/evidence/upgrade.json
  */
 import { randomBytes } from 'node:crypto';
@@ -17,6 +17,8 @@ import { Store } from '../src/store.ts';
 import { WorkspaceGit } from '../src/workspace-git.ts';
 import { defaultConfig } from '../src/config.ts';
 import { hash, now } from '../src/util.ts';
+import { baselineModules, currentModules, rc4Kinds, recoverRC4Credits, seedRC4, sessionWithCatalog,
+    verifyPickerCAS, verifyRC4Preserved, type RC4Fixture } from './upgrade-fixtures/rc4.ts';
 
 type CompatibleStore = Pick<Store, 'directory' | 'db' | 'put' | 'all' | 'require' | 'createUser' | 'authenticate' | 'session' | 'setSecret' | 'secret' | 'recover' | 'close'>;
 type CompatibleKnowledge = Pick<Knowledge, 'addArtifact' | 'addMemory' | 'updateMemory' | 'artifact' | 'source' | 'search' | 'reindex'>;
@@ -32,7 +34,7 @@ interface ExpectedState {
     versions: unknown[]; chunks: unknown[]; vectors: unknown[];
     profilePath: string; profileBytes: Buffer; configBytes: Buffer; masterKeyBytes: Buffer;
 }
-interface Check { stage: string; name: string; status: 'passed'; }
+interface Check { stage: string; name: string; status: 'passed' | 'not-applicable'; reason?: string; }
 class CheckFailure extends Error {
     readonly check: string;
     constructor(check: string) { super('Upgrade fixture invariant failed.'); this.check = check; }
@@ -42,7 +44,7 @@ const args = process.argv.slice(2), options = new Map<string, string>();
 for (let i = 0; i < args.length; i += 2) {
     const flag = args[i], value = args[i + 1];
     if (!['--baseline', '--output'].includes(flag) || !value || value.startsWith('--') || options.has(flag)) {
-        process.stderr.write('Usage: node scripts/verify-upgrade.ts --baseline /path/to/RC1-or-RC2 [--output report.json]\n');
+        process.stderr.write('Usage: node scripts/verify-upgrade.ts --baseline /path/to/RC1-through-RC4 [--output report.json]\n');
         process.exit(2);
     }
     options.set(flag, value);
@@ -126,7 +128,7 @@ try {
         readFile(path.join(baseline, 'src/store.ts')), readFile(path.join(baseline, 'src/knowledge.ts'))
     ]);
     const original = JSON.parse(baselinePackage) as { version: string }, candidate = JSON.parse(candidatePackage) as { version: string };
-    check(['1.0.0-rc.1', '1.0.0-rc.2'].includes(original.version), 'supported_prior_release_selected');
+    check(['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0-rc.3', '1.0.0-rc.4'].includes(original.version), 'supported_prior_release_selected');
     check(original.version !== candidate.version, 'candidate_version_differs_from_baseline');
     candidateVersion = candidate.version;
     baselineInfo = { version: original.version, storeSha256: hash(storeCode), knowledgeSha256: hash(knowledgeCode) };
@@ -140,7 +142,7 @@ try {
     const legacy = new LegacyStore(originalState); opened.add(legacy);
     const knowledge = new LegacyKnowledge(legacy), owner = legacy.createUser('Synthetic operator', 'operator'), colleague = legacy.createUser('Synthetic viewer', 'viewer');
     const stamp = now(), session = legacy.session(owner.user), secret = 'fixture-only-' + randomBytes(32).toString('hex');
-    const project = legacy.put<Project>('project', { id: 'fixture-project', ownerId: owner.user.id, memberIds: [colleague.user.id], name: 'Synthetic migration project', description: '', routes: { primary: 'fixture-model' }, verifyRecipeIds: [], createdAt: stamp, updatedAt: stamp });
+    let project = legacy.put<Project>('project', { id: 'fixture-project', ownerId: owner.user.id, memberIds: [colleague.user.id], name: 'Synthetic migration project', description: '', routes: { primary: 'fixture-model' }, verifyRecipeIds: [], createdAt: stamp, updatedAt: stamp });
     legacy.put<Provider>('provider', { id: 'fixture-provider', ownerId: owner.user.id, label: 'Uncontacted fixture', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:9/v1', enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: stamp });
     legacy.put<Account>('account', { id: 'fixture-account', ownerId: owner.user.id, providerId: 'fixture-provider', label: 'Synthetic account', shared: false, hasSecret: true, status: 'ready' });
     legacy.put<ModelRoute>('model', { id: 'fixture-model', accountId: 'fixture-account', providerId: 'fixture-provider', model: 'synthetic', label: 'Synthetic model', enabled: true, capabilities: ['chat'], contextWindow: 8192, nodeIds: [], resourceGroupIds: [] });
@@ -166,15 +168,29 @@ try {
     await mkdir(path.dirname(path.join(originalState, profilePath)), { recursive: true, mode: 0o700 });
     await writeFile(path.join(originalState, profilePath), profileBytes, { mode: 0o600 });
     await writeFile(path.join(originalState, 'config.json'), configBytes, { mode: 0o600 });
+    let rc4: RC4Fixture | undefined, previousRC4Modules: Awaited<ReturnType<typeof baselineModules>> | undefined;
+    if (original.version === '1.0.0-rc.4') {
+        previousRC4Modules = await baselineModules(baseline);
+        // An RC4 archive missing its advertised modules is a failed gate, never a
+        // successful skip. Earlier releases keep their original fixture path.
+        rc4 = seedRC4(legacy as Store, previousRC4Modules, project, owner.user, colleague.user, check);
+        project = rc4.project;
+        baselineInfo.rc4ModuleSha256 = Object.fromEntries(await Promise.all([
+            'quota-credit', 'catalog', 'scheduler', 'session-state', 'release-candidates'
+        ].map(async name => [name, hash(await readFile(path.join(baseline, 'src', name + '.ts')))])));
+    } else {
+        for (const name of ['rc4_quota_ledger', 'rc4_release_modules_and_dossiers', 'rc4_picker_routing_cas'])
+            checks.push({ stage, name, status: 'not-applicable', reason: 'The selected baseline predates RC4; its RC4-specific persistence API is not assumed or simulated.' });
+    }
     // RC2 already has durable context and private UI state. Exercise preservation
     // of existing records, in addition to creating new ones after the upgrade.
-    const additiveKinds = ['context-checkpoint', 'context-manifest', 'ui-draft', 'ui-position', 'journey-publication', 'journey-note', 'git-profile', 'git-selection'];
+    const additiveKinds = ['context-checkpoint', 'context-manifest', 'ui-draft', 'ui-position', 'journey-publication', 'journey-note', 'git-profile', 'git-selection', ...rc4Kinds];
     let previousCheckpointRevision = 0, previousDraftRevision = 0;
-    let previousManifest: { id: string; promptDigest: string } | undefined, gitProfileId: string | undefined;
+    let previousManifest: { id: string; promptDigest: string; assemblerVersion: string } | undefined, gitProfileId: string | undefined;
     let PreviousWorkspaceGit: CompatibleGitConstructor | undefined;
     const gitConfig = { ...defaultConfig(), gitOrigins: ['https://example.invalid'] };
     const noWorkspaceMutation = async () => { throw new Error('Upgrade fixture must never mutate a project workspace.'); };
-    if (original.version === '1.0.0-rc.2') {
+    if (original.version !== '1.0.0-rc.1') {
         const rc2 = legacy as RC2Store;
         const existing = rc2.refreshConversationCheckpoint(owner.user, conversation.id)!;
         const checkpoint = rc2.saveConversationCheckpoint(owner.user, conversation.id, {
@@ -185,8 +201,10 @@ try {
         const previousContext = previousCompileContext({ project, history: conversation.messages, goal: 'Preserve this RC.', instructions: 'Fixture permissions.', memories: [], retrieved: [], checkpoint });
         previousManifest = rc2.recordContextManifest(owner.user, { runId: 'fixture-completed-run', taskId: 'fixture-completed-run-task', routeId: 'fixture-model', report: previousContext.report, messages: previousContext.messages });
         const { SessionState: PreviousSessionState } = await import(pathToFileURL(path.join(baseline, 'src/session-state.ts')).href) as { SessionState: new (store: CompatibleStore) => SessionState };
-        const previousSession = new PreviousSessionState(legacy);
-        previousDraftRevision = previousSession.saveDraft(owner.user, project.id, conversation.id, { text: 'Draft before upgrade', attachmentIds: [artifact.id], routeId: 'fixture-model', expectedRevision: 0 }).revision;
+        const previousSession = previousRC4Modules ? sessionWithCatalog(legacy as Store, previousRC4Modules) : new PreviousSessionState(legacy);
+        previousDraftRevision = previousSession.saveDraft(owner.user, project.id, conversation.id, { text: 'Draft before upgrade', attachmentIds: [artifact.id], routeId: 'fixture-model', expectedRevision: 0,
+            ...(rc4 ? { routing: rc4.routing } : {}) }).revision;
+        if (rc4) verifyPickerCAS(previousSession, rc4, conversation.id, previousDraftRevision, check);
         previousSession.savePosition(owner.user, { projectId: project.id, conversationId: conversation.id, view: 'control' });
         legacy.put('journey-publication', { id: 'jpub_' + conversation.id, ownerId: owner.user.id, projectId: project.id, conversationId: conversation.id, title: 'Existing RC handoff', handoff: 'Keep the beta checklist.' });
         legacy.put('journey-note', { id: 'fixture-note', ownerId: owner.user.id, projectId: project.id, conversationId: conversation.id, authorName: 'Synthetic operator', createdAt: stamp, text: 'Shared module belongs to this RC.' });
@@ -219,21 +237,24 @@ try {
     const upgraded = new Store(upgradedState); opened.add(upgraded);
     const upgradedKnowledge = new Knowledge(upgraded);
     await verifyPreserved(upgraded, upgradedKnowledge, expected, true);
+    if (rc4) verifyRC4Preserved(upgraded, currentModules, rc4, check, true);
     if (previousManifest) {
         const manifest = upgraded.contextManifests(owner.user, 'fixture-completed-run', { includeMessages: true }).find(item => item.id === previousManifest!.id);
-        check(manifest?.assemblerVersion === 'context-v2' && manifest.promptDigest === previousManifest.promptDigest && !!manifest.assembledMessages?.length,
-            'existing_context_v2_manifest_and_prompt_remain_readable');
+        check(manifest?.assemblerVersion === previousManifest.assemblerVersion && manifest.promptDigest === previousManifest.promptDigest && !!manifest.assembledMessages?.length,
+            'existing_versioned_context_manifest_and_prompt_remain_readable');
     }
     if (gitProfileId) {
         const gitState = await new WorkspaceGit(upgraded, gitConfig, noWorkspaceMutation).state(owner.user, project, AbortSignal.timeout(1000));
         check(gitState.selectedProfileId === gitProfileId && gitState.profiles.some(profile => profile.id === gitProfileId && profile.origin === 'https://example.invalid' && profile.hasCredential), 'existing_git_profile_and_selection_usable_after_upgrade');
     }
     recoveredRuns = upgraded.recover();
+    if (rc4) recoverRC4Credits(upgraded, currentModules, rc4, check);
     check(recoveredRuns === 1, 'pending_prior_release_run_recovered_once');
     const pending = upgraded.require<Run>('run', 'fixture-pending-run');
     check(pending.status === 'interrupted' && pending.operations?.[0].state === 'uncertain', 'pending_operation_is_quarantined_without_replay');
     check(upgraded.require<Conversation>('conversation', 'fixture-pending-conversation').messages[1].status === 'error', 'partial_response_retained_as_interrupted');
-    check(upgraded.listRuns(owner.user).total === 2 && upgraded.listEvidence(owner.user).total === 1, 'prior_release_history_available_through_pagination');
+    check(upgraded.listRuns(owner.user).total === expected.entities.find(entity => entity.kind === 'run')!.values.length &&
+        upgraded.listEvidence(owner.user).total === expected.entities.find(entity => entity.kind === 'evidence')!.values.length, 'prior_release_history_available_through_pagination');
     check(upgradedKnowledge.source(colleague.user, project.id, memory.id, { revision: 2, sourceHash: hash(oldMemoryContent), historical: true }).content === oldMemoryContent, 'approved_prior_revision_readable_through_history');
     const extractive = upgraded.refreshConversationCheckpoint(owner.user, conversation.id);
     check(extractive?.revision === (previousCheckpointRevision || 1), 'existing_checkpoint_preserved_or_created_from_prior_messages');
@@ -241,8 +262,12 @@ try {
     check(explicit.revision === extractive.revision + 1, 'checkpoint_revision_is_additive');
     const compiled = compileContext({ project, history: conversation.messages, goal: 'Continue.', instructions: 'Fixture controller permissions.', memories: [], retrieved: [], checkpoint: explicit });
     const manifest = upgraded.recordContextManifest(owner.user, { runId: 'fixture-completed-run', taskId: 'fixture-completed-run-task', routeId: 'fixture-model', report: compiled.report, messages: compiled.messages });
-    const state = new SessionState(upgraded);
-    state.saveDraft(owner.user, project.id, conversation.id, { text: 'Synthetic candidate draft', attachmentIds: [artifact.id], routeId: 'fixture-model', expectedRevision: previousDraftRevision });
+    const state = rc4 ? sessionWithCatalog(upgraded) : new SessionState(upgraded);
+    if (rc4) verifyPickerCAS(state, rc4, conversation.id, previousDraftRevision, check);
+    const candidatePicker = rc4 ? { ...rc4.routing, optimization: 'fastest' as const, maxWaitMs: 0 } : undefined;
+    state.saveDraft(owner.user, project.id, conversation.id, { text: 'Synthetic candidate draft', attachmentIds: [artifact.id], routeId: 'fixture-model', expectedRevision: previousDraftRevision,
+        ...(candidatePicker ? { routing: candidatePicker } : {}) });
+    if (rc4) verifyPickerCAS(state, rc4, conversation.id, previousDraftRevision + 1, check, candidatePicker);
     state.savePosition(owner.user, { projectId: project.id, conversationId: conversation.id, view: 'control' });
     check(upgraded.contextManifests(owner.user, 'fixture-completed-run')[0].assembledMessages === undefined, 'new_manifest_default_read_does_not_expose_prompt');
     close(upgraded);
@@ -251,6 +276,11 @@ try {
     const reopened = new Store(upgradedState); opened.add(reopened);
     check(reopened.recover() === 0, 'candidate_restart_does_not_repeat_recovery');
     await verifyPreserved(reopened, new Knowledge(reopened), expected, false);
+    if (rc4) {
+        verifyRC4Preserved(reopened, currentModules, rc4, check, false);
+        recoverRC4Credits(reopened, currentModules, rc4, check);
+        verifyPickerCAS(sessionWithCatalog(reopened), rc4, conversation.id, previousDraftRevision + 1, check, candidatePicker);
+    }
     check(reopened.conversationCheckpoint(owner.user, conversation.id)?.revision === explicit.revision, 'additive_checkpoint_survives_restart');
     check(reopened.contextManifests(owner.user, 'fixture-completed-run', { includeMessages: true }).some(item => item.id === manifest.id && item.promptDigest === manifest.promptDigest && item.assemblerVersion === 'context-v3'), 'exact_prompt_receipt_survives_restart');
     check(new SessionState(reopened).draft(owner.user, project.id, conversation.id).text === 'Synthetic candidate draft' && new SessionState(reopened).draft(owner.user, project.id, conversation.id).revision === previousDraftRevision + 1, 'draft_and_revision_survive_restart');
@@ -264,6 +294,11 @@ try {
     check(same(await inventory(restoredState), originalFiles), 'restored_full_state_matches_pre_upgrade_backup');
     const restored = new LegacyStore(restoredState); opened.add(restored);
     await verifyPreserved(restored, new LegacyKnowledge(restored), expected, true);
+    if (rc4 && previousRC4Modules) {
+        verifyRC4Preserved(restored as Store, previousRC4Modules, rc4, check, true);
+        verifyPickerCAS(sessionWithCatalog(restored as Store, previousRC4Modules), rc4, conversation.id, previousDraftRevision, check);
+        recoverRC4Credits(restored as Store, previousRC4Modules, rc4, check);
+    }
     if (gitProfileId && PreviousWorkspaceGit) {
         const restoredGit = await new PreviousWorkspaceGit(restored, gitConfig, noWorkspaceMutation).state(owner.user, project, AbortSignal.timeout(1000));
         check(restoredGit.selectedProfileId === gitProfileId && restoredGit.profiles.some(profile => profile.id === gitProfileId && profile.hasCredential), 'restored_git_profile_and_selection_usable_by_previous_release');
@@ -282,16 +317,18 @@ try {
     for (const store of opened) { try { store.close(); } catch { /* Continue disposal of other isolated handles. */ } }
     if (directory) await rm(directory, { recursive: true, force: true });
 }
-const report = { schema: 1, checkedAt: now(), runtime: process.version, status: failure ? 'failed' : 'passed',
-    scope: 'Disposable synthetic state; actual baseline Store/Knowledge/SessionState and current candidate modules; no production server or external inference',
-    reproduction: { command: 'node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC2 --output release/evidence/upgrade.json',
-        baselineRequirement: 'Extract the original 1.0.0-rc.1 or 1.0.0-rc.2 source archive into a separate directory. The script reads its modules and writes only disposable fixture state.' },
+const report = { schema: 2, checkedAt: now(), runtime: process.version, status: failure ? 'failed' : 'passed',
+    scope: 'Disposable synthetic state; actual baseline persistence, release, credit and session APIs where applicable; no production server, Git command or external inference',
+    reproduction: { command: 'node scripts/verify-upgrade.ts --baseline /path/to/extracted/RC4 --output release/evidence/upgrade.json',
+        baselineRequirement: 'Extract an original 1.0.0-rc.1 through 1.0.0-rc.4 source archive into a separate directory. The script reads its modules and writes only disposable fixture state.' },
     baseline: baselineInfo, candidateVersion, backup: { method: 'Complete state-directory copy after Store.close()', files: backupFiles },
     recovery: { legacyPendingRunsRecovered: recoveredRuns, commandsExecuted: 0 }, checks, ...(failure ? { failure } : {}),
     fixtureRemoved: true, limitations: [
         'Validates the seeded prior-release records, not the contents or size of a production database.',
         'Rollback restores the complete pre-upgrade snapshot; changes made after that snapshot are not retained.',
         'Does not certify an in-place downgrade of candidate-mutated state.',
+        'RC module receipts, Git object IDs and artifact digests are synthetic metadata; this gate checks their history and access controls, not a real build or Git promotion.',
+        'Quota snapshots are synthetic; the gate checks durable reservations and domain accounting, not live provider quota accuracy.',
         'Native profile bytes are inert fixture files; OAuth sessions and real provider authentication were not exercised.',
         'Encrypted credentials, tokens, master-key contents and fixture paths are excluded from this report.'
     ] };

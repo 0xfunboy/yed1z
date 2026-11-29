@@ -1,17 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync,mkdirSync,realpathSync,statSync,writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Store } from './store.ts';
-import { bindProjectWorkspace } from './project-workspaces.ts';
-import { executeLocal } from './execution/local.ts';
 import { Catalog } from './catalog.ts';
-import { defaultConfig, loadConfig, type Config } from './config.ts';
-import { Scheduler } from './scheduler.ts';
-import { probeInference } from './probe.ts';
-import { importLegacy } from './migration.ts';
+import { defaultConfig,loadConfig,type Config } from './config.ts';
+import type { Project,Role,User } from './contracts.ts';
+import { executeLocal } from './execution/local.ts';
 import { importGateway } from './gateway-migration.ts';
-import type { Project, Role, User } from './contracts.ts';
-import { assert, id, now, safeError } from './util.ts';
+import { importLegacy } from './migration.ts';
+import { probeInference } from './probe.ts';
+import { bindProjectWorkspace } from './project-workspaces.ts';
+import { Scheduler } from './scheduler.ts';
+import { Store } from './store.ts';
+import { assert,id,now,safeError } from './util.ts';
+import { VERSION } from './version.ts';
 function argumentsMap(argv: string[]): Map<string, string> { const map = new Map<string, string>(); for (let i = 0; i < argv.length; i++) {
     assert(argv[i].startsWith('--'), 400, 'ARGUMENT', 'Argomento non valido: ' + argv[i]);
     const key = argv[i].slice(2);
@@ -23,7 +24,7 @@ async function main(): Promise<void> {
     const command = process.argv[2] ?? 'help', args = argumentsMap(process.argv.slice(3));
     const directory = path.resolve(args.get('state') ?? process.env.YED1Z_STATE_DIR ?? 'state');
     if (command === 'help') {
-        process.stdout.write(`yed1z Control Room 1.0.0-rc.4\n\nnode dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]\nnode dist/cli.mjs user-add --name cooper --role operator\nnode dist/cli.mjs import --database /old/portal.sqlite --legacy-user funboy --user USER_ID --project PROJECT_ID\nnode dist/cli.mjs import-gateway --state /copy/state --keys /old/api_keys.json --owners /copy/owners.json [--stats /old/stats.json --usage-owner ADMIN_ID] [--apply]\nnode dist/cli.mjs probe --kind gemrouter --url URL/v1 --key-env GEMROUTER_API_KEY --generate [--model MODEL]\nnode dist/cli.mjs backup --out /backup/control.sqlite\n\nAvvia: node dist/server.mjs\nLe operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano servizi systemd.\n`);
+        process.stdout.write(`yed1z Control Room ${VERSION}\n\nnode dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]\nnode dist/cli.mjs user-add --name cooper --role operator\nnode dist/cli.mjs import --database /old/portal.sqlite --legacy-user funboy --user USER_ID --project PROJECT_ID\nnode dist/cli.mjs import-gateway --state /copy/state --keys /old/api_keys.json --owners /copy/owners.json [--stats /old/stats.json --usage-owner ADMIN_ID] [--apply]\nnode dist/cli.mjs probe --kind gemrouter --url URL/v1 --key-env GEMROUTER_API_KEY --generate [--model MODEL]\nnode dist/cli.mjs backup --out /backup/control.sqlite\n\nAvvia: node dist/server.mjs\nLe operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano servizi systemd.\n`);
         return;
     }
     if (command === 'probe') {

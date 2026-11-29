@@ -1,11 +1,11 @@
-import { closeSync, openSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync,mkdirSync,openSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Artifact, ContextReport, KnowledgePassage, KnowledgeSearchResult, KnowledgeSource, Memory, Project, User } from './contracts.ts';
-import { querySlots, readSemanticSlots, selectMemoryPassages, type ReaderPassage, type SemanticSignal, type VectorPassage } from './knowledge-reader.ts';
-import { decodeOutput, MAX_DELIVERY_BYTES, MAX_DELIVERY_FILES, outputMime, type OutputFile } from './output-file.ts';
+import type { Artifact,ContextReport,KnowledgePassage,KnowledgeSearchResult,KnowledgeSource,Memory,Project,User } from './contracts.ts';
 import { relativePath } from './execution/workspace.ts';
+import { querySlots,readSemanticSlots,selectMemoryPassages,type ReaderPassage,type SemanticSignal,type VectorPassage } from './knowledge-reader.ts';
+import { decodeOutput,MAX_DELIVERY_BYTES,MAX_DELIVERY_FILES,outputMime,type OutputFile } from './output-file.ts';
 import { Store } from './store.ts';
-import { AppError, assert, hash, id, now, str } from './util.ts';
+import { assert,hash,id,now,str } from './util.ts';
 export type Retrieved = Omit<KnowledgePassage, 'citation' | 'signals'> & Partial<Pick<KnowledgePassage, 'citation' | 'signals'>>;
 export interface EmbeddingFunction {
     (texts: string[], signal: AbortSignal): Promise<number[][]>;

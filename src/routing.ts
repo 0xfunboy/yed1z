@@ -1,22 +1,21 @@
-import { accountsForModel, spendableQuota, rankModelAccounts } from './model-accounts.ts';
+import { accountsForModel } from './model-accounts.ts';
 import { routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { Catalog } from './catalog.ts';
 import { routeResources, type SeedProvider } from './config.ts';
-import type { QueueWait, SchedulePriority } from './scheduler.ts';
+import type { QueueWait, Reservation, SchedulePriority } from './scheduler.ts';
 import { AppError } from './util.ts';
 import type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
-import { isEngineReady } from './adapters/lifecycle.ts';
-import { residencyFence } from './residency.ts';
 import { currentLoad } from './inference-load.ts';
 import type { LoadProbe, ProviderLoadObservation } from './load-types.ts';
-import { estimateRoute, freshRouteEstimate } from './route-cost.ts';
-import type { RoutingEstimate } from './routing-types.ts';
+import { freshRouteEstimate } from './route-cost.ts';
+import { orderCandidates } from './routing/candidate-order.ts';
+import { checkAutonomousResidency } from './routing/residency-preflight.ts';
 import { lifecycleJournal, lifecycleResources } from './lifecycle-journal.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 export type { RouteAvailability, RouteDecision, RoutePurpose } from './routing-types.ts';
 
-import type { CreditCounter } from './quota-credit.ts';
+import type { Candidate } from './routing/candidate.ts';
 import { reserveQuotaAttempt, type InvokeWithCredit } from './quota-lease.ts';
 
 export interface RouteRequirements {
@@ -60,16 +59,6 @@ export interface RouteReservation extends RouteDecision {
     automaticSwitch?: boolean;
     invoke: InvokeWithCredit;
 }
-interface Candidate {
-    credit?: CreditCounter[];
-    route: ModelRoute;
-    provider: Provider;
-    account: Account;
-    groups: string[];
-    load?: ProviderLoadObservation;
-    estimate?: RoutingEstimate;
-    unavailable?: { code: string; reason: string; status: RouteAvailability['status'] };
-}
 
 /** A Maya request can rotate accounts without changing its requested ablation setting. */
 export function compatibleModelProfile(original: ModelRoute, candidate: ModelRoute): boolean {
@@ -81,6 +70,12 @@ export function compatibleModelProfile(original: ModelRoute, candidate: ModelRou
 export class RouteRouter {
     readonly catalog: Catalog;
     constructor(catalog: Catalog) { this.catalog = catalog; }
+
+    private currentActor(id: string): User {
+        const user = this.catalog.store.require<User>('user', id);
+        if (user.role === 'viewer') throw new AppError(403, 'FORBIDDEN', 'Il profilo lettore non può prenotare o avviare inferenza.');
+        return user;
+    }
 
     private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalLifecycle = false): Candidate {
         const provider = this.catalog.store.require<Provider>('provider', route.providerId);
@@ -235,7 +230,7 @@ export class RouteRouter {
     }
 
     async reserve(request: RoutingRequest): Promise<RouteReservation> {
-        const { user, signal } = request;
+        const { signal } = request;
         signal.throwIfAborted();
         const strategy = request.strategy ?? 'pinned';
         if (!['auto', 'pinned'].includes(strategy)) throw new AppError(400, 'ROUTING', 'Strategia di routing non valida.');
@@ -254,9 +249,18 @@ export class RouteRouter {
         const ids = [...new Set([request.preferredRouteId, ...(strategy === 'auto' ? request.alternativeRouteIds ?? [] : [])])];
         const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false };
         let lastFailure: AppError | undefined;
+        let requireFullPreflight = false;
         const excluded = new Set<string>();
+        const order = (entries: Candidate[]) => orderCandidates(entries, { ...request, strategy, family }, candidate => this.describe(candidate).status, entry => {
+            const configured = this.catalog.config.providers.find(provider => provider.id === entry.provider.id);
+            const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : undefined;
+            return observation?.status === 'available' && observation.residentModel === entry.route.model;
+        });
+        const needsResidency = (candidate: Candidate) => this.catalog.config.providers.some(provider =>
+            provider.id === candidate.provider.id && provider.residency && provider.activation);
         while (true) {
             signal.throwIfAborted();
+            let user = this.currentActor(request.user.id);
             const visible = new Map(this.catalog.models(user).map(route => [route.id, route]));
             const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
             if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, 'NOT_FOUND', 'Modello non disponibile.');
@@ -279,24 +283,22 @@ export class RouteRouter {
             if (reconciliation) {
                 await reconciliation;
                 signal.throwIfAborted();
+                user = this.currentActor(request.user.id);
                 candidates = candidates.map(candidate => this.candidate(user, this.catalog.store.require<ModelRoute>('model', candidate.route.id), options, true));
             }
-            if (automaticSwitch) {
-                const managed=new Map(this.catalog.config.providers.filter(p=>p.residency && p.activation).map(p=>[p.id,p]));
-                const selected=new Set(candidates.filter(c=>!c.unavailable && managed.has(c.provider.id)).map(c=>c.provider.id));
-                if (selected.size) await Promise.all([...selected].map(async id=>{
-                    const p=managed.get(id)!;
-                    try {
-                        if (!await isEngineReady(p.activation!,signal)) await residencyFence(p,this.catalog.config,this.catalog.telemetry,signal);
-                    } catch (error) {
-                        signal.throwIfAborted();
-                        const reason=error instanceof AppError ? error.message : 'Ammissione del nodo o misura di residenza non disponibile.';
-                        for (const candidate of candidates) if (!candidate.unavailable && candidate.provider.id===id)
-                            candidate.unavailable={code:'RESIDENCY_WAIT',status:'busy',reason};
-                    }
-                }));
+            // A strictly preferred, free unmanaged candidate already satisfies
+            // the policy. Inferior cold alternatives need no speculative GET.
+            // Acquire only that candidate; never admit an unverified alternative.
+            let eligible = order(candidates.filter(candidate => !candidate.unavailable));
+            const preferred = eligible[0];
+            const inspection = preferred && this.catalog.scheduler.inspect(preferred.groups);
+            const immediateOnly = Boolean(automaticSwitch && !requireFullPreflight && preferred && !needsResidency(preferred)
+                && !inspection!.busyResourceIds.length && !inspection!.queueCount && eligible.some(needsResidency));
+            if (automaticSwitch && !immediateOnly) {
+                const preflight = checkAutonomousResidency(candidates, this.catalog, signal, started + maxWaitMs);
+                if (preflight) await preflight;
             }
-            let eligible = candidates.filter(candidate => !candidate.unavailable);
+            eligible = immediateOnly ? [preferred] : order(candidates.filter(candidate => !candidate.unavailable));
             if (!eligible.length) {
                 const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
                 if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
@@ -313,64 +315,23 @@ export class RouteRouter {
                 if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
-            if (family) {
-                eligible = rankModelAccounts(eligible, candidate => {
-                    const status = this.describe(candidate).status;
-                    return status === 'available' ? 0 : status === 'unknown' ? 1 : 2;
+            let lease: Reservation;
+            try {
+                lease = await this.catalog.scheduler.acquireAny(eligible.map(candidate => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
+                    priority: request.priority ?? (request.purpose === 'chat' ? 'interactive' : 'normal'),
+                    maxWaitMs: immediateOnly ? 0 : Math.max(0, maxWaitMs - (Date.now() - started)),
+                    onQueued: request.onQueued
                 });
-            } else if (strategy === 'auto') {
-                const rank = (candidate: Candidate) => {
-                    const available = this.describe(candidate);
-                    return available.status === 'available' ? 0 : available.status === 'unknown' ? 1 : 2;
-                };
-                eligible.sort((a, b) => rank(a) - rank(b));
-                const optimization = request.optimization;
-                if (optimization === 'least-cost' || optimization === 'fastest') {
-                    // Unknown prices are never treated as zero. Compare only known,
-                    // fresh, compatible estimates within equal availability ranks.
-                    // Other routes keep their approved relative slots.
-                    const measured = new Map<string, Array<{ index: number; entry: Candidate }>>();
-                    for (const [index, entry] of eligible.entries()) {
-                        const configured = this.catalog.config.providers.find(provider => provider.id === entry.provider.id);
-                        const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : undefined;
-                        const resident = observation?.status === 'available' && observation.residentModel === entry.route.model;
-                        entry.estimate = estimateRoute(entry.route.routingEstimate, optimization, request.inputTokensEstimate ?? 4096, request.outputTokensEstimate ?? 1024, resident);
-                        if (!entry.estimate) continue;
-                        const key = JSON.stringify([rank(entry), optimization === 'least-cost' ? entry.estimate.currency : 'time']);
-                        const group = measured.get(key) ?? []; group.push({ index, entry }); measured.set(key, group);
-                    }
-                    for (const group of measured.values()) {
-                        const ordered = group.map(item => item.entry).sort((a, b) => optimization === 'least-cost'
-                            ? a.estimate!.cost - b.estimate!.cost || (a.estimate!.serviceMs ?? Infinity) - (b.estimate!.serviceMs ?? Infinity)
-                            : a.estimate!.serviceMs! - b.estimate!.serviceMs!);
-                        group.forEach((item, i) => { ordered[i].estimate!.candidatesCompared = group.length; eligible[item.index] = ordered[i]; });
-                    }
+            } catch (error) {
+                if (!signal.aborted && immediateOnly && error instanceof AppError && error.code === 'QUEUE_TIMEOUT') {
+                    requireFullPreflight = true;
+                    continue;
                 }
-                // Compare measurements only inside equivalent provider/model slots. Routes to
-                // different engines retain their project order and unknown quotas remain in place.
-                const equivalent = new Map<string, Array<{ index: number; budget: number; entry: Candidate }>>();
-                const at = Date.now();
-                for (const [index, entry] of eligible.entries()) {
-                    const quota = routeQuotaSignal(entry.account, entry.route, at);
-                    if (quota.source !== 'observed') continue;
-                    const budget = spendableQuota(quota,entry.credit);
-                    if (budget === undefined || !Number.isFinite(budget)) continue;
-                    const group = JSON.stringify([rank(entry), entry.provider.id, entry.route.model, quota.unit, entry.estimate?.cost, entry.estimate?.serviceMs]);
-                    const items = equivalent.get(group) ?? [];
-                    items.push({ index, budget, entry }); equivalent.set(group, items);
-                }
-                for (const items of equivalent.values()) {
-                    const byBudget = items.slice().sort((a, b) => b.budget - a.budget);
-                    items.forEach((item, i) => { eligible[item.index] = byBudget[i].entry; });
-                }
+                throw error;
             }
-            const lease = await this.catalog.scheduler.acquireAny(eligible.map(candidate => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
-                priority: request.priority ?? (request.purpose === 'chat' ? 'interactive' : 'normal'),
-                maxWaitMs: Math.max(0, maxWaitMs - (Date.now() - started)),
-                onQueued: request.onQueued
-            });
             try {
                 signal.throwIfAborted();
+                user = this.currentActor(request.user.id);
                 // Quota/ACL/config can change while the request waits. Recheck
                 // after the atomic grant, before handing out credentials.
                 const current = this.catalog.store.require<ModelRoute>('model', lease.choiceId);
@@ -379,6 +340,7 @@ export class RouteRouter {
                 if (reconciliation) {
                     await reconciliation;
                     signal.throwIfAborted();
+                    user = this.currentActor(request.user.id);
                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
                 }
                 if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
@@ -386,6 +348,7 @@ export class RouteRouter {
                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {
                     lease.release();
+                    requireFullPreflight = true;
                     if (Date.now() - started >= maxWaitMs) throw new AppError(503, 'QUEUE_TIMEOUT', 'Le risorse del modello sono cambiate durante l’attesa. Riprova.');
                     continue;
                 }

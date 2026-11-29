@@ -1,0 +1,287 @@
+import type { IncomingMessage,ServerResponse } from 'node:http';
+import { updateAccountRoutingPolicy } from '../../account-routing-settings.ts';
+import type { InferenceRequest,InferenceResult } from '../../adapters/types.ts';
+import type { Catalog } from '../../catalog.ts';
+import type { Config } from '../../config.ts';
+import { ConnectionHealth } from '../../connection-health.ts';
+import type { ConnectionInput } from '../../connection-types.ts';
+import type { Connections } from '../../connections.ts';
+import type { Account,ModelRoute,Project,Provider,User } from '../../contracts.ts';
+import { validateRouteCostEstimate } from '../../route-cost.ts';
+import { RouteRouter } from '../../routing.ts';
+import type { Store } from '../../store.ts';
+import { AppError,assert,endpoint,id,integer,now,safeError,str,textList } from '../../util.ts';
+import { operator } from '../auth.ts';
+import { body,json } from '../http.ts';
+
+export interface ConnectionRoutesContext {
+    config: Config;
+    store: Store;
+    catalog: Catalog;
+    connections: Connections;
+    shutdown: AbortSignal;
+    complete: (request: InferenceRequest) => Promise<InferenceResult>;
+    changed: (user: User, projectId?: string) => void;
+    catalogChanged: (account: Account) => void;
+    authenticate: () => User;
+}
+
+/** Provider onboarding, identity and capability lifecycle share one HTTP surface. */
+export async function connectionRoutes(context: ConnectionRoutesContext, req: IncomingMessage, res: ServerResponse, user: User, url: URL): Promise<boolean> {
+    const pathname = url.pathname, method = req.method ?? 'GET';
+    const segments = pathname.split('/').filter(Boolean), key = segments[2];
+    if (pathname === '/api/connections/options' && method === 'GET') {
+        json(res, 200, context.connections.options(user));
+        return true;
+    }
+
+    if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'DELETE') {
+        const route=context.store.require<ModelRoute>('model',key);
+        context.store.own<Account>(user,'account',route.accountId);
+        const health=new ConnectionHealth(context.catalog);
+        context.store.transaction(()=>health.clear(key));
+        context.changed(user);
+        json(res,200,health.route(route));return true;
+    }
+    if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'POST') {
+        const input = await body(req);
+        assert(Object.keys(input).every(k => k === 'tools'), 400, 'INVALID', 'Opzione di verifica non valida.');
+        assert(input.tools === undefined || typeof input.tools === 'boolean', 400, 'INVALID', 'Verifica strumenti non valida.');
+        const route = context.catalog.resolve(user, key);
+        assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
+        const disconnected=new AbortController();
+        res.once('close',()=>disconnected.abort());
+        const scope = AbortSignal.any([disconnected.signal,context.shutdown, AbortSignal.timeout(60000)]);
+        const assertRequest = () => {
+            scope.throwIfAborted();
+            try {
+                const current = context.authenticate();
+                assert(current.id === user.id && current.role !== 'viewer', 403, 'FORBIDDEN', 'La verifica non è più autorizzata.');
+                // This is an authority check, not a second admission. A successful
+                // probe may have just consumed the last provider credit.
+                const model = context.store.get<ModelRoute>('model', key);
+                const account = model && context.store.get<Account>('account', model.accountId);
+                const provider = model && context.store.get<Provider>('provider', model.providerId);
+                assert(model?.enabled && provider?.enabled && account && context.catalog.canUseAccount(current, account),
+                    403, 'FORBIDDEN', 'Il collegamento non è più autorizzato.');
+            } catch (error) {
+                disconnected.abort(error);
+                throw error;
+            }
+        };
+        const lease = await new RouteRouter(context.catalog).reserve({ user, preferredRouteId: key, strategy: 'pinned', purpose: 'chat', creditTokens:220, priority: 'background', maxWaitMs: 8000, signal: scope, waitForExternal: true });
+        const health = new ConnectionHealth(context.catalog);
+        let probe: ReturnType<ConnectionHealth['begin']> | undefined;
+        try {
+            assertRequest();
+            probe=health.begin(lease.route,user.id);
+            await context.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
+            assertRequest();
+            const result = await lease.invoke(220,()=>{ assertRequest(); return context.complete({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
+                messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
+                tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
+                signal: scope, timeoutMs: 45000, onText: assertRequest }); });
+            assertRequest();
+            const validCall = result.toolCalls.length===1 && result.toolCalls.some(call => {
+                try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready' && Object.keys(args).length===1; } catch { return false; }
+            });
+            const usable = Boolean(result.text.trim() || validCall);
+            health.finish(lease.route,probe, {
+                reachability: { state: 'verified', detail: 'Risposta ricevuta dal servizio', source: 'generation' },
+                identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' },
+                chat: { state: usable ? 'verified' : 'failed', detail: usable ? 'Generazione verificata' : 'Risposta vuota', source: 'generation' },
+                ...(input.tools ? { tools: { state: validCall ? 'verified' as const : 'failed' as const, detail: validCall ? 'Tool call con nome e argomenti verificati; nessun effetto eseguito' : 'La richiesta non ha prodotto il tool call richiesto', source: 'generation' as const } } : {}),
+                metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Il provider non ha riportato token', source: 'generation' }
+            }, user.id);
+            context.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
+            json(res, 200, health.route(lease.route));
+        } catch (error) {
+            if (!probe || scope.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','UNAUTHORIZED','NOT_FOUND'].includes(error.code))) throw error;
+            const upstream=(error as {status?:number})?.status;
+            health.finish(lease.route,probe, { chat: { state: 'failed', detail: safeError(error).slice(0, 500), source: 'generation' },
+                ...(input.tools && upstream===400 ? { tools: { state:'failed' as const,detail:'La richiesta di prova con tool è stata rifiutata dal provider',source:'generation' as const } } : {}) }, user.id);
+            throw new AppError(502, 'CONNECTION_TEST', 'La prova non è riuscita. Il collegamento è conservato; controlla disponibilità e credenziali.');
+        } finally { if (probe) health.release(key,probe); lease.release(); }
+        return true;
+    }
+
+    if (pathname === '/api/connections/detect' && method === 'POST') {
+        await body(req);
+        json(res, 200, await context.connections.detect(user, AbortSignal.any([context.shutdown, AbortSignal.timeout(8000)])));
+        return true;
+    }
+
+    if (pathname === '/api/connections' && method === 'POST') {
+        const input = await body(req);
+        const result = await context.connections.connect(user, input as ConnectionInput, AbortSignal.any([context.shutdown, AbortSignal.timeout(15000)]));
+        context.changed(user);
+        json(res, 200, result);
+        return true;
+    }
+
+    if (pathname === '/api/providers' && method === 'POST') {
+        operator(user);
+        const b = await body(req);
+        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity'].includes(String(b.kind)), 400, 'PROVIDER', 'Tipo provider non valido.');
+        const p: Provider = { id: id('prv'), label: str(b.label, 'Nome', 120), kind: b.kind as Provider['kind'], nodeIds: b.nodeIds ? textList(b.nodeIds) : [], resourceGroupIds: b.resourceGroupIds ? textList(b.resourceGroupIds) : [], enabled: true, ownerId: user.id, createdAt: now() };
+        if (!['codex', 'antigravity'].includes(p.kind))
+            p.baseUrl = endpoint(b.baseUrl ?? (p.kind === 'openai-responses' ? 'https://api.openai.com/v1' : p.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : undefined));
+        else
+            p.command = p.kind === 'codex' ? 'codex' : 'agy';
+        if (b.tag !== undefined) {
+            assert(['gemrouter', 'cluster', 'cloud', 'local'].includes(String(b.tag)), 400, 'INVALID', 'Tag non valido.');
+            p.tag = b.tag as Provider['tag'];
+        }
+        assert(p.nodeIds.every(n => context.config.nodes.some(x => x.id === n)) && p.resourceGroupIds.every(g => context.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
+        context.store.put('provider', p);
+        context.changed(user);
+        json(res, 201, p);
+        return true;
+    }
+
+    if (pathname === '/api/accounts' && method === 'POST') {
+        const b = await body(req);
+        const a = context.catalog.addAccount(user, str(b.providerId, 'Provider'), str(b.label, 'Nome account', 120), b.secret ? str(b.secret, 'Credenziale', 65536) : undefined, b.shared === true);
+        context.changed(user);
+        json(res, 201, a);
+        return true;
+    }
+
+    if (segments[1]==='accounts' && segments.length===4 && segments[3]==='delegates' && ['GET','PUT'].includes(method)) {
+        operator(user);
+        const account=context.store.own<Account>(user,'account',key);
+        const provider=context.store.require<Provider>('provider',account.providerId);
+        const native=['antigravity','codex'].includes(provider.kind);
+        const team=new Set(context.store.all<Project>('project').filter(p=>p.ownerId===user.id || p.memberIds.includes(user.id)).flatMap(p=>[p.ownerId,...p.memberIds]));
+        const eligible=context.store.all<User>('user').filter(u=>u.id!==user.id && u.role!=='viewer' && (user.role==='admin' || team.has(u.id)) &&
+            (!native || ['operator','admin'].includes(u.role))).map(({id,name,role})=>({id,name,role}));
+        if (method==='PUT') {
+            const input=await body(req), allowed=new Set(eligible.map(u=>u.id));
+            const userIds=[...new Set(textList(input.userIds,128))];
+            assert(typeof input.shared==='boolean' && !(input.shared && native),400,'ACCOUNT','Per una CLI nativa scegli gli operatori autorizzati.');
+            assert(userIds.every(id=>allowed.has(id)),400,'ACCOUNT','Membro del team non disponibile per questo account.');
+            const before=new Set(account.grantedUserIds ?? []), oldShared=account.shared;
+            account.grantedUserIds=userIds; account.shared=input.shared;
+            context.store.put('account',account); context.changed(user);
+            const updated=oldShared!==account.shared ? context.store.all<User>('user').map(u=>u.id) : [...before,...userIds];
+            for(const ownerId of new Set(updated)) if(ownerId!==user.id) context.store.emit({ownerId,type:'state.changed'});
+        }
+        json(res,200,{eligible,userIds:account.grantedUserIds ?? [],shared:account.shared}); return true;
+    }
+
+    if (segments[1] === 'accounts' && segments[3] === 'discover' && method === 'POST') {
+        const result = await context.catalog.discover(user, key, AbortSignal.timeout(45000));
+        context.catalogChanged(result.account);
+        json(res, 200, result);
+        return true;
+    }
+
+    if (segments[1] === 'accounts' && segments[3] === 'login' && segments[4] === 'respond' && segments.length === 5 && method === 'POST') {
+        const input=await body(req);
+        json(res,202,context.connections.respondNativeLogin(user,key,str(input.operationId,'Richiesta'),str(input.code,'Codice di autorizzazione',16384)));
+        return true;
+    }
+
+    if (segments[1] === 'accounts' && segments[3] === 'login' && segments.length === 4 && ['GET', 'POST', 'DELETE'].includes(method)) {
+        res.setHeader('Cache-Control', 'no-store');
+        if (method === 'GET') json(res, 200, context.connections.nativeLogin(user, key));
+        else if (method === 'DELETE') json(res, 200, context.connections.cancelNativeLogin(user, key));
+        else json(res, 202, context.connections.startNativeLogin(user, key, context.shutdown, state => {
+            context.store.events.emit('event', { id: 0, ownerId: user.id, type: 'account.login', createdAt: now(), data: { ...state } });
+            if (state.status === 'complete') context.changed(user);
+        }));
+        return true;
+    }
+
+    if (pathname === '/api/models' && method === 'POST') {
+        operator(user);
+        const b = await body(req);
+        const providerId = str(b.providerId, 'Provider');
+        const accountId = str(b.accountId, 'Account');
+        const provider = context.store.require<Provider>('provider', providerId);
+        const account = context.store.require<Account>('account', accountId);
+        context.store.own<Account>(user, 'account', account.id);
+        const modelName = str(b.model, 'ID modello', 200);
+        assert(account.providerId === providerId, 400, 'ACCOUNT', 'Account e provider devono corrispondere.');
+        assert(!context.store.all<ModelRoute>('model').some(m => m.accountId === accountId && m.model === modelName), 409, 'MODEL_EXISTS', 'Modello già registrato. Modifica la rotta esistente.');
+        const label = b.label === undefined ? modelName : str(b.label, 'Nome', 200);
+        const contextWindow = b.contextWindow === undefined ? undefined : integer(b.contextWindow, 16384, 4096, 2000000);
+        const capabilities = b.capabilities ? textList(b.capabilities) : [];
+        assert(capabilities.every(c => ['chat', 'tools', 'embedding', 'vision'].includes(c)), 400, 'CAPABILITY', 'Capacità non valida.');
+        const m = context.store.put<ModelRoute>('model', {
+            id: id('mdl'),
+            providerId,
+            accountId,
+            label,
+            model: modelName,
+            nodeIds: provider.nodeIds,
+            resourceGroupIds: provider.resourceGroupIds,
+            contextWindow,
+            capabilities,
+            capabilitySource: capabilities.length ? 'operator' : 'unknown',
+            enabled: true
+        });
+        context.changed(user);
+        json(res, 201, m);
+        return true;
+    }
+
+    if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'account-routing' && method === 'PATCH') {
+        const input = await body(req);
+        const route = context.store.require<ModelRoute>('model', key);
+        const account = context.store.own<Account>(user, 'account', route.accountId);
+        const currentUser = context.store.require<User>('user', user.id);
+        assert(currentUser.role !== 'viewer', 403, 'FORBIDDEN', 'La configurazione richiede un profilo abilitato.');
+        const provider = context.store.require<Provider>('provider', route.providerId);
+        if (provider.kind === 'antigravity' || provider.kind === 'codex') operator(currentUser);
+        const policy = updateAccountRoutingPolicy(route.accountRouting,input);
+        if (policy !== route.accountRouting) {
+            context.store.put<ModelRoute>('model',{...route,accountRouting:policy});
+            context.catalogChanged(account);
+        }
+        json(res, 200, policy);
+        return true;
+    }
+    if (segments[1] === 'models' && segments.length === 3 && method === 'PATCH') {
+        operator(user);
+        const b = await body(req);
+        const m = context.store.require<ModelRoute>('model', key);
+        context.store.own<Account>(user, 'account', m.accountId);
+        if (b.label !== undefined)
+            m.label = str(b.label, 'Nome', 200);
+        if (b.enabled !== undefined) {
+            assert(typeof b.enabled === 'boolean', 400, 'MODEL', 'Stato modello non valido.');
+            m.enabled = b.enabled;
+            m.archived = !b.enabled;
+        }
+        if (b.routingEstimate !== undefined) { if (b.routingEstimate === null) delete m.routingEstimate; else m.routingEstimate = validateRouteCostEstimate(b.routingEstimate); }
+        if (b.contextWindow !== undefined)
+            m.contextWindow = integer(b.contextWindow, 16384, 4096, 2000000);
+        if (b.capabilities !== undefined) {
+            m.capabilities = textList(b.capabilities);
+            assert(m.capabilities.every(x => ['chat', 'tools', 'embedding', 'vision'].includes(x)), 400, 'CAPABILITY', 'Capacità non valida.');
+            m.capabilitySource = 'operator';
+            m.capabilitiesOverridden = true;
+        }
+        if (b.resourceGroupIds !== undefined) {
+            m.resourceGroupIds = textList(b.resourceGroupIds);
+            assert(m.resourceGroupIds.every(g => context.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
+        }
+        context.store.put('model', m);
+        context.changed(user);
+        json(res, 200, m);
+        return true;
+    }
+
+    if (segments[1] === 'models' && segments.length === 3 && method === 'DELETE') {
+        operator(user);
+        const m = context.store.require<ModelRoute>('model', key);
+        context.store.own<Account>(user, 'account', m.accountId);
+        context.store.put('model', { ...m, enabled: false, archived: true });
+        context.changed(user);
+        json(res, 200, { ok: true });
+        return true;
+    }
+
+    return false;
+}

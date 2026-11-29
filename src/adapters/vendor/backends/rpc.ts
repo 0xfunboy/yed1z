@@ -143,7 +143,6 @@ export class JsonRpcProcess {
   private nextId = 1;
   private terminalError?: Error;
   private disposed = false;
-  private killTimer?: ReturnType<typeof setTimeout>;
   private windowsTreeKillStarted = false;
   private static readonly MAX_FRAME_BYTES = 8 * 1024 * 1024;
   private static readonly MAX_STDERR_BYTES = 8192;
@@ -220,7 +219,7 @@ export class JsonRpcProcess {
     this.fail(new Error(`${this.options.label}: runtime closed.`));
     this.child.stdin.end();
     this.kill('SIGTERM');
-    this.killTimer = setTimeout(() => this.kill('SIGKILL'), 800);
+    setTimeout(() => this.kill('SIGKILL'), 800);
     // Keep the worker alive through escalation even if the runtime parent exits
     // first, otherwise a detached tool ignoring SIGTERM could survive cancellation.
     this.stderrTail = Buffer.alloc(0);

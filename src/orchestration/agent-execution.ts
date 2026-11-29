@@ -1,0 +1,455 @@
+import type { Orchestrator } from '../orchestrator.ts';
+import type { AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
+import { availableTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
+import { accountsForModel } from '../model-accounts.ts';
+import { compatibleModelProfile, RouteRouter, type RouteReservation } from '../routing.ts';
+import { compileContext, estimateTokens } from '../context.ts';
+import { packToolContext, toolSchemaTokens } from '../tool-context.ts';
+import { journeyContext } from '../project-journey.ts';
+import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
+import { ConnectionHealth } from '../connection-health.ts';
+import { resultMetrics } from '../catalog.ts';
+import { runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
+import type { InferenceResult, Message, QuotaObservation } from '../adapters/types.ts';
+import { executeTool, toolDefinitions } from '../execution/index.ts';
+import type { ExecutionResult } from '../execution/types.ts';
+import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
+import { fileChange } from '../delivery.ts';
+import { confirmReviewReads, observedRead } from './review-evidence.ts';
+import { canonicalToolArguments } from './structured-output.ts';
+import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS } from './policy.ts';
+import { authorizeNativeAction } from './authority.ts';
+import { AppError, assert, now, safeError } from '../util.ts';
+import { realpath } from 'node:fs/promises';
+import path from 'node:path';
+
+export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void): Promise<{
+    text: string;
+    metrics?: Metrics;
+}> {
+    task.status = 'running';
+    task.startedAt = now();
+    this.store.put('run', run);
+    this.emit(run, 'task.updated', task.label, { status: task.status }, task.id);
+    let reservation: RouteReservation | undefined;
+    const releaseReservation = () => { reservation?.release(); reservation = undefined; };
+    const router = new RouteRouter(this.catalog);
+    let queueMs = 0, loadMs = 0;
+    let partialOutput = '', checkpointAt = 0;
+    let sawNonTextOutput = false;
+    let mutatingToolCompleted = Boolean(run.operations?.some(op => op.taskId === task.id && ['write', 'command', 'native'].includes(op.kind) && (op.state === 'succeeded' || op.reconciliation?.outcome === 'applied')));
+    const checkpointText = (delta: string) => {
+        partialOutput += delta; task.output = partialOutput;
+        if (Date.now() - checkpointAt > 500) { checkpointAt = Date.now(); this.store.put('run', run); }
+    };
+    try {
+        const contextStarted = Date.now();
+        this.emit(run, 'context.started', 'Ricerca del contesto pertinente', undefined, task.id);
+        const conversation = this.store.require<Conversation>('conversation', run.conversationId);
+        const attachmentIds = [...new Set(conversation.messages.filter(m => m.runId === run.id && m.role === 'user').flatMap(m => m.attachmentIds ?? []))];
+        let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8 });
+        if (project.routes.embedding) {
+            try {
+                retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === 'chat' ? 600 : 5000)]), limit: 8 });
+            }
+            catch (error) {
+                this.emit(run, 'context.warning', 'Ricerca vettoriale non disponibile; usata ricerca testuale.', { error: safeError(error) }, task.id);
+            }
+        }
+        signal.throwIfAborted();
+        const retrievalMs = Date.now() - contextStarted;
+        const localTarget = project.targetId ? this.config.targets.find(t => t.id === project.targetId) : undefined;
+        let initialRouteId = task.routeId;
+        let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
+        const exhaustedAccounts = new Set<string>();
+        const checkAssignment = (concreteRouteId?: string) => {
+            const choice = task.operatorModel ?? task.plannerModel;
+            if (choice) return resolveTaskModel(choice.key,choice.role,[choice],availableTaskModels(this.catalog,user,run,concreteRouteId));
+        };
+        const selectRoute = async (preferredRouteId: string, allowFallback: boolean, httpAlternatives?: string[], admissionSignal = signal) => {
+            const assigned = task.operatorModel ?? task.plannerModel;
+            const allowedModel = checkAssignment();
+            if (allowFallback && allowedModel && !this.catalog.models(user).some(r=>r.id===initialRouteId)) {
+                initialRouteId = allowedModel.requestedRouteId;
+                preferredRouteId = initialRouteId;
+            }
+            const result = await router.reserve({
+                ...(assigned ? plannedTaskRequirements(run) : {}),
+                user, preferredRouteId, waitForExternal: true,
+                automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
+                accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
+                alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+                strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
+                optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
+                purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
+                nativeAllowed: !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
+                creditTokens: Math.max(1, estimateTokens(task.instruction)),
+                minimumContextTokens: estimateTokens(task.instruction) + 1500,
+                priority: run.mode === 'chat' ? 'interactive' : 'normal',
+                maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
+                onQueued: wait => {
+                    task.status = 'queued';
+                    run.phase = wait.positionKnown === false
+                        ? `Attesa modello · ${wait.source === 'engine' ? 'motore occupato da altre richieste' : 'commutazione in corso'}. Posizione non disponibile; puoi interrompere o scegliere un’alternativa.`
+                        : `Attesa modello · posizione ${wait.position}. Puoi interrompere o scegliere un’alternativa.`;
+                    this.store.put('run', run);
+                    this.emit(run, 'route.queued', run.phase, { ...wait }, task.id);
+                }
+            });
+            try {
+                admissionSignal.throwIfAborted();
+                checkAssignment(result.route.id);
+            } catch (error) {
+                result.release();
+                throw error;
+            }
+            queueMs += result.waitMs;
+            task.status = 'running';
+            task.routeId = result.route.id;
+            const attempt = task.attempts?.at(-1);
+            if (attempt) attempt.routeId = result.route.id;
+            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
+            run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
+            this.store.put('run', run);
+            this.emit(run, 'route.selected', result.reason, { ...task.routing, creditAttemptId:result.creditAttemptId, attemptId:task.attempts?.at(-1)?.id }, task.id);
+            return result;
+        };
+        const control = this.taskControls.get(task.id);
+        // Changing a queued task cancels only its initial scheduler wait.
+        // After dispatch each tool round retains the same concrete account.
+        while (!reservation) {
+            const admission = new AbortController();
+            if (control) control.initialAdmission = admission;
+            try {
+                reservation = await selectRoute(initialRouteId, true, undefined, AbortSignal.any([signal, admission.signal]));
+            } catch (error) {
+                if (!admission.signal.aborted || signal.aborted) throw error;
+                initialRouteId = task.routeId;
+                family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
+            } finally {
+                if (control) control.initialAdmission = undefined;
+            }
+        }
+        let { route, provider, account, connection, secret } = reservation;
+        const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary');
+        if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
+            assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
+            assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
+        }
+        const compileStarted = Date.now();
+        const previousEvidence = task.evidenceIds.map(key => this.store.get<Evidence>('evidence', key)).filter((e): e is Evidence => !!e).slice(-5).map(e => `${e.title} ok=${e.ok}\n${e.output.slice(0, 2000)}`).join('\n');
+        let chatTimeoutMs: number | undefined;
+        const compileForRoute = (chosen: typeof route) => {
+            const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
+            const instructions = [SYSTEM, `Your role: ${task.role}.`];
+            if (run.mode === 'chat') instructions.push('Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
+            if (isolatedText) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
+            if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
+            else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
+            if (run.mode === 'mission' && provider.kind === 'codex') instructions.push('For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.');
+            if (run.mode === 'mission' && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
+                instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
+            }
+            const assembled = compileContext({
+                checkpoint, project, goal: task.role === 'primary' ? task.instruction : `USER OBJECTIVE:\n${run.goal}\nASSIGNED TASK:\n${task.instruction}`,
+                history: conversation.messages.filter(m => m.runId !== run.id), memories: this.knowledge.visibleMemory(user, project.id), retrieved,
+                dependencies: [...run.tasks.filter(t => task.dependencies.includes(t.id)), ...(previousEvidence ? [{ ...task, id: task.id + '_checkpoint', label: 'Evidenze precedenti del task', output: previousEvidence }] : [])],
+                instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
+                reservedToolTokens: localTarget && run.mode === 'mission' && (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
+                attachmentText: [...attachmentIds.map(key => {
+                    const { artifact, content } = this.knowledge.artifact(user, key);
+                    return { id: key, name: artifact.name, content, sha256: artifact.sha256 };
+                }), ...journeyContext(this.store,user,conversation)]
+            });
+            if (run.mode === 'chat') {
+                const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32_768;
+                chatTimeoutMs = longContext ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
+                if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
+            }
+            this.assertCurrentInputs(user, conversation, assembled.report, run);
+            const attempt = task.attempts?.at(-1);
+            this.store.put('run', run);
+            const manifest = this.store.recordContextManifest(user, { runId: run.id, taskId: task.id, attemptId: attempt?.id,
+                routeId: chosen.id, contextWindow: chosen.contextWindow, report: assembled.report, messages: assembled.messages, routing: task.routing });
+            if (attempt) (attempt.contextManifestIds ??= []).push(manifest.id);
+            this.store.put('run', run);
+            this.emit(run, 'context.manifest', 'Contesto e intento registrati per questo tentativo', { manifestId: manifest.id, checkpointId: checkpoint?.id, routeId: chosen.id, promptDigest: manifest.promptDigest }, task.id);
+            return assembled;
+        };
+        const compiled = compileForRoute(route);
+        task.context = compiled.report;
+        let contextMs = retrievalMs + Date.now() - compileStarted;
+        this.emit(run, 'context.ready', 'Contesto pronto', { includedSources: compiled.report.sources.filter(s => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
+        if (['codex', 'antigravity'].includes(provider.kind)) {
+            assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le CLI native richiedono un operatore fidato e un profilo dedicato.');
+            const target = this.target(project);
+            assert(target.kind === 'local', 409, 'NATIVE_TARGET', 'La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.');
+            const root = await realpath(target.workspaceRoot);
+            const cwd = await realpath(path.resolve(root, project.workspace ?? '.'));
+            assert(cwd === root || cwd.startsWith(root + path.sep), 403, 'WORKSPACE', 'Workspace fuori dal target.');
+            this.reserveCall(run);
+            const nativeStarted = performance.now();
+            let text = '';
+            let thinkingText = '';
+            const collectedActions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
+            this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs }, task.id);
+            if (!readOnly) { await this.assertWorkspaceWritable(project); await this.captureResource(project, run); }
+            const nativeWorkspace = !readOnly && !run.worktree ? new Workspace(cwd, signal) : undefined;
+            const before = new Map<string, string>();
+            if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before);
+            checkAssignment(route.id);
+            this.assertCurrentInputs(user, conversation, compiled.report, run);
+            const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
+            const workspaceTools = run.mode === 'mission' && provider.kind === 'codex' ? {
+                definitions: toolDefinitions(target, true),
+                execute: async (tool: string, args: Record<string, unknown>, toolSignal: AbortSignal) => {
+                    try {
+                        this.assertCurrentInputs(user, conversation, compiled.report, run);
+                        const result = await executeTool({ name: tool, arguments: args }, {
+                            target, workspace: project.workspace, signal: toolSignal, assertReadable:()=>{ this.assertCurrentInputs(user,conversation,compiled.report,run); }, approve: async () => false
+                        }, true);
+                        this.evidence(run, task, 'tool', tool, result.ok, result.output, { execution: result.evidence, ...observedRead(tool,args,result,result.output.length<=96000), ...(typeof args.path === 'string' ? { path: args.path } : {}) });
+                        return result;
+                    } catch (error) {
+                        toolSignal.throwIfAborted();
+                        return { ok: false, output: safeError(error) };
+                    }
+                }
+            } : undefined;
+            try {
+                const result = await reservation.invoke(compiled.report.estimatedTokens+compiled.report.reservedOutputTokens,onQuota=>runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: route.maxOutputTokens }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
+                    const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
+                    const allowed = await authorizeNativeAction({ readOnly, signal, granted,
+                        assertAuthorized: async () => {
+                            await this.assertWorkspaceWritable(project);
+                            const current = this.assertCurrentInputs(user, conversation, compiled.report, run);
+                            this.catalog.resolve(current, route.id);
+                            checkAssignment(route.id);
+                        },
+                        requestApproval: () => this.approval(run, task, 'native', a.title, a.detail, signal, operation)
+                    });
+                    if (allowed && granted) this.emit(run, 'approval.granted', a.title, {kind:a.kind,source:'run-grant'}, task.id);
+                    return allowed;
+                }, onEvent: event => {
+                    if (event.type === 'text' && event.text) {
+                        text += event.text;
+                        checkpointText(event.text);
+                        onText?.(event.text);
+                        this.ephemeral(run, 'task.delta', { delta: event.text }, task.id);
+                    }
+                    else if (event.type === 'thinking' && event.text) {
+                        thinkingText += event.text;
+                        this.ephemeral(run, 'task.thinking', { delta: event.text }, task.id);
+                    }
+                    else if (event.type === 'tool') {
+                        collectedActions.push({ title: event.name ?? 'tool', detail: event.detail, status: 'completed' });
+                        this.emit(run, 'task.status', event.detail ?? event.name, { name: event.name }, task.id);
+                    }
+                    else if (event.type === 'quota') onQuota(normalizeNativeQuota(event.quota));
+                    else
+                        this.emit(run, 'task.status', event.text ?? event.detail, { name: event.name }, task.id);
+                } }));
+                const durationMs = performance.now() - nativeStarted;
+                const usage = result.usage;
+                run.budget.outputTokensUsed += usage?.outputTokens ?? estimateTokens(result.text);
+                const metrics: Metrics = {
+                    queueMs,
+                    contextMs,
+                    durationMs,
+                    ...(usage ? { ...usage, totalTokens: usage.inputTokens + usage.outputTokens } : {}),
+                    thinkingMs: result.thinkingMs,
+                    source: usage ? 'official-runtime' : 'unknown'
+                };
+                task.output = result.text;
+                task.metrics = metrics;
+                task.thinking = result.thinking ?? (thinkingText || undefined);
+                task.thinkingMs = result.thinkingMs;
+                task.actions = result.actions ?? (collectedActions.length ? collectedActions : undefined);
+                task.status = 'succeeded';
+                task.endedAt = now();
+                if (nativeWorkspace) {
+                    const after = new Map<string, string>();
+                    await workspaceDigest(nativeWorkspace, after);
+                    const fileChanges = [...after].filter(([file, hash]) => before.get(file) !== hash).map(([path, sha256]) => ({ path, beforeSha256: before.get(path) ?? null, sha256 }));
+                    this.evidence(run, task, 'tool', 'File modificati durante la sessione nativa', true, fileChanges.map(change => change.path).join('\n'), { operationId: operation?.id, fileChanges });
+                }
+                new ConnectionHealth(this.catalog).record(route, { chat: { state: 'verified', detail: 'Turno nativo completato', source: 'runtime' }, identity: { state: 'verified', detail: 'Sessione accettata dal runtime', source: 'runtime' }, metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso riportato dal runtime' : 'Uso non riportato', source: 'runtime' } }, user.id);
+                if (operation) this.finishOperation(run, operation, 'succeeded');
+                this.store.put('run', run);
+                this.emit(run, 'inference.completed', 'Risposta della CLI ricevuta', { routeId: route.id, accountId: account.id, durationMs, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens }, task.id);
+                this.emit(run, 'task.updated', task.label, { status: task.status }, task.id);
+                return { text: result.text, metrics };
+            }
+            catch (error) {
+                const setupFailed = (error as { code?: string })?.code === 'NATIVE_WORKSPACE_SETUP';
+                if (operation) this.finishOperation(run, operation, setupFailed ? 'failed' : 'uncertain');
+                if (!readOnly && !setupFailed) throw new AppError(409, 'NATIVE_UNCERTAIN', 'La sessione nativa si è interrotta: verificare lo stato del workspace prima di riprendere. '+safeError(error));
+                throw error;
+            }
+            finally {
+                releaseReservation();
+            }
+        }
+        const target = project.targetId ? this.target(project) : undefined;
+        const isChat = run.mode === 'chat';
+        const workspaceTools = target && !isChat ? toolDefinitions(target, readOnly) : [];
+        let messages: Message[] = [...compiled.messages];
+        let output = '', last: Metrics | undefined;
+        const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
+        let completeUsage = true;
+        let reselections = 0;
+        for (let round = 0; round < 10; round++) {
+            signal.throwIfAborted();
+            if (!reservation) reservation = await selectRoute(route.id, false);
+            const tools = (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? workspaceTools : [];
+            if (round === 0 && workspaceTools.length && !tools.length) {
+                this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
+            }
+            let result: InferenceResult | undefined;
+            let startedHttp = false;
+            let fallbackRouteIds: string[] = [];
+            const maximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, run.mode === 'chat' ? 4096 : Number.MAX_SAFE_INTEGER));
+            try {
+                const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
+                if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
+                const activationStarted = Date.now();
+                await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
+                this.assertCurrentInputs(user, conversation, task.context!, run);
+                loadMs += Date.now() - activationStarted;
+                checkAssignment(route.id);
+                this.reserveCall(run);
+                this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
+                startedHttp = true;
+                result = await reservation.invoke(packed.inputTokens+maximum,()=>this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+                    secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
+                    onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
+                    onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }));
+                if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
+            }
+            catch (error) {
+                const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
+                if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                exhaustedAccounts.add(account.id);
+                const original = this.store.require<ModelRoute>('model', initialRouteId);
+                const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
+                const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter(model => {
+                    const kind = this.store.require<Provider>('provider', model.providerId).kind;
+                    return kind !== 'antigravity' && kind !== 'codex';
+                }).map(model => model.id) : [...new Set([initialRouteId, ...(run.routing?.fallbackRouteIds ?? [])])];
+                fallbackRouteIds = permitted.filter(key => available.has(key));
+                if (!fallbackRouteIds.length) throw error;
+                this.emit(run, 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
+            }
+            finally {
+                this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - maximum));
+                releaseReservation();
+            }
+            if (!result) {
+                const from = route.id;
+                reservation = await selectRoute(fallbackRouteIds[0]!, true, fallbackRouteIds.slice(1));
+                ({ route, provider, account, connection, secret } = reservation);
+                const repack = Date.now();
+                const nextContext = compileForRoute(route);
+                contextMs += Date.now() - repack;
+                task.context = nextContext.report;
+                messages = [...nextContext.messages];
+                reselections++;
+                this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo limite quota', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
+                round--;
+                continue;
+            }
+            new ConnectionHealth(this.catalog).record(route, { chat: { state: 'verified', detail: 'Turno di conversazione completato', source: 'generation' }, identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(result.toolCalls.length ? { tools: { state: 'verified' as const, detail: 'Tool call osservato durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
+            last = { ...resultMetrics(result), queueMs, contextMs, loadMs };
+            this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
+            if (result.usage) {
+                totals.inputTokens += result.usage.inputTokens;
+                totals.outputTokens += result.usage.outputTokens;
+                totals.cachedInputTokens += result.usage.cachedInputTokens ?? 0;
+            }
+            else
+                completeUsage = false;
+            run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
+            if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
+                throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
+            messages.push({ role: 'assistant', content: result.text, toolCalls: result.toolCalls.length ? result.toolCalls : undefined, providerMetadata: result.providerMetadata });
+            output += result.text;
+            if (!result.toolCalls.length) {
+                let cleanText = output;
+                let thinkText: string | undefined;
+                const m = output.match(/<think>([\s\S]*?)<\/think>/);
+                if (m) {
+                    thinkText = m[1].trim();
+                    cleanText = output.replace(/<think>[\s\S]*?<\/think>/, '').trim();
+                }
+                task.thinking = thinkText;
+                task.output = cleanText;
+                task.metrics = completeUsage ? { ...last, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : last;
+                task.status = 'succeeded';
+                task.endedAt = now();
+                this.store.put('run', run);
+                this.emit(run, 'task.updated', task.label, { status: task.status }, task.id);
+                return { text: cleanText, metrics: task.metrics };
+            }
+            assert(target && tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
+            task.actions = task.actions ?? [];
+            for (const call of result.toolCalls) {
+                signal.throwIfAborted();
+                this.assertCurrentInputs(user, conversation, task.context!, run);
+                const effect = (call.name === 'write_file' || call.name === 'apply_patch') ? 'write' : call.name === 'run_command' ? 'command' : undefined;
+                const args = canonicalToolArguments(call.arguments);
+                const digest = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args])) : undefined;
+                const completed = digest && run.operations?.find(op => op.digest === digest && (op.reconciliation?.outcome === 'applied' || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === 'succeeded'));
+                const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId : undefined;
+                const label = typeof subject === 'string' ? `${call.name} · ${safeError(subject).slice(0, 300)}` : call.name;
+                const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
+                this.emit(run, 'tool.started', call.name, { operationId: operation?.id, digest }, task.id);
+                const action = { title: label, kind: 'tool' as const, status: 'running' };
+                task.actions.push(action);
+                let resultTool: ExecutionResult;
+                try {
+                    resultTool = completed
+                        ? { ok: true, output: 'This operation was already performed in a previous attempt. Inspect the workspace before taking further action.', evidence: [] }
+                        : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
+                            assertReadable:()=>{ this.assertCurrentInputs(user,conversation,task.context!,run); },
+                            assertWritable: async () => { this.assertCurrentInputs(user, conversation, task.context!, run); await this.assertWorkspaceWritable(project); },
+                            approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly);
+                }
+                catch (error) {
+                    const code = String((error as { code?: string }).code);
+                    if (uncertainCodes.has(code) || operation?.state === 'running') {
+                        if (operation) this.finishOperation(run, operation, 'uncertain');
+                        action.status = 'uncertain';
+                        throw uncertainCodes.has(code) ? error : new AppError(409, 'EXECUTION_UNCERTAIN', safeError(error));
+                    }
+                    resultTool = { ok: false, output: safeError(error), evidence: [] };
+                }
+                if (operation) mutatingToolCompleted = true;
+                const uncertain = Boolean(operation && resultTool.evidence.some(e => e.cancelled || e.timedOut));
+                action.status = uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed';
+                const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
+                const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
+                const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
+                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                    outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
+                if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
+                if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
+                messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
+            }
+        }
+        throw new AppError(409, 'TOOL_LIMIT', 'Limite di 10 iterazioni tool raggiunto; task incompleto.');
+    }
+    catch (caught) {
+        let error = caught;
+        const code = String((caught as { code?: string })?.code);
+        if (!signal.aborted && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+            error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
+        }
+        task.status = signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';
+        task.error = safeError(error);
+        task.endedAt = now();
+        this.store.put('run', run);
+        this.emit(run, 'task.updated', task.error, { status: task.status }, task.id);
+        throw error;
+    }
+    finally { releaseReservation(); }
+}

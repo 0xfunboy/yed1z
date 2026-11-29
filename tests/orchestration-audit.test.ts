@@ -10,6 +10,7 @@ import type { ChatMessage, ContextCheckpoint, Conversation, ModelRoute, Project,
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { now } from '../src/util.ts';
+import { reviewEvidence } from '../src/release-candidates.ts';
 
 const answer = (text: string): InferenceResult => ({ text, toolCalls: [], finishReason: 'stop', usage: { inputTokens: 20, outputTokens: 10 }, metrics: { totalMs: 1, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: now() } });
 async function fixture(t: test.TestContext, options: { complete?: Completion; verificationScript?: string } = {}) {
@@ -193,4 +194,84 @@ test('a source withdrawal while write approval is pending cannot authorize the s
     assert.equal(final.verificationPassed,false);
     await assert.rejects(readFile(path.join(f.workspace,'result.ts')),{code:'ENOENT'});
     assert.equal(f.calls.length,2);
+});
+
+test('an operator downgraded while a coder is answering cannot perform the returned write', async t => {
+    let f: Awaited<ReturnType<typeof fixture>>;
+    let coderCalls = 0;
+    f = await fixture(t, { complete: async request => {
+        const system = request.messages.find(message => message.role === 'system')!.content;
+        if (system.includes('Your role: primary.')) return answer('{"tasks":[{"id":"edit","title":"Edit","role":"coder","instruction":"Write candidate.txt","dependsOn":[]}]}');
+        if (system.includes('Your role: reviewer.')) return answer('{"approved":true,"issues":[],"summary":"Reviewed"}');
+        if (++coderCalls === 1) {
+            f.app.store.put('user', { ...f.owner, role: 'member' });
+            return { ...answer(''), toolCalls: [{ id: 'revoked-write', name: 'write_file', arguments: JSON.stringify({ path: 'candidate.txt', content: 'must not be written' }) }] };
+        }
+        return answer('Done');
+    } });
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, { text: 'Modifica il workspace', mode: 'mission', permissions: { write: true }, maxIterations: 1 });
+    await f.app.orchestrator.idle(run.id);
+    await assert.rejects(readFile(path.join(f.workspace, 'candidate.txt')), { code: 'ENOENT' });
+    assert.equal(f.app.store.require<Run>('run', run.id).verificationPassed, false);
+});
+
+test('revoking project membership after review prevents the controller verification from executing', async t => {
+    let f: Awaited<ReturnType<typeof fixture>>;
+    f = await fixture(t, { verificationScript: 'require("node:fs").writeFileSync("verification-ran.txt","executed")', complete: async request => {
+        const system = request.messages.find(message => message.role === 'system')!.content;
+        if (system.includes('Your role: primary.')) return answer('{"tasks":[{"id":"inspect","title":"Inspect","role":"researcher","instruction":"Inspect","dependsOn":[]}]}');
+        if (system.includes('Your role: reviewer.')) {
+            f.app.store.put('project', { ...f.project, ownerId: f.colleague.id, memberIds: [] });
+            return answer('{"approved":true,"issues":[],"summary":"Reviewed"}');
+        }
+        return answer('Inspected');
+    } });
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, { text: 'Esegui la revisione', mode: 'mission', maxIterations: 1 });
+    await f.app.orchestrator.idle(run.id);
+    await assert.rejects(readFile(path.join(f.workspace, 'verification-ran.txt')), { code: 'ENOENT' });
+    assert.equal(f.app.store.require<Run>('run', run.id).verificationPassed, false);
+});
+
+
+test('a resumed critical reviewer cannot reuse source reads from a different attempt', async t => {
+    const f = await fixture(t);
+    const run = { id: 'run-proof', ownerId: f.owner.id, projectId: f.project.id, conversationId: f.conversation.id,
+        mode: 'mission', checkpoint: { iteration: 0, reviewTaskId: 'review' }, tasks: [] } as unknown as Run;
+    const review = f.app.orchestrator.task(run, 'Review', 'reviewer', 'Review critical.ts', f.route.id, []);
+    review.id = 'review'; review.status = 'succeeded';
+    review.attempts = [
+        { id: 'old-attempt', number: 1, requestedRouteId: f.route.id, status: 'interrupted', startedAt: now() },
+        { id: 'new-attempt', number: 2, requestedRouteId: f.route.id, status: 'succeeded', startedAt: now() }
+    ];
+    run.tasks = [review];
+    const evidence = { id: 'prior-read', runId: run.id, projectId: run.projectId, taskId: review.id,
+        kind: 'tool', title: 'read_file', ok: true, output: '1: critical code', createdAt: now(),
+        details: { attemptId: 'old-attempt', sourceRead: { path: 'critical.ts', sha256: 'a'.repeat(64), first: 1, last: 1, lines: 1, delivered: true } } };
+    f.app.store.put('evidence', evidence); review.evidenceIds.push(evidence.id);
+    assert.throws(() => reviewEvidence(f.app.store, run, new Map([['critical.ts', 'a'.repeat(64)]])), { code: 'REVIEW_SOURCE_REQUIRED' });
+    f.app.store.put('evidence', { ...evidence, id: 'current-read', details: { ...evidence.details, attemptId: 'new-attempt' } });
+    review.evidenceIds.push('current-read');
+    assert.deepEqual(reviewEvidence(f.app.store, run, new Map([['critical.ts', 'a'.repeat(64)]])), ['current-read']);
+});
+
+test('source drift during a positive review cannot be certified by later passing verification', async t => {
+    let f: Awaited<ReturnType<typeof fixture>>;
+    f = await fixture(t, { complete: async request => {
+        const system = request.messages.find(message => message.role === 'system')!.content;
+        if (system.includes('Your role: primary.')) return answer('{"tasks":[{"id":"inspect","title":"Inspect","role":"researcher","instruction":"Inspect the module","dependsOn":[]}]}');
+        if (system.includes('Your role: reviewer.')) {
+            // A manual editor is outside the coordinator's workspace lease.
+            await writeFile(path.join(f.workspace, 'module.ts'), 'export const value = 2;\n');
+            return answer('{"approved":true,"issues":[],"summary":"Reviewed the previous file"}');
+        }
+        return answer('Inspected');
+    } });
+    await writeFile(path.join(f.workspace, 'module.ts'), 'export const value = 1;\n');
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, { text: 'Esegui una revisione del modulo', mode: 'mission', maxIterations: 1 });
+    await f.app.orchestrator.idle(run.id);
+    const final = f.app.store.require<Run>('run', run.id);
+    assert.equal(final.verificationPassed, false);
+    assert.equal(final.verification, undefined);
+    assert.match(final.error ?? '', /cambiat.*revisione|revisione.*cambiat/i);
+    assert.equal(f.app.store.listEvidence(f.owner, { runId: run.id }).items.some(evidence => evidence.kind === 'test'), false);
 });

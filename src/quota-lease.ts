@@ -20,7 +20,9 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         if (released) throw new AppError(409,'CREDIT_STATE','La prenotazione della rotta è scaduta.');
         const actor = catalog.store.require<User>('user',actorId);
         if (actor.role === 'viewer') throw new AppError(403,'FORBIDDEN','Il profilo lettore non può inviare richieste.');
-        const {account,route} = catalog.resolve(actor,routeId);
+        const {account,route,provider} = catalog.resolve(actor,routeId);
+        if (['codex', 'antigravity'].includes(provider.kind) && !['admin', 'operator'].includes(actor.role))
+            throw new AppError(403, 'TRUSTED_EXECUTION', 'La CLI richiede ancora un operatore fidato al momento dell’invio.');
         const quota = catalog.effectiveQuota(account);
         if (route.archived || route.discoveryStatus === 'missing') throw new AppError(409,'DISABLED','Il modello non è più disponibile.');
         if (routeQuotaSignal({...account,quota},route).blocked) throw new AppError(429,'QUOTA','La quota è cambiata durante l’attesa.');

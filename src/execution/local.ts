@@ -196,7 +196,7 @@ async function checkHealth(request: ExecutionRequest, deployment: DeploymentReci
   return { ok: false, status, output: detail, artifactDigest };
 }
 
-async function releaseStep(request: ExecutionRequest, workspace: Workspace, deployment: DeploymentRecipe, phase: 'deploy' | 'rollback', recipeId: string, index: number, environment: Record<string, string>): Promise<ExecutionResult> {
+async function releaseStep(request: ExecutionRequest, workspace: Workspace, _deployment: DeploymentRecipe, phase: 'deploy' | 'rollback', recipeId: string, index: number, environment: Record<string, string>): Promise<ExecutionResult> {
   const step: ExecutionStepReceipt = { id: `${phase}:${index}:${recipeId}`, phase, recipeId, state: 'running', startedAt: new Date().toISOString() };
   await request.assertWritable?.();
   await request.recordStep?.(step); // Durable intent must precede any external side effect.

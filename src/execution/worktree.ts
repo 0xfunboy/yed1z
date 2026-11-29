@@ -1,12 +1,12 @@
-import path from 'node:path';
 import { createHash } from 'node:crypto';
-import type { ReleaseProfile } from '../release-candidates.ts';
-import { lstat, mkdir, realpath } from 'node:fs/promises';
+import { lstat,mkdir,realpath } from 'node:fs/promises';
+import path from 'node:path';
 import type { RunWorktree } from '../contracts.ts';
-import { AppError, assert, now } from '../util.ts';
+import type { ReleaseProfile } from '../release-candidates.ts';
+import { assert,now } from '../util.ts';
 import { runProcess } from './process.ts';
 import type { ExecutionTarget } from './types.ts';
-import { protectedPath, relativePath, sha256, Workspace, WORKTREE_DIRECTORY, workspaceRoot } from './workspace.ts';
+import { protectedPath,relativePath,sha256,Workspace,workspaceRoot,WORKTREE_DIRECTORY } from './workspace.ts';
 
 const GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 

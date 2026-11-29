@@ -1,9 +1,9 @@
-import { DatabaseSync } from 'node:sqlite';
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync,realpathSync,statSync } from 'node:fs';
 import path from 'node:path';
-import type { ChatMessage, Conversation, Metrics, User } from './contracts.ts';
+import { DatabaseSync } from 'node:sqlite';
+import type { ChatMessage,Conversation,Metrics,User } from './contracts.ts';
 import { Store } from './store.ts';
-import { AppError, assert, hash, now, str } from './util.ts';
+import { assert,hash,now,str } from './util.ts';
 
 export interface LegacyImportOptions { store: Store; databasePath: string; owner: User; projectId: string; legacyOwner: string; }
 export interface LegacyImportResult { imported: number; skipped: number; warnings: string[]; resolvedOwner: string; }

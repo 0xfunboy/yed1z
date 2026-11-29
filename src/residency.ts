@@ -70,13 +70,22 @@ export async function residencyFence(provider: SeedProvider, config: Config, tel
             reclaim.set(id,Math.max(reclaim.get(id) ?? 0,floor));
         }
     }
+    // Remote readiness can take several seconds per peer. Freshness is judged
+    // at the decision, not against the time captured before those awaits.
+    const decidedAt = Date.now();
+    if (!recent(measurement.at, decidedAt, 7 * 86400000) || Date.parse(audit.expiresAt) <= decidedAt)
+        wait('Misura o attestazione scaduta durante la verifica di residenza.');
+    for (const peer of config.providers.filter(p => p.id !== provider.id && residencyGroups(p, config).some(id => groups.includes(id)))) {
+        if (!recent(peer.residency?.measured?.at, decidedAt, 7 * 86400000) || Date.parse(peer.residency?.admissionAudit?.expiresAt ?? '') <= decidedAt)
+            wait('Misura o attestazione di un servizio coinvolto scaduta durante la verifica.');
+    }
     for (const id of groups) {
         const group=config.resourceGroups.find(g=>g.id===id);
         if (group?.nodeIds.length!==1) wait('Serve una misura di memoria distinta per ciascun gruppo fisico.');
         const host=config.nodes.find(n=>n.id===group.nodeIds[0]), sample=telemetry.get(group.nodeIds[0]);
         if (!host || !sample || sample.status!=='online' || sample.quality!=='measured' || !['cuda','strix'].includes(host.kind)) wait('Telemetria fisica non disponibile.');
         const [total,used]=host.kind==='cuda' ? ['gpuMemoryTotalBytes','gpuMemoryUsedBytes'] as const : ['ramTotalBytes','ramUsedBytes'] as const;
-        if (![total,used].every(k=>recent(sample.metricObservedAt?.[k] ?? sample.observedAt,now,30000) && Number.isSafeInteger(sample[k]) && sample[k]!>=0) || sample[total]! < sample[used]!)
+        if (![total,used].every(k=>recent(sample.metricObservedAt?.[k] ?? sample.observedAt,decidedAt,30000) && Number.isSafeInteger(sample[k]) && sample[k]!>=0) || sample[total]! < sample[used]!)
             wait('Telemetria della memoria scaduta o incompleta.');
         if ((sample[total]!-sample[used]!)/1048576+(reclaim.get(id) ?? 0)<measurement.byGroupMiB[id].peak) wait('Memoria recuperabile insufficiente per il picco misurato.');
     }

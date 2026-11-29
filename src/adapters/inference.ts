@@ -1,12 +1,14 @@
 import { performance } from 'node:perf_hooks';
+import { AdapterError,baseURL,checkedJSON,cleanLabel,endpoint,headers,integer,pinnedFetch,quotaFromLimits,quotaHeaders,readJSON,record,unknownQuota } from './http-utils.ts';
+import { addUsageMetrics,baseMetrics } from './metrics.ts';
 import { enrichOllamaModels } from './ollama-info.ts';
-import { createHttpCompleter, HttpProviderError } from './vendor/providers/http.ts';
-import type { Profile } from './vendor/core/types.ts';
 import { completeOllama } from './ollama.ts';
-import { AdapterError, baseURL, checkedJSON, cleanLabel, count, endpoint, headers, integer, pinnedFetch, quotaHeaders, quotaFromLimits, readJSON, record, unknownQuota } from './http-utils.ts';
-import type { AdapterConnection, DiscoveryResult, DiscoveredModel, EmbedRequest, EmbeddingResult, InferenceMetrics, InferenceRequest, InferenceResult, ModelSelection, QuotaObservation } from './types.ts';
+import type { AdapterConnection,DiscoveredModel,DiscoveryResult,EmbeddingResult,EmbedRequest,InferenceRequest,InferenceResult,ModelSelection } from './types.ts';
+import type { Profile } from './vendor/core/types.ts';
+import { createHttpCompleter,HttpProviderError } from './vendor/providers/http.ts';
 
 export { AdapterError } from './http-utils.ts';
+export { addUsageMetrics,baseMetrics } from './metrics.ts';
 export function profile(connection: AdapterConnection, model: ModelSelection): Profile {
   const kind = connection.kind === 'cluster' || connection.kind === 'gemrouter' ? 'openai-compatible' : connection.kind;
   if (kind === 'ollama') throw new Error('Ollama uses its native adapter.');
@@ -18,16 +20,6 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
     toolChoice: model.toolChoice, parallelToolCalls: model.parallelToolCalls,
     ...(connection.baseUrl ? { baseUrl: connection.baseUrl } : {}), ...(connection.command ? { command: connection.command } : {}),
     ...(connection.args ? { args: connection.args } : {}), ...(connection.env ? { env: connection.env } : {}) };
-}
-export function baseMetrics(started: number, first: number | undefined, model: ModelSelection): InferenceMetrics {
-  return { totalMs: performance.now() - started, ...(first !== undefined ? { ttftMs: first - started } : {}),
-    ...(model.contextWindow ? { contextLimit: model.contextWindow } : {}),
-    sources: { usage: 'unknown', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: model.contextWindow ? 'configured' : 'unknown' } };
-}
-export function addUsageMetrics(metrics: InferenceMetrics, usage: InferenceResult['usage']): void {
-  if (!usage) return;
-  metrics.contextUsed = usage.inputTokens + usage.outputTokens;
-  if (metrics.contextLimit !== undefined) metrics.contextRemaining = Math.max(0, metrics.contextLimit - metrics.contextUsed);
 }
 
 /** One model invocation only. Scheduling/retries/tool execution belong to the orchestrator. */
