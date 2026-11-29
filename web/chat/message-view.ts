@@ -1,0 +1,108 @@
+import type { Artifact, ChatMessage, Run } from '../../src/contracts.ts';
+import type { ViewControls } from '../ui/controls.ts';
+import { renderMarkdown } from '../markdown.ts';
+
+export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'pill' | 'time' | 'value' | 'formatNumber'> {
+  userName: string;
+  modelLabel?: string;
+  accountLabel?: string;
+  artifacts: readonly Artifact[];
+  run?: Run;
+  labels: Record<string, string>;
+  downloadArtifact(artifact: Artifact): Promise<void>;
+  openArtifact(id: string): Promise<void>;
+  openRun(run: Run): void;
+  share?: () => void;
+}
+
+/** Presentation receives already-authorized actions. It cannot choose a project,
+ * target or provider, and never interprets provider output as HTML. */
+export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
+  const article = ui.el('article', `message ${message.role} ${message.status === 'streaming' ? 'pending' : ''}`); article.dataset.messageId = message.id;
+  const meta = ui.el('div', 'message-meta'); meta.append(ui.el('span', 'message-avatar', message.role === 'user' ? initials(ui.userName) : 'y'), ui.el('strong', '', message.role === 'user' ? ui.userName : message.role === 'system' ? ui.t('Progetto') : message.source === 'service' ? ui.t('Servizio yed1z') : ui.t('Orchestratore')));
+  if (message.source === 'service') meta.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
+  if (message.routeId) {
+    meta.append(ui.el('span', 'message-model truncate', [ui.modelLabel ?? ui.t('Modello precedente'), ui.accountLabel].filter(Boolean).join(' · ')));
+  }
+  meta.append(ui.el('time', 'timestamp', ui.time(message.createdAt))); article.append(meta);
+  if (message.actions?.length) {
+    const details = ui.el('details', 'message-actions');
+    const summary = ui.el('summary', 'actions-summary');
+    summary.append(ui.el('span', 'summary-badge', ui.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
+    const list = ui.el('div', 'actions-list');
+    for (const act of message.actions) {
+      const item = ui.el('div', 'action-item');
+      const header = ui.el('div', 'action-header');
+      header.append(ui.el('code', 'action-cmd', act.title), ui.pill(act.status === 'inProgress' ? 'pending' : act.status === 'failed' ? 'error' : 'ready', act.status ?? ui.t('completato')));
+      item.append(header);
+      if (act.detail && act.detail !== act.title) {
+        const pre = ui.el('pre', 'action-detail');
+        pre.textContent = act.detail;
+        item.append(pre);
+      }
+      list.append(item);
+    }
+    details.append(summary, list);
+    article.append(details);
+  }
+  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
+  if (message.attachmentIds?.length) {
+    const files = ui.el('div', 'response-metrics');
+    for (const id of message.attachmentIds) {
+      const artifact = ui.artifacts.find(item => item.id === id);
+      if (!artifact) { files.append(ui.el('span', 'fine-print', ui.t('File non più disponibile'))); continue; }
+      if (message.role === 'assistant') {
+        files.append(ui.button(ui.t`Scarica ${artifact.name}`, () => ui.downloadArtifact(artifact), { className: 'context-chip', icon: 'download', title: `${artifact.bytes} B · SHA-256 ${artifact.sha256}` }));
+      } else {
+        files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: 'context-chip', icon: 'file' }));
+      }
+    }
+    article.append(files);
+  }
+  if (ui.share) article.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Share with project' : 'Condividi nel progetto', ui.share, { className: 'text-button message-share', icon: 'people' }));
+  if (message.metrics) article.append(renderMetrics(message.metrics, ui));
+  if (message.runId) {
+    const run = ui.run;
+    if (run) {
+      const row = ui.el('div', 'response-metrics');
+      const label = run.mode === 'chat' && run.status === 'succeeded' ? ui.t('Risposta ricevuta') : `${run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività')} · ${ui.labels[run.status]}`;
+      row.append(ui.button(label, () => ui.openRun(run), { className: 'context-chip', icon: 'people' }));
+      article.append(row);
+    }
+  }
+  if (message.status === 'error' || message.status === 'cancelled') { const row = ui.el('div', 'response-metrics'); row.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta'))); article.append(row); }
+  return article;
+}
+
+function renderMetrics(metrics: ChatMessage['metrics'], ui: MessageViewContext): HTMLElement {
+  const row = ui.el('div', 'response-metrics stats-bar');
+  if (!metrics) return row;
+  const add = (parent: HTMLElement, label: string, amount: number | undefined, suffix: string, digits = 1) => {
+    if (amount === undefined || !Number.isFinite(amount)) return;
+    const chip = ui.el('span', 'stat-chip', `${label} `);
+    chip.append(ui.el('b', '', ui.value(amount, suffix, digits)));
+    parent.append(chip);
+  };
+  const seconds = (milliseconds: number | undefined) => milliseconds === undefined ? undefined : milliseconds / 1000;
+  add(row, 'in', metrics.inputTokens, ' token', 0);
+  add(row, 'out', metrics.outputTokens, ' token', 0);
+  add(row, 'decode', metrics.decodeTokensPerSecond, ' tok/s');
+  if (metrics.prefillTokensPerSecond !== undefined) add(row, 'prefill', metrics.prefillTokensPerSecond, ' tok/s');
+  else add(row, 'prefill', seconds(metrics.prefillMs), ' s', 2);
+  if (metrics.contextWindow !== undefined) row.append(ui.el('span', 'stat-chip', ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === 'estimated' ? ui.t(' · stimato') : ''}`));
+  const details = ui.el('details', 'measure-details');
+  details.append(ui.el('summary', '', ui.t('Misure')));
+  const more = ui.el('div', 'measure-values');
+  add(more, ui.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
+  add(more, 'cache', metrics.cachedInputTokens, ' token', 0);
+  add(more, ui.t('coda'), seconds(metrics.queueMs), ' s', 2);
+  add(more, ui.t('contesto'), seconds(metrics.contextMs), ' s', 2);
+  add(more, ui.t('caricamento'), seconds(metrics.loadMs), ' s', 2);
+  add(more, 'TTFT', seconds(metrics.ttftMs), ' s', 2);
+  add(more, ui.t('durata'), seconds(metrics.durationMs), ' s', 2);
+  more.append(ui.el('span', 'fine-print', ui.t`Fonte ${metrics.source === 'unknown' ? ui.t('non disponibile') : metrics.source}`));
+  details.append(more); row.append(details);
+  return row;
+}
+
+function initials(name: string): string { return name.trim().split(/\s+/).slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'y'; }

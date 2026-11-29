@@ -35,7 +35,8 @@ export class DraftSync {
       this.revisions.set(key, remote.revision);
       const local = this.values.get(key);
       if (this.dirty.has(key) && local && !same(local, remote)) {
-        if (remote.text || remote.attachmentIds.length || remote.routing) { this.conflicts.add(key); this.conflict(key, remote); }
+        const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
+        if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker) { this.conflicts.add(key); this.conflict(key, remote); }
         return;
       }
       this.values.set(key, content(remote)); this.changed(key, remote);

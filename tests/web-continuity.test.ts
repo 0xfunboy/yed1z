@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Bootstrap, Conversation } from '../src/contracts.ts';
+import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
+import { DraftSync } from '../web/drafts.ts';
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+async function until(predicate: () => boolean, message: string) {
+  const end = Date.now() + 2500;
+  while (!predicate()) { assert.ok(Date.now() < end, message); await new Promise(resolve => setTimeout(resolve, 10)); }
+}
+function secondThread(api: FixtureApi, separateProject = false) {
+  if (separateProject) api.state.projects.push({ ...api.state.projects[0]!, id: 'p2', name: 'Polar RC parallela' });
+  api.state.conversations.push({ ...api.state.conversations[0]!, id: 'other', projectId: separateProject ? 'p2' : 'p1', title: 'Altra RC', messages: [] });
+}
+
+class DraftApi extends FixtureApi {
+  drafts = new Map<string, any>();
+  override async request<T>(method: string, path: string, body?: any): Promise<T> {
+    if (/\/drafts\//.test(path)) {
+      this.calls.push({ method, path, body });
+      const previous = this.drafts.get(path) ?? { text: '', attachmentIds: [], routeId: 'qwen', revision: 0 };
+      if (method === 'PUT') { const next = { ...body, revision: previous.revision + 1 }; this.drafts.set(path, next); return structuredClone(next) as T; }
+      return structuredClone(previous) as T;
+    }
+    return super.request<T>(method, path, body);
+  }
+}
+
+test('attachment-only edits are persisted without requiring text input, including removal', async t => {
+  const api = new DraftApi(), { root, click, buttonText } = await setup(t, api);
+  click('#attach-file'); buttonText('Metodo.md', root.querySelector('dialog')!).click();
+  const path = '/api/projects/p1/drafts/c1';
+  await until(() => api.drafts.get(path)?.attachmentIds.includes('doc1'), 'Attaching an existing document must save its draft');
+  click('#attachments-preview button');
+  await until(() => api.drafts.get(path)?.attachmentIds.length === 0, 'Removing the document must save its draft');
+});
+
+test('upload completion remains attached to its original thread after switching project', async t => {
+  const gate = deferred(); let started = false;
+  class UploadApi extends DraftApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (method === 'POST' && path === '/api/artifacts') { started = true; await gate.promise; }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new UploadApi(); secondThread(api, true);
+  const { root, dom, flush } = await setup(t, api);
+  api.selection!({ name: 'change.md', content: 'Constraints for first RC only' });
+  await until(() => started, 'Upload was not started');
+  const select = root.querySelector<HTMLSelectElement>('#project-select')!;
+  select.value = 'p2'; select.dispatchEvent(new dom.window.Event('change'));
+  gate.resolve(); await flush();
+  await until(() => !!api.drafts.get('/api/projects/p1/drafts/c1')?.attachmentIds.includes('doc2'), 'Original draft did not retain uploaded document');
+  assert.equal(select.value, 'p2');
+  assert.equal(root.querySelectorAll('#attachments-preview .attachment-chip').length, 0, 'Another RC must not inherit the uploaded attachment');
+});
+
+test('late creation of a conversation does not steal a newer thread selection', async t => {
+  const gate = deferred(); let started = false;
+  class NewChatApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (method === 'POST' && path === '/api/conversations') { started = true; await gate.promise; }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new NewChatApi(); secondThread(api);
+  const { root, click, flush } = await setup(t, api);
+  click('#new-conversation'); await until(() => started, 'Creation was not started');
+  click('[data-conversation-id="other"]'); gate.resolve(); await flush();
+  await until(() => api.state.conversations.some(chat => chat.id === 'c2'), 'New conversation was not created');
+  assert.equal(root.querySelector('[data-conversation-id="other"]')?.getAttribute('aria-current'), 'true');
+  assert.equal(root.querySelector('#conversation-subtitle')?.textContent, 'Altra RC');
+});
+
+class WindowApi extends FixtureApi {
+  windowedHistory = true;
+  gate?: { before: number; value: ReturnType<typeof deferred> };
+  started = false;
+  constructor() {
+    super();
+    this.state.conversations[0]!.messages = Array.from({ length: 120 }, (_, i) => ({ id: `m${i}`, role: 'user', text: `Message ${i}`, createdAt: now }));
+  }
+  override async request<T>(method: string, path: string, body?: any): Promise<T> {
+    if (path.startsWith('/api/bootstrap?')) {
+      this.calls.push({ method, path, body });
+      const result: Bootstrap = structuredClone(this.state);
+      result.chatArchive = { ids: result.conversations.map(c => c.id), totals: { p1: result.conversations.length } };
+      for (const chat of result.conversations) { chat.messageWindow = { before: chat.messages.length, total: chat.messages.length }; chat.messages = []; }
+      return result as T;
+    }
+    const match = /^\/api\/conversations\/c1\/window(?:\?before=(\d+))?$/.exec(path);
+    if (match) {
+      const chat = structuredClone(this.state.conversations[0]!);
+      const before = Number(match[1] ?? chat.messages.length), start = Math.max(0, before - 40), total = chat.messages.length;
+      chat.messages = chat.messages.slice(start, before); chat.messageWindow = { total, before: start };
+      if (this.gate?.before === before) { this.started = true; await this.gate.value.promise; }
+      return chat as T;
+    }
+    return super.request<T>(method, path, body);
+  }
+}
+
+test('an earlier-message page is applied when a bootstrap replaces the conversation object in flight', async t => {
+  const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
+  api.gate = { before: 80, value: deferred() };
+  buttonText('Carica messaggi precedenti').click(); await until(() => api.started, 'Earlier page was not requested');
+  await app.refresh(); api.gate.value.resolve();
+  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'The page was lost after concurrent bootstrap');
+  assert.ok(root.querySelector('[data-message-id="m119"]'));
+});
+
+test('new canonical messages preserve the already expanded contiguous history', async t => {
+  const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
+  buttonText('Carica messaggi precedenti').click();
+  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'History did not expand');
+  const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
+  chat.messages.push({ id: 'm120', role: 'assistant', text: 'New canonical response', createdAt: chat.updatedAt });
+  await app.refresh();
+  assert.ok(root.querySelector('[data-message-id="m40"]'), 'A new response reset history to its last page');
+  assert.ok(root.querySelector('[data-message-id="m120"]'));
+});
+
+test('chat reconnect refreshes canonical messages even if no replayed event follows', async t => {
+  const api = new FixtureApi(), { root, app } = await setup(t, api);
+  api.connectionListener!(false);
+  await new Promise(resolve => setTimeout(resolve, 300)); await app.ready;
+  api.state.conversations[0]!.messages[1]!.text = 'Completed while connection was offline';
+  api.connectionListener!(true);
+  await until(() => root.querySelector('#messages')!.textContent!.includes('Completed while connection was offline'), 'Reconnection left the chat stale');
+});
+
+test('an uploaded document finishing after logout cannot reopen the private view or expose its name', async t => {
+  const gate = deferred(); let started = false;
+  class LogoutApi extends DraftApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (method === 'POST' && path === '/api/artifacts') { started = true; await gate.promise; }
+      if (path === '/api/logout') {
+        this.state.user = { ...this.state.user, id: 'guest', name: 'Ospite', role: 'viewer' };
+        this.state.projects = []; this.state.conversations = []; this.state.artifacts = []; this.state.memories = [];
+      }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new LogoutApi(), { root, click, flush } = await setup(t, api);
+  api.selection!({ name: 'Private-RC-decision.md', content: 'Private source' });
+  await until(() => started, 'Upload was not started');
+  click('#user-action'); await flush(); gate.resolve(); await flush();
+  assert.ok(root.querySelector('.login-dialog'));
+  assert.doesNotMatch(root.textContent!, /Private-RC-decision/);
+  assert.equal(root.querySelectorAll('#attachments-preview .attachment-chip').length, 0);
+});
+
+test('an artifact response authorized before logout cannot reopen its private document afterwards', async t => {
+  const gate = deferred(); let started = false;
+  class ArtifactApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path === '/api/artifacts/doc1') {
+        const response = { ...this.state.artifacts[0], name: 'Private-RC-source.md', content: 'Private artifact contents received after logout' };
+        started = true; await gate.promise; return response as T;
+      }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new ArtifactApi(), { root, click, buttonText, flush } = await setup(t, api);
+  click('[data-view="knowledge"]'); buttonText('Allegati e documenti').click(); click('[aria-label="Apri documento"]');
+  await until(() => started, 'Artifact read was not started');
+  click('#user-action'); await flush(); gate.resolve(); await flush();
+  assert.ok(root.querySelector('.login-dialog'));
+  assert.doesNotMatch(root.textContent!, /Private artifact contents|Private-RC-source/);
+});
+
+test('a changed canonical overlap replaces its old content while preserving compatible earlier history', async t => {
+  const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
+  buttonText('Carica messaggi precedenti').click();
+  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'History did not expand');
+  const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
+  chat.messages[90]!.text = 'Canonical corrected text';
+  await app.refresh();
+  assert.ok(root.querySelector('[data-message-id="m40"]'));
+  assert.match(root.querySelector('[data-message-id="m90"]')!.textContent!, /Canonical corrected text/);
+});
+
+test('a malformed history cursor cannot prepend another conversation to the transcript', async t => {
+  class CorruptWindowApi extends WindowApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      const result = await super.request<any>(method, path, body);
+      if (path.endsWith('/window?before=80')) result.id = 'different-thread';
+      return result as T;
+    }
+  }
+  const api = new CorruptWindowApi(), { root, buttonText } = await setup(t, api);
+  buttonText('Carica messaggi precedenti').click();
+  await until(() => root.querySelector('#banner')!.textContent!.includes('Cursore storico non valido'), 'Invalid page was not rejected');
+  assert.equal(root.querySelectorAll('[data-message-id]').length, 40);
+  assert.equal(root.querySelector('[data-message-id="m40"]'), null);
+});
+
+test('a remotely saved model-only draft conflicts with a different local selection during initial loading', async () => {
+  const api = new DraftApi(), path = '/api/projects/p1/drafts/c1';
+  api.drafts.set(path, { text: '', attachmentIds: [], routeId: 'remote', revision: 3 });
+  let conflict = false;
+  const sync = new DraftSync(api, () => {}, () => { conflict = true; }, true);
+  sync.change('p1/c1', { text: 'Local unsent text', attachmentIds: [], routeId: 'qwen' });
+  await sync.save('p1/c1');
+  assert.equal(conflict, true);
+  assert.equal(api.calls.some(call => call.method === 'PUT'), false);
+  assert.equal(api.drafts.get(path).routeId, 'remote');
+  sync.dispose();
+});
+
+test('agent detail keeps keyboard focus and opened attempts while its live task refreshes', async t => {
+  const api = new FixtureApi(), run = runFixture();
+  run.tasks[1]!.attempts = [{ number: 1, startedAt: now, status: 'failed', error: 'First attempt fixture', evidenceIds: [] } as any];
+  api.state.runs.push(run);
+  const { root, app, click, buttonText } = await setup(t, api);
+  click('[data-task-id="t2"]');
+  const details = root.querySelector<HTMLDetailsElement>('#task-detail details[data-detail-section="attempts"]')!;
+  details.open = true;
+  const context = buttonText('Contesto', root.querySelector('#task-detail')!); context.focus(); context.click();
+  assert.equal(root.ownerDocument.activeElement?.textContent, 'Contesto');
+  await app.refresh();
+  assert.equal(root.ownerDocument.activeElement?.textContent, 'Contesto');
+  assert.equal(root.querySelector<HTMLDetailsElement>('#task-detail details[data-detail-section="attempts"]')!.open, true);
+  assert.equal(root.querySelector('[data-task-tab="context"]')!.getAttribute('aria-pressed'), 'true');
+});

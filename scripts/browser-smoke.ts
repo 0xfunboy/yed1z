@@ -395,6 +395,55 @@ try {
         await second.close();
         return { sameUser: true, canonicalServerDraft: true, nativeVSCodeHost: false };
     });
+    await check('expanded-chat-survives-canonical-append', async () => {
+        const chat = application!.store.put<Conversation>('conversation', {
+            id: 'qa-expanded-history', ownerId: user.id, projectId: project.id, title: 'RC5 · paging canary', createdAt: now(), updatedAt: now(),
+            messages: Array.from({ length: 120 }, (_, index) => ({ id: `qa-history-${index}`, role: 'user', text: `Canonical message ${index}`, createdAt: now(), status: 'complete' })),
+        });
+        const reader = await context.newPage(); observe(reader, 'history-reader');
+        try {
+            await reader.goto(`${origin}/control#project=${project.id}&conversation=${chat.id}&view=control`, { waitUntil: 'domcontentloaded' });
+            await reader.locator('[data-message-id="qa-history-119"]').waitFor();
+            await reader.getByRole('button', { name: 'Carica messaggi precedenti', exact: true }).click();
+            const earlier = reader.locator('[data-message-id="qa-history-40"]'); await earlier.waitFor();
+            const original = await earlier.elementHandle();
+            chat.messages.push({ id: 'qa-history-120', role: 'assistant', text: 'New canonical answer while reading older turns', createdAt: now(), status: 'complete', source: 'service' });
+            chat.updatedAt = now(); application!.store.put('conversation', chat);
+            application!.store.emit({ ownerId: user.id, projectId: project.id, type: 'state.changed' });
+            await reader.locator('[data-message-id="qa-history-120"]').waitFor();
+            assert.equal(await earlier.evaluate((element: HTMLElement, previous: HTMLElement) => element === previous, original), true);
+            assert.equal(await reader.locator('[data-message-id]').count(), 81);
+            return { messages: 121, displayed: 81, earlierTurnKeptMounted: true, transport: 'HTTP + SSE + SQLite' };
+        } finally { await reader.close(); }
+    });
+    await check('upload-stays-with-originating-rc-during-navigation', async () => {
+        const nextProject = application!.store.put<Project>('project', { ...project, id: 'qa-project-second-rc', name: 'Second RC · upload canary', createdAt: now(), updatedAt: now() });
+        application!.store.put<Conversation>('conversation', { id: 'qa-thread-second-rc', ownerId: user.id, projectId: nextProject.id, title: 'Second RC', createdAt: now(), updatedAt: now(), messages: [] });
+        const uploader = await context.newPage(); observe(uploader, 'upload-navigation');
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        let received!: (value: { id: string }) => void;
+        const accepted = new Promise<{ id: string }>(resolve => { received = resolve; });
+        await uploader.route('**/api/artifacts', async (route: any) => {
+            const response = await route.fetch(); received(await response.json());
+            await gate; await route.fulfill({ response });
+        });
+        try {
+            await uploader.goto(controlUrl, { waitUntil: 'domcontentloaded' });
+            await uploader.waitForFunction((id: string) => document.querySelector<HTMLSelectElement>('#project-select')?.value === id, project.id);
+            await uploader.locator('#file-input').setInputFiles({ name: 'original-rc.md', mimeType: 'text/markdown', buffer: Buffer.from('Constraints for the original RC only.') });
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const artifact = await Promise.race([accepted, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Upload was not accepted')), 12000); })]).finally(() => clearTimeout(timer));
+            await uploader.locator('#project-select').selectOption(nextProject.id); release();
+            await uploader.waitForFunction(async (args: { path: string; id: string }) => {
+                const response = await fetch(args.path); const draft = await response.json();
+                return response.ok && draft.attachmentIds?.includes(args.id);
+            }, { path: `/api/projects/${project.id}/drafts/${conversation.id}`, id: artifact.id });
+            assert.equal(await uploader.locator('#project-select').inputValue(), nextProject.id);
+            assert.equal(await uploader.locator('#attachments-preview .attachment-chip').count(), 0);
+            return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, transport: 'HTTP + SQLite with delayed upload response' };
+        } finally { release(); await uploader.close(); }
+    });
     assert.equal(modelCalls, 0);
 } catch (error) { fatal = errorText(error); }
 finally {

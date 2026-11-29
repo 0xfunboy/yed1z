@@ -1,4 +1,4 @@
-import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation, Telemetry } from '../src/contracts.ts';
+import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi } from './api.ts';
 import { renderMarkdown } from './markdown.ts';
 import { downloadFilename } from './download.ts';
@@ -9,7 +9,7 @@ import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
 import { DraftSync } from './drafts.ts';
-import { readinessLabel, readinessElement } from './readiness.ts';
+import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
 import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
@@ -33,6 +33,13 @@ import { ProjectJourney } from './project-journey.ts';
 import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestId } from './project-developers.ts';
 import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
 import { catalogSource } from './catalog-source.ts';
+import { controlRoomShell } from './ui/shell.ts';
+import { openDialog } from './ui/dialog.ts';
+import { renderMessage } from './chat/message-view.ts';
+import { MessageHistory } from './chat/history-window.ts';
+import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls } from './agents/team-view.ts';
+import { activeRunStatuses, closedRunStatuses, statusTone, taskPaused } from './agents/status.ts';
+import type { ViewControls } from './ui/controls.ts';
 
 type View = WorkspacePosition['view'];
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'infrastructure', 'servers', 'manual'];
@@ -45,8 +52,6 @@ interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; miss
 const labels: Record<string, string> = { queued: 'In coda', planning: 'Pianificazione', executing: 'In esecuzione', reviewing: 'Revisione', verifying: 'Verifica', awaiting_release: 'Pronto al rilascio', deploying: 'Rilascio in corso', succeeded: 'Completato', failed: 'Errore', paused: 'In pausa', cancelled: 'Annullato', interrupted: 'Interrotto', blocked: 'Bloccato', running: 'Al lavoro', online: 'Online', offline: 'Offline', stale: 'Dato non recente', unknown: 'Non rilevato', ready: 'Disponibile', cooldown: 'In attesa quota', approved: 'Approvata', candidate: 'Da confermare', retired: 'Archiviata', pending: 'Da approvare', denied: 'Negata', expired: 'Scaduta' };
 const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'Sviluppatore', researcher: 'Ricercatore', reviewer: 'Revisore', tester: 'Verificatore', release: 'Release', admin: 'Amministratore', operator: 'Operatore', member: 'Membro', viewer: 'Osservatore' };
 const paths: Record<string, string> = { grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', activity: 'M2 12h4l3-8 5 16 3-8h5', layers: 'm12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6', plug: 'M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', rocket: 'M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01', plus: 'M12 5v14M5 12h14', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5', moon: 'M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z', close: 'm6 6 12 12M6 18 18 6', menu: 'M4 6h16M4 12h16M4 18h16', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6M12 9v12', arrow: 'M5 12h14m-6-6 6 6-6 6', refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16', server: 'M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6', chip: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', cloud: 'M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8', code: 'm8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', check: 'm5 12 4 4L19 6', checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12', file: 'M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6', upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5', download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5', search: 'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', logout: 'M9 3H3v18h6M9 12h13m-4-4 4 4-4 4', paperclip: 'm8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9', pause: 'M7 4v16M17 4v16', play: 'm6 3 15 9-15 9z', stop: 'M5 5h14v14H5z', edit: 'm15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7', info: 'M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z', terminal: 'm4 5 6 7-6 7M12 19h8', share: 'M6 12h12M12 6v12M6 3h.01M18 3h.01', shield: 'm12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6', appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18' };
-const activeRunStatuses = new Set(['queued', 'planning', 'executing', 'reviewing', 'verifying', 'deploying']);
-const closedRunStatuses = new Set(['succeeded', 'failed', 'cancelled']);
 
 export function mountApp(root: HTMLElement, api: ClientApi): ControlRoom { return new ControlRoom(root, api); }
 
@@ -139,6 +144,8 @@ export class ControlRoom {
   private host?: { endpoint: string; host: string; workspace?: string };
   private identityEpoch = 0;
   private readonly conversationHistory: ConversationHistory;
+  private readonly messageHistory: MessageHistory;
+  private creatingConversation = false;
   private renderedConversationId = '';
   private renderedMessages = new Map<string, { key: string; element: HTMLElement }>();
 
@@ -146,21 +153,12 @@ export class ControlRoom {
     this.root = root; this.api = api;
     this.document = root.ownerDocument; this.win = this.document.defaultView!;
     this.t = translator(this.document);
-    root.innerHTML = `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell" id="shell"><aside class="sidebar" aria-label="Progetti e conversazioni">
-      <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">QUANTUM<br>// HALO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
-      <div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small>
-      <nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav>
-      <div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
-      <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni…" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
-      <div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione…</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div></aside>
-      <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">DISTRIBUTED AGENT WORKSTATION</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
-      <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
-      <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Un obiettivo. Una squadra. Tutto sotto controllo.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attività" title="Contesto dell'ultima attività"></button></div></header>
-      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${STANDARD_MESSAGE_CHARS}" placeholder="Scrivi al tuo orchestratore…" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalità</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attività" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio ↵ · A capo ⇧↵</span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attività in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+    this.messageHistory = new MessageHistory(api, {
+      current: id => this.data?.conversations.find(chat => chat.id === id),
+      error: (id, error) => { if (!this.disposed && this.conversationId === id) this.showBanner(this.errorMessage(error), true); },
+      invalid: () => this.english ? 'Invalid history cursor' : 'Cursore storico non valido',
+    });
+    root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
       const c = findConversation(id); if (c) this.selectConversation(c);
@@ -216,6 +214,15 @@ export class ControlRoom {
   }
   private input(type: string, value = '', placeholder = ''): HTMLInputElement { const input = this.el('input'); input.type = type; input.value = value; input.placeholder = placeholder; return input; }
   private select(options: Array<{ value: string; label: string }>, value = ''): HTMLSelectElement { const select = this.el('select'); for (const item of options) { const option = this.el('option', '', item.label); option.value = item.value; select.append(option); } select.value = value; return select; }
+
+  private viewControls(): ViewControls {
+    return {
+      document: this.document, t: this.t, el: this.el.bind(this), button: this.button.bind(this), icon: this.icon.bind(this),
+      pill: this.pill.bind(this), progress: this.progress.bind(this), time: this.time.bind(this), dateTime: this.dateTime.bind(this),
+      value: this.value.bind(this), formatNumber: this.formatNumber.bind(this),
+    };
+  }
+  private agentViewControls(): AgentViewControls { return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels }; }
 
   private installIcons(): void {
     const ids: Record<string, string> = { 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'user-action': this.api.native ? 'settings' : 'logout', 'mobile-menu': 'menu', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'mission-settings': 'settings', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'shield', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
@@ -615,9 +622,7 @@ export class ControlRoom {
         const previousRuns = previousUser === data.user.id ? this.data?.runs : undefined;
         for (const summary of data.conversations) {
           const previous = previousThreads.find(chat => chat.id === summary.id);
-          if (summary.messageWindow && previous?.messageWindow && previous.updatedAt === summary.updatedAt && previous.messageWindow.total === summary.messageWindow.total) {
-            summary.messages = previous.messages; summary.messageWindow = previous.messageWindow;
-          }
+          this.messageHistory.adopt(summary, previous);
         }
         this.data = data;
         if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
@@ -671,7 +676,7 @@ export class ControlRoom {
         }
         this.loadJournalIfVisible();
         if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; const reconnected=connected&&!this.connected;this.connected = connected; this.renderConnection();
-          if(!connected)this.scheduleRefresh();else if(reconnected && this.view==='journey'){this.scheduleRefresh();this.teamJourney?.panel.refresh();} });
+          if(!connected || reconnected) this.scheduleRefresh(); if(reconnected && this.view==='journey') this.teamJourney?.panel.refresh(); });
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
       } catch (error) {
@@ -882,7 +887,18 @@ export class ControlRoom {
     if (view === 'control') this.setTeamDrawer(true);
   }
 
-  private scheduleRefresh(): void { if (this.refreshTimer || this.disposed) return; this.refreshTimer = setTimeout(() => { this.refreshTimer = undefined; void this.refresh(); }, 250); }
+  private scheduleRefresh(): void {
+    if (this.refreshTimer || this.disposed) return;
+    const epoch = this.identityEpoch;
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = undefined;
+      // An event can arrive while an older snapshot is still in flight. Run
+      // the reconciliation after it, instead of coalescing into stale work.
+      void Promise.resolve(this.loading).then(() => {
+        if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
+      });
+    }, 250);
+  }
   private onEvent(event: RunEvent): void {
     if(this.view==='journey' && this.teamJourney && !this.teamRun &&
        (!event.projectId || event.projectId===this.projectId) && ['project.journey.updated','state.changed','run.updated'].includes(event.type)){
@@ -1063,6 +1079,7 @@ export class ControlRoom {
   }
 
   private forgetConversation(conversation: Conversation): void {
+    this.messageHistory.forget(conversation.id);
     const key = conversation.projectId + '/' + conversation.id;
     this.routingOverrides.delete(key);
     this.drafts.delete(key);
@@ -1161,26 +1178,18 @@ export class ControlRoom {
     body.append(actions);
   }
 
-  private pendingWindows = new WeakMap<Conversation,Promise<void>>();
-  private failedWindows = new WeakSet<Conversation>();
   private async readPage(chat: Conversation): Promise<void> {
-    if (!chat.messageWindow?.before) return;
-    const pending = this.pendingWindows.get(chat);
-    if (pending) return pending;
-    const epoch = this.identityEpoch, before = chat.messageWindow.before;
-    const work = this.api.request<Conversation>('GET', '/api/conversations/'+encodeURIComponent(chat.id)+'/window?before='+before).then(page => {
-      if (this.disposed || epoch !== this.identityEpoch || !this.data?.conversations.includes(chat)) return;
-      if (!page.messageWindow || page.messageWindow.before >= before) throw new Error(this.english?'Invalid history cursor':'Cursore storico non valido');
-      chat.messages = [...page.messages,...chat.messages]; chat.messageWindow = {...chat.messageWindow!,before:page.messageWindow.before};
-      this.failedWindows.delete(chat);
-    }).catch(error => { this.failedWindows.add(chat); if(epoch===this.identityEpoch && this.conversation===chat)this.showBanner(this.errorMessage(error),true); throw error; })
-      .finally(() => { this.pendingWindows.delete(chat); });
-    this.pendingWindows.set(chat,work);
-    return work;
+    const current = await this.messageHistory.read(chat);
+    if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
   }
   private async expandChat(chat: Conversation): Promise<void> {
-    try { await this.readPage(chat); if(this.conversation===chat){this.messageLimit=Math.max(this.messageLimit,chat.messages.length);this.renderMessages();} }
-    catch { /* The banner and retry button remain available. */ }
+    try {
+      const current = await this.messageHistory.read(chat);
+      if (current && this.conversation === current) {
+        this.messageLimit = Math.max(this.messageLimit, current.messages.length);
+        this.renderMessages();
+      }
+    } catch { /* The banner and retry button remain available. */ }
   }
   private async fullChat(chat: Conversation): Promise<Conversation> {
     // Capture one append-only interval while preserving the user's scroll and selection.
@@ -1230,7 +1239,7 @@ export class ControlRoom {
       }, { className: 'text-button branch-origin', icon: 'layers' }));
     }
     if (conversation?.messageWindow?.before && !conversation.messages.length) {
-      if (this.failedWindows.has(conversation)) next.push(this.button(this.english?'Retry loading messages':'Riprova a caricare i messaggi',()=>this.expandChat(conversation)));
+      if (this.messageHistory.failed(conversation.id)) next.push(this.button(this.english?'Retry loading messages':'Riprova a caricare i messaggi',()=>this.expandChat(conversation)));
       else { next.push(this.info(this.english?'Loading messages…':'Caricamento messaggi…')); void this.expandChat(conversation); }
     } else if (!conversation?.messages.length) {
       const welcome = this.el('div', 'welcome');
@@ -1362,95 +1371,17 @@ export class ControlRoom {
   }
 
   private messageElement(message: ChatMessage): HTMLElement {
-    const article = this.el('article', `message ${message.role} ${message.status === 'streaming' ? 'pending' : ''}`); article.dataset.messageId = message.id;
-    const meta = this.el('div', 'message-meta'); meta.append(this.el('span', 'message-avatar', message.role === 'user' ? initials(this.data!.user.name) : 'y'), this.el('strong', '', message.role === 'user' ? this.data!.user.name : message.role === 'system' ? this.t('Progetto') : message.source === 'service' ? this.t('Servizio yed1z') : this.t('Orchestratore')));
-    if (message.source === 'service') meta.append(this.el('span', 'service-label', this.t('Nessuna inferenza')));
-    if (message.routeId) {
-      const route = this.route(message.routeId), account = this.account(route?.accountId);
-      meta.append(this.el('span', 'message-model truncate', [route?.label ?? this.t('Modello precedente'), account?.label].filter(Boolean).join(' · ')));
-    }
-    meta.append(this.el('time', 'timestamp', this.time(message.createdAt))); article.append(meta);
-    if (message.actions?.length) {
-      const details = this.el('details', 'message-actions');
-      const summary = this.el('summary', 'actions-summary');
-      summary.append(this.el('span', 'summary-badge', this.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
-      const list = this.el('div', 'actions-list');
-      for (const act of message.actions) {
-        const item = this.el('div', 'action-item');
-        const header = this.el('div', 'action-header');
-        header.append(this.el('code', 'action-cmd', act.title), this.pill(act.status === 'inProgress' ? 'pending' : act.status === 'failed' ? 'error' : 'ready', act.status ?? this.t('completato')));
-        item.append(header);
-        if (act.detail && act.detail !== act.title) {
-          const pre = this.el('pre', 'action-detail');
-          pre.textContent = act.detail;
-          item.append(pre);
-        }
-        list.append(item);
-      }
-      details.append(summary, list);
-      article.append(details);
-    }
-    const body = this.el('div', 'message-body'); body.append(renderMarkdown(this.document, message.text || (message.status === 'streaming' ? this.t('Preparazione della risposta…') : ''))); article.append(body);
-    if (message.attachmentIds?.length) {
-      const files = this.el('div', 'response-metrics');
-      for (const id of message.attachmentIds) {
-        const artifact = this.data?.artifacts.find(item => item.id === id);
-        if (!artifact) { files.append(this.el('span', 'fine-print', this.t('File non più disponibile'))); continue; }
-        if (message.role === 'assistant') {
-          files.append(this.button(this.t`Scarica ${artifact.name}`, () => this.downloadArtifact(artifact), { className: 'context-chip', icon: 'download', title: `${artifact.bytes} B · SHA-256 ${artifact.sha256}` }));
-        } else {
-          files.append(this.button(artifact.name, () => this.openArtifact(id), { className: 'context-chip', icon: 'file' }));
-        }
-      }
-      article.append(files);
-    }
-    const project=this.project,chat=this.conversation;
-    if(project && chat && chat.ownerId===this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status!=='streaming' && message.role!=='system'){
-      article.append(this.button(this.english?'Share with project':'Condividi nel progetto',()=>this.shareMessage(project,chat,message),{className:'text-button message-share',icon:'people'}));
-    }
-    if (message.metrics) article.append(this.metricsElement(message.metrics));
-    if (message.runId) {
-      const run = this.data?.runs.find(item => item.id === message.runId);
-      if (run) {
-        const row = this.el('div', 'response-metrics');
-        const label = run.mode === 'chat' && run.status === 'succeeded' ? this.t('Risposta ricevuta') : `${run.mode === 'mission' ? this.t('Squadra') : this.t('Attività')} · ${this.labels[run.status]}`;
-        row.append(this.button(label, () => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), { className: 'context-chip', icon: 'people' }));
-        article.append(row);
-      }
-    }
-    if (message.status === 'error' || message.status === 'cancelled') { const row = this.el('div', 'response-metrics'); row.append(this.pill(message.status, message.status === 'error' ? this.t('Risposta incompleta') : this.t('Risposta interrotta'))); article.append(row); }
-    return article;
-  }
-
-  private metricsElement(metrics: ChatMessage['metrics']): HTMLElement {
-    const row = this.el('div', 'response-metrics stats-bar');
-    if (!metrics) return row;
-    const add = (parent: HTMLElement, label: string, amount: number | undefined, suffix: string, digits = 1) => {
-      if (amount === undefined || !Number.isFinite(amount)) return;
-      const chip = this.el('span', 'stat-chip', `${label} `);
-      chip.append(this.el('b', '', this.value(amount, suffix, digits)));
-      parent.append(chip);
-    };
-    const seconds = (milliseconds: number | undefined) => milliseconds === undefined ? undefined : milliseconds / 1000;
-    add(row, 'in', metrics.inputTokens, ' token', 0);
-    add(row, 'out', metrics.outputTokens, ' token', 0);
-    add(row, 'decode', metrics.decodeTokensPerSecond, ' tok/s');
-    if (metrics.prefillTokensPerSecond !== undefined) add(row, 'prefill', metrics.prefillTokensPerSecond, ' tok/s');
-    else add(row, 'prefill', seconds(metrics.prefillMs), ' s', 2);
-    if (metrics.contextWindow !== undefined) row.append(this.el('span', 'stat-chip', this.t`contesto ${this.value(metrics.contextUsed)} / ${this.formatNumber(metrics.contextWindow)}${metrics.contextSource === 'estimated' ? this.t(' · stimato') : ''}`));
-    const details = this.el('details', 'measure-details');
-    details.append(this.el('summary', '', this.t('Misure')));
-    const more = this.el('div', 'measure-values');
-    add(more, this.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
-    add(more, 'cache', metrics.cachedInputTokens, ' token', 0);
-    add(more, this.t('coda'), seconds(metrics.queueMs), ' s', 2);
-    add(more, this.t('contesto'), seconds(metrics.contextMs), ' s', 2);
-    add(more, this.t('caricamento'), seconds(metrics.loadMs), ' s', 2);
-    add(more, 'TTFT', seconds(metrics.ttftMs), ' s', 2);
-    add(more, this.t('durata'), seconds(metrics.durationMs), ' s', 2);
-    more.append(this.el('span', 'fine-print', this.t`Fonte ${metrics.source === 'unknown' ? this.t('non disponibile') : metrics.source}`));
-    details.append(more); row.append(details);
-    return row;
+    const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+    const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite &&
+      this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== 'streaming' && message.role !== 'system'
+      ? () => this.shareMessage(project, chat, message) : undefined;
+    return renderMessage(message, {
+      ...this.viewControls(), userName: this.data!.user.name,
+      modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
+      artifacts: this.data?.artifacts ?? [], run: this.data?.runs.find(item => item.id === message.runId), labels: this.labels,
+      downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
+      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share,
+    });
   }
 
   private updateComposer(): void {
@@ -1553,104 +1484,29 @@ export class ControlRoom {
   }
 
   private renderTeam(): void {
-    const body = this.q('#team-body');
-    const scrollTop = body.scrollTop;
-    const focusedTask = body.contains(this.document.activeElement) ? this.document.activeElement?.closest('[data-graph-task], [data-task-id]') : undefined;
-    const focusKey = focusedTask?.getAttribute('data-graph-task') ?? focusedTask?.getAttribute('data-task-id');
-    body.replaceChildren(); const run = this.currentRun;
-    const pending = this.data?.approvals.filter(item => item.status === 'pending' && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? [];
-    for (const approval of pending) body.append(this.approvalElement(approval));
-    if (!run) {
-      const empty = this.el('div', 'team-empty'); empty.append(this.icon('people'), this.el('strong', '', this.t('Dai una direzione alla squadra.')), this.el('p', '', this.t('Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attività e cosa ha prodotto.')));
-      body.append(empty); this.q('#task-detail').hidden = true; this.q('#team-footer-left').textContent = this.t('Nessuna attività in corso'); this.q('#team-footer-right').textContent = ''; return;
-    }
-    const card = this.el('div', 'run-card'); const header = this.el('div', 'row spread'); header.append(this.el('span', 'eyebrow', run.mode === 'mission' ? this.t('MISSIONE') : this.t('CONVERSAZIONE')), this.pill(run.status)); card.append(header, this.el('h3', '', run.goal));
-    const complete = run.tasks.filter(item => item.status === 'succeeded').length;
-    if (run.tasks.length) { const meter = this.progress(complete / run.tasks.length * 100); meter.classList.add('progress-line'); const copy = this.el('div', 'progress-copy'); copy.append(this.el('span', '', this.t`${complete}/${run.tasks.length} attività`), this.el('span', '', this.t`Iterazione ${run.iteration}/${run.maxIterations}`)); card.append(meter, copy); }
-    const controls = this.el('div', 'run-controls');
-    if (run.mode === 'chat') {
-      if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t('Interrompi risposta'), () => this.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !this.canWrite }));
-    } else if (activeRunStatuses.has(run.status)) controls.append(this.button(this.t('Pausa'), () => this.runAction(run, 'pause'), { className: 'button small subtle', icon: 'pause', disabled: !this.canWrite }), this.button(this.t('Guida'), () => this.steerDialog(run), { className: 'button small subtle', icon: 'edit', disabled: !this.canWrite }), this.button('Stop', () => this.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !this.canWrite }));
-    else if (['paused', 'interrupted'].includes(run.status)) controls.append(this.button(this.t('Riprendi'), () => this.runAction(run, 'resume'), { className: 'button small primary', icon: 'play', disabled: !this.canWrite || !!run.operations?.some(operation => operation.state === 'uncertain') }), this.button(this.t('Annulla'), () => this.runAction(run, 'cancel'), { className: 'button small danger', disabled: !this.canWrite }));
-    else if (run.status === 'awaiting_release') controls.append(this.button(this.t('Esamina la consegna'), () => this.setView('releases'), { className: 'button small primary', icon: 'rocket' }), this.button(this.t('Annulla'), () => this.runAction(run, 'cancel'), { className: 'button small subtle', disabled: !this.canWrite }));
-    else if (!closedRunStatuses.has(run.status)) controls.append(this.button(this.t('Metti in pausa'), () => this.runAction(run, 'pause'), { className: 'button small', icon: 'pause', disabled: !this.canWrite }), this.button(this.t('Annulla'), () => this.runAction(run, 'cancel'), { className: 'button small danger', disabled: !this.canWrite }));
-    if (run.phase && run.phase !== run.status) card.append(this.el('p', 'run-phase', run.phase));
-    if (run.error) card.append(this.el('p', 'fine-print', run.error)); if (controls.childElementCount) card.append(controls); body.append(card);
-    this.renderRunOperations(body, run, true);
-    const heading = this.el('div', 'section-heading'); heading.append(this.el('span', 'eyebrow', this.t('AGENTI E DIPENDENZE')), this.el('span', 'fine-print', this.t`max ${run.maxParallel} in parallelo`)); body.append(heading);
-    if (run.tasks.length > 1) body.append(this.taskGraph(run));
-    const list = this.el('div', 'task-list');
-    for (const [index, task] of run.tasks.entries()) {
-      const visibleStatus = taskPaused(task) ? 'paused' : task.status;
-      const button = this.el('button', `task-card ${visibleStatus} ${task.id === this.taskId ? 'selected' : ''}`); button.type = 'button'; button.dataset.taskId = task.id;
-      const role = this.el('div', 'task-role'); role.append(this.el('i', `status-dot ${statusTone(visibleStatus)}`), this.document.createTextNode(this.roleLabels[task.role] ?? task.role), this.el('span', 'task-number', String(index + 1).padStart(2, '0')));
-      const footer = this.el('div', 'task-footer'); footer.append(this.el('span', 'task-model', task.role === 'tester' ? this.t('Verifiche eseguibili') : task.role === 'release' ? this.t('Ricetta di rilascio') : task.routeId === 'service' ? 'Coordinator' : this.route(task.routeId)?.label ?? task.routeId), this.el('span', '', this.labels[visibleStatus] ?? visibleStatus));
-      button.append(role, this.el('p', 'task-title', task.label), footer);
-      if (task.dependencies.length) button.append(this.el('p', 'task-deps', this.t`Dopo: ${task.dependencies.map(id => run.tasks.find(item => item.id === id)?.label ?? id).join(' · ')}`));
-      button.addEventListener('click', () => { this.taskId = task.id; this.taskTab = 'output'; this.renderTeam(); }); list.append(button);
-    }
-    if (!run.tasks.length) list.append(this.el('p', 'empty', run.mode === 'chat' ? closedRunStatuses.has(run.status) ? this.t('Risposta diretta. Nessuna squadra avviata.') : this.t('Risposta diretta, senza pianificazione della squadra.') : this.t('L’orchestratore sta preparando il piano di lavoro.')));
-    body.append(list);
-    this.q('#team-footer-left').textContent = this.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
-    this.q('#team-footer-right').textContent = this.t`${this.formatNumber(run.budget.outputTokensUsed)} token output`;
-    body.scrollTop = scrollTop;
-    if (focusKey) Array.from(body.querySelectorAll<HTMLElement>('[data-graph-task], [data-task-id]')).find(element => (focusedTask?.hasAttribute('data-graph-task') ? element.getAttribute('data-graph-task') : element.getAttribute('data-task-id')) === focusKey)?.focus({ preventScroll: true });
+    const run = this.currentRun;
+    const footer = renderTeamPanel(this.q('#team-body'), this.agentViewControls(), {
+      run, selectedTaskId: this.taskId, width: this.win.innerWidth, canWrite: this.canWrite,
+      approvals: (this.data?.approvals.filter(item => item.status === 'pending' && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? []).map(item => this.approvalElement(item)),
+      routeLabel: id => this.route(id)?.label, runAction: this.runAction.bind(this), steerDialog: this.steerDialog.bind(this),
+      openReleases: () => this.setView('releases'), renderRunOperations: this.renderRunOperations.bind(this),
+      selectTask: id => { this.taskId = id; this.taskTab = 'output'; this.renderTeam(); },
+    });
+    this.q('#team-footer-left').textContent = footer.left; this.q('#team-footer-right').textContent = footer.right;
     this.renderTaskDetail();
   }
 
   private renderTaskDetail(target = this.q('#task-detail'), run = this.currentRun, historical = false): void {
-    const task = run?.tasks.find(item => item.id === this.taskId); target.replaceChildren(); target.hidden = !task; if (!task || !run) return;
     const redraw = () => { if (this.view === 'journey') this.renderPage(); else this.renderTeam(); };
-    const heading = this.el('div', 'row spread'); heading.append(this.el('h3', '', task.label), this.button('', () => { this.taskId = ''; redraw(); }, { className: 'icon-button', icon: 'close', title: this.t('Chiudi dettaglio agente') })); target.append(heading);
-    const route = this.route(task.routeId); const account = this.account(route?.accountId); const meta = this.el('dl', 'detail-meta');
-    const coordinatorPlan = task.routeId === 'service';
-    const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = this.data?.targets.find(item => item.id === (run.spec?.targetId ?? this.project?.targetId));
-    const nodeNames = route?.nodeIds.map(id => this.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
-    for (const [label, text] of [[this.t('Agente'), this.roleLabels[task.role] ?? task.role], [deterministic ? this.t('Motore') : this.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? this.t('Verifica eseguibile') : this.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [this.t('Inferenza'), nodeNames || (route && !deterministic ? this.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${run.worktree?.workspace ?? run.spec?.workspace ?? this.project?.workspace ?? '.'}` : '—'], [this.t('Stato'), taskPaused(task) ? this.t('In pausa') : this.labels[task.status] ?? task.status]]) meta.append(this.el('dt', '', label), this.el('dd', '', text));
-    if (run.mode === 'mission') meta.append(this.el('dt','',this.t('Missione')),this.el('dd','',run.id));
-    if (run.worktree) {
-      meta.append(this.el('dt','','Base Git'),this.el('dd','',run.worktree.baseCommit.slice(0,12)));
-      if (run.worktree.candidateCommit) meta.append(this.el('dt','',this.t('Candidato Git')),this.el('dd','',run.worktree.candidateCommit.slice(0,12)));
-    }
-    if (task.plannerModel) meta.append(this.el('dt','',this.t('Assegnato dal planner')),this.el('dd','',task.plannerModel.label));
-    target.append(meta);
-    if (task.routing) {
-      const decision = task.routing;
-      const selection = decision.accountDecision ? this.t`Modello selezionato · Account ${this.account(decision.accountDecision.accountId)?.label ?? decision.accountDecision.accountId}` : decision.switched ? this.t('Alternativa selezionata') : this.t('Modello selezionato');
-      target.append(this.el('p','routing-decision',this.t`${selection} · ${decision.reason} · attesa osservata ${this.value(decision.waitMs / 1000, ' s')}`));
-    }
-    if (task.routing?.estimate) {
-      const estimate = task.routing.estimate;
-      const detail = this.el('details','routing-estimate advanced');
-      detail.append(this.el('summary','',this.t('Stima usata per la scelta')), this.el('p','fine-print',
-        `${this.t('Costo stimato')}: ${estimate.cost.toLocaleString(this.document.documentElement.lang,{maximumFractionDigits:6})} ${estimate.currency} · ${this.formatNumber(estimate.inputTokens)} in / ${this.formatNumber(estimate.outputTokens)} out · ${this.t('Rotte confrontate')}: ${estimate.candidatesCompared}`),
-        this.el('p','fine-print',this.t`Osservazione ${this.dateTime(estimate.observedAt)}`));
-      if (estimate.serviceMs !== undefined) detail.append(this.el('p','fine-print',this.t`Caricamento e generazione stimati: ${this.value(estimate.serviceMs/1000,' s')}. Coda e strumenti esclusi.`));
-      target.append(detail);
-    }
-    if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(this.button(this.t('Cambia modello'), () => this.modelDialog(task), { className: 'text-button', disabled: !this.operator }));
-    const individualControl = !historical && this.operator && ['researcher', 'coder'].includes(task.role) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
-    if (individualControl) {
-      const controls = this.el('div', 'run-controls agent-controls');
-      controls.append(this.button(taskPaused(task) ? this.t('Riprendi agente') : this.t('Pausa agente'), () => this.taskAction(task, taskPaused(task) ? 'resume' : 'pause'), { className: `button small ${taskPaused(task) ? 'primary' : 'subtle'}`, icon: taskPaused(task) ? 'play' : 'pause' }), this.button(this.t('Istruzione'), () => this.taskSteerDialog(task), { className: 'button small subtle', icon: 'edit' }), this.button(this.t('Annulla'), () => this.taskAction(task, 'cancel'), { className: 'button small danger', icon: 'stop', title: this.t('Annulla questa attività e ferma le attività dipendenti') })); target.append(controls);
-    }
-    const tabs = this.el('div', 'detail-tabs'); for (const [id, title] of [['output', this.t('Risultato')], ['events', this.t('Attività')], ['context', this.t('Contesto')]] as const) tabs.append(this.button(title, () => { this.taskTab = id; this.renderTaskDetail(target, run, historical); }, { className: this.taskTab === id ? 'active' : '' })); target.append(tabs);
-    if (this.taskTab === 'output') { const progress = historical ? undefined : this.taskProgress.get(task.id); const content = this.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(this.document, task.output ?? task.error ?? progress?.text ?? (historical ? this.t('Consultazione storica. Apri le evidenze registrate.') : this.t('Il risultato sarà disponibile al termine dell’attività.')))); target.append(content); if (!task.output && progress?.incomplete) target.append(this.el('p', 'fine-print', this.t('Flusso ripreso dopo una disconnessione. Il risultato completo sarà disponibile al termine.'))); }
-    else if (this.taskTab === 'events') {
-      const events = [...this.runEvents(run.id), ...this.events.filter(item => item.id === 0)].filter(item => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (this.journeyEventId ?? 0))).slice(-40);
-      for (const event of events) { const row = this.el('div', 'event-line'); row.append(this.el('time', '', this.time(event.createdAt)), this.el('strong', '', event.text ?? event.type)); target.append(row); }
-      if (!events.length) target.append(this.el('p', 'fine-print', this.t('Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.')));
-    } else if (task.context) target.append(this.contextElement(task.context)); else target.append(this.el('p', 'fine-print', this.t('Il contesto viene compilato quando l’agente parte.')));
-    const evidence = this.data?.evidence.filter(item => task.evidenceIds.includes(item.id)) ?? [];
-    if (task.attempts?.length) {
-      const history = this.el('details', 'advanced'); history.append(this.el('summary', '', this.t('Tentativi')));
-      for (const attempt of task.attempts) {
-        const row = this.el('div', 'event-line'); row.append(this.el('time', '', this.dateTime(attempt.startedAt)), this.el('strong', '', this.t`Tentativo ${attempt.number} · ${this.labels[attempt.status] ?? attempt.status} · ${this.route(attempt.routeId ?? attempt.requestedRouteId)?.label ?? this.t('Modello non disponibile')}`)); history.append(row);
-        if (attempt.error) history.append(this.el('p', 'fine-print', attempt.error));
-      }
-      target.append(history);
-    }
-    if (evidence.length) { target.append(this.el('div', 'eyebrow', this.t('EVIDENZE'))); for (const item of evidence) target.append(this.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => this.textDialog(item.title, item.output), { className: 'text-button' })); }
+    renderAgentDetail(target, this.agentViewControls(), {
+      selectedTaskId: this.taskId, tab: this.taskTab, historical, run, project: this.project, data: this.data, operator: this.operator,
+      route: this.route.bind(this), account: this.account.bind(this), progress: this.taskProgress.get(this.taskId),
+      events: [...(run ? this.runEvents(run.id) : []), ...this.events.filter(item => item.id === 0)], journeyEventId: this.journeyEventId,
+      close: () => { this.taskId = ''; redraw(); },
+      selectTab: tab => { this.taskTab = tab; this.renderTaskDetail(target, run, historical); },
+      contextElement: this.contextElement.bind(this), modelDialog: this.modelDialog.bind(this), taskAction: this.taskAction.bind(this),
+      taskSteerDialog: this.taskSteerDialog.bind(this), textDialog: this.textDialog.bind(this),
+    });
   }
 
   private approvalElement(approval: Approval): HTMLElement {
@@ -1659,100 +1515,10 @@ export class ControlRoom {
   }
 
   private taskGraph(run: Run, journey = false): HTMLElement {
-    const wrapper = this.el('div', `task-graph${journey ? ' journey-graph' : ''}`);
-    const svgNode = <K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}) => {
-      const node = this.document.createElementNS('http://www.w3.org/2000/svg', name);
-      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-      return node;
-    };
-    const svg = svgNode('svg', { role: 'group', 'aria-label': this.t('Mappa delle dipendenze della squadra') });
-    const markerId = `task-arrow-${journey ? 'journey' : 'team'}-${run.id.replace(/[^a-z0-9_-]/gi, '')}`;
-    const defs = svgNode('defs');
-    const marker = svgNode('marker', { id: markerId, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: 'auto' });
-    marker.append(svgNode('path', { d: 'M0 0L8 4L0 8z', fill: '#658099' }));
-    defs.append(marker); svg.append(defs);
-    const tasks = new Map(run.tasks.map(task => [task.id, task]));
-    const depths = new Map<string, number>();
-    const visiting = new Set<string>();
-    const depth = (id: string): number => {
-      const cached = depths.get(id);
-      if (cached !== undefined) return cached;
-      const task = tasks.get(id);
-      if (!task || visiting.has(id)) return 0;
-      visiting.add(id);
-      const parents = task.dependencies.filter(parent => tasks.has(parent));
-      const level = parents.length ? Math.max(...parents.map(depth)) + 1 : 0;
-      visiting.delete(id); depths.set(id, level);
-      return level;
-    };
-    const trail = new Set<string>();
-    const trace = (id: string) => {
-      if (trail.has(id)) return;
-      const task = tasks.get(id);
-      if (!task) return;
-      trail.add(id); task.dependencies.forEach(trace);
-    };
-    if (journey && this.taskId) trace(this.taskId);
-    for (const task of run.tasks) depth(task.id);
-    const wide = journey && this.win.innerWidth >= 900;
-    const width = wide ? 620 : 280;
-    const nodeWidth = wide ? 154 : 84;
-    const nodeHeight = wide ? 41 : 30;
-    const gap = wide ? 20 : 8;
-    const rowHeight = wide ? 58 : 47;
-    const positions = new Map<string, { x: number; y: number }>();
-    const levels = Array.from(new Set(depths.values())).sort((a, b) => a - b);
-    let y = 8;
-    for (const level of levels) {
-      const items = run.tasks.filter(task => depths.get(task.id) === level);
-      for (const [index, item] of items.entries()) {
-        const row = Math.floor(index / 3);
-        const rowCount = Math.min(3, items.length - row * 3);
-        const x = (width - rowCount * nodeWidth - (rowCount - 1) * gap) / 2 + (index % 3) * (nodeWidth + gap);
-        positions.set(item.id, { x, y: y + row * rowHeight });
-      }
-      y += Math.ceil(items.length / 3) * rowHeight + 9;
-    }
-    svg.setAttribute('viewBox', `0 0 ${width} ${y}`);
-    const midpoint = nodeWidth / 2;
-    for (const task of run.tasks) for (const dependency of task.dependencies) {
-      const from = positions.get(dependency), to = positions.get(task.id);
-      if (!from || !to) continue;
-      const follows = trail.has(task.id) && trail.has(dependency);
-      const working = task.status === 'running' && !taskPaused(task) && tasks.get(dependency)?.status === 'succeeded';
-      const start = from.x + midpoint, end = to.x + midpoint;
-      const y1 = from.y + nodeHeight, y2 = to.y;
-      svg.append(svgNode('path', {
-        d: `M${start},${y1} C${start},${y1 + 14} ${end},${y2 - 14} ${end},${y2}`,
-        class: `graph-edge${follows ? ' traced' : trail.size ? ' quiet' : ''}${working ? ' working' : ''}`,
-        'marker-end': `url(#${markerId})`,
-      }));
-    }
-    for (const [index, task] of run.tasks.entries()) {
-      const status = taskPaused(task) ? 'paused' : task.status;
-      const role = this.roleLabels[task.role] ?? task.role;
-      const state = this.labels[status] ?? status;
-      const position = positions.get(task.id)!;
-      const group = svgNode('g', {
-        class: `graph-task ${statusTone(status)}${task.id === this.taskId ? ' selected' : ''}${trail.size && !trail.has(task.id) ? ' quiet' : ''}`,
-        transform: `translate(${position.x},${position.y})`, role: 'button', tabindex: 0,
-        'aria-label': `${role}. ${task.label}. ${state}`, 'aria-pressed': String(task.id === this.taskId),
-        'data-graph-task': task.id,
-      });
-      if (journey) group.id = `journey-graph-${task.id}`;
-      const title = svgNode('title'); title.textContent = `${task.label} · ${state}`;
-      const rect = svgNode('rect', { width: nodeWidth, height: nodeHeight, rx: 2 });
-      const heading = svgNode('text', { x: midpoint, y: wide ? 16 : 13 });
-      heading.textContent = wide ? task.label.length > 23 ? `${task.label.slice(0, 22)}…` : task.label : `${index + 1} ${role}`;
-      const detail = svgNode('text', { x: midpoint, y: wide ? 30 : 24, class: 'graph-status' });
-      detail.textContent = state;
-      group.append(title, rect, heading, detail);
-      const select = () => { this.taskId = task.id; this.taskTab = 'output'; if (journey) this.renderPage(); else this.renderTeam(); };
-      group.addEventListener('click', select);
-      group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } });
-      svg.append(group);
-    }
-    wrapper.append(svg); return wrapper;
+    return renderTaskGraph(run, this.agentViewControls(), {
+      selectedTaskId: this.taskId, width: this.win.innerWidth, journey,
+      selectTask: id => { this.taskId = id; this.taskTab = 'output'; if (journey) this.renderPage(); else this.renderTeam(); },
+    });
   }
 
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
@@ -2948,21 +2714,7 @@ export class ControlRoom {
   private info(text: string): HTMLElement { const info = this.el('div', 'info-card'); info.append(this.icon('info'), this.el('p', '', text)); return info; }
 
   private modal(title: string, description = '', className = ''): { dialog: HTMLDialogElement; body: HTMLElement } {
-    const active = this.document.activeElement as HTMLElement | null;
-    const dialog = this.el('dialog', `dialog ${className}`); dialog.setAttribute('aria-label', title);
-    const header = this.el('header', 'dialog-header'); const copy = this.el('div'); copy.append(this.el('h2', '', title)); if (description) copy.append(this.el('p', '', description));
-    const close = this.button('', () => dialog.close(), { className: 'icon-button', icon: 'close', title: this.t('Chiudi') }); close.setAttribute('aria-label', this.t('Chiudi')); header.append(copy, close);
-    const body = this.el('div', 'dialog-body'); dialog.append(header, body); this.root.append(dialog);
-    dialog.addEventListener('close', () => {
-      // Native close events are queued. Do not steal focus from a newer dialog
-      // or from a control the user has already reached in the meantime.
-      const focused = this.document.activeElement;
-      const needsRestore = !focused || focused === this.document.body || focused === this.document.documentElement || dialog.contains(focused);
-      dialog.remove();
-      if (needsRestore && active?.isConnected && !this.root.querySelector('dialog[open]')) active.focus();
-    });
-    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
-    return { dialog, body };
+    return openDialog(this.root, { title, description, className, closeLabel: this.t('Chiudi'), closeIcon: this.icon('close') });
   }
 
   private showLogin(): void {
@@ -2999,12 +2751,12 @@ export class ControlRoom {
   private clearPrivateView(): void {
     this.clearTeamJourney();
     this.conversationHistory.clear();
-    this.identityEpoch++; this.deliveryState = undefined; this.renderedMessages.clear();
+    this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear();
     this.draftSync?.dispose(); this.draftSync = undefined; this.draftConflicts.clear(); this.remotePosition = undefined;
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
-    this.loading = undefined; this.data = undefined; this.connected = false; this.sending = false;
+    this.loading = undefined; this.data = undefined; this.connected = false; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
@@ -3344,9 +3096,25 @@ export class ControlRoom {
   }
 
   private async newConversation(): Promise<Conversation | undefined> {
-    if (!this.projectId || !this.canWrite) return;
-    try { const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId: this.projectId, routeId: this.routeId || undefined, ...(this.routeId ? {accountSelection:this.routing.strategy === 'pinned' ? 'pinned' : this.routing.accountSelection} : {}) }); this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = ''; await this.refresh(); this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus(); return conversation; }
-    catch (error) { this.showBanner(this.errorMessage(error), true); return; }
+    if (!this.projectId || !this.canWrite || this.creatingConversation) return;
+    const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
+    const routeId = this.routeId, routing = this.routing;
+    const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId;
+    this.saveDraft(); this.creatingConversation = true;
+    try {
+      const conversation = await this.api.request<Conversation>('POST', '/api/conversations', {
+        projectId, routeId: routeId || undefined,
+        ...(routeId ? { accountSelection: routing.strategy === 'pinned' ? 'pinned' : routing.accountSelection } : {}),
+      });
+      if (this.disposed || epoch !== this.identityEpoch) return;
+      if (!viewing()) { await this.refresh(); return conversation; }
+      this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
+      await this.refresh();
+      if (this.disposed || epoch !== this.identityEpoch || this.projectId !== projectId || this.conversationId !== conversation.id) return conversation;
+      this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus();
+      return conversation;
+    } catch (error) { if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); return; }
+    finally { if (epoch === this.identityEpoch) this.creatingConversation = false; }
   }
 
   private runsDialog(): void {
@@ -3509,28 +3277,64 @@ export class ControlRoom {
     body.append(this.button(this.t('Carica file di testo o Markdown'), () => { dialog.close(); this.q<HTMLInputElement>('#file-input').click(); }, { className: 'button primary full', icon: 'upload' }));
     if (this.api.native && this.api.attachSelection) body.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code' }));
     const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment');
-    for (const file of files) body.append(this.button(file.name, () => { if (!this.selectedAttachments.some(item => item.id === file.id)) this.selectedAttachments.push(file); this.renderAttachments(); dialog.close(); }, { className: 'model-option', icon: 'file' }));
+    for (const file of files) body.append(this.button(file.name, () => { if (!this.selectedAttachments.some(item => item.id === file.id)) this.selectedAttachments.push(file); this.saveDraft(); this.renderAttachments(); dialog.close(); }, { className: 'model-option', icon: 'file' }));
     body.append(this.el('p', 'fine-print', this.t('Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.')));
   }
 
+  private uploadScope() {
+    return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === 'control' };
+  }
   private async uploadFiles(files: File[]): Promise<void> {
+    const scope = this.uploadScope(); this.saveDraft();
     for (const file of files) {
-      try { if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`); const content = await file.text(); if (content.includes('\0') || content.includes('\ufffd')) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`); await this.uploadText(file.name, content, this.view === 'control'); }
-      catch (error) { this.showBanner(this.errorMessage(error), true); }
+      try {
+        if (scope.epoch !== this.identityEpoch || this.disposed) return;
+        if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
+        const content = await file.text();
+        if (content.includes('\0') || content.includes('\ufffd')) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`);
+        await this.uploadText(file.name, content, scope.attach, scope);
+      } catch (error) { if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); }
     }
   }
 
-  private async uploadText(name: string, content: string, attach: boolean): Promise<void> {
-    if (!this.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
-    try { const artifact = await this.api.request<Artifact>('POST', '/api/artifacts', { projectId: this.projectId, name, content, kind: 'attachment' }); if (attach && !this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact); await this.refresh(); this.renderAttachments(); this.toast(this.t`Documento aggiunto: ${artifact.name}`); }
-    catch (error) { this.showBanner(this.errorMessage(error), true); }
+  private async uploadText(name: string, content: string, attach: boolean, scope = this.uploadScope()): Promise<void> {
+    if (!scope.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
+    if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
+    const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
+    if (selected()) this.saveDraft();
+    try {
+      const artifact = await this.api.request<Artifact>('POST', '/api/artifacts', { projectId: scope.projectId, name, content, kind: 'attachment' });
+      if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
+      if (artifact.projectId !== scope.projectId) throw new Error(this.t('Conversazione non disponibile.'));
+      if (!this.data.artifacts.some(item => item.id === artifact.id)) this.data.artifacts.push(artifact);
+      const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some(chat => chat.id === scope.conversationId));
+      if (attach && exists) {
+        if (selected()) {
+          if (!this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact);
+          this.saveDraft(); this.renderAttachments();
+        } else {
+          const key = `${scope.projectId}/${scope.conversationId || 'new'}`, previous = this.drafts.get(key);
+          if (previous && !previous.attachmentIds.includes(artifact.id)) {
+            const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
+            this.drafts.set(key, draft); this.draftSync?.change(key, draft); await this.draftSync?.save(key);
+          }
+        }
+      }
+      await this.refresh();
+      if (scope.epoch === this.identityEpoch && !this.disposed) this.toast(this.t`Documento aggiunto: ${artifact.name}`);
+    } catch (error) { if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); }
   }
 
-  private renderAttachments(): void { const container = this.q('#attachments-preview'); container.replaceChildren(); container.hidden = !this.selectedAttachments.length; for (const artifact of this.selectedAttachments) { const chip = this.el('span', 'attachment-chip'); chip.append(this.icon('file'), this.el('span', 'truncate', artifact.name), this.button('', () => { this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); this.renderAttachments(); }, { className: 'icon-button', icon: 'close', title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` })); container.append(chip); } }
+  private renderAttachments(): void { const container = this.q('#attachments-preview'); container.replaceChildren(); container.hidden = !this.selectedAttachments.length; for (const artifact of this.selectedAttachments) { const chip = this.el('span', 'attachment-chip'); chip.append(this.icon('file'), this.el('span', 'truncate', artifact.name), this.button('', () => { this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); this.saveDraft(); this.renderAttachments(); }, { className: 'icon-button', icon: 'close', title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` })); container.append(chip); } }
   private async openArtifact(id: string, diff = false): Promise<void> {
+    const epoch = this.identityEpoch;
+    const current = () => !this.disposed && epoch === this.identityEpoch;
     const metadata = this.data?.artifacts.find(file => file.id === id);
     if (metadata?.encoding === 'base64') { await this.downloadArtifact(metadata); return; }
-    const artifact = await this.api.request<Artifact & { content: string }>('GET', `/api/artifacts/${encodeURIComponent(id)}`);
+    let artifact: Artifact & { content: string };
+    try { artifact = await this.api.request<Artifact & { content: string }>('GET', `/api/artifacts/${encodeURIComponent(id)}`); }
+    catch (error) { if (current()) throw error; return; }
+    if (!current()) return;
     if (artifact.encoding === 'base64') { await this.downloadArtifact(artifact); return; }
     if (!diff) { this.textDialog(artifact.name, artifact.content); return; }
     if (this.api.openDiff) { this.api.openDiff(artifact.content); return; }
@@ -3744,11 +3548,9 @@ export class ControlRoom {
   private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.messageHistory.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.dispose(); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
-function taskPaused(task: AgentTask): boolean { return 'control' in task && task.control === 'paused'; }
-function statusTone(status: string): string { return ['online', 'succeeded', 'ready', 'approved'].includes(status) ? 'good' : ['running', 'executing', 'planning', 'reviewing', 'verifying', 'deploying', 'streaming'].includes(status) ? 'active' : ['paused', 'blocked', 'cooldown', 'stale', 'pending', 'awaiting_release', 'candidate', 'interrupted'].includes(status) ? 'warning' : ['failed', 'error', 'offline', 'denied', 'expired'].includes(status) ? 'error' : ''; }
 function initials(name: string): string { return name.trim().split(/\s+/).slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'y'; }
 function safeFilename(input: string): string { return input.replace(/[^\p{L}\p{N}._-]/gu, '-').slice(0, 80) || 'conversazione'; }
 
