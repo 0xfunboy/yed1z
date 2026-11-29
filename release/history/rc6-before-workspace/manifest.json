@@ -1,0 +1,213 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "generatedAt": "2026-11-29T19:29:34.828726+00:00",
+  "revision": "a28e21df505d71370cbac300b5c3b023945602a9",
+  "sourceRevision": "be74281f0f0ed9b9f9e7d7c56728478490a4401a",
+  "sourceTree": "aa8919808db65f159982055dccdf34ba291d3427",
+  "revisionMeaning": "Qualified application sources and runtime bundles; subsequent documentation/evidence commits are recorded by checkout.json in the archive.",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "previousTeamRevision": "b479a3ce2f7b853506511aff6625c4c780418720",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "dd6b903d66b0934dd3719355c4a25651c319f0629b463e15eca7f0f49890ca2f",
+    "head": "a28e21df505d71370cbac300b5c3b023945602a9",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "e2bc880c4140eb45254a4e5f86de5de02172948ed2b161b34482f164305b58a0",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 38,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d",
+  "vsixBytes": 1169052,
+  "validation": {
+    "tests": {
+      "tests": 653,
+      "pass": 653,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "architecture": "passed",
+    "typecheck": "passed",
+    "build": "passed",
+    "standaloneSmoke": "passed",
+    "vsixPackaging": "passed",
+    "namespaceIsolationExecuted": true,
+    "browser": {
+      "checks": 43,
+      "ok": true,
+      "clientErrors": 0,
+      "networkFailures": 0,
+      "modelCalls": 0,
+      "chromiumVersion": "158.0.8127.0"
+    },
+    "humanFixture": {
+      "checks": 10,
+      "ok": true,
+      "externalInference": false
+    },
+    "nativeVsCodeHost": {
+      "editor": "1.146.0",
+      "scenarios": 12,
+      "panelWidth": 290,
+      "ok": true,
+      "syntheticCoordinator": true,
+      "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d"
+    },
+    "publicBrowser": {
+      "checks": 9,
+      "ok": true,
+      "unexpectedMutations": 0,
+      "preferenceWritesIntercepted": true
+    },
+    "upgrade": {
+      "status": "passed",
+      "checks": 227,
+      "liveDatabase": false
+    },
+    "realStateOfflineRestore": {
+      "status": "passed",
+      "privateFilesCompared": 6414,
+      "canonicalRecordsPreservedExceptAdditiveAccessPolicy": true,
+      "productionStateMutated": false
+    },
+    "dashboard": {
+      "status": "passed",
+      "files": 17
+    },
+    "liveTwoWriters": {
+      "passed": true,
+      "attempts": 2,
+      "initialFailure": "RC5 bridge terminal receipt race; reconciled from engine proof, fixed and retested",
+      "independentWorktrees": 2,
+      "writerReplays": 0,
+      "realModel": "qwen38-uncensored-gufo",
+      "modelCallsSuccessfulRun": 11
+    },
+    "liveReleaseRollback": {
+      "passed": true,
+      "attempts": 1,
+      "modelCalls": 18,
+      "target": "disposable HTTP application on real local host"
+    },
+    "livePublicQueue": {
+      "passed": true,
+      "requests": 2,
+      "secondQueueMs": 10311,
+      "peakNodeActive": 1,
+      "finalUncertain": 0
+    },
+    "publicModelAliases": [
+      "qwen38-uncensored-gufo",
+      "glm-5.3-flash",
+      "glm-5.3-flash-abliterated"
+    ],
+    "externalInference": true,
+    "cluster": true,
+    "productionDeployment": true
+  },
+  "deployment": {
+    "service": "yed1z-control-room.service",
+    "ports": [
+      8081,
+      18561
+    ],
+    "urls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1"
+    ],
+    "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+    "bridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
+    "bridgeGenerations": {
+      "strix": 5,
+      "cuda": 6
+    },
+    "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
+    "runnerChanged": false
+  },
+  "evidence": [
+    "release/evidence/rc6-team/api-fair-queue-audit.md",
+    "release/evidence/rc6-team/bridge-cutover-results.json",
+    "release/evidence/rc6-team/bridge-terminal-probe-fixed.json",
+    "release/evidence/rc6-team/bridge-terminal-probe.json",
+    "release/evidence/rc6-team/browser-final.json",
+    "release/evidence/rc6-team/browser-input.json",
+    "release/evidence/rc6-team/check-final-3.log",
+    "release/evidence/rc6-team/check.log",
+    "release/evidence/rc6-team/dashboard.json",
+    "release/evidence/rc6-team/deploy-preview-33fe6e9177ac.json",
+    "release/evidence/rc6-team/deploy-preview-ac603b36d624.json",
+    "release/evidence/rc6-team/deploy-preview-c5564b0d86f6.json",
+    "release/evidence/rc6-team/deploy-team-33fe6e9177ac.json",
+    "release/evidence/rc6-team/deploy-team-ac603b36d624.json",
+    "release/evidence/rc6-team/deploy-team-c5564b0d86f6.json",
+    "release/evidence/rc6-team/gemrouter-chat-retry.json",
+    "release/evidence/rc6-team/human-candidate3.json",
+    "release/evidence/rc6-team/live-queue-after.json",
+    "release/evidence/rc6-team/live-queue-canary.json",
+    "release/evidence/rc6-team/model-gates.json",
+    "release/evidence/rc6-team/native-isolation-analysis.json",
+    "release/evidence/rc6-team/pause-integration-probe.json",
+    "release/evidence/rc6-team/performance-scope.json",
+    "release/evidence/rc6-team/probe-provider-scope.json",
+    "release/evidence/rc6-team/production-account-gates.json",
+    "release/evidence/rc6-team/provider-live-audit.md",
+    "release/evidence/rc6-team/provider-policy-live.json",
+    "release/evidence/rc6-team/providers-audit.md",
+    "release/evidence/rc6-team/public-edge-readonly-matrix.json",
+    "release/evidence/rc6-team/public-rc6.json",
+    "release/evidence/rc6-team/public-ui.json",
+    "release/evidence/rc6-team/rc6-real-state-final.json",
+    "release/evidence/rc6-team/smoke-final-3.log",
+    "release/evidence/rc6-team/strix-incident-evidence.json",
+    "release/evidence/rc6-team/strix-incident-reconciliation.json",
+    "release/evidence/rc6-team/team-audit.md",
+    "release/evidence/rc6-team/team-live-1.json",
+    "release/evidence/rc6-team/team-live-2.json",
+    "release/evidence/rc6-team/team-release-live.json",
+    "release/evidence/rc6-team/upgrade.json",
+    "release/evidence/rc6-team/user-extension-final.json",
+    "release/evidence/rc6-team/ux-audit.md",
+    "release/evidence/rc6-team/vsix-final-3.log",
+    "release/evidence/rc6-team/workbench3.json",
+    "release/evidence/rc6-team/public-queue-cli.json"
+  ],
+  "handoff": "HANDOFF.md",
+  "verification": "docs/ROLLOUT-RC6.md",
+  "requirements": "docs/AUDIT-RC6-TEAM.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "limits": [
+    "128 logical tasks were tested with deterministic providers; live parallel writers were two, not 128 simultaneous GPU inferences.",
+    "Personal Antigravity profiles are owner-pinned interactive only; no orchestration, delegation or automatic account rotation.",
+    "GemRouter Hydrogen catalog works, live chat reported high demand and tool probe was rejected. A second Codex profile still needs owner login.",
+    "Parallel writer integration is local Git only; remote SSH Git/worktrees are not at feature parity.",
+    "Raw engine ingress and observe residency policies do not constitute exclusive physical admission.",
+    "Cloudflare rejects the Python-urllib default user-agent; tested curl HTTP/1.1 and HTTP/2 reach the API edge. No global edge policy was changed.",
+    "Canary deployment targets are temporary, not AIR3/Polar/Eliza production recipes. No mobile app or Telegram integration was added.",
+    "Fixture benchmarks and small live samples are not production SLOs or evidence of the most economical model.",
+    "Automatic child-worktree cleanup and guided resolution of all integration conflicts remain future improvements."
+  ],
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ],
+  "qualifiedTree": "bc8573d62eaeb67f1b3b105f0a792bff60aaae45"
+}

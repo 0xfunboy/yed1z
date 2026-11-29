@@ -2,7 +2,7 @@
 
 La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
 la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-Il [registro operativo](../docs/ROLLOUT-RC6.md) identifica il runtime pubblico,
+Il [registro operativo corrente](../docs/ROLLOUT-WORKSPACE-SSH.md) identifica il runtime pubblico,
 il VSIX, i bridge, i backup e i limiti delle prove.
 
 | Percorso | Contenuto |
@@ -13,7 +13,7 @@ il VSIX, i bridge, i backup e i limiti delle prove.
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
-| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `a28e21d`; include tutte le correzioni applicative. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `e48feee`; include tutte le correzioni applicative. |
 | `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
 | `release/evidence/rc6-team/` | Prove fixture, live, browser, editor, migrazione e rollout di questa sessione. |
 | `release/evidence/rc6/` | Prove originali ricevute, con attribuzione conservata. |
@@ -44,3 +44,5 @@ I test live non attestano tutte le combinazioni possibili di modelli e account.
 Hydrogen GemRouter, il secondo login Codex e gli incrementi SSH/mobile/residenza
 mantengono i limiti dichiarati nell'handoff. I fallimenti iniziali e le relative
 correzioni restano nelle evidenze, separati dalle prove finali riuscite.
+
+`release/evidence/workspace-ssh/` contiene le verifiche ripetute nell’incremento server/workspace; quelle in `rc6-team/` conservano la qualifica precedente.

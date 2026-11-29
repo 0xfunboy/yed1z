@@ -1,0 +1,30 @@
+{
+  "first": {
+    "hash": "#project=initial-project&view=control",
+    "project": "initial-project",
+    "projects": [
+      "initial-project"
+    ],
+    "banner": "",
+    "bootstraps": 1
+  },
+  "fragmentOnly": {
+    "hash": "#project=new-ssh-project&view=control",
+    "project": "initial-project",
+    "projects": [
+      "initial-project"
+    ],
+    "banner": "Il progetto del collegamento non è disponibile per questo account.",
+    "bootstraps": 1
+  },
+  "reloaded": {
+    "hash": "#project=new-ssh-project&view=control",
+    "project": "new-ssh-project",
+    "projects": [
+      "new-ssh-project",
+      "initial-project"
+    ],
+    "banner": "",
+    "bootstraps": 2
+  }
+}

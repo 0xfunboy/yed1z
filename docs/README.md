@@ -183,3 +183,5 @@ Per l’installazione della Control Room l’entry point è `dist/server.mjs`. I
 | [Agente Aireward](../scripts/aireward-node-agent.py) e [unità del nodo](../systemd/aireward-node-agent.service) | Forniscono telemetria e lifecycle di Strata sui nodi che usano questa infrastruttura. Il coordinator può interagire con il controller configurato. Per aggiungere un nuovo endpoint compatibile trovi anche il [bridge di inferenza TypeScript](NODO-INFERENZA.md). |
 | [Test del vecchio protocollo di streaming](../scripts/test_reasoning_stream.py) | Verifica del trasporto storico contro un upstream controllato. La suite del prodotto corrente si esegue con `npm run check`. |
 | [Esempio di chiavi](../data/api_keys.json.example) e [schema delle statistiche](../data/stats.json.example) | Formati di riferimento del Gateway precedente. Per attribuire dati ai proprietari durante un’importazione usa la [CLI di migrazione](RIFERIMENTO-CLI.md#eseguibili-e-comandi). |
+
+- [Rollout server/workspace: percorso utente, build installata e collaudi](ROLLOUT-WORKSPACE-SSH.md).

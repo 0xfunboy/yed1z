@@ -1,0 +1,31 @@
+{
+  "at": "2026-11-29T22:05:46.393Z",
+  "status": 200,
+  "cacheControl": "no-store",
+  "projectId": "redacted-project",
+  "execution": {
+    "projectId": "redacted-project",
+    "configured": true,
+    "commands": [],
+    "deployments": [],
+    "target": {
+      "id": "cuda-node",
+      "nodeId": "aireward",
+      "label": "aireward-llm · RTX 3090",
+      "kind": "ssh",
+      "host": "aireward-llm"
+    },
+    "directory": "/home/funboy/yed1z-workspaces/yed1z-workspaces",
+    "relativeDirectory": "yed1z-workspaces",
+    "inspection": {
+      "targetId": "cuda-node",
+      "checkedAt": "2026-11-29T22:05:46.362Z",
+      "durationMs": 298
+    }
+  },
+  "probe": {
+    "targetId": "cuda-node",
+    "checkedAt": "2026-11-29T22:05:46.362Z",
+    "durationMs": 298
+  }
+}

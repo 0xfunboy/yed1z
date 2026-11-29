@@ -1,0 +1,73 @@
+{
+  "startedAt": "2026-11-29T22:04:44.163Z",
+  "surface": "public HTTPS + real authentication + production read APIs",
+  "preferenceWrites": "intercepted in browser only; no production position/draft/appearance writes",
+  "checks": [
+    {
+      "name": "authenticated bootstrap",
+      "projects": 2,
+      "models": 35,
+      "accounts": 13
+    },
+    {
+      "name": "hardware dashboard reachable",
+      "status": 200
+    },
+    {
+      "name": "real project SSH directory and editable workspace shown",
+      "targetId": "cuda-node",
+      "commandsConfigured": 0,
+      "configurationSaved": false
+    },
+    {
+      "name": "single Hydrogen with explicit access options",
+      "modelRows": 17,
+      "hydrogenRows": 1,
+      "accessOptions": 4,
+      "glmVisible": true
+    },
+    {
+      "name": "project team profile visible",
+      "roles": 2
+    },
+    {
+      "name": "all manual topics and new screenshots",
+      "language": "it",
+      "topics": 35,
+      "loadedPNG": 3,
+      "zoom": true
+    },
+    {
+      "name": "all manual topics and new screenshots",
+      "language": "en",
+      "topics": 35,
+      "loadedPNG": 3,
+      "zoom": true
+    },
+    {
+      "name": "narrow control and picker",
+      "width": 480
+    },
+    {
+      "name": "narrow control and picker",
+      "width": 320
+    },
+    {
+      "name": "production position and appearance unchanged"
+    }
+  ],
+  "intercepted": {
+    "position": 7,
+    "draft": 0,
+    "appearance": 0
+  },
+  "unexpectedMutations": 0,
+  "clientErrors": [],
+  "health": {
+    "version": "1.0.0-rc.6",
+    "artifactDigest": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb"
+  },
+  "version": "1.0.0-rc.6",
+  "ok": true,
+  "finishedAt": "2026-11-29T22:04:52.742Z"
+}

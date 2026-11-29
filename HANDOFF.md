@@ -1,6 +1,13 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Installata e collaudata il 29 novembre 2026** su [yed1z.ai](https://yed1z.ai/)
+**Aggiornamento più recente: server/workspace, 29 novembre 2026 alle 23:04.**
+[Percorso utente, identità installata e prove](docs/ROLLOUT-WORKSPACE-SSH.md):
+666 test, 49 scenari Chromium, 14 nel VS Code reale e 10 sul sito pubblico.
+Runtime `86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb`.
+Configurazione accessibile anche senza Git; contesto editor distinto dall’esecuzione.
+Le sezioni seguenti conservano il collaudo iniziale RC6 precedente a questo incremento.
+
+**Installazione iniziale collaudata il 29 novembre 2026** su [yed1z.ai](https://yed1z.ai/)
 e [Control Room](https://yed1z.ai/control). Il checkout resta `/home/funboy/Gateway`,
 ramo `main`, repository `0xfunboy/yed1z`. Il servizio usa un runtime immutabile
 separato dal checkout, con backup precedente conservato.
@@ -24,7 +31,7 @@ deploy e rollback con digest su un target temporaneo. Due richieste pubbliche
 concorrenti hanno verificato la coda, senza falsa quarantena o perdita del posto.
 Qwen, GLM e alias GLM abliterato hanno risposto sull'API pubblica.
 
-Digest runtime finale:
+Digest del runtime iniziale, sostituito dall’incremento server/workspace:
 
 ```text
 33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d

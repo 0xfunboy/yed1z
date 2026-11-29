@@ -1,0 +1,100 @@
+{
+  "surface": "Official Microsoft VS Code Server web workbench with installed VSIX, ephemeral profile and synthetic loopback coordinator",
+  "scenarios": [
+    "Extension-host activation and application frame",
+    "Workspace Trust selected for the disposable QA folder",
+    "Configure fixture gateway with VS Code native endpoint prompt and SecretStorage",
+    "Installed VSIX reports actual extension-host machine and open folder without inferring project authority",
+    "Real VS Code separates editor folder from configured SSH server, exposes Manage workspace and opens execution settings despite unavailable profile-based Git sync",
+    "Project operator owner located and invited an operator by name; second identity gained read access immediately with no ability to change the project team",
+    "Bulk invitation via VS Code grants all displayed developers and excludes the viewer",
+    "Shared handoff published from real installed extension; Cooper reads the public title and handoff, preserving private chat title and original text",
+    "Authenticated note RPC and live refresh present both users’ contributions in the same project Journey",
+    "From Cooper’s published handoff, Continue in my chat created an owner-scoped continuation on the same project, without copying Cooper’s raw transcript",
+    "Explicitly confirmed revocation immediately removes Cooper’s Journey access, while the second authorized member and independent workspace retain their access boundaries",
+    "Creating a new project from the editor included a selected developer from the first save; Cooper’s workspace showed only its authorized project, excluding the previous and neighboring project",
+    "RC6 it: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns",
+    "RC6 en: all 35 manual topics render; three packaged PNGs load and enlarge inside real VS Code webview; dialog fits panel and keyboard focus returns"
+  ],
+  "startedAt": "2026-11-29T22:01:06.450Z",
+  "browser": "158.0.8127.0",
+  "extension": {
+    "active": true,
+    "version": "1.0.0-rc.6",
+    "editorVersion": "1.146.0",
+    "remoteType": "127.0.0.1:39777",
+    "registeredCommands": [
+      "haloforge.open",
+      "yed1z.configure",
+      "haloforge.addSelection",
+      "yed1z.openPortal"
+    ],
+    "openCommandCompleted": true
+  },
+  "trustState": "You trust this folder",
+  "observedPanelWidth": 290,
+  "editorContext": {
+    "machine": "01-EVO-X3",
+    "directory": "/tmp/yed1z-workspace-ux.1QFZErYe/workbench-final/editor/qa-workspace"
+  },
+  "workspaceGit": {
+    "canSync": true,
+    "checkout": {
+      "state": "unavailable",
+      "reason": "ssh-target"
+    }
+  },
+  "executionContext": {
+    "target": "qa-ssh",
+    "directory": "/srv/qa/projects/customer-portal",
+    "source": "synthetic registered SSH target; no live SSH probe or command"
+  },
+  "rosterLayout": {
+    "client": 264,
+    "scroll": 264,
+    "viewport": 290,
+    "left": 12,
+    "right": 278
+  },
+  "journeyLayout": {
+    "client": 222,
+    "scroll": 222,
+    "viewport": 290,
+    "left": 34,
+    "right": 256
+  },
+  "manual_it": {
+    "topics": 35,
+    "png": [
+      "team-profile",
+      "mission-access",
+      "task-discussion"
+    ],
+    "panelWidth": 290
+  },
+  "manual_en": {
+    "topics": 35,
+    "png": [
+      "team-profile",
+      "mission-access",
+      "task-discussion"
+    ],
+    "panelWidth": 290
+  },
+  "vsixSha256": "67e53fd99c11d3b0d2a194934a22478a16e74ee9c972925fcc21ccdf921236ee",
+  "ok": true,
+  "runtimeArtifact": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb",
+  "coordinatorSha256": "ca86e81fdcc50906248c1d4b079bef484de0dccb9a5fbb3676c56e8a968108e7",
+  "screenshots": {
+    "editor-journey.png": "35fba8d23e233fc0621576587e478b4f106673665aaad54b32d8cbad94104f63",
+    "editor-roster.png": "8fc9559467f8b793fca1002c46461b200931fc0e21ca5996ac1698f38ff8eac8",
+    "editor-workspace-configuration.png": "a5761e1b4c0ec634adf9e8494c72dfaf3fda1eb9e1935602e9af169fd94fbdf7"
+  },
+  "limitations": [
+    "Official Linux VS Code Server in Chromium, not the Windows desktop Remote SSH client.",
+    "Configured SSH execution target is synthetic; no real SSH probe or remote command was dispatched."
+  ],
+  "logs": {
+    "successful": "workbench-final/probe.log"
+  }
+}

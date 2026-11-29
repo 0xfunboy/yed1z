@@ -1,0 +1,19 @@
+{
+  "at": "2026-11-29T21:55:37.584Z",
+  "scope": "read-only registered coordinator SSH runner; no project mutation or inference",
+  "targetId": "cuda-node",
+  "workspace": "yed1z-workspaces",
+  "commandsConfigured": 0,
+  "inspection": {
+    "status": 200,
+    "targetId": "cuda-node",
+    "checkedAt": "2026-11-29T21:55:37.885Z",
+    "durationMs": 298
+  },
+  "workspaceRead": {
+    "ok": true,
+    "outputBytes": 0,
+    "outputSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "entries": 0
+  }
+}

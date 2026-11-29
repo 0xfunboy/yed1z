@@ -1,10 +1,10 @@
 {
   "schema": 3,
   "version": "1.0.0-rc.6",
-  "generatedAt": "2026-11-29T19:29:34.828726+00:00",
-  "revision": "a28e21df505d71370cbac300b5c3b023945602a9",
-  "sourceRevision": "be74281f0f0ed9b9f9e7d7c56728478490a4401a",
-  "sourceTree": "aa8919808db65f159982055dccdf34ba291d3427",
+  "generatedAt": "2026-11-29T22:08:11.165559+00:00",
+  "revision": "e48feee85af2abdc7fd2be0479c9bdcda321dd7e",
+  "sourceRevision": "2c84cdb660b46c22cb3833506d5cab958d3672c0",
+  "sourceTree": "33ebf5b5a1297d6aa996fa552afea84e5868ac19",
   "revisionMeaning": "Qualified application sources and runtime bundles; subsequent documentation/evidence commits are recorded by checkout.json in the archive.",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
@@ -17,105 +17,55 @@
   "sourceHistory": {
     "kind": "full-main-history-through-qualified-runtime-commit",
     "bundle": "release/source.bundle",
-    "bundleSha256": "dd6b903d66b0934dd3719355c4a25651c319f0629b463e15eca7f0f49890ca2f",
-    "head": "a28e21df505d71370cbac300b5c3b023945602a9",
+    "bundleSha256": "d9816705566009e05079fdb5f45114ddfdfe23b767c9ebc0ae13bfb50d4d27f6",
+    "head": "e48feee85af2abdc7fd2be0479c9bdcda321dd7e",
     "isRemoteFullHistory": true
   },
   "patch": "release/changes-from-rc5.patch",
-  "patchSha256": "e2bc880c4140eb45254a4e5f86de5de02172948ed2b161b34482f164305b58a0",
+  "patchSha256": "6fddec2e35ebf8d54305ba8e4c163a545f6dad674e46880876c2f8bc49429396",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+  "runtimeArtifactDigest": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 38,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d",
-  "vsixBytes": 1169052,
+  "vsixSha256": "67e53fd99c11d3b0d2a194934a22478a16e74ee9c972925fcc21ccdf921236ee",
+  "vsixBytes": 1171915,
   "validation": {
     "tests": {
-      "tests": 653,
-      "pass": 653,
-      "fail": 0,
-      "skipped": 0,
-      "cancelled": 0
+      "total": 666,
+      "passed": 666,
+      "failed": 0,
+      "skipped": 0
     },
-    "architecture": "passed",
-    "typecheck": "passed",
-    "build": "passed",
-    "standaloneSmoke": "passed",
-    "vsixPackaging": "passed",
-    "namespaceIsolationExecuted": true,
-    "browser": {
-      "checks": 43,
-      "ok": true,
-      "clientErrors": 0,
-      "networkFailures": 0,
-      "modelCalls": 0,
-      "chromiumVersion": "158.0.8127.0"
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": {
+      "passed": 49,
+      "total": 49
     },
-    "humanFixture": {
-      "checks": 10,
-      "ok": true,
-      "externalInference": false
-    },
-    "nativeVsCodeHost": {
-      "editor": "1.146.0",
-      "scenarios": 12,
-      "panelWidth": 290,
-      "ok": true,
-      "syntheticCoordinator": true,
-      "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d"
+    "vscode": {
+      "passed": 14,
+      "total": 14,
+      "host": "official Microsoft VS Code 1.146.0 on Linux",
+      "remoteTarget": "synthetic, no SSH dispatch"
     },
     "publicBrowser": {
-      "checks": 9,
-      "ok": true,
-      "unexpectedMutations": 0,
-      "preferenceWritesIntercepted": true
+      "passed": 10,
+      "total": 10
     },
-    "upgrade": {
-      "status": "passed",
-      "checks": 227,
-      "liveDatabase": false
+    "sshLiveReadOnly": {
+      "targetId": "cuda-node",
+      "runnerProbe": true,
+      "list": true,
+      "generationCalls": 0
     },
-    "realStateOfflineRestore": {
-      "status": "passed",
-      "privateFilesCompared": 6414,
-      "canonicalRecordsPreservedExceptAdditiveAccessPolicy": true,
-      "productionStateMutated": false
-    },
-    "dashboard": {
-      "status": "passed",
-      "files": 17
-    },
-    "liveTwoWriters": {
-      "passed": true,
-      "attempts": 2,
-      "initialFailure": "RC5 bridge terminal receipt race; reconciled from engine proof, fixed and retested",
-      "independentWorktrees": 2,
-      "writerReplays": 0,
-      "realModel": "qwen38-uncensored-gufo",
-      "modelCallsSuccessfulRun": 11
-    },
-    "liveReleaseRollback": {
-      "passed": true,
-      "attempts": 1,
-      "modelCalls": 18,
-      "target": "disposable HTTP application on real local host"
-    },
-    "livePublicQueue": {
-      "passed": true,
-      "requests": 2,
-      "secondQueueMs": 10311,
-      "peakNodeActive": 1,
-      "finalUncertain": 0
-    },
-    "publicModelAliases": [
-      "qwen38-uncensored-gufo",
-      "glm-5.3-flash",
-      "glm-5.3-flash-abliterated"
-    ],
-    "externalInference": true,
-    "cluster": true,
-    "productionDeployment": true
+    "canonicalRecordsPreserved": 150,
+    "schemaMigration": "none",
+    "productionDeployment": true,
+    "externalGenerationRepeated": false
   },
   "deployment": {
     "service": "yed1z-control-room.service",
@@ -128,64 +78,35 @@
       "https://yed1z.ai/control",
       "https://inference.yed1z.ai/v1"
     ],
-    "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+    "runtimeArtifactDigest": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb",
     "bridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
     "bridgeGenerations": {
       "strix": 5,
       "cuda": 6
     },
     "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
-    "runnerChanged": false
+    "runnerChanged": false,
+    "backupPrivateDirectory": "~/.local/share/yed1z-private-backups/rc6-workspace-team-20261129T230432"
   },
   "evidence": [
-    "release/evidence/rc6-team/api-fair-queue-audit.md",
-    "release/evidence/rc6-team/bridge-cutover-results.json",
-    "release/evidence/rc6-team/bridge-terminal-probe-fixed.json",
-    "release/evidence/rc6-team/bridge-terminal-probe.json",
-    "release/evidence/rc6-team/browser-final.json",
-    "release/evidence/rc6-team/browser-input.json",
-    "release/evidence/rc6-team/check-final-3.log",
-    "release/evidence/rc6-team/check.log",
-    "release/evidence/rc6-team/dashboard.json",
-    "release/evidence/rc6-team/deploy-preview-33fe6e9177ac.json",
-    "release/evidence/rc6-team/deploy-preview-ac603b36d624.json",
-    "release/evidence/rc6-team/deploy-preview-c5564b0d86f6.json",
-    "release/evidence/rc6-team/deploy-team-33fe6e9177ac.json",
-    "release/evidence/rc6-team/deploy-team-ac603b36d624.json",
-    "release/evidence/rc6-team/deploy-team-c5564b0d86f6.json",
-    "release/evidence/rc6-team/gemrouter-chat-retry.json",
-    "release/evidence/rc6-team/human-candidate3.json",
-    "release/evidence/rc6-team/live-queue-after.json",
-    "release/evidence/rc6-team/live-queue-canary.json",
-    "release/evidence/rc6-team/model-gates.json",
-    "release/evidence/rc6-team/native-isolation-analysis.json",
-    "release/evidence/rc6-team/pause-integration-probe.json",
-    "release/evidence/rc6-team/performance-scope.json",
-    "release/evidence/rc6-team/probe-provider-scope.json",
-    "release/evidence/rc6-team/production-account-gates.json",
-    "release/evidence/rc6-team/provider-live-audit.md",
-    "release/evidence/rc6-team/provider-policy-live.json",
-    "release/evidence/rc6-team/providers-audit.md",
-    "release/evidence/rc6-team/public-edge-readonly-matrix.json",
-    "release/evidence/rc6-team/public-rc6.json",
-    "release/evidence/rc6-team/public-ui.json",
-    "release/evidence/rc6-team/rc6-real-state-final.json",
-    "release/evidence/rc6-team/smoke-final-3.log",
-    "release/evidence/rc6-team/strix-incident-evidence.json",
-    "release/evidence/rc6-team/strix-incident-reconciliation.json",
-    "release/evidence/rc6-team/team-audit.md",
-    "release/evidence/rc6-team/team-live-1.json",
-    "release/evidence/rc6-team/team-live-2.json",
-    "release/evidence/rc6-team/team-release-live.json",
-    "release/evidence/rc6-team/upgrade.json",
-    "release/evidence/rc6-team/user-extension-final.json",
-    "release/evidence/rc6-team/ux-audit.md",
-    "release/evidence/rc6-team/vsix-final-3.log",
-    "release/evidence/rc6-team/workbench3.json",
-    "release/evidence/rc6-team/public-queue-cli.json"
+    "release/evidence/workspace-ssh/browser-qualified.json",
+    "release/evidence/workspace-ssh/check-qualified.log",
+    "release/evidence/workspace-ssh/deploy-preview-86c944977243.json",
+    "release/evidence/workspace-ssh/deploy-team-86c944977243.json",
+    "release/evidence/workspace-ssh/execution-context-live.json",
+    "release/evidence/workspace-ssh/hash-fixture-diagnostic.json",
+    "release/evidence/workspace-ssh/public-endpoints.json",
+    "release/evidence/workspace-ssh/public-ui.json",
+    "release/evidence/workspace-ssh/smoke-final.log",
+    "release/evidence/workspace-ssh/ssh-readonly.json",
+    "release/evidence/workspace-ssh/user-extension.json",
+    "release/evidence/workspace-ssh/vscode-workspace.png",
+    "release/evidence/workspace-ssh/vsix-final.log",
+    "release/evidence/workspace-ssh/workbench-final.json",
+    "release/evidence/workspace-ssh/workspace-panel-it-320.png"
   ],
   "handoff": "HANDOFF.md",
-  "verification": "docs/ROLLOUT-RC6.md",
+  "verification": "docs/ROLLOUT-WORKSPACE-SSH.md",
   "requirements": "docs/AUDIT-RC6-TEAM.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
@@ -198,7 +119,9 @@
     "Cloudflare rejects the Python-urllib default user-agent; tested curl HTTP/1.1 and HTTP/2 reach the API edge. No global edge policy was changed.",
     "Canary deployment targets are temporary, not AIR3/Polar/Eliza production recipes. No mobile app or Telegram integration was added.",
     "Fixture benchmarks and small live samples are not production SLOs or evidence of the most economical model.",
-    "Automatic child-worktree cleanup and guided resolution of all integration conflicts remain future improvements."
+    "Automatic child-worktree cleanup and guided resolution of all integration conflicts remain future improvements.",
+    "SSH server registry editing, Windows SSH alias import, verified editor binding, web file explorer and guided command execution are still pending.",
+    "Configured project paths are not filesystem access attestations; the existing CUDA project binding and zero command recipes were preserved."
   ],
   "excludedLocalArtifacts": [
     "node_modules/",
@@ -209,5 +132,100 @@
     "credentials",
     "private failed-canary state"
   ],
-  "qualifiedTree": "bc8573d62eaeb67f1b3b105f0a792bff60aaae45"
+  "qualifiedTree": "cca175a42a72b397a1641b1dda527b6a18cae15b",
+  "previousQualification": {
+    "revision": "a28e21df505d71370cbac300b5c3b023945602a9",
+    "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
+    "validation": {
+      "tests": {
+        "tests": 653,
+        "pass": 653,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "architecture": "passed",
+      "typecheck": "passed",
+      "build": "passed",
+      "standaloneSmoke": "passed",
+      "vsixPackaging": "passed",
+      "namespaceIsolationExecuted": true,
+      "browser": {
+        "checks": 43,
+        "ok": true,
+        "clientErrors": 0,
+        "networkFailures": 0,
+        "modelCalls": 0,
+        "chromiumVersion": "158.0.8127.0"
+      },
+      "humanFixture": {
+        "checks": 10,
+        "ok": true,
+        "externalInference": false
+      },
+      "nativeVsCodeHost": {
+        "editor": "1.146.0",
+        "scenarios": 12,
+        "panelWidth": 290,
+        "ok": true,
+        "syntheticCoordinator": true,
+        "vsixSha256": "e51a6a24d364e38d971488c38622fcff29bf25b7d880e58582be4105c6e53a9d"
+      },
+      "publicBrowser": {
+        "checks": 9,
+        "ok": true,
+        "unexpectedMutations": 0,
+        "preferenceWritesIntercepted": true
+      },
+      "upgrade": {
+        "status": "passed",
+        "checks": 227,
+        "liveDatabase": false
+      },
+      "realStateOfflineRestore": {
+        "status": "passed",
+        "privateFilesCompared": 6414,
+        "canonicalRecordsPreservedExceptAdditiveAccessPolicy": true,
+        "productionStateMutated": false
+      },
+      "dashboard": {
+        "status": "passed",
+        "files": 17
+      },
+      "liveTwoWriters": {
+        "passed": true,
+        "attempts": 2,
+        "initialFailure": "RC5 bridge terminal receipt race; reconciled from engine proof, fixed and retested",
+        "independentWorktrees": 2,
+        "writerReplays": 0,
+        "realModel": "qwen38-uncensored-gufo",
+        "modelCallsSuccessfulRun": 11
+      },
+      "liveReleaseRollback": {
+        "passed": true,
+        "attempts": 1,
+        "modelCalls": 18,
+        "target": "disposable HTTP application on real local host"
+      },
+      "livePublicQueue": {
+        "passed": true,
+        "requests": 2,
+        "secondQueueMs": 10311,
+        "peakNodeActive": 1,
+        "finalUncertain": 0
+      },
+      "publicModelAliases": [
+        "qwen38-uncensored-gufo",
+        "glm-5.3-flash",
+        "glm-5.3-flash-abliterated"
+      ],
+      "externalInference": true,
+      "cluster": true,
+      "productionDeployment": true
+    },
+    "verification": "docs/ROLLOUT-RC6.md",
+    "historical": true
+  },
+  "qualificationRevision": "ef13a9ec76b17ba97405a4ae0852ba781314e2a3",
+  "buildProvenance": "Built from sourceRevision with Node 24.18.0; qualificationRevision changes only the browser QA fixture; the installed runtime was not rebuilt after qualification."
 }
