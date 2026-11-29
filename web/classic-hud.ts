@@ -15,7 +15,7 @@ interface Snapshot {
   server_time?: string; in_flight?: number;
   speculative?: {accepted:number; drafted:number; percent:number; observedAt:string; providerId:string; model?:string; status:string};
   upstreamTelemetry?: NodeReading[]; links?: LinkReading[];
-  engines?: {id: string; label: string; nodeIds: string[]; status: string}[];
+  engines?: {id: string; label: string; nodeIds: string[]; status: string; readinessObservedAt?:string; lastReadiness?:{status:string;observedAt:string}}[];
   models?: {providerId: string; model: string; label: string; nodeIds: string[]; enabled: boolean}[];
   stats?: {
     samples?: Sample[]; latest?: Sample; totals?: {total_tokens?: number};
@@ -241,7 +241,13 @@ function inference(data: Snapshot, lang: Language, connected: boolean) {
   document.body.classList.toggle('pipeline-working', connected && inFlight > 0);
   text('total-tokens-badge',numeric(s?.totals?.total_tokens) ? number(s.totals.total_tokens,lang) : '—');
 }
-function routes(data: Snapshot, lang: Language) {
+export function engineLabel(engine: NonNullable<Snapshot['engines']>[number],lang:Language,connected:boolean,feedAt?:string) {
+  const state=(value:string)=>value==='ready'?copy[lang].ready:value==='standby'?copy[lang].standby:copy[lang].unknown;
+  const last=engine.lastReadiness ?? (!connected && engine.status!=='unknown' ? {status:engine.status,observedAt:engine.readinessObservedAt ?? feedAt} : undefined);
+  if (last) return copy[lang].unknown+' · '+copy[lang].last+': '+state(last.status)+' · '+stamp(last.observedAt,lang);
+  return state(engine.status);
+}
+function routes(data: Snapshot, lang: Language, connected:boolean) {
   const list = byId('cuda-model-routes');
   if (!list) return;
   const engines = new Map(data.engines?.map(e => [e.id, e]));
@@ -257,7 +263,7 @@ function routes(data: Snapshot, lang: Language) {
     const a = document.createElement('a'), label = document.createElement('span'), state = document.createElement('small');
     a.href = href;
     label.textContent = model.label;
-    state.textContent = provider.status === 'ready' ? copy[lang].ready : provider.status === 'standby' ? copy[lang].standby : provider.status;
+    state.textContent = engineLabel(provider,lang,connected,data.server_time);
     a.append(label,state); links.push(a);
   }
   // Preserve keyboard focus when a routine poll confirms an unchanged catalog.
@@ -267,9 +273,16 @@ function routes(data: Snapshot, lang: Language) {
 export function readings(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string,pct: number) => void) {
   nodes(data,lang,connected,dial,bar);
   inference(data,lang,connected);
-  routes(data,lang);
-  const engineLabel = (data.engines ?? []).filter(e => e.status === 'ready').map(e => e.label).join(' + ');
-  text('active-model-title',engineLabel || (data.engines?.length ? copy[lang].standby : '—'));
+  routes(data,lang,connected);
+  const engines=data.engines ?? [];
+  const active=engines.filter(e=>e.status==='ready').map(e=>e.label).join(' + ');
+  const historical=engines.filter(e=>e.status==='unknown' && e.lastReadiness?.status==='ready')
+    .map(e=>e.label+' · '+stamp(e.lastReadiness!.observedAt,lang)).join(' + ');
+  const current=active || (engines.every(e=>e.status==='standby') && engines.length ? copy[lang].standby : copy[lang].unknown);
+  const lastActive=engines.filter(e=>e.status==='ready').map(e=>e.label+' · '+stamp(e.readinessObservedAt ?? data.server_time,lang)).join(' + ');
+  const last=connected ? historical : [lastActive,historical].filter(Boolean).join(' + ');
+  const summary=(connected ? current : copy[lang].unknown)+(last ? ' · '+copy[lang].last+': '+last : '');
+  text('active-model-title',engines.length ? summary : '—');
   text('feed-status',(connected ? 'Online' : copy[lang].offline)+(data.server_time ? ' · '+stamp(data.server_time,lang) : ''));
 }
 export function dailyBreakdown(totals: Record<string, number|undefined>): number[] {

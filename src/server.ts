@@ -40,7 +40,7 @@ import { SshInspector } from './ssh-inspection.ts';
 import { WorkspaceGit } from './workspace-git.ts';
 import { Orchestrator, type Completion } from './orchestrator.ts';
 import { lifecycleJournal, reconcileLifecycleOperation, stopLifecycleOperation } from './lifecycle-journal.ts';
-import { isEngineReady } from './adapters/index.ts';
+import { observedEngineStatus } from './adapters/lifecycle.ts';
 import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { acquireWorkspace, execute } from './execution/index.ts';
 import { AppError, assert, endpoint, id, integer, now, object, safeError, str, textList } from './util.ts';
@@ -153,7 +153,7 @@ export class Application {
     inFlightCount = 0;
     dashboardUsage: DashboardUsage;
     speculativeTelemetry: SpeculativeTelemetry;
-    readiness = new Map<string, { ready: boolean; observedAt: number }>();
+    readiness = new Map<string, { ready: boolean; observedAt: number; unavailable?: boolean }>();
     samplingEngines = false;
 
     async refreshEngines() {
@@ -161,15 +161,14 @@ export class Application {
         this.samplingEngines = true;
         try {
             await Promise.allSettled(this.config.providers.filter(p => p.enabled && p.activation).map(async p => {
-                let ready: boolean;
-                try { ready = await isEngineReady(p.activation!, this.shutdown.signal); }
-                catch {
-                    this.readiness.delete(p.id);
-                    await this.speculativeTelemetry.observe(p, false, this.shutdown.signal);
-                    return;
+                const status=await observedEngineStatus(p.activation!,this.shutdown.signal).catch(()=>'unknown');
+                if (status==='unknown') {
+                    const previous=this.readiness.get(p.id);
+                    if(previous)previous.unavailable=true;
+                } else {
+                    this.readiness.set(p.id,{ready:status==='ready',observedAt:Date.now()});
                 }
-                this.readiness.set(p.id, { ready, observedAt: Date.now() });
-                await this.speculativeTelemetry.observe(p, ready, this.shutdown.signal);
+                await this.speculativeTelemetry.observe(p,status==='ready',this.shutdown.signal);
             }));
         } finally { this.samplingEngines = false; }
     }
@@ -184,7 +183,7 @@ export class Application {
 
     engineStatus(providerId: string) {
         const sampled = this.readiness.get(providerId);
-        if (sampled && Date.now() - sampled.observedAt <= this.config.telemetryIntervalMs * 2 + 5000)
+        if (sampled && !sampled.unavailable && Date.now() - sampled.observedAt <= this.config.telemetryIntervalMs * 2 + 5000)
             return sampled.ready ? 'ready' : 'standby';
         return 'unknown';
     }
@@ -348,10 +347,15 @@ export class Application {
             telemetry: state.telemetry,
             models: state.models,
             resourceUsage: state.resourceUsage,
-            engines: this.config.providers.filter(p => ['local', 'cluster'].includes(p.tag ?? '') && p.enabled).map(p => ({
-                id: p.id, label: p.label, nodeIds: p.nodeIds, switchable: Boolean(p.activation), canStop: Boolean(p.activation?.stop), status: this.engineStatus(p.id),
-                load: this.catalog.loadMonitor.snapshot(this.config.providers).find(l => l.providerId === p.id)?.status ?? 'unknown'
-            })),
+            engines: this.config.providers.filter(p => ['local','cluster'].includes(p.tag ?? '') && p.enabled).map(p => {
+                const status=this.engineStatus(p.id), sample=this.readiness.get(p.id);
+                const observedAt=sample && new Date(sample.observedAt).toISOString();
+                return {
+                    id:p.id,label:p.label,nodeIds:p.nodeIds,switchable:Boolean(p.activation),canStop:Boolean(p.activation?.stop),status,
+                    ...(observedAt && sample && (status==='unknown' ? {lastReadiness:{status:sample.ready?'ready':'standby',observedAt}} : {readinessObservedAt:observedAt})),
+                    load:this.catalog.loadMonitor.snapshot(this.config.providers).find(l=>l.providerId===p.id)?.status ?? 'unknown'
+                };
+            }),
             speculative: this.speculativeTelemetry.snapshot(),
             stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size)
         };

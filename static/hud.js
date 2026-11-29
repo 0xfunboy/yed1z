@@ -23,6 +23,7 @@ var ClassicHud = (() => {
   __export(classic_hud_exports, {
     chooseScope: () => chooseScope,
     dailyBreakdown: () => dailyBreakdown,
+    engineLabel: () => engineLabel,
     forgetNetwork: () => forgetNetwork,
     readings: () => readings
   });
@@ -243,7 +244,13 @@ var ClassicHud = (() => {
     document.body.classList.toggle("pipeline-working", connected && inFlight > 0);
     text("total-tokens-badge", numeric(s?.totals?.total_tokens) ? number(s.totals.total_tokens, lang) : "\u2014");
   }
-  function routes(data, lang) {
+  function engineLabel(engine, lang, connected, feedAt) {
+    const state = (value) => value === "ready" ? copy[lang].ready : value === "standby" ? copy[lang].standby : copy[lang].unknown;
+    const last = engine.lastReadiness ?? (!connected && engine.status !== "unknown" ? { status: engine.status, observedAt: engine.readinessObservedAt ?? feedAt } : void 0);
+    if (last) return copy[lang].unknown + " \xB7 " + copy[lang].last + ": " + state(last.status) + " \xB7 " + stamp(last.observedAt, lang);
+    return state(engine.status);
+  }
+  function routes(data, lang, connected) {
     const list = byId("cuda-model-routes");
     if (!list) return;
     const engines = new Map(data.engines?.map((e) => [e.id, e]));
@@ -259,7 +266,7 @@ var ClassicHud = (() => {
       const a = document.createElement("a"), label = document.createElement("span"), state = document.createElement("small");
       a.href = href;
       label.textContent = model.label;
-      state.textContent = provider.status === "ready" ? copy[lang].ready : provider.status === "standby" ? copy[lang].standby : provider.status;
+      state.textContent = engineLabel(provider, lang, connected, data.server_time);
       a.append(label, state);
       links.push(a);
     }
@@ -272,9 +279,15 @@ var ClassicHud = (() => {
   function readings(data, lang, connected, dial, bar) {
     nodes(data, lang, connected, dial, bar);
     inference(data, lang, connected);
-    routes(data, lang);
-    const engineLabel = (data.engines ?? []).filter((e) => e.status === "ready").map((e) => e.label).join(" + ");
-    text("active-model-title", engineLabel || (data.engines?.length ? copy[lang].standby : "\u2014"));
+    routes(data, lang, connected);
+    const engines = data.engines ?? [];
+    const active = engines.filter((e) => e.status === "ready").map((e) => e.label).join(" + ");
+    const historical = engines.filter((e) => e.status === "unknown" && e.lastReadiness?.status === "ready").map((e) => e.label + " \xB7 " + stamp(e.lastReadiness.observedAt, lang)).join(" + ");
+    const current = active || (engines.every((e) => e.status === "standby") && engines.length ? copy[lang].standby : copy[lang].unknown);
+    const lastActive = engines.filter((e) => e.status === "ready").map((e) => e.label + " \xB7 " + stamp(e.readinessObservedAt ?? data.server_time, lang)).join(" + ");
+    const last = connected ? historical : [lastActive, historical].filter(Boolean).join(" + ");
+    const summary = (connected ? current : copy[lang].unknown) + (last ? " \xB7 " + copy[lang].last + ": " + last : "");
+    text("active-model-title", engines.length ? summary : "\u2014");
     text("feed-status", (connected ? "Online" : copy[lang].offline) + (data.server_time ? " \xB7 " + stamp(data.server_time, lang) : ""));
   }
   function dailyBreakdown(totals) {

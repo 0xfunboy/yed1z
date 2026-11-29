@@ -91,7 +91,7 @@ export async function reconcileNodeLifecycle(spec: HttpEngineSpec, operationId: 
 }
 
 /** An advertised catalog is not enough: point this at the actual inference engine. */
-export async function isEngineReady(spec: EngineReadiness, signal: AbortSignal): Promise<boolean> {
+export async function observedEngineStatus(spec: EngineReadiness, signal: AbortSignal): Promise<'ready'|'standby'|'unknown'> {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   try {
@@ -99,23 +99,27 @@ export async function isEngineReady(spec: EngineReadiness, signal: AbortSignal):
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return false;
+      return 'unknown';
     }
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
-    const models = Array.isArray(payload.data) ? payload.data : [];
+    if (!Array.isArray(payload.data)) return 'unknown';
+    const models = payload.data;
     return models.some(item => {
       const model = record(item);
       return ids.includes(String(model.id ?? '')) && !['available', 'unloaded', 'loading', 'testing'].includes(String(model.status ?? '').toLowerCase());
-    });
+    }) ? 'ready' : 'standby';
   } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return false;
+    if (attempt.aborted) return 'unknown';
     const code = record(error).code;
-    if (typeof code === 'string' && ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(code)) return false;
+    if (typeof code === 'string' && ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(code)) return 'unknown';
     // Misconfiguration, redirects, metadata targets and malformed responses are
     // not evidence that an engine is simply unloaded: do not activate on them.
     throw error;
   }
+}
+export async function isEngineReady(spec: EngineReadiness, signal: AbortSignal): Promise<boolean> {
+  return await observedEngineStatus(spec, signal) === 'ready';
 }
 export async function waitEngineReady(spec: EngineReadiness, signal: AbortSignal, onStatus: (status: string) => void = () => {}): Promise<void> {
   url(spec.modelsUrl); expected(spec);
