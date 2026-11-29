@@ -1,7 +1,9 @@
 import { gatewayTimeoutMs } from '../../web/transport-limits.ts';
 import * as vscode from 'vscode';
 import { createHash, randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
 import path from 'node:path';
+import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
 
@@ -12,13 +14,27 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private stream?:AbortController;
   private configurePromise?:Promise<void>;
   private readonly context:vscode.ExtensionContext;
-  constructor(context:vscode.ExtensionContext){this.context=context;}
+  private readonly hostSubscription:vscode.Disposable;
+  constructor(context:vscode.ExtensionContext){
+    this.context=context;
+    this.hostSubscription=vscode.workspace.onDidChangeWorkspaceFolders(()=>{void this.postHost();});
+  }
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
   private postHost(){
-    const workspace = vscode.workspace.workspaceFolders?.map(folder => folder.name).join(', ');
+    const folders = (vscode.workspace.workspaceFolders ?? []).map(folder => ({
+      name: folder.name,
+      path: ['file', 'vscode-remote'].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
+      scheme: folder.uri.scheme,
+    }));
+    const workspace = folders.map(folder => folder.name).join(', ');
     const host = vscode.env.remoteName ? `Host remoto (${vscode.env.remoteName})` : 'Host locale';
-    return this.post({type:'host-context',endpoint:this.endpoint(),host,workspace});
+    // This is the extension host, not a trusted SSH alias or an execution target.
+    let machine: string | undefined;
+    try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
+    const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,
+      ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
+    return this.post({type:'host-context',...context});
   }
   async resolveWebviewView(view:vscode.WebviewView){
     this.view=view;const assets=vscode.Uri.joinPath(this.context.extensionUri,'web');
@@ -172,7 +188,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     await vscode.commands.executeCommand('haloforge.chat.focus');await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content});
   }
   async openPortal(){await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/control'));}
-  dispose(){this.abortAll();}
+  dispose(){this.hostSubscription.dispose();this.abortAll();}
 }
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),

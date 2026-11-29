@@ -1,10 +1,87 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, createNativeApi, createBrowserApi, type ClientApi } from '../web/api.ts';
+import { ApiError, createNativeApi, createBrowserApi, type ClientApi, type HostContext } from '../web/api.ts';
 import { renderMarkdown } from '../web/markdown.ts';
-import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, ModelRoute, Artifact } from '../src/contracts.ts';
+import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, ModelRoute, Artifact, WorkspaceGitState } from '../src/contracts.ts';
 
 import { JSDOM, now, fixture, runFixture, FixtureApi, setup } from './fixtures/control-room.ts';
+
+class SshWorkspaceApi extends FixtureApi {
+  constructor(native = false) {
+    super(); this.native = native;
+    this.state.workbenchFeatures = { workspaceGit: true, catalogRefresh: true, sshInspection: true };
+    Object.assign(this.state.projects[0]!, { targetId: 'cuda-node', workspace: 'yed1z-workspaces', verifyRecipeIds: [], deploymentRecipeId: undefined });
+    this.state.targets.push({ id: 'cuda-node', label: 'aireward-llm', nodeId: 'cuda', kind: 'ssh', commands: [], deployments: [] });
+    this.state.executionContexts = [{
+      projectId: 'p1', configured: true,
+      target: { id: 'cuda-node', label: 'aireward-llm', nodeId: 'cuda', kind: 'ssh', host: '192.168.178.47' },
+      directory: '/home/funboy/yed1z-workspaces/yed1z-workspaces', relativeDirectory: 'yed1z-workspaces', commands: [], deployments: [],
+    }];
+  }
+  override async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (method === 'GET' && path === '/api/projects/p1/git') {
+      this.calls.push({ method, path, body });
+      const state: WorkspaceGitState = { canSync: false, origins: [], profiles: [], checkout: { state: 'unavailable', reason: 'ssh-target' }, operations: [] };
+      return state as T;
+    }
+    return super.request<T>(method, path, body);
+  }
+}
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {
+  const api = new SshWorkspaceApi(native);
+  const { root, click, buttonText, flush, app } = await setup(t, api);
+  const location = root.querySelector<HTMLElement>('#execution-location')!;
+  const expectedDirectory = '/home/funboy/yed1z-workspaces/yed1z-workspaces';
+  assert.equal(location.hidden, false);
+  assert.match(location.textContent!, /aireward-llm · SSH/);
+  assert.equal(location.querySelector('code')?.textContent, expectedDirectory);
+  const action = location.querySelector<HTMLButtonElement>('button')!; action.focus();
+  await app.refresh();
+  assert.equal(location.querySelector('button'), action);
+  assert.equal(root.ownerDocument.activeElement, action, 'A bootstrap refresh preserves keyboard focus on the workspace action.');
+  assert.doesNotMatch(location.textContent!, /Dual Strix|Qwen/, 'Inference hardware must not replace the execution server.');
+  assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
+  click('#manage-workspace'); await flush();
+  assert.equal(location.hidden, false);
+  const panel = root.querySelector('.workspace-execution')!;
+  assert.ok(panel); assert.match(panel.textContent!, /aireward-llm · 192\.168\.178\.47/);
+  assert.ok(panel.textContent!.includes(expectedDirectory));
+  assert.match(root.querySelector('.workspace-git')!.textContent!, /workspace è su un nodo SSH/);
+  buttonText('Configura workspace', panel).click(); await flush();
+  const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
+  const execution = details.find(item => item.querySelector('summary')?.textContent === 'Server e cartella');
+  assert.equal(execution?.open, true);
+  assert.ok(execution?.textContent?.includes('Cartella attualmente configurata: ' + expectedDirectory));
+  const target = execution?.querySelector<HTMLSelectElement>('select');
+  assert.equal(target?.value, 'cuda-node');
+  assert.equal(execution?.querySelector<HTMLInputElement>('input[placeholder="Percorso relativo alla radice autorizzata"]')?.value, 'yed1z-workspaces');
+  assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
+});
+
+test('VS Code editor machine and folder remain distinct from the selected project SSH execution context', async t => {
+  const api = new SshWorkspaceApi(true);
+  let reportHost: ((context: HostContext) => void) | undefined;
+  const editor: HostContext = {
+    endpoint: 'https://yed1z.ai', host: 'Host remoto (ssh-remote)', scope: 'editor', machine: '01-EVO-X3', remoteName: 'ssh-remote',
+    folders: [{ name: 'Gateway', path: '/home/funboy/Gateway', scheme: 'file' }],
+  };
+  Object.assign(api, { onHost(handler: (context: HostContext) => void) { reportHost = handler; handler(editor); return () => { reportHost = undefined; }; } });
+  const { root, flush } = await setup(t, api);
+  const banner = root.querySelector<HTMLElement>('#host-context')!, execution = root.querySelector('#execution-location')!;
+  assert.equal(banner.hidden, false);
+  assert.match(banner.textContent!, /Editor: 01-EVO-X3 · \/home\/funboy\/Gateway/);
+  assert.match(banner.textContent!, /Gli agenti eseguono sul server configurato nel progetto/);
+  assert.match(execution.textContent!, /aireward-llm · SSH/);
+  assert.doesNotMatch(execution.textContent!, /01-EVO-X3|\/home\/funboy\/Gateway/);
+  reportHost!({ ...editor, machine: 'other-editor', folders: [{ name: 'Virtual', path: '/team/preview', scheme: 'github' }] });
+  await flush();
+  assert.match(banner.textContent!, /other-editor · github: \/team\/preview/);
+  assert.equal(execution.querySelector('code')?.textContent, '/home/funboy/yed1z-workspaces/yed1z-workspaces');
+  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
+  assert.equal(api.state.projects[0]!.targetId, 'cuda-node');
+  assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
+});
 
 test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpreta markup del modello', async t => {
   const { root, click } = await setup(t);
@@ -663,7 +740,7 @@ test('il blocco della prima missione apre la configurazione pertinente e conserv
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled, true);
   buttonText('Configura workspace e verifiche').click();
   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
-  assert.equal(details.find(item => item.textContent?.startsWith('Workspace, verifiche e destinazione'))?.open, true);
+  assert.equal(details.find(item => item.textContent?.startsWith('Server e cartella'))?.open, true);
   assert.equal(details.find(item => item.textContent?.startsWith('Se il modello è occupato'))?.open, false);
   assert.equal(input.value, 'Correggi l’importazione');
 });

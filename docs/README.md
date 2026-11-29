@@ -9,6 +9,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 - [Rollout effettivo, link di prova, risultati e backup](ROLLOUT-RC6.md)
 - [Audit del team e matrice P1–P9 aggiornata](AUDIT-RC6-TEAM.md)
+- [Server, cartella e progetto: contesto implementato e prossimi incrementi SSH/editor](WORKSPACE-SERVER-DESIGN.md)
 
 - [Installazione, collaudo sul cluster e rollback](HANDOFF-RC6.md)
 - [Requisiti, risultato e limiti del rilascio](REQUISITI-RC6.md)
@@ -115,6 +116,7 @@ Per inviare subito una richiesta a Qwen, GLM o a un provider collegato, apri la 
 | [Percorso e prove](GUIDA-PRODOTTO.md#percorso) | Navigazione dal grafo al task, confronto fra eventi passati e live, tentativi, effetti incerti ed evidenze. |
 | [RC, moduli condivisi e revisione critica](RC-MODULI.md) | Configurare la distinta, verificare una combinazione di moduli e leggere le prove di integrazione. |
 | [Workspace, sincronizzazione e account Git](WORKSPACE-GIT.md) | Per ogni progetto scegli target, cartella, profilo personale e repository. Verifica ramo, pull, push e ricevute. |
+| [Server di esecuzione, cartella ed editor](WORKSPACE-SERVER-DESIGN.md) | Dove opera il coordinator, differenza rispetto al server aperto in VS Code, contesto autorizzato e limiti attuali di explorer, comandi e Git SSH. |
 | [Esecuzione e worktree](EXECUTION.md) | Dove vengono letti e scritti i file, quali ricette si possono invocare, come si applicano approvazioni e verifiche. |
 | [Consegne e rilasci](GUIDA-PRODOTTO.md#consegne) | Apertura del rapporto, importanza del digest, promozione del candidato, health check, rollback e recupero. |
 

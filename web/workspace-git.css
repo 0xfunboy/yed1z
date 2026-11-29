@@ -18,6 +18,7 @@
 .workspace-git .git-confirm { margin-top:.75rem; padding:.75rem; border:1px solid var(--accent,#25a7a3); border-radius:8px; }
 .workspace-git ol { padding-inline-start:1.3rem; font-size:.84rem; }
 .workspace-git li+li { margin-top:.5rem; }
+.workspace-git .workspace-execution ul { padding-inline-start:1.3rem; font-size:.84rem; overflow-wrap:anywhere; }
 
 .workspace-git .rc-ledger { display:grid; gap:.7rem; overflow-wrap:anywhere; }
 .workspace-git .rc-ledger > button { justify-self:start; }

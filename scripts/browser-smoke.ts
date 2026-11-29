@@ -115,6 +115,8 @@ try {
     const route = application.catalog.models(user)[0];
     const project = application.store.put<Project>('project', { id: 'qa-project', ownerId: user.id, memberIds: [colleague.user.id, viewer.user.id],
         name: 'Eliza · AIR3 · Polar / fixture QA', description: 'Dati fittizi per la verifica del browser; nessun nodo reale.', routes: { primary: route.id }, verifyRecipeIds: [], createdAt: now(), updatedAt: now() });
+    const sshProject=application.store.put<Project>('project',{...project,id:'qa-ssh-workspace-project',
+        name:'Server SSH · workspace annidato',targetId:'qa-ssh',workspace:'team/Eliza/nested-checkout',createdAt:now(),updatedAt:now()});
     const conversation = application.store.put<Conversation>('conversation', { id: 'qa-conversation', ownerId: user.id, projectId: project.id, title: 'RC2 · continuità del progetto e consegna',
         createdAt: now(), updatedAt: now(), messages: [
             { id: 'qa-user-message', role: 'user', text: 'Controlliamo la consegna del modulo condiviso senza confondere le release candidate.', createdAt: now(), status: 'complete' },
@@ -161,6 +163,73 @@ try {
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
     });
+    const originalUrl=page.url(),originalViewport=page.viewportSize(),originalLanguage=await page.locator('html').getAttribute('lang');
+    const sshContextRequests:Array<{path:string;method:string}>=[];
+    const watchWorkspaceRequests=(request:any)=>{
+        const url=new URL(request.url());
+        if(url.pathname==='/api/targets/qa-ssh/inspect-ssh' || url.pathname===`/api/projects/${sshProject.id}` && !['GET','HEAD'].includes(request.method()))
+            sshContextRequests.push({path:url.pathname,method:request.method()});
+    };
+    page.on('request',watchWorkspaceRequests);
+    try{
+        for(const language of ['it','en'] as const)for(const width of [320,480,1440])await check(`server-workspace-${language}-${width}`,async()=>{
+            await page.setViewportSize({width,height:900});
+            await page.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
+            await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#language-switch').click();
+            await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
+            const strip=page.locator('#execution-location');await strip.waitFor({state:'visible'});
+            assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
+            assert.ok((await strip.innerText()).includes('SSH'));
+            const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
+            assert.ok((await strip.innerText()).includes(serverName));
+            await layout(page,`server-workspace-chat-${language}-${width}`);
+            const workspaceAction=strip.getByRole('button',{name:language==='en'?'Server and directory':'Server e cartella',exact:true});
+            await workspaceAction.focus();await page.keyboard.press('Enter');
+            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+            assert.ok((await execution.innerText()).includes('unused-fixture'));
+            assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
+            assert.ok((await execution.innerText()).includes(language==='en'?'SSH has not been checked yet':'SSH non ancora verificato'));
+            await page.getByText(language==='en'?
+                'This workspace is on an SSH node. Profile-based Git sync requires a coordinator-local target.':
+                'Il workspace è su un nodo SSH. Il sync Git con profili personali richiede un target locale al coordinator.',{exact:true}).waitFor();
+            const recipeDisclosure=execution.locator('details');await recipeDisclosure.locator('summary').click();
+            assert.ok((await recipeDisclosure.innerText()).includes(language==='en'?
+                'No commands or verification recipes are configured for this server.':'Nessun comando o ricetta di verifica configurato per questo server.'));
+            assert.equal(await page.locator('.workspace-git').getByRole('button',{
+                name:/^(Clona nella cartella vuota|Clone into empty directory|Ricevi · fast-forward|Pull · fast-forward|Pubblica commit…|Push commit…)$/u
+            }).count(),0);
+            assert.equal(await page.locator('.workspace-git').getByRole('heading',{
+                name:language==='en'?'Personal Git accounts':'Account Git personali',exact:true
+            }).isVisible(),true);
+            await layout(page,`server-workspace-panel-${language}-${width}`);
+            const configure=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
+            assert.equal(await configure.isEnabled(),true);
+            await configure.focus();await page.keyboard.press('Enter');
+            const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
+            assert.equal(await dialog.getByLabel(language==='en'?'Execution machine':'Macchina di esecuzione').inputValue(),'qa-ssh');
+            assert.equal(await dialog.getByLabel(language==='en'?'Relative directory on server':'Cartella relativa sul server').inputValue(),'team/Eliza/nested-checkout');
+            assert.ok((await dialog.innerText()).includes(language==='en'?'No verification recipes configured on this server.':'Nessuna ricetta di verifica configurata su questo server.'));
+            await layout(page,`server-workspace-settings-${language}-${width}`);
+            await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+            assert.equal(await configure.evaluate((button:HTMLElement)=>button===document.activeElement),true);
+            assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');
+            assert.deepEqual(sshContextRequests,[]);
+            assert.equal(application!.bootstrap(user).executionContexts?.find(item=>item.projectId===sshProject.id)?.inspection,undefined);assert.equal(modelCalls,0);
+            return {language,width,server:serverName,configuredDirectory:'/projects/team/Eliza/nested-checkout',sshChecked:false,
+                gitCheckoutAvailable:false,noGitTransferActions:true,personalGitProfilesAvailable:true,
+                configurationStillAvailable:true,keyboardOpenAndEscape:true,projectSaved:false,modelCalls};
+        });
+    }finally{
+        page.off('request',watchWorkspaceRequests);
+        await page.keyboard.press('Escape');
+        if(originalViewport)await page.setViewportSize(originalViewport);
+        await page.goto(originalUrl,{waitUntil:'domcontentloaded'});
+        await page.locator('#language-switch').waitFor({state:'visible'});
+        if(await page.locator('html').getAttribute('lang')!==originalLanguage)await page.locator('#language-switch').click();
+        await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,project.id);
+        await page.locator('#message-input').waitFor({state:'visible'});
+    }
     await check('deterministic-greeting-zero-model-calls', async () => {
         await page.locator('#mode-select').selectOption('auto');
         await page.locator('#message-input').fill('come stai?');

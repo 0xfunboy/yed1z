@@ -1,8 +1,9 @@
 import type { ClientApi } from './api.ts';
-import type { Project, GitProfile, WorkspaceGitState } from '../src/contracts.ts';
+import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } from '../src/contracts.ts';
 import type { Language } from './language.ts';
 
-type Options = {project?: Project; language: Language; canConfigureWorkspace?: boolean; onConfigureWorkspace: () => void};
+type Options = {project?: Project; language: Language; canConfigureWorkspace?: boolean; onConfigureWorkspace: () => void;
+    execution?: ProjectExecutionContext; onOpenServers?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
 export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
@@ -11,9 +12,9 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const node=doc.createElement(tag); if (text!==undefined) node.textContent=text; if(cls)node.className=cls; return node;
     }
     const panel=el('section',undefined,'workspace-git');
-    const info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
+    const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
-    panel.append(info,accounts,feedback);
+    panel.append(execution,info,accounts,feedback);
     const project=options.project;
     const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
     let state:WorkspaceGitState|undefined, observation:Observation|undefined;
@@ -31,6 +32,36 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         wrap.append(el('span',label),input);return {wrap,input};
     }
     const message=(text:string)=>el('p',text,'git-note');
+    function renderExecution(){
+        execution.hidden=!project;if(!project)return;
+        const context=options.execution?.projectId===project.id ? options.execution : undefined, target=context?.target;
+        const heading=el('div',undefined,'git-row'),toolbar=el('div',undefined,'git-actions');
+        if(options.canConfigureWorkspace===true)toolbar.append(button(t('Configura workspace','Configure workspace'),options.onConfigureWorkspace));
+        if(options.onOpenServers)toolbar.append(button(t('Apri server','Open servers'),options.onOpenServers));
+        heading.append(el('h2',t('Server e cartella del progetto','Project server and directory')),toolbar);
+        const list=el('dl',undefined,'git-details');
+        function metric(label:string,value:string){const box=el('div'),valueNode=el('dd',value);valueNode.title=value;box.append(el('dt',label),valueNode);list.append(box);}
+        metric(t('Server di esecuzione','Execution server'),target ? [target.label,target.host].filter(Boolean).join(' · ') :
+            context ? t('Non configurato','Not configured') : project.targetId || t('Non configurato','Not configured'));
+        metric(t('Cartella configurata','Configured directory'),context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? '.' : t('Non configurata','Not configured')));
+        if(target?.kind==='local')metric(t('Collegamento','Connection'),t('Esecuzione sul coordinator','Execution on the coordinator'));
+        else if(target?.kind==='ssh'){
+            const observation=context?.inspection?.targetId===target.id ? context.inspection : undefined;
+            const status=!observation ? t('SSH non ancora verificato','SSH has not been checked yet') :
+                (observation.issue ? t('Verifica SSH non riuscita','SSH check failed') : t('Runner SSH raggiunto','SSH runner reached'))+
+                ' · '+new Date(observation.checkedAt).toLocaleString(options.language)+' · '+observation.durationMs+' ms';
+            metric(t('Ultima verifica del collegamento','Last connection check'),status);
+        }
+        execution.append(heading,list);
+        if(target?.kind==='ssh')execution.append(message(t('Gli agenti usano la connessione SSH del coordinator verso questo server. La cartella indicata è quella configurata; la verifica SSH non certifica accesso ai file o permessi di scrittura.',
+            'Agents use the coordinator SSH connection to this server. The directory shown is configured; an SSH check does not certify file access or write permissions.')));
+        if(context){
+            const commands=el('details');commands.append(el('summary',t('Comandi autorizzati','Authorized commands')+' · '+context.commands.length));
+            if(context.commands.length){const items=el('ul');for(const command of context.commands)items.append(el('li',command.label+(command.verification ? ' · '+t('Ricetta di verifica','Verification recipe') : '')));commands.append(items);}
+            else commands.append(message(t('Nessun comando o ricetta di verifica configurato per questo server.','No commands or verification recipes are configured for this server.')));
+            execution.append(commands);
+        }
+    }
     function profileForm(profile?:GitProfile) {
         const details=el('details');
         details.append(el('summary',profile ? t('Modifica o rimuovi il profilo','Edit or remove profile') : t('Aggiungi un account Git','Add Git account')));
@@ -90,12 +121,10 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     function render(s:WorkspaceGitState){
         const heading=el('div',undefined,'git-row'), toolbar=el('div',undefined,'git-actions');
         toolbar.append(button(t('Aggiorna stato','Refresh status'),async()=>{observation=undefined;await load();}));
-        if(s.canSync && options.canConfigureWorkspace===true)toolbar.append(button(t('Configura workspace','Configure workspace'),options.onConfigureWorkspace));
-        heading.append(el('h2',t('Workspace e repository','Workspace and repository')),toolbar);
+        heading.append(el('h2',t('Repository Git','Git repository')),toolbar);
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value?:string){const box=el('div');box.append(el('dt',label),el('dd',value||'—'));list.append(box);}
         const c=s.checkout;
-        metric(t('Target','Target'),project?.targetId);metric(t('Cartella','Directory'),project?.workspace ?? (project?.targetId ? '.' : undefined));
         if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
         info.replaceChildren(heading,list);
         if(c.repository)info.append(message(c.repository));
@@ -151,7 +180,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             info.append(history);
         }
     }
-    info.append(message(t('Lettura del workspace…','Reading workspace…')));accounts.hidden=true;
+    renderExecution();info.append(message(t('Lettura del workspace…','Reading workspace…')));accounts.hidden=true;
     void load().catch(error=>{info.replaceChildren(message(error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.')),button(t('Riprova','Retry'),load));});
     return panel;
 }

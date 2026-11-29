@@ -1,5 +1,5 @@
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
-import { ApiError, createApi, type ClientApi } from './api.ts';
+import { ApiError, createApi, type ClientApi, type HostContext } from './api.ts';
 import { renderMarkdown } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
@@ -153,7 +153,7 @@ export class ControlRoom {
   private journal = new Map<string, { events: RunEvent[]; nextCursor: number | null }>();
   private journalLoading = new Set<string>();
   private journalErrors = new Map<string, string>();
-  private host?: { endpoint: string; host: string; workspace?: string };
+  private host?: HostContext;
   private identityEpoch = 0;
   private readonly conversationHistory: ConversationHistory;
   private readonly messageHistory: MessageHistory;
@@ -294,6 +294,7 @@ export class ControlRoom {
     });
     this.q('#new-project').addEventListener('click', () => this.projectDialog());
     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
+    this.q('#manage-workspace').addEventListener('click', () => this.setView('workspace'));
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
     this.q('#model-picker').addEventListener('click', () => {
       if (this.data?.user.id === 'guest') this.showLogin();
@@ -1067,7 +1068,7 @@ export class ControlRoom {
     scope.textContent = ''; scope.hidden = !this.project;
     for (const project of this.data.projects) {
       const location=this.workspaceLabel(project);
-      const key=project.workspaceId ?? JSON.stringify([project.ownerId,project.targetId,project.workspace]);
+      const key=this.data.executionContexts ? JSON.stringify([project.ownerId,project.targetId]) : project.workspaceId ?? JSON.stringify([project.ownerId,project.targetId,project.workspace]);
       let group = groups.get(key);
       if (!group) { group = this.el('optgroup'); group.label = location; groups.set(key, group); projectSelect.append(group); }
       const option = this.el('option', '', project.name); option.value = project.id; group.append(option);
@@ -1076,6 +1077,8 @@ export class ControlRoom {
       if (project.id === this.projectId) { scope.textContent = projectLocation; scope.title = projectLocation; }
     }
     projectSelect.value = this.projectId;
+    this.q<HTMLButtonElement>('#manage-workspace').hidden = !this.project;
+    this.renderExecutionLocation();
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
     this.q('#user-avatar').textContent = isGuest ? '⚡' : initials(this.data.user.name);
@@ -1099,7 +1102,26 @@ export class ControlRoom {
   private renderHost(): void {
     const context = this.q('#host-context');
     context.hidden = !this.host;
-    if (this.host) context.textContent = `VS Code · ${this.host.host} · Gateway ${this.host.endpoint}${this.host.workspace ? ` · Workspace ${this.host.workspace}` : ''}`;
+    if (this.host) {
+      const folders = this.host.folders?.map(folder => (folder.scheme === 'file' || folder.scheme === 'vscode-remote' ? '' : folder.scheme + ': ') + folder.path).join(' · ') || this.host.workspace;
+      context.textContent = `VS Code · Editor: ${this.host.machine || this.host.host}${folders ? ' · ' + folders : ''} · Gateway ${this.host.endpoint}. ` +
+        (this.english ? 'Agent execution uses the project server below.' : 'Gli agenti eseguono sul server configurato nel progetto.');
+    }
+  }
+
+  private renderExecutionLocation(): void {
+    const strip = this.q('#execution-location'); strip.hidden = !this.project;
+    if (!this.project) { strip.replaceChildren(); delete strip.dataset.executionKey; return; }
+    const context = this.data?.executionContexts?.find(item => item.projectId === this.projectId);
+    const heading = this.english ? 'Execution' : 'Esecuzione';
+    const label = context?.target ? `${heading} · ${context.target.label} · ${context.target.kind === 'ssh' ? 'SSH' : 'coordinator'}` : this.workspaceLabel(this.project);
+    const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
+    if (strip.dataset.executionKey === key) return;
+    strip.dataset.executionKey = key; strip.replaceChildren();
+    const copy = this.el('div','execution-copy');
+    copy.append(this.el('strong','',label));
+    if (context) copy.append(this.el('code','',context.directory ?? (this.english ? 'No execution directory configured' : 'Cartella di esecuzione non configurata')));
+    strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.setView('workspace'),{icon:'settings'}));
   }
 
   private renderConnection(): void {
@@ -1737,6 +1759,8 @@ export class ControlRoom {
 
   private workspaceLabel(project: Project, includeProject = false): string {
     const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
+    const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
+    if (execution) return [workspace?.ownerName, execution.target?.label ?? (this.english ? 'Chat only' : 'Solo chat'), includeProject ? execution.directory : undefined].filter(Boolean).join(' · ');
     const server = this.data?.targets.find(item => item.id === project.targetId)?.label;
     if (workspace) return [workspace.ownerName, server ?? (this.english ? 'Chat workspace' : 'Workspace chat'), (includeProject ? project.workspace : undefined) || workspace.path].filter(Boolean).join(' · ');
     return server ? [server, project.workspace || '.'].join(' / ') : this.t('Workspace da configurare');
@@ -1911,10 +1935,11 @@ export class ControlRoom {
           this.info(this.t('Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello.')));
         return;
       }
-      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId]);
+      const execution = this.data.executionContexts?.find(item => item.projectId === project.id);
+      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution]);
       if (this.workspacePanel?.key !== key) {
         const element = workspaceGitPanel(this.document, this.api, {
-          project, language, canConfigureWorkspace: this.canConfigureTeam(), onConfigureWorkspace: () => this.projectDialog(this.project, 'execution')
+          project, language, execution, canConfigureWorkspace: this.canConfigureTeam(), onConfigureWorkspace: () => this.projectDialog(this.project, 'execution'), onOpenServers: () => this.setView('servers')
         });
         if(this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
         this.workspacePanel = { key, element };
@@ -3047,12 +3072,12 @@ export class ControlRoom {
     form.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
     let routing: RoutingDraft = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
     form.append(this.routingEditor(routing, value => { routing = value; }));
-    const advanced = this.el('details', 'advanced'); advanced.append(this.el('summary', '', this.t('Workspace, verifiche e destinazione')));
+    const advanced = this.el('details', 'advanced'); advanced.append(this.el('summary', '', this.t('Server e cartella')));
     advanced.open = focus === 'execution';
     advanced.append(this.field(this.t('Obiettivo e convenzioni'), description));
     const newPersonal=!project && !!this.data.workspaces && this.operator;
     const currentArea=this.data.workspaces?.find(area=>area.id===this.project?.workspaceId && area.ownerId===this.data!.user.id && area.kind==='personal');
-    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: item.label }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : '') ?? '');
+    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.data!.nodes.find(node => node.id === item.nodeId)?.label ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : '') ?? '');
     if(newPersonal){
       const choice=this.field(this.english?'Workspace for this project':'Workspace di questo progetto',target,this.english?'Select a server to create an isolated project directory in your personal workspace.':'Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.');
       form.insertBefore(choice,form.firstElementChild);
@@ -3060,10 +3085,12 @@ export class ControlRoom {
     const workspace = this.input('text', suggestedTarget && suggestedTarget !== project?.targetId ? '' : project?.workspace ?? '', this.t('Percorso relativo alla radice autorizzata'));
     const isolation = this.select([{ value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato per missione') }], project?.workspaceIsolation ?? 'shared');
     if (this.operator && !newPersonal) advanced.append(this.field(this.t('Macchina di esecuzione'), target, this.t('La macchina che esegue i tool può essere diversa da quella che fornisce inferenza.')));
-    if (this.operator) advanced.append(this.field('Workspace', workspace, this.data.workspaces ? (this.english?'Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout.':'Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore può collegare un checkout esistente.') : this.t('Percorso relativo alla radice configurata dall’operatore. Vuoto = radice del target.')), this.field(this.t('Isolamento Git'), isolation, this.t('Il checkout separato richiede un repository sul target locale.')));
+    if (this.operator) advanced.append(this.field(this.t('Cartella relativa sul server'), workspace, this.data.workspaces ? (this.english?'Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout.':'Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore può collegare un checkout esistente.') : this.t('Percorso relativo alla radice configurata dall’operatore. Vuoto = radice del target.')), this.field(this.t('Isolamento Git'), isolation, this.t('Il checkout separato richiede un repository sul target locale.')));
     else if (project?.targetId) advanced.append(this.info(this.t('La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.')));
+    const currentExecution = this.data.executionContexts?.find(item => item.projectId === project?.id);
+    if (currentExecution?.directory) advanced.append(this.info((this.english ? 'Currently configured directory: ' : 'Cartella attualmente configurata: ') + currentExecution.directory));
     const recipes = this.el('div'); const deployments = this.select([{ value: '', label: this.t('Nessun rilascio configurato') }], project?.deploymentRecipeId ?? '');
-    const renderRecipes = () => { recipes.replaceChildren(); const targetConfig = this.data!.targets.find(item => item.id === target.value); for (const recipe of targetConfig?.commands ?? []) { const label = this.el('label', 'row fine-print'); const checkbox = this.input('checkbox'); checkbox.value = recipe.id; checkbox.checked = target.value === project?.targetId && project.verifyRecipeIds.includes(recipe.id); checkbox.disabled = !this.operator; label.append(checkbox, this.document.createTextNode(recipe.label)); recipes.append(label); } deployments.replaceChildren(); const none = this.el('option', '', this.t('Nessun rilascio configurato')); none.value = ''; deployments.append(none); for (const recipe of targetConfig?.deployments ?? []) { const option = this.el('option', '', recipe.label); option.value = recipe.id; deployments.append(option); } deployments.value = target.value === project?.targetId ? project.deploymentRecipeId ?? '' : ''; deployments.disabled = !this.operator; };
+    const renderRecipes = () => { recipes.replaceChildren(); const targetConfig = this.data!.targets.find(item => item.id === target.value); if (targetConfig && !targetConfig.commands.length) recipes.append(this.info(this.t('Nessuna ricetta di verifica configurata su questo server.'))); for (const recipe of targetConfig?.commands ?? []) { const label = this.el('label', 'row fine-print'); const checkbox = this.input('checkbox'); checkbox.value = recipe.id; checkbox.checked = target.value === project?.targetId && project.verifyRecipeIds.includes(recipe.id); checkbox.disabled = !this.operator; label.append(checkbox, this.document.createTextNode(recipe.label)); recipes.append(label); } deployments.replaceChildren(); const none = this.el('option', '', this.t('Nessun rilascio configurato')); none.value = ''; deployments.append(none); for (const recipe of targetConfig?.deployments ?? []) { const option = this.el('option', '', recipe.label); option.value = recipe.id; deployments.append(option); } deployments.value = target.value === project?.targetId ? project.deploymentRecipeId ?? '' : ''; deployments.disabled = !this.operator; };
     const refreshTarget = () => {
       renderRecipes();
       const local = this.data!.targets.some(item => item.id === target.value && item.kind === 'local');

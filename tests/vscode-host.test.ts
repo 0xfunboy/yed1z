@@ -16,11 +16,12 @@ async function host(t:test.TestContext){
   const bundle=path.join(directory,'extension.cjs');await build({entryPoints:[path.resolve(import.meta.dirname,'../vscode/src/extension.ts')],outfile:bundle,bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],logLevel:'silent'});
   const external:string[]=[],posts:Record<string,unknown>[]=[],secrets=new Map<string,string>(),state=new Map<string,unknown>(),inputs:Array<string|undefined>=[],errors:string[]=[],commands:string[]=[],writes:Array<{path:string;content:string}>=[],writtenBytes:Buffer[]=[];
   let receive:(value:unknown)=>void=()=>{},disposeView:()=>void=()=>{};
-  const uri=(value:string)=>({path:value,fsPath:value,toString:()=>value});
+  const folderListeners=new Set<()=>void>();
+  const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},
-    workspace:{isTrusted:true,asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
+    workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
-    commands:{executeCommand:async(command:string)=>{commands.push(command);}},env:{openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
+    commands:{executeCommand:async(command:string)=>{commands.push(command);}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
   const context={extensionUri:uri(directory),globalState:{get:<T>(key:string,fallback:T)=>state.has(key)?state.get(key):fallback,update:async(key:string,value:unknown)=>{state.set(key,value);}},secrets:{get:async(key:string)=>secrets.get(key),store:async(key:string,value:string)=>{secrets.set(key,value);}},subscriptions:[]};
   const loader=Module as unknown as {_load:(...args:unknown[])=>unknown};const original=loader._load;
   loader._load=function(name:unknown,...args:unknown[]){if(name==='vscode')return vscode;return original.call(this,name,...args);};
@@ -31,13 +32,47 @@ async function host(t:test.TestContext){
   const wait=async(predicate:()=>boolean)=>{const until=Date.now()+3000;while(!predicate()){if(Date.now()>until)throw new Error('Host response timeout.');await new Promise(resolve=>setTimeout(resolve,5));}};
   const send=async(message:Record<string,unknown>)=>{receive(message);await wait(()=>posts.some(item=>item.id===message.id));return posts.find(item=>item.id===message.id)!;};
   const connect=(endpoint:string,token='host-private-key')=>{state.set('yed1z.endpoint',endpoint);secrets.set('yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex'),token);};
-  return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,writes,vscode,send,receive,wait,connect};
+  return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,writes,vscode,send,receive,wait,connect,uri,folderListeners};
 }
 async function server(t:test.TestContext,handler:RequestListener){
   const app=createServer(handler);await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>app.close(()=>resolve())));const address=app.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;
 }
 test('webview loads local shared UI under restrictive CSP and never embeds the gateway token',async t=>{
   const h=await host(t);h.connect('https://yed1z.ai','secret-never-in-html');assert.match(h.webview.html,/connect-src 'none'/);assert.match(h.webview.html,/script-src 'nonce-/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/app\.js\?v=123456789abcdef0"/);assert.doesNotMatch(h.webview.html,/secret-never-in-html/);
+});
+test('editor context reports the actual extension host and all opened folders without rebinding the project',async t=>{
+  const h=await host(t);let gatewayCalls=0;
+  const endpoint=await server(t,(_req,res)=>{gatewayCalls++;res.end('{}');});h.connect(endpoint);
+  h.vscode.env.remoteName='ssh-remote';
+  h.vscode.workspace.workspaceFolders=[
+    {name:'Gateway',uri:h.uri('/home/funboy/Gateway')},
+    {name:'Gateway',uri:h.uri('/srv/team/Gateway')},
+    {name:'Virtual',uri:{...h.uri('/repo/project'),scheme:'github',fsPath:'/not-a-filesystem-path',toString:()=> 'github://repository/repo/project?private-token#fragment'}},
+  ];
+  h.receive({type:'host-context',machine:'forged-browser-host',folders:[{name:'Forged',path:'/etc',scheme:'file'}],targetId:'forged-target'});
+  await h.wait(()=>h.posts.some(p=>p.type==='host-context'));
+  assert.deepEqual(h.posts.at(-1),{
+    type:'host-context',endpoint,host:'Host remoto (ssh-remote)',workspace:'Gateway, Gateway, Virtual',scope:'editor',
+    machine:os.hostname(),remoteName:'ssh-remote',folders:[
+      {name:'Gateway',path:'/home/funboy/Gateway',scheme:'file'},
+      {name:'Gateway',path:'/srv/team/Gateway',scheme:'file'},
+      {name:'Virtual',path:'/repo/project',scheme:'github'},
+    ],
+  });
+  assert.equal(gatewayCalls,0);assert.equal(h.writes.length,0);assert.equal(h.commands.length,0);
+  assert.doesNotMatch(JSON.stringify(h.posts),/forged-browser-host|forged-target|private-token|host-private-key/);
+});
+test('editor context refreshes after folder changes and disposes its listener',async t=>{
+  const h=await host(t);h.vscode.workspace.isTrusted=false;
+  h.vscode.workspace.workspaceFolders=[{name:'Project',uri:h.uri('/home/team/project')}];
+  for(const callback of h.folderListeners)callback();
+  await h.wait(()=>h.posts.some(p=>p.type==='host-context'));
+  assert.deepEqual(h.posts.at(-1)?.folders,[{name:'Project',path:'/home/team/project',scheme:'file'}]);
+  h.vscode.workspace.workspaceFolders=[];
+  for(const callback of h.folderListeners)callback();
+  await h.wait(()=>h.posts.length===2);
+  assert.deepEqual(h.posts.at(-1)?.folders,[]);assert.equal(h.posts.at(-1)?.scope,'editor');
+  h.instance.dispose();assert.equal(h.folderListeners.size,0);
 });
 test('host proxy authenticates in SecretStorage and returns API shape without the token',async t=>{
   const h=await host(t);let auth='';const endpoint=await server(t,(req,res)=>{auth=req.headers.authorization??'';res.setHeader('Content-Type','application/json');res.end('{"projects":[]}');});h.connect(endpoint);

@@ -31,7 +31,34 @@ export interface ClientApi {
   dispose?(): void;
 }
 
-interface HostContext { endpoint: string; host: string; workspace?: string; }
+/** Display-only editor metadata. It never identifies or authorizes a coordinator execution target. */
+export interface HostContext {
+  endpoint: string;
+  host: string;
+  workspace?: string;
+  scope?: 'editor';
+  machine?: string;
+  remoteName?: string;
+  folders?: Array<{ name: string; path: string; scheme: string }>;
+}
+
+function editorHostContext(value: Record<string, unknown>): HostContext | undefined {
+  const text = (entry: unknown, maximum: number): entry is string => typeof entry === 'string' && entry.length <= maximum && !entry.includes('\0');
+  if (!text(value.host, 512) || !text(value.endpoint, 8192)) return;
+  const result: HostContext = { endpoint: value.endpoint, host: value.host, scope: 'editor' };
+  if (text(value.workspace, 8192)) result.workspace = value.workspace;
+  if (text(value.machine, 256)) result.machine = value.machine;
+  if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
+  if (Array.isArray(value.folders) && value.folders.length <= 256) {
+    result.folders = value.folders.flatMap(folder => {
+      if (!folder || typeof folder !== 'object' || Array.isArray(folder)) return [];
+      const entry = folder as Record<string, unknown>;
+      return text(entry.name, 1024) && text(entry.path, 8192) && text(entry.scheme, 128)
+        ? [{ name: entry.name, path: entry.path, scheme: entry.scheme }] : [];
+    });
+  }
+  return result;
+}
 
 type VsCodeHandle = {
   postMessage(message: unknown): void;
@@ -123,9 +150,11 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       for (const handler of selections) handler({ name: value.name, content: value.content });
     } else if (value.type === 'connection' && typeof value.connected === 'boolean') {
       for (const handler of states) handler(value.connected);
-    } else if (value.type === 'host-context' && typeof value.host === 'string' && typeof value.endpoint === 'string') {
-      hostContext = { endpoint: value.endpoint, host: value.host, ...(typeof value.workspace === 'string' ? { workspace: value.workspace } : {}) };
-      for (const handler of hosts) handler(hostContext);
+    } else if (value.type === 'host-context') {
+      const context = editorHostContext(value);
+      if (!context) return;
+      hostContext = context;
+      for (const handler of hosts) handler(context);
     } else if (value.type === 'savedFile' && saving) {
       const pending = saving; saving = undefined;
       if (value.ok) pending.resolve(); else pending.reject(new Error(value.error ?? t('Esportazione non riuscita.')));
