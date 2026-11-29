@@ -4,6 +4,9 @@ export type { ManualDestination } from './manual-topics.ts';
 
 type Callout = readonly [x: number, y: number, label: Copy];
 const callouts: Record<GuideImage, Callout[]> = {
+  'team-profile-rc6': [],
+  'mission-access-rc6': [],
+  'task-discussion-rc6': [],
   'project-developers': [[14,40,['Controlla il proprietario e i membri.','Check the owner and members.']], [40,70,['Filtra per nome e seleziona i developer.','Filter by name and select developers.']], [19,92,['Conferma gli inviti selezionati.','Confirm the selected invitations.']]],
   'team-journey': [[14,23,['Seleziona il thread del progetto.','Select a project thread.']], [40,25,['Riprendi il passaggio usando il tuo account.','Continue the handoff with your own account.']], [62,71,['Scrivi una nota per i colleghi.','Write a note for your teammates.']]],
   'task-models': [[10,44,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [9,80,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [81,93,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
@@ -132,7 +135,7 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
     if (active.image && active.caption) {
       const figure = el('figure', 'guide-example');
       const img = el('img'); img.loading = 'lazy'; img.decoding = 'async';
-      const filename = `guide-${active.image}.webp${assetVersion}`;
+      const filename = `guide-${active.image}.${active.image.endsWith('-rc6') ? 'png' : 'webp'}${assetVersion}`;
       img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
       img.alt = t('Schermata di esempio. ', 'Example screen. ') + active.caption[lang];
       const enlarge = button(t('Ingrandisci la schermata', 'Enlarge screenshot'), 'guide-zoom', () => {

@@ -19,6 +19,34 @@ export interface ModelChoice {
     compatible: boolean;
 }
 
+export interface PickerModelChoice extends ModelChoice {
+    /** Presentation alternatives only. Personal entries must still be chosen
+     * explicitly and pinned; joining rows never creates a routing pool. */
+    accessChoices: ModelChoice[];
+}
+
+export function pickerModelChoices(data: Bootstrap, routes: ModelRoute[], compatible: (route: ModelRoute) => boolean, preferredId?: string): PickerModelChoice[] {
+    const providers = new Map(data.providers.map(provider => [provider.id, provider]));
+    const grouped = new Map<string, ModelChoice[]>();
+    for (const choice of modelChoices(data, routes, compatible, preferredId, true)) {
+        const key = modelIdentity(choice.model, providers.get(choice.model.providerId)!);
+        const members = grouped.get(key) ?? []; members.push(choice); grouped.set(key, members);
+    }
+    return [...grouped].map(([key, members]) => {
+        const available = members.filter(choice => choice.compatible && choice.eligibleAccounts > 0);
+        const pool = available.length ? available : members;
+        const selected = pool.find(choice => preferredId && choice.ids.includes(preferredId)) ?? pool[0]!;
+        return { ...selected, key, label: modelPresentation(selected.model, providers.get(selected.model.providerId)!).label,
+            ids: members.flatMap(choice => choice.ids), keywords: members.map(choice => choice.keywords).join(' '),
+            compatible: members.some(choice => choice.compatible), eligibleAccounts: members.reduce((sum, choice) => sum + choice.eligibleAccounts, 0),
+            observedAvailable: members.reduce((sum, choice) => sum + choice.observedAvailable, 0),
+            manualAvailable: members.reduce((sum, choice) => sum + choice.manualAvailable, 0),
+            unreported: members.reduce((sum, choice) => sum + choice.unreported, 0),
+            busy: available.length > 0 && available.every(choice => choice.busy), queue: Math.max(0, ...available.map(choice => choice.queue)),
+            accessChoices: members };
+    }).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+}
+
 export function modelChoices(data: Bootstrap, routes: ModelRoute[], compatible: (route: ModelRoute) => boolean, preferredId?: string, personalInteractive = false): ModelChoice[] {
     const byModel = new Map<string, ModelRoute[]>();
     const providers = new Map(data.providers.map(p => [p.id,p]));

@@ -129,7 +129,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   provenance.append(ui.el('summary', '', (ui.document.documentElement.lang === 'en' ? 'Execution · ' : 'Esecuzione · ') + (coordinatorPlan ? 'Coordinator' : route?.label ?? task.routeId)), routePanel);
   target.append(provenance);
   if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(ui.button(ui.t('Cambia modello'), () => options.modelDialog(task), { className: 'text-button', disabled: !options.operator }));
-  const individualControl = !historical && options.operator && ['researcher', 'coder'].includes(task.role) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
+  const individualControl = !historical && options.operator && (!!task.roleId || ['researcher', 'coder'].includes(task.role)) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
   if (individualControl) {
     const controls = ui.el('div', 'run-controls agent-controls');
     controls.append(ui.button(taskPaused(task) ? ui.t('Riprendi agente') : ui.t('Pausa agente'), () => options.taskAction(task, taskPaused(task) ? 'resume' : 'pause'), { className: `button small ${taskPaused(task) ? 'primary' : 'subtle'}`, icon: taskPaused(task) ? 'play' : 'pause' }), ui.button(ui.t('Istruzione'), () => options.taskSteerDialog(task), { className: 'button small subtle', icon: 'edit' }), ui.button(ui.t('Annulla'), () => options.taskAction(task, 'cancel'), { className: 'button small danger', icon: 'stop', title: ui.t('Annulla questa attività e ferma le attività dipendenti') })); target.append(controls);

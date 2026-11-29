@@ -26,7 +26,7 @@ import { renderAccountRoutingSettings } from './account-routing-settings.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidates.ts';
 import { ConversationHistory } from './conversation-history.ts';
-import { modelChoices } from './model-choices.ts';
+import { modelChoices, pickerModelChoices, type ModelChoice } from './model-choices.ts';
 import { taskModelPoolEditor } from './task-model-pool.ts';
 import { modelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { ProjectJourney } from './project-journey.ts';
@@ -3120,20 +3120,85 @@ export class ControlRoom {
     const summary = this.el('p','fine-print model-choice-count'); summary.setAttribute('role','status');
     searchWrap.append(summary);
     body.append(searchWrap,list,footer,error);
+    const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false) => {
+      if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
+      const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
+      void this.formAction(button,feedback,async () => {
+        const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+        const policy: RoutingDraft = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : automatic
+          ? {...pendingPolicy,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
+          : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+        if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {}),...this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id)))});
+        else {
+          if (defaultCheck.checked && this.project && this.canWrite) {
+            const saved=await this.api.request<Project>( 'PATCH',`/api/projects/${encodeURIComponent(this.project.id)}`,{routes:{primary:model.id},routing:policy});
+            if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
+            this.project!.routes.primary=saved.routes.primary; this.project!.routing=saved.routing;
+          }
+          this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
+          this.recordShortcutSelection(model); this.saveDraft();
+        }
+        accessDialog?.close(); dialog.close();
+        if (task) await this.refresh();
+        this.updateComposer(); this.renderActivity();
+      });
+    };
+    const compatibilityReason = (model: ModelRoute): string | undefined => {
+      if (!this.routeCompatible(model)) return this.t('La CLI richiede un workspace locale autorizzato.');
+      if (!task && this.requestIntent().mode === 'mission') {
+        if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
+          return this.english ? 'Personal chat only; not available for missions' : 'Solo chat personale; non disponibile per missioni';
+        const tools = this.data?.connectionHealth?.find(value => value.routeId === model.id)?.checks.tools;
+        if (!['codex','antigravity'].includes(this.provider(model.providerId)?.kind ?? '') &&
+          (!(model.effectiveCapabilities ?? model.capabilities).includes('tools') || tools?.state === 'failed' || tools?.state === 'unavailable'))
+          return this.english ? 'Tools unavailable for this mission. Check the connection or select another model.' : 'Strumenti non disponibili per questa missione. Verifica la connessione o scegli un altro modello.';
+      }
+    };
+    const chooseAccess = (label: string, choices: ModelChoice[], ownerButton: HTMLButtonElement) => {
+      const opened = this.modal(this.english ? `Access to ${label}` : `Accesso a ${label}`,
+        this.english ? 'Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation.' : 'Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.', 'model-access-dialog');
+      const options = this.el('div','model-options'), feedback = this.el('p','form-error'); feedback.hidden = true; feedback.setAttribute('role','alert');
+      for (const choice of choices) {
+        const model=choice.model, personal=this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+        const blocked = compatibilityReason(model);
+        const permitted=choice.compatible && choice.eligibleAccounts>0 && !blocked;
+        const button=this.el('button','model-option'); button.type='button';button.dataset.accessRouteId=model.id;button.disabled=!permitted;
+        const text=this.el('span','model-choice-text');
+        const title=personal ? this.account(model.accountId)?.label ?? choice.label : this.english?'Automatic accounts':'Account automatici';
+        text.append(this.el('strong','model-choice-name',title));
+        const facts=personal
+          ? [this.provider(model.providerId)?.label, this.english?'Personal chat only · fixed account':'Solo chat personale · account fisso', ...(this.routeId===model.id?[this.english?'Current profile':'Profilo attuale']:[])]
+          : [this.english?`${choice.eligibleAccounts} authorized accounts for this model`:`${choice.eligibleAccounts} account autorizzati per questo modello`, this.english?'Same model, automatic accounts. Your authorized alternatives and routing limits are preserved.':'Stesso modello, account automatici. Alternative autorizzate e limiti di routing conservati.'];
+        if(blocked)facts.push(blocked);
+        else if(!permitted)facts.push(this.availability(model.id,personal)?.reason ?? (this.english?'Currently unavailable':'Al momento non disponibile'));
+        else if(choice.busy)facts.push(this.t('Occupato'));
+        const toolState=this.data?.connectionHealth?.find(value=>value.routeId===model.id)?.checks.tools.state;
+        if(toolState)facts.push((this.english?'Tools: ':'Strumenti: ')+((this.english?{verified:'verified',failed:'unavailable',unavailable:'unavailable',unknown:'unverified',declared:'declared'}:{verified:'verificati',failed:'non disponibili',unavailable:'non disponibili',unknown:'non verificati',declared:'dichiarati'}) as Record<string,string>)[toolState]);
+        text.append(this.el('small','model-choice-detail',facts.filter(Boolean).join(' · ')));button.append(text);
+        button.addEventListener('click',()=>{if(!button.disabled)selectModel(model,button,feedback,opened.dialog,!personal);});options.append(button);
+      }
+      opened.body.append(options,feedback,this.button(this.english?'Back to models':'Torna ai modelli',()=>opened.dialog.close(),{className:'button subtle'}));
+      opened.dialog.addEventListener('close',()=>{if(dialog.open && ownerButton.isConnected && [this.document.body,this.document.documentElement].includes(this.document.activeElement as HTMLElement))ownerButton.focus();},{once:true});
+    };
     const render = () => {
       if (!this.data) return;
       const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
       const scroll = list.scrollTop;
       const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
       const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
-      const routes = source.filter(route => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route,task?.role === 'coder',!task));
+      const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === 'write' : task?.role === 'coder';
+      const routes = source.filter(route => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route,taskWrites,!task));
       const selectedId = task?.routeId ?? this.routeId;
-      const choices = modelChoices(this.data,routes,route => this.routeCompatible(route),selectedId,!task)
+      const choices = (!task && !accountId ? pickerModelChoices(this.data,routes,route => !compatibilityReason(route),selectedId)
+        : modelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,!task).map(choice=>({...choice,accessChoices:[choice]})))
         .filter(choice => words.every(word => (choice.label.toLowerCase()+' '+choice.keywords).includes(word)));
       summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
       list.replaceChildren();
       for (const choice of choices) {
         const model = choice.model;
+        const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
+        const needsAccessChoice=!task && !accountId && personalChoices.length>0;
+        const automaticChoices=choice.accessChoices.filter(item=>!personalChoices.includes(item));
         const selected = Boolean(selectedId && choice.ids.includes(selectedId));
         const option = this.el('button','model-option' + (selected ? ' selected' : ''));
         option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
@@ -3149,8 +3214,15 @@ export class ControlRoom {
         const head = this.el('span','model-choice-head');head.append(title,tags);
         const detail = this.el('small','model-choice-detail');
         const facts: string[] = [];
-        if (!choice.compatible) facts.push(this.t('La CLI richiede un workspace locale autorizzato.'));
-        else {
+        if (!choice.compatible) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.t('La CLI richiede un workspace locale autorizzato.'));
+        else if(needsAccessChoice) {
+          const automaticAccounts=automaticChoices.reduce((sum,item)=>sum+item.eligibleAccounts,0);
+          if(automaticAccounts)facts.push(this.english?`${automaticAccounts} automatic accounts`:`${automaticAccounts} account automatici`);
+          facts.push(this.english?`${personalChoices.length} personal profiles · explicit selection`:`${personalChoices.length} profili personali · scelta esplicita`);
+          const current=personalChoices.find(item=>item.ids.includes(this.routeId));
+          if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
+          if(choice.busy)facts.push(this.t('Occupato'));
+        } else {
           if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? 'Personal access · fixed account' : 'Accesso personale · account fisso');
           facts.push(choice.eligibleAccounts === 1 ? this.t('1 account abilitato') : this.t`${choice.eligibleAccounts} account abilitati`);
           if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
@@ -3160,32 +3232,15 @@ export class ControlRoom {
           if (choice.busy) facts.push(this.t('Occupato'));
           if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
         }
-        const report = this.availability(model.id,!task);
+        const report = needsAccessChoice ? undefined : this.availability(model.id,!task);
         if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
         detail.textContent = facts.join(' · ');
         text.append(head,detail); option.append(text);
         if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
         option.addEventListener('click', () => {
           if (option.disabled) return;
-          if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
-          const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
-          void this.formAction(option,error,async () => {
-            const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-            const policy: RoutingDraft = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
-            if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {}),...this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id)))});
-            else {
-              if (defaultCheck.checked && this.project && this.canWrite) {
-                const saved=await this.api.request<Project>('PATCH',`/api/projects/${encodeURIComponent(this.project.id)}`,{routes:{primary:model.id},routing:policy});
-                if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
-                this.project!.routes.primary=saved.routes.primary; this.project!.routing=saved.routing;
-              }
-              this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
-              this.recordShortcutSelection(model); this.saveDraft();
-            }
-            dialog.close();
-            if (task) await this.refresh();
-            this.updateComposer(); this.renderActivity();
-          });
+          if(needsAccessChoice)chooseAccess(choice.label,choice.accessChoices,option);
+          else selectModel(model,option);
         });
         list.append(option);
       }
@@ -3329,13 +3384,21 @@ export class ControlRoom {
     const form = this.el('form'); const checks: Record<string, HTMLInputElement> = {};
     for (const [id, label] of [['write', this.t('Autorizza modifiche nel workspace del progetto')], ['commands', this.t('Autorizza le ricette di comando configurate')], ['deploy', this.t('Consenti il percorso di rilascio configurato')]] as const) { const row = this.el('label', 'row fine-print'); const input = this.input('checkbox'); input.checked = this.autonomy[id]; if (id === 'deploy') input.disabled = !this.operator; checks[id] = input; row.append(input, this.document.createTextNode(label)); form.append(row); }
     form.append(this.info(this.t('Le azioni non già autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.')));
-    const parallel = this.input('number', String(this.autonomy.maxParallel)); parallel.min = '1'; parallel.max = this.data?.workbenchFeatures?.teamProfiles ? '32' : '6'; parallel.required = true; const iterations = this.input('number', String(this.autonomy.maxIterations)); iterations.min = '1'; iterations.max = '6'; iterations.required = true;
+    const teamLimits = this.data?.workbenchFeatures?.teamProfiles === true;
+    const inheritedParallel = this.project?.teamProfile?.limits.maxParallel ?? 3;
+    const inherit = this.input('checkbox'); inherit.checked = !this.customParallel;
+    const parallel = this.input('number', String(teamLimits && inherit.checked ? inheritedParallel : this.autonomy.maxParallel)); parallel.min = '1'; parallel.max = teamLimits ? '16' : '6'; parallel.required = true; parallel.dataset.missionParallel='';
+    if (teamLimits) {
+      const label=this.el('label','check-row');label.append(inherit,this.document.createTextNode(this.english?`Use the project team limit (${inheritedParallel})`:`Usa il limite della squadra del progetto (${inheritedParallel})`));form.append(label);
+      const update=()=>{parallel.disabled=inherit.checked;if(inherit.checked)parallel.value=String(inheritedParallel);};inherit.addEventListener('change',update);update();
+    }
+    const iterations = this.input('number', String(this.autonomy.maxIterations)); iterations.min = '1'; iterations.max = '6'; iterations.required = true;
     const grid = this.el('div', 'form-grid'); grid.append(this.field(this.t('Agenti in parallelo'), parallel, this.t('La capacità dei nodi può ridurre il parallelismo effettivo.')), this.field(this.t('Iterazioni massime'), iterations, this.t('Quando raggiunge il limite, la squadra si ferma con un resoconto.'))); form.append(grid);
     const local = this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local');
     const isolation = this.select([{ value: '', label: this.t('Usa configurazione del progetto') }, { value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato') }], this.nextWorkspaceIsolation ?? '');
     if (local) form.append(this.field(this.t('Workspace della prossima missione'), isolation, this.t('L’isolamento usa un checkout Git dedicato sul target locale.')));
     const submit = this.el('button', 'button primary full', this.t('Usa questi limiti')); submit.type = 'submit'; form.append(submit); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); this.autonomy = { write: checks.write!.checked, commands: checks.commands!.checked, deploy: this.operator && checks.deploy!.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) }; this.customParallel = true; this.nextWorkspaceIsolation = local && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined; dialog.close(); this.toast(this.t('Limiti aggiornati per la prossima missione.')); });
+    form.addEventListener('submit', event => { event.preventDefault(); if(!form.reportValidity())return; this.autonomy = { write: checks.write!.checked, commands: checks.commands!.checked, deploy: this.operator && checks.deploy!.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) }; this.customParallel = !teamLimits || !inherit.checked; this.nextWorkspaceIsolation = local && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined; dialog.close(); this.toast(this.t('Limiti aggiornati per la prossima missione.')); });
   }
 
   private async newConversation(): Promise<Conversation | undefined> {

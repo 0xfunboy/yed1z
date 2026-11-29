@@ -41,15 +41,15 @@ export function renderRunAccess(options: {
         inputs.set(candidate.id, checks); form.append(section);
       }
       if (!access.candidates.length) form.append(ui.el('p','fine-print',en ? 'Add collaborators to the project to share a mission with them.' : 'Aggiungi collaboratori al progetto per condividere una missione.'));
-      const status = ui.el('p','form-error'); status.setAttribute('role','status');
+      const status = ui.el('p','form-error'); status.setAttribute('role','status'); status.hidden = true;
       const save = ui.el('button','button primary',en ? 'Save permissions' : 'Salva permessi'); save.type = 'submit'; save.disabled = !access.candidates.length;
       form.append(status, save, ui.button(en ? 'Reload permissions' : 'Ricarica permessi', load, { className:'button subtle' })); body.append(form);
       form.addEventListener('submit', event => {
-        event.preventDefault(); if (!options.current()) return; save.disabled = true; status.textContent = '';
+        event.preventDefault(); if (!options.current()) return; save.disabled = true; status.textContent = ''; status.hidden = true;
         const grants = [...inputs].map(([userId, values]) => ({userId, capabilities:[...values].filter(([,input]) => input.checked && !input.disabled).map(([cap]) => cap)})).filter(grant => grant.capabilities.length);
         void api.request<RunAccessView>('PUT', endpoint, { expectedRevision: access.revision, grants }).then(value => {
           if (!options.current()) return; options.changed(value); return load();
-        }).catch(error => { if (options.current()) status.textContent = error instanceof Error ? error.message : String(error); }).finally(() => { if (options.current()) save.disabled = false; });
+        }).catch(error => { if (options.current()) { status.textContent = error instanceof Error ? error.message : String(error); status.hidden = false; } }).finally(() => { if (options.current()) save.disabled = false; });
       });
     } catch (error) {
       if (!options.current()) return;

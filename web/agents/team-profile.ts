@@ -57,10 +57,10 @@ export function teamProfilePanel(options: Options): HTMLElement {
     function addRole(initial?: RoleDefinition): void {
       const node = ui.el('details', 'role-editor'); node.open = !initial;
       const heading = ui.el('summary', '', initial?.name ?? t('Nuovo ruolo', 'New role'));
-      const name = ui.el('input'); name.required = true; name.maxLength = 80; name.value = initial?.name ?? '';
+      const name = ui.el('input'); name.required = true; name.maxLength = 120; name.value = initial?.name ?? '';
       name.addEventListener('input', () => heading.textContent = name.value || t('Nuovo ruolo', 'New role'));
       const id = initial?.id ?? `role_${ui.document.defaultView!.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
-      const instructions = ui.el('textarea'); instructions.rows = 3; instructions.maxLength = 12000; instructions.value = initial?.instructions ?? '';
+      const instructions = ui.el('textarea'); instructions.rows = 3; instructions.maxLength = 8000; instructions.value = initial?.instructions ?? '';
       const authority = ui.el('select');
       for (const [value, label] of [['read', t('Leggere e ricercare', 'Read and research')], ['write', t('Modificare il codice', 'Write code')], ['review', t('Revisionare', 'Review')]]) { const option = ui.el('option', '', label); option.value = value; authority.append(option); }
       authority.value = initial?.authority ?? 'read';
@@ -77,13 +77,23 @@ export function teamProfilePanel(options: Options): HTMLElement {
       };
       const tools = ui.el('div', 'role-tool-options');
       let selectedTools = new Set(initial?.tools ?? readTools);
+      let previousAuthority = authority.value as RoleAuthority;
+      const toolsByAuthority = new Map<RoleAuthority, Set<string>>([[previousAuthority, new Set(selectedTools)]]);
       const renderTools = () => {
         const allowed = authority.value === 'write' ? writeTools : readTools;
         selectedTools = new Set([...selectedTools].filter(tool => allowed.includes(tool)));
         tools.replaceChildren();
         for (const tool of allowed) { const checkbox = ui.el('input'); checkbox.type = 'checkbox'; checkbox.checked = selectedTools.has(tool); const label = ui.el('label', 'fallback-choice'); label.append(checkbox, ui.el('span', '', tool)); tools.append(label); checkbox.addEventListener('change', () => { if (checkbox.checked) selectedTools.add(tool); else selectedTools.delete(tool); }); }
       };
-      authority.addEventListener('change', () => { for (const id of selected) if (!options.models.some(m => m.id === id && options.canUse(m, authority.value as RoleAuthority))) selected.delete(id); renderTools(); renderModels(); });
+      authority.addEventListener('change', () => {
+        toolsByAuthority.set(previousAuthority, new Set(selectedTools));
+        previousAuthority = authority.value as RoleAuthority;
+        // Choosing the execution class starts with its usable defaults. When
+        // returning to a class, keep the operator's explicit tool restrictions.
+        selectedTools = new Set(toolsByAuthority.get(previousAuthority) ?? (previousAuthority === 'write' ? writeTools : readTools));
+        for (const id of selected) if (!options.models.some(m => m.id === id && options.canUse(m, previousAuthority))) selected.delete(id);
+        renderTools(); renderModels();
+      });
       const rounds = ui.el('input'); rounds.type = 'number'; rounds.min = '1'; rounds.max = '30'; rounds.required = true; rounds.value = String(initial?.maxToolRounds ?? 10);
       const delegation = ui.el('input'); delegation.type = 'checkbox'; delegation.checked = initial?.mayDelegate ?? false;
       const advanced = ui.el('details', 'advanced'); advanced.append(ui.el('summary', '', t('Strumenti e delega', 'Tools and delegation')), tools, field(t('Giri strumenti massimi', 'Maximum tool rounds'), rounds), field(t('Può proporre sottotask entro il budget', 'May propose subtasks within the budget'), delegation));
@@ -97,7 +107,7 @@ export function teamProfilePanel(options: Options): HTMLElement {
     const values = new Map<keyof TeamProfile['limits'], HTMLInputElement>();
     for (const [key, label, min, max, divisor] of [
       ['maxTasks', t('Task logici per missione', 'Logical tasks per mission'), 1, 128, 1],
-      ['maxParallel', t('Task attivi al massimo', 'Maximum active tasks'), 1, 32, 1],
+      ['maxParallel', t('Task attivi al massimo', 'Maximum active tasks'), 1, 16, 1],
       ['maxWriterParallel', t('Writer isolati al massimo', 'Maximum isolated writers'), 1, 16, 1],
       ['maxModelCalls', t('Chiamate modello', 'Model calls'), 4, 4096, 1],
       ['maxOutputTokens', t('Token output totali', 'Total output tokens'), 1024, 8000000, 1],
@@ -105,7 +115,7 @@ export function teamProfilePanel(options: Options): HTMLElement {
       ['maxDelegationDepth', t('Profondità della delega', 'Delegation depth'), 0, 8, 1],
       ['planRepairAttempts', t('Riparazioni del piano', 'Plan repair attempts'), 0, 3, 1],
     ] as const) {
-      const input = ui.el('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.required = true; input.value = String(captured.limits[key] / divisor); input.dataset.divisor = String(divisor); values.set(key, input); limits.append(field(label, input));
+      const input = ui.el('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.required = true; input.value = String(captured.limits[key] / divisor); input.dataset.divisor = String(divisor); input.dataset.teamLimit = key; values.set(key, input); limits.append(field(label, input));
     }
     limits.append(ui.el('p', 'fine-print', t('128 indica attività logiche, non 128 inferenze contemporanee. I writer paralleli richiedono checkout isolati e integrazione verificata. Il budget deve coprire almeno task + 2 chiamate e 128 token per task.', '128 means logical tasks, not 128 concurrent inferences. Parallel writers require isolated checkouts and verified integration. Budget must cover at least tasks + 2 calls and 128 tokens per task.')));
     const error = ui.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError } from '../web/api.ts';
-import { modelChoices } from '../web/model-choices.ts';
+import { modelChoices, pickerModelChoices } from '../web/model-choices.ts';
 import type { Conversation } from '../src/contracts.ts';
 import type { TeamProfile, TaskMessage } from '../src/team-contracts.ts';
 import type { RunAccessView } from '../src/run-access.ts';
@@ -50,11 +50,39 @@ test('project team editor preserves server role version and closed authority whi
   assert.match(root.querySelector('.team-limit-summary')!.textContent!,/128.*12.*512/);
   buttonText('Modifica ruoli e limiti').click();
   const form=root.querySelector<HTMLFormElement>('dialog.team-profile-dialog form')!;
-  const parallel=form.querySelector<HTMLInputElement>('input[max="32"]')!;parallel.value='16';
+  const parallel=form.querySelector<HTMLInputElement>('[data-team-limit="maxParallel"]')!;
+  parallel.value='17';assert.equal(form.checkValidity(),false);
+  parallel.value='16';assert.equal(form.checkValidity(),true);
+  assert.equal(form.querySelector<HTMLInputElement>('.role-editor input:not([type])')!.maxLength,120);
+  assert.equal(form.querySelector<HTMLTextAreaElement>('.role-editor textarea')!.maxLength,8000);
   form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
   const update=api.calls.find(call=>call.method==='PUT'&&call.path.endsWith('/team-profile'))!;
   assert.equal(update.body.expectedVersion,7);assert.equal(update.body.limits.maxParallel,16);
   assert.deepEqual(update.body.roles[0],profile.roles[0]);
+});
+
+test('a new writer receives writing tools while explicit restrictions survive execution-class changes', async t => {
+  const api=new FixtureApi();api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,teamProfiles:true};
+  const profile:TeamProfile={id:'team-p1',projectId:'p1',version:1,source:'configured',updatedAt:now,
+    roles:[{id:'reader',name:'Reader',instructions:'Inspect files.',authority:'read',modelRouteIds:['qwen'],tools:['read_file'],maxToolRounds:8,mayDelegate:false}],
+    limits:{maxTasks:8,maxParallel:6,maxWriterParallel:1,maxDelegationDepth:3,maxModelCalls:48,maxOutputTokens:64000,maxDurationMs:3600000,planRepairAttempts:2}};
+  const original=api.request.bind(api);
+  api.request=async<T>(method:string,path:string,body?:any):Promise<T>=>{if(path.endsWith('/team-profile')){api.calls.push({method,path,body});return structuredClone(profile) as T;}return original<T>(method,path,body);};
+  const {root,click,buttonText,flush,dom}=await setup(t,api);click('[data-view="agents"]');await flush();
+  buttonText('Modifica ruoli e limiti').click();buttonText('Aggiungi ruolo').click();
+  const form=root.querySelector<HTMLFormElement>('dialog.team-profile-dialog form')!,role=form.querySelector<HTMLElement>('.role-editor:last-child')!;
+  role.querySelector<HTMLInputElement>('input:not([type])')!.value='Frontend developer';
+  const authority=role.querySelector<HTMLSelectElement>('select')!;
+  const choose=(value:string)=>{authority.value=value;authority.dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
+  const tool=(name:string)=>[...role.querySelectorAll<HTMLLabelElement>('.role-tool-options label')].find(item=>item.textContent===name)?.querySelector<HTMLInputElement>('input');
+  choose('write');assert.equal(tool('write_file')!.checked,true);assert.equal(tool('apply_patch')!.checked,true);
+  tool('run_command')!.click();assert.equal(tool('run_command')!.checked,false);
+  choose('read');assert.equal(tool('write_file'),undefined);
+  choose('write');assert.equal(tool('write_file')!.checked,true);assert.equal(tool('run_command')!.checked,false);
+  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
+  const update=api.calls.find(call=>call.method==='PUT'&&call.path.endsWith('/team-profile'))!;
+  assert.deepEqual(update.body.roles[0],profile.roles[0]);
+  assert.equal(update.body.roles[1].authority,'write');assert.ok(update.body.roles[1].tools.includes('write_file'));assert.ok(!update.body.roles[1].tools.includes('run_command'));
 });
 
 test('task mailbox retries the same instruction with one idempotency key and the current run revision', async t => {
@@ -72,6 +100,26 @@ test('task mailbox retries the same instruction with one idempotency key and the
   form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
   const sent=api.calls.filter(call=>call.method==='POST'&&call.path.includes('/tasks/')&&call.path.endsWith('/messages'));
   assert.equal(sent.length,2);assert.equal(sent[0]!.body.idempotencyKey,sent[1]!.body.idempotencyKey);assert.equal(sent[1]!.body.expectedUpdatedAt,run.updatedAt);assert.equal(input.value,'');
+});
+
+test('custom writer uses its authority in the picker and custom reviewer has the same task controls authorized by the coordinator', async t => {
+  const api=new FixtureApi(),run=runFixture();api.state.runs=[run];
+  delete api.state.accounts[1]!.quota;
+  api.state.models.find(route=>route.id==='remote')!.effectiveCapabilities=['chat'];
+  run.tasks[1]!.roleId='frontend';
+  run.tasks[1]!.roleDefinition={id:'frontend',name:'Frontend engineer',authority:'write',instructions:'Build the UI.',modelRouteIds:['qwen'],tools:['read_file','write_file'],maxToolRounds:8,mayDelegate:false};
+  const {root,click,buttonText,app,flush}=await setup(t,api);click('[data-task-id="t2"]');
+  assert.match(root.querySelector('#task-detail')!.textContent!,/Frontend engineer/);
+  buttonText('Cambia modello',root.querySelector('#task-detail')!).click();
+  assert.ok(root.querySelector('.model-choice-dialog [data-route-id="qwen"]'));assert.equal(root.querySelector('.model-choice-dialog [data-route-id="remote"]'),null);
+  root.querySelector<HTMLDialogElement>('.model-choice-dialog')!.close();
+  run.tasks[1]!.role='reviewer';run.tasks[1]!.roleId='security-review';
+  run.tasks[1]!.roleDefinition={...run.tasks[1]!.roleDefinition,id:'security-review',name:'Security review',authority:'review',tools:['read_file']};
+  await app.refresh();click('[data-task-id="t2"]');
+  assert.match(root.querySelector('#task-detail')!.textContent!,/Security review/);
+  buttonText('Pausa agente',root.querySelector('#task-detail')!).click();await flush();
+  assert.ok(api.calls.some(call=>call.path==='/api/tasks/t2/pause'));
+  assert.ok(buttonText('Istruzione',root.querySelector('#task-detail')!));
 });
 
 test('explicit shared mission opens its dossier without loading a private chat and applies control CAS', async t => {
@@ -111,6 +159,101 @@ test('personal provider accounts stay separate; legacy Auto requires an explicit
   root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
   const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
   assert.equal(sent.body.routing.strategy,'pinned');assert.deepEqual(sent.body.routing.fallbackRouteIds,[]);
+});
+
+function personalModelFixture() {
+  const api=new FixtureApi(),state=api.state;
+  Object.assign(state.providers[0]!,{kind:'antigravity',tag:'cloud',label:'Antigravity personale'});
+  Object.assign(state.accounts[0]!,{label:'Profilo personale 1',accessPolicy:{version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,delegate:false,rotate:false},reason:'Solo uso personale interattivo.'}});
+  delete state.accounts[1]!.quota;
+  for(const model of state.models)Object.assign(model,{model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen'});
+  state.accounts.push({...state.accounts[0]!,id:'personal-second',label:'Profilo personale 2'});
+  state.models.push({...state.models[0]!,id:'hydrogen-personal-second',accountId:'personal-second'});
+  state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,isolatedAntigravityText:true};
+  state.routeAvailability=state.models.map(route=>({routeId:route.id,status:route.providerId==='cluster'?'unavailable':'ready',reason:'Fixture readiness',queueCount:0,observedAt:now}));
+  state.interactiveRouteAvailability=state.models.filter(route=>route.providerId==='cluster').map(route=>({routeId:route.id,status:'ready',reason:'Personal pinned chat',queueCount:0,observedAt:now}));
+  return api;
+}
+
+test('model picker groups API and personal profiles without creating a pool; cancel keeps routing and a personal choice pins only that account', async t => {
+  const api=personalModelFixture(),state=api.state;
+  state.projects[0]!.routes.primary='remote';
+  state.projects[0]!.routing={strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200};
+  const choices=pickerModelChoices(state,state.models,()=>true,'remote');
+  assert.equal(choices.length,1);assert.equal(choices[0]!.accessChoices.length,3);assert.equal(choices[0]!.label,'Gemini 4 Hydrogen');
+  const {root,click,buttonText,flush,dom}=await setup(t,api);
+  click('#model-picker');assert.equal(root.querySelectorAll('.model-choice-dialog .model-option').length,1);
+  click('.model-choice-dialog .model-option');assert.equal(root.querySelectorAll('.model-access-dialog [data-access-route-id]').length,3);
+  buttonText('Torna ai modelli').click();await flush();
+  assert.equal(root.querySelectorAll('.model-access-dialog').length,0);
+  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
+  assert.deepEqual(state.projects[0]!.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200});
+  click('.model-choice-dialog .model-option');click('[data-access-route-id="hydrogen-personal-second"]');await flush();
+  assert.equal(root.querySelectorAll('.model-choice-dialog,.model-access-dialog').length,0);
+  const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+  root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+  const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
+  assert.equal(sent.body.routeId,'hydrogen-personal-second');assert.equal(sent.body.routing.strategy,'pinned');assert.deepEqual(sent.body.routing.fallbackRouteIds,[]);
+});
+
+test('the explicit API choice returns to same-model automatic routing without losing authorized alternatives and limits', async t => {
+  const api=personalModelFixture();api.state.projects[0]!.routing={strategy:'pinned',fallbackRouteIds:['remote'],optimization:'least-cost',maxWaitMs:1200};
+  const {root,click,buttonText,flush,dom}=await setup(t,api);
+  const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  click('#model-picker');click('.model-choice-dialog .model-option');
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-access-route-id="hydrogen-personal-second"]')!.disabled,true);
+  assert.match(root.querySelector('.model-access-dialog')!.textContent!,/non disponibile per missioni/);
+  click('[data-access-route-id="remote"]');await flush();
+  click('#model-picker');assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
+  buttonText('Applica regole al modello attuale').click();await flush();
+  mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+  const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
+  assert.equal(sent.body.routeId,'remote');assert.equal(sent.body.routing.strategy,'auto');assert.equal(sent.body.routing.accountSelection,'same-model');assert.equal(sent.body.routing.optimization,'least-cost');assert.equal(sent.body.routing.maxWaitMs,1200);assert.deepEqual(sent.body.routing.fallbackRouteIds,['remote']);
+});
+
+test('mixed model availability reflects the usable API pool while busy personal profiles remain explicit', async t => {
+  const api=personalModelFixture();
+  for (const report of api.state.interactiveRouteAvailability!) report.status='busy';
+  const choices=pickerModelChoices(api.state,api.state.models,()=>true,'qwen');
+  assert.equal(choices[0]!.busy,false);
+  const {root,click}=await setup(t,api);click('#model-picker');
+  const option=root.querySelector<HTMLButtonElement>('.model-choice-dialog .model-option')!;
+  assert.equal(option.disabled,false);assert.doesNotMatch(option.textContent!,/Occupato/);
+  option.click();assert.match(root.querySelector('[data-access-route-id="qwen"]')!.textContent!,/Occupato/);
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-access-route-id="remote"]')!.disabled,false);
+});
+
+test('a mixed model with failed API tools cannot advertise a usable mission through personal chat profiles', async t => {
+  const api=personalModelFixture();api.state.models.find(route=>route.id==='remote')!.effectiveCapabilities=['chat'];
+  const {root,dom,click}=await setup(t,api);
+  const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  click('#model-picker');const option=root.querySelector<HTMLButtonElement>('.model-choice-dialog .model-option')!;
+  assert.equal(option.disabled,true);assert.match(option.textContent!,/Strumenti non disponibili/);
+  assert.equal(root.querySelector('.model-access-dialog'),null);
+});
+
+test('changing mission permissions inherits the team concurrency unless the operator sets an explicit cap', async t => {
+  for (const custom of [false,true]) {
+    const api=new FixtureApi();api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,teamProfiles:true};
+    api.state.projects[0]!.teamProfile={id:'team-p1',projectId:'p1',version:1,source:'configured',updatedAt:now,roles:[],limits:{maxTasks:128,maxParallel:16,maxWriterParallel:2,maxModelCalls:256,maxOutputTokens:64000,maxDurationMs:3600000,maxDelegationDepth:3,planRepairAttempts:2}};
+    const {root,dom,click,flush}=await setup(t,api);click('#mission-settings');
+    const form=root.querySelector<HTMLFormElement>('dialog form')!;
+    const parallel=form.querySelector<HTMLInputElement>('[data-mission-parallel]')!;
+    assert.equal(parallel.disabled,true);assert.equal(parallel.value,'16');
+    form.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    if(custom){form.querySelector<HTMLInputElement>('.check-row input')!.click();parallel.value='4';}
+    form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
+    const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Implementa una pagina e verifica il risultato';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
+    const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
+    assert.ok(sent);assert.equal(sent.body.permissions.write,true);
+    if(custom)assert.equal(sent.body.maxParallel,4);else assert.equal('maxParallel' in sent.body,false);
+  }
 });
 
 test('quarantined HTTP account can request one explicit repair probe despite cleared effective capabilities', async t => {
