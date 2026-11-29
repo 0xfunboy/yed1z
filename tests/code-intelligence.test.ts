@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { executeTool, toolDefinitions, type ExecutionTarget } from '../src/execution/index.ts';
+import { sha256 } from '../src/execution/workspace.ts';
+
+test('workspace TS/JS symbols, references and diagnostics come from the selected source hashes with bounded cross-file resolution',async t=>{
+    const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-ts-'));t.after(()=>rm(root,{recursive:true,force:true}));
+    const work=path.join(root,'project');await mkdir(work);
+    const target:ExecutionTarget={id:'coordinator',nodeId:'local',kind:'local',workspaceRoot:root,commands:[]};
+    const core='export function fee(amount: number) { return amount * 2; }\n';
+    const user="import { fee } from './core';\nexport const invoice: string = fee(8);\n";
+    await Promise.all([writeFile(path.join(work,'core.ts'),core),writeFile(path.join(work,'invoice.ts'),user),
+        writeFile(path.join(root,'private.ts'),'export const secret=1234;'),writeFile(path.join(work,'core.js'),'export const charge=3;')]);
+    const request={target,workspace:'project',signal:new AbortController().signal,approve:async()=>false};
+    const query=(params:Record<string,unknown>,options={})=>executeTool({name:'query_typescript',arguments:{path:'invoice.ts',files:['core.ts'],...params}},{...request,...options},true);
+    const decoded=(res:{output:string})=>JSON.parse(res.output) as {matches:Array<{path:string;line:number;column:number;name:string;code:number}>;revision:string;sources:Array<{path:string;sha256:string}>};
+    const column=user.split('\n')[1].indexOf('fee')+1;
+    const defs=decoded(await query({mode:'definition',line:2,column}));
+    assert.equal(defs.matches[0].path,'core.ts');assert.equal(defs.matches[0].line,1);
+    assert.equal(defs.sources.find(s=>s.path==='core.ts')?.sha256,sha256(core));
+    const refs=decoded(await query({mode:'references',line:2,column}));
+    assert.deepEqual(new Set(refs.matches.map(s=>s.path)),new Set(['core.ts','invoice.ts']));
+    assert.ok(decoded(await query({mode:'diagnostics'})).matches.some(d=>d.code===2322));
+    assert.ok(decoded(await query({mode:'symbols',path:'core.js',files:[]})).matches.some(d=>d.name==='charge'));
+    await writeFile(path.join(work,'invoice.ts'),user.replace(': string',': number'));
+    const repaired=decoded(await query({mode:'diagnostics'}));assert.deepEqual(repaired.matches,[]);assert.notEqual(repaired.revision,defs.revision);
+    assert.ok(decoded(await query({mode:'diagnostics',files:[]})).matches.some(d=>d.code===2307));
+    await assert.rejects(query({mode:'symbols',path:'../private.ts'}),/workspace/);
+    await symlink(path.join(root,'private.ts'),path.join(work,'leak.ts'));
+    await assert.rejects(query({mode:'symbols',path:'leak.ts'}),/symlink/i);
+    await link(path.join(root,'private.ts'),path.join(work,'alias.ts'));
+    await assert.rejects(query({mode:'symbols',path:'alias.ts'}),/hard links/);
+    assert.ok(!toolDefinitions({...target,kind:'ssh'},true).some(t=>t.name==='query_typescript'));
+    const controller=new AbortController();controller.abort();await assert.rejects(query({mode:'symbols'},{signal:controller.signal}),/abort/i);
+    let checks=0;
+    await assert.rejects(query({mode:'diagnostics'},{assertReadable:()=>{if(++checks===4)throw new Error('access revoked');}}),/revoked/);
+});

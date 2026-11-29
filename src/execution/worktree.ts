@@ -1,10 +1,12 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import type { ReleaseProfile } from '../release-candidates.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import type { RunWorktree } from '../contracts.ts';
 import { AppError, assert, now } from '../util.ts';
 import { runProcess } from './process.ts';
 import type { ExecutionTarget } from './types.ts';
-import { protectedPath, sha256, WORKTREE_DIRECTORY, workspaceRoot } from './workspace.ts';
+import { protectedPath, relativePath, sha256, Workspace, WORKTREE_DIRECTORY, workspaceRoot } from './workspace.ts';
 
 const GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 
@@ -162,4 +164,36 @@ export async function removeWorktree(target: ExecutionTarget, sourceWorkspace: s
     const status = await gitOutput(checkout, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching'], signal);
     assert(!status.trim(), 409, 'WORKTREE_DIRTY', 'Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.');
     await gitOutput(source, ['worktree', 'remove', '--', checkout], signal, 'WORKTREE_DIRTY');
+}
+
+/** Read module identities from the immutable Git tree. Review hashes describe the
+ * same bytes read from the assigned checkout; filters or changed files fail closed. */
+export async function inspectReleaseTree(target:ExecutionTarget,info:RunWorktree,profile:ReleaseProfile,signal:AbortSignal) {
+    const commit=info.candidateCommit;
+    assert(target.kind==='local' && commit && GIT_ID.test(commit),409,'RC_WORKTREE','Serve un candidato Git verificabile.');
+    const directory=await workspaceRoot(target.workspaceRoot,info.workspace);
+    assert(await repositoryIdentity(directory,signal)===info.sourceRepository,409,'RC_REPOSITORY','Il repository candidato è cambiato.');
+    const paths=[...new Set([...profile.modules.map(m=>m.path),...profile.reviewPaths])];
+    const objects=new Map<string,{objectId:string;objectType:'blob'|'tree'|'commit';mode:string}>();
+    for (const file of paths) {
+        const listing=await gitOutput(directory,['ls-tree','-z','--full-tree',commit,'--',':(literal)'+relativePath(file)],signal);
+        const m=/^(100644|100755|040000|160000) (blob|tree|commit) ([a-f0-9]{40}(?:[a-f0-9]{24})?)\t([^\0]+)\0$/u.exec(listing);
+        assert(m && m[4]===file,409,'RC_MODULE','Percorso assente o tipo di oggetto Git non supportato: '+file);
+        objects.set(file,{mode:m[1],objectType:m[2] as 'blob'|'tree'|'commit',objectId:m[3]});
+    }
+    const modules=profile.modules.map(module=>{
+        const obj=objects.get(module.path);assert(obj,409,'RC_MODULE','Modulo assente dal commit candidato: '+module.path);
+        return {...module,...obj};
+    });
+    const critical=new Map<string,string>(),workspace=new Workspace(directory,signal);
+    for(const file of profile.reviewPaths){
+        const obj=objects.get(file);
+        assert(obj?.objectType==='blob',409,'RC_REVIEW_PATH','File critico assente dal candidato: '+file);
+        const bytes=await workspace.readOutput(file);
+        assert(bytes.length<=500000 && !bytes.includes(0),409,'RC_REVIEW_PATH','La revisione del sorgente richiede un file di testo entro 500 KB.');
+        const gitHash=createHash(obj.objectId.length===40?'sha1':'sha256').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+        assert(gitHash===obj.objectId,409,'RC_REVIEW_CHANGED','I byte del file critico differiscono dal commit candidato: '+file);
+        critical.set(file,sha256(bytes));
+    }
+    return {modules,critical};
 }

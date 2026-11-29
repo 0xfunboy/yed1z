@@ -226,6 +226,7 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
+    releaseProfile?: import('./release-candidates.ts').ReleaseProfile;
     workspaceId?: string;
     membershipRevision?: number;
     taskModelPool?: {coder?: string[]; researcher?: string[]};
@@ -321,6 +322,7 @@ export interface ProjectJourneyNote { id: string; authorId: string; authorName: 
 export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; }
 export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
 export interface Conversation {
+    messageWindow?: {total:number; before:number};
     journeySourceThreadId?: string;
     accountSelection?: 'same-model' | 'pinned';
     branch?: { conversationId: string; messageId: string; createdAt: string };
@@ -366,6 +368,7 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    releaseProfile?: Project['releaseProfile'];
     taskModelPool?: Project['taskModelPool'];
     capturedAt: string;
     resource?: { machineId: string; path: string };
@@ -378,6 +381,7 @@ export interface RunSpec {
     definitionDigest?: string;
 }
 export interface VerificationReceipt {
+    deliveryBill?: import('./release-candidates.ts').CandidateBill;
     digest: string;
     artifactDigest?: string;
     workspaceDigest: string;
@@ -700,11 +704,12 @@ export interface DeliveryNotice { runId: string; projectId: string; goal: string
 export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];
     conversations: Conversation[];
+    chatArchive?: { ids:string[]; totals:Record<string,number> };
     providers: Provider[];
     accounts: Account[];
     models: ModelRoute[];
@@ -722,6 +727,7 @@ export interface Bootstrap {
     resourceUsage: Record<string, number>;
     routeAvailability?: import('./routing-types.ts').RouteAvailability[];
     connectionHealth?: import('./connection-types.ts').RouteReadiness[];
+    residency?: Array<{ providerId:string; service:'chat'|'embedding'|'vision'; priority:number; control:'observe'|'guarded'|'manual'; ready:'ready'|'standby'|'unknown'; resourceGroupIds:string[]; measuredReloadMs?:number }>;
     providerLoads?: import('./load-types.ts').ProviderLoadObservation[];
     demo: boolean;
     teamControlUrl?: string;

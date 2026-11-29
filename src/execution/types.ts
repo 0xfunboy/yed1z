@@ -125,6 +125,7 @@ export interface ExecutionRequest {
   /** Durable coordinator journal ID; stable across receipt queries, never replayed blindly. */
   operationId?: string;
   /** Recheck the journal-backed resource quarantine at every write boundary. */
+  assertReadable?: () => void | Promise<void>;
   assertWritable?: () => Promise<void>;
   /** Persisted before each release step is dispatched, and again after completion. */
   recordStep?: (step: ExecutionStepReceipt) => Promise<void>;

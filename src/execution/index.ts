@@ -1,3 +1,5 @@
+import { queryTypeScript } from './code-intelligence.ts';
+import { applyTextEdits } from './patch.ts';
 import { executeLocal } from './local.ts';
 import { executeRemote } from './remote.ts';
 import type { ExecutionRequest, ExecutionResult, ExecutionTarget, Operation, ToolCall, ToolDefinition } from './types.ts';
@@ -26,8 +28,12 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false):ToolDefin
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
     {name:'search_files',description:'Literal text search in a bounded workspace scan, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory')},['query'])},
   ];
+  if(target.kind==='local') tools.push({name:'query_typescript',description:'Read-only TS/JS analysis of the explicitly supplied local workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.',
+    parameters:schema({path:string('TS/JS source path'),mode:{type:'string',enum:['symbols','diagnostics','definition','references']},line:{type:'integer',minimum:1},column:{type:'integer',minimum:1},files:{type:'array',maxItems:23,items:string('Related TS/JS source path')}},['path','mode'])});
   if(!readOnly){
     tools.push({name:'write_file',description:'Propose a text file change. Approval and stale-hash checks occur before the write.',parameters:schema({path:string('Relative file path'),content:string('Full new text'),expectedSha256:string('Hash from read_file when modifying existing text')},['path','content'])});
+    tools.push({name:'apply_patch',description:'Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.',
+      parameters:schema({path:string('Relative file path'),expectedSha256:string('Current hash from read_file'),edits:{type:'array',minItems:1,maxItems:32,items:schema({before:string('Unique exact source fragment'),after:string('Replacement text')},['before','after'])}},['path','expectedSha256','edits'])});
     const commands=agentCommandRecipes(target);
     if(commands.length)tools.push({name:'run_command',description:'Run an operator-defined agent command recipe. Infrastructure, deployment and rollback recipes are reserved for their controllers. No arbitrary shell or arguments are accepted.',parameters:schema({recipeId:{type:'string',enum:commands.map(item=>item.id)}},['recipeId'])});
   }
@@ -40,10 +46,19 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
   const args=raw as Record<string,unknown>,str=(key:string,optional=false):string|undefined=>{const value=args[key];if(optional&&value===undefined)return undefined;if(typeof value!=='string')throw new Error(`Invalid ${key}.`);return value;};
   let operation:Operation;
   switch(call.name){
+    case 'query_typescript':return await queryTypeScript(args,request);
     case 'list_files':operation={kind:'list',directory:str('directory',true)};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':operation={kind:'search',query:str('query')!,directory:str('directory',true)};break;
     case 'write_file':operation={kind:'write',path:str('path')!,content:str('content')!,expectedSha256:str('expectedSha256',true)};break;
+    case 'apply_patch': {
+      const path=str('path')!,expectedSha256=str('expectedSha256')!;
+      const original=await execute({...request,operationId:undefined,operation:{kind:'read-output',path,raw:true}});
+      const data=original.data as {encoding?:string;content?:string}|undefined;
+      if(!original.ok || data?.encoding!=='base64' || typeof data.content!=='string')throw new Error('Cannot read the original file for patching.');
+      operation={kind:'write',path,expectedSha256,content:applyTextEdits(Buffer.from(data.content,'base64'),expectedSha256,args.edits)};
+      break;
+    }
     case 'run_command':{const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId,...(request.captureOutputs ? {captureOutputs:true} : {})};break;}
     default:throw new Error('Unsupported tool.');
   }

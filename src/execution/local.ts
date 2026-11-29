@@ -100,8 +100,10 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const content = await workspace.read(op.path), lines = content.split('\n');
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2000) throw new Error('Invalid bounded line range.');
-    const output = `SHA256 ${sha256(content)} · lines ${start}-${Math.min(end, lines.length)} / ${lines.length}\n` + lines.slice(start-1, end).map((line,index) => `${start+index}: ${line}`).join('\n').slice(0,96_000);
-    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines.length });
+    const selected = lines.slice(start-1,end).map((line,index) => `${start+index}: ${line}`).join('\n');
+    const lastLine=Math.min(end,lines.length);
+    const output = `SHA256 ${sha256(content)} · lines ${start}-${lastLine} / ${lines.length}\n` + selected.slice(0,96_000);
+    return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines.length, firstLine:start, lastLine, completeLines:selected.length<=96_000 });
   }
   if (op.kind === 'search') {
     if (typeof op.query !== 'string' || !op.query || op.query.length > 2000) throw new Error('Search requires 1–2000 literal characters.');
