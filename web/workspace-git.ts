@@ -106,7 +106,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     }
     const reasons:Record<string,[string,string]>={
         'ambiguous-target':['Un alias del target può raggiungere la stessa macchina con una radice diversa. Verifica le identità fisiche e i percorsi con l’amministratore.','A target alias may reach the same machine with a different root. Ask the administrator to verify the physical identities and paths.'],
-        'ssh-target':['Configura un runner SSH compatibile per sincronizzare questo workspace.','Configure a compatible SSH runner to synchronize this workspace.'],
+        'ssh-target':['Il workspace è su un nodo SSH. Configura un runner compatibile per sincronizzarlo.','This workspace is on an SSH node. Configure a compatible runner to synchronize it.'],
         'GIT_MACHINE':['Verifica l’identità fisica del server prima di usare Git remoto.','Verify the server machine identity before using remote Git.'],
         'GIT_MAPPING':['Il runner e il coordinator non concordano su macchina o cartella. Verifica il collegamento del server.','Runner and coordinator disagree on the machine or directory. Verify the server connection.'],
         'RUNNER_PROTOCOL_REQUIRED':['Aggiorna il runner del server per abilitare Git remoto.','Update the server runner to enable remote Git.'],
