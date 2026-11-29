@@ -1112,11 +1112,12 @@ export class ControlRoom {
 
   private renderHost(): void {
     const context = this.q('#host-context');
-    context.hidden = !this.host;
+    context.hidden = !this.host; context.removeAttribute('title');
     if (this.host) {
       const folders = this.host.folders?.map(folder => (folder.scheme === 'file' || folder.scheme === 'vscode-remote' ? '' : folder.scheme + ': ') + folder.path).join(' · ') || this.host.workspace;
       context.textContent = `VS Code · Editor: ${this.host.machine || this.host.host}${folders ? ' · ' + folders : ''} · Gateway ${this.host.endpoint}. ` +
         (this.english ? 'Agent execution uses the project server below.' : 'Gli agenti eseguono sul server configurato nel progetto.');
+      context.title = context.textContent;
     }
   }
 
@@ -1130,6 +1131,7 @@ export class ControlRoom {
     if (strip.dataset.executionKey === key) return;
     strip.dataset.executionKey = key; strip.replaceChildren();
     const copy = this.el('div','execution-copy');
+    copy.title = label + (context?.directory ? ' · ' + context.directory : '');
     copy.append(this.el('strong','',label));
     if (context) copy.append(this.el('code','',context.directory ?? (this.english ? 'No execution directory configured' : 'Cartella di esecuzione non configurata')));
     strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.setView('workspace'),{icon:'settings'}));
