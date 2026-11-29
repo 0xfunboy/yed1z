@@ -21,3 +21,6 @@ release/changes-from-rc1.patch
 release/changes-from-rc2.patch
 .yed1z-build-dir
 release/candidate/
+
+release/history/
+release/changes-from-rc4.patch

@@ -1,6 +1,6 @@
 {
   "name": "yed1z-command",
-  "version": "1.0.0-rc.4",
+  "version": "1.0.0-rc.5",
   "private": true,
   "type": "module",
   "description": "Distributed agent control room: one coordinator, many inference and execution nodes",
@@ -14,9 +14,10 @@
     "build": "node scripts/build.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
-    "check": "npm run typecheck && npm test && npm run build",
+    "check": "npm run architecture && npm run typecheck && npm test && npm run build",
     "package:vsix": "node scripts/package-vsix.ts",
-    "smoke": "node scripts/smoke.ts"
+    "smoke": "node scripts/smoke.ts",
+    "architecture": "node scripts/check-architecture.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
