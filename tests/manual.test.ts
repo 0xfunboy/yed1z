@@ -36,3 +36,29 @@ test('manual search, empty results and reset preserve access to version-specific
   renderManual(root,{language:'it',initialTopic:'context',version:'1.0.0-rc.2',onNavigate:()=>{}});
   assert.equal(root.querySelector('.guide-compatibility'),null);
 });
+
+test('the candidate, review, credit, residency and assignment guides lead to their product screens in both languages', t => {
+  const dom = new JSDOM('<main></main>', {url:'https://yed1z.example/control'});
+  t.after(() => dom.window.close());
+  const root:HTMLElement = dom.window.document.querySelector('main');
+  const cases = [
+    ['rc-modules','workspace','Nuova versione da integrare','New version pending integration'],
+    ['candidate-review','journey','Apri differenze verificate','Open verified diff'],
+    ['reserved-credit','connections','Token del progetto','Project tokens'],
+    ['gpu-residency','infrastructure','Aggiorna telemetria','Refresh telemetry'],
+    ['task-models','agents','Usa le preferenze di lavoro del team','Use team workload preferences']
+  ] as const;
+  for (const language of ['it','en'] as const) {
+    for (const [topic,screen,it,en] of cases) {
+      const targets:string[]=[];
+      renderManual(root,{language,initialTopic:topic,onNavigate:value=>targets.push(value)});
+      const phrase=language==='en'?en:it;
+      assert.ok(root.querySelector('article')!.textContent!.includes(phrase), topic);
+      const search=root.querySelector<HTMLInputElement>('.guide-search input')!;
+      search.value=phrase;search.dispatchEvent(new dom.window.Event('input'));
+      assert.ok(root.querySelector('.guide-index button[data-topic="'+topic+'"]'));
+      root.querySelector<HTMLButtonElement>('.guide-article .guide-action')!.click();
+      assert.deepEqual(targets,[screen]);
+    }
+  }
+});
