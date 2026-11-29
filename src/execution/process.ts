@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { Writable } from 'node:stream';
 
@@ -32,7 +32,7 @@ export async function runProcess(argv: string[], options: { cwd?: string; signal
       environment[key] = value;
     }
     const child = spawn(options.onProcess ? process.execPath : argv[0], options.onProcess ? ['-e', GATED_PROCESS, JSON.stringify(argv)] : argv.slice(1), { cwd: options.cwd, shell: false, env: environment, windowsHide: true,
-      detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe', options.onProcess ? 'pipe' : 'ignore'] });
+      detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe', options.onProcess ? 'pipe' : 'ignore'] }) as ChildProcessWithoutNullStreams;
     let output = '', size = 0, timedOut = false, cancelled = false, stopping = false;
     const digest = createHash('sha256');
     const append = (chunk: Buffer) => {
