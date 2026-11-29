@@ -1,7 +1,7 @@
 // src/node-bridge.ts
-import { createServer } from "node:http";
-import { timingSafeEqual, createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync2, readFileSync, realpathSync as realpathSync2 } from "node:fs";
+import { createServer as createServer2 } from "node:http";
+import { timingSafeEqual as timingSafeEqual2, createHash as createHash3 } from "node:crypto";
+import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
 import path2 from "node:path";
 import { Readable as Readable2, Transform } from "node:stream";
@@ -203,6 +203,21 @@ async function readJSON(response, signal, max = 16 * 1024 * 1024) {
   } catch {
     throw new AdapterError("Provider returned malformed JSON.", response.status);
   }
+}
+
+// src/adapters/speculative-counts.ts
+function speculativeCounts(text) {
+  const samples = /* @__PURE__ */ new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^llamacpp:spec_decode_num_(accepted_tokens|draft_tokens)_total\s+(\S+)(?:\s+\d+)?\s*$/.exec(line);
+    if (!match) continue;
+    const n = Number(match[2]);
+    if (samples.has(match[1]) || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(match[2]) || !Number.isSafeInteger(n) || n < 0) return;
+    samples.set(match[1], n);
+  }
+  const accepted = samples.get("accepted_tokens"), drafted = samples.get("draft_tokens");
+  if (accepted === void 0 || drafted === void 0 || drafted === 0 || accepted > drafted) return;
+  return { accepted, drafted, percent: 100 * accepted / drafted };
 }
 
 // src/adapters/local-telemetry.ts
@@ -530,6 +545,33 @@ async function runProcess(argv, options) {
 // src/adapters/lifecycle.ts
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
+
+// src/adapters/engine-model-status.ts
+function engineModelStatus(row) {
+  const model = record(row);
+  if (typeof model.id !== "string" || !model.id.trim()) return "unknown";
+  if (!Object.hasOwn(model, "status")) return "ready";
+  const state = typeof model.status === "string" ? model.status : record(model.status).value;
+  if (typeof state !== "string") return "unknown";
+  switch (state.trim().toLowerCase()) {
+    case "loaded":
+    case "ready":
+    case "running":
+      return "ready";
+    case "available":
+    case "unloaded":
+    case "loading":
+    case "unloading":
+    case "testing":
+    case "stopped":
+    case "standby":
+      return "standby";
+    default:
+      return "unknown";
+  }
+}
+
+// src/adapters/lifecycle.ts
 function url(value2) {
   let parsed;
   try {
@@ -558,6 +600,9 @@ function configuredSecret(secret, environment) {
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
   return process.env[environment];
 }
+function engineObservationHeaders(spec) {
+  return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
+}
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
@@ -573,33 +618,37 @@ async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
   if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
   return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
 }
-async function observedEngineStatus(spec, signal) {
+async function readEngineStatus(spec, signal) {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
   try {
-    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    const response = await pinnedFetch(target, { headers: engineObservationHeaders(spec), signal: attempt });
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return "unknown";
+      return "unreachable";
     }
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
     if (!Array.isArray(payload.data)) return "unknown";
-    const models = payload.data;
-    return models.some((item) => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    }) ? "ready" : "standby";
+    const models = payload.data.map((item) => ({ id: record(item).id, state: engineModelStatus(item) }));
+    const matching = models.filter((model) => typeof model.id === "string" && ids.includes(model.id));
+    const ready = new Set(matching.filter((model) => model.state === "ready").map((model) => model.id));
+    if (matching.some((model) => model.state !== "ready" && ready.has(model.id))) return "unknown";
+    if (ready.size) return "ready";
+    if (models.some((model) => model.state === "unknown")) return "unknown";
+    return "standby";
   } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return "unknown";
+    if (attempt.aborted) return "unreachable";
     const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unknown";
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unreachable";
     throw error;
   }
 }
 async function isEngineReady(spec, signal) {
-  return await observedEngineStatus(spec, signal) === "ready";
+  const state = await readEngineStatus(spec, signal);
+  if (state === "unknown") throw new AdapterError("Engine catalog reports an indeterminate model status. Activation was not authorized.");
+  return state === "ready";
 }
 async function waitEngineReady(spec, signal, onStatus = () => {
 }) {
@@ -697,6 +746,73 @@ async function stopStrataEngine(spec, signal, legacySecret) {
       if (data.strata_state === "idle" && (data.active_model === null || data.active_model === "none")) return;
     } else await checked.body?.cancel();
     await delay(350, void 0, { signal: scope });
+  }
+}
+
+// src/native-admission.ts
+import { createServer } from "node:http";
+import { createHash as createHash2, createHmac, randomUUID as randomUUID3, timingSafeEqual } from "node:crypto";
+import { setTimeout as delay2 } from "node:timers/promises";
+
+// src/native-process.ts
+import { readFileSync, readdirSync, readlinkSync } from "node:fs";
+function identity(pid) {
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0)
+    return;
+  try {
+    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (fields[0] === "Z")
+      return;
+    return { pid, start: fields[19] };
+  } catch {
+    return;
+  }
+}
+function sameProcess(a, b) {
+  return Boolean(b && a.pid === b.pid && a.start === b.start);
+}
+function sockets(port) {
+  const matches = /* @__PURE__ */ new Set();
+  for (const table of ["tcp", "tcp6"]) {
+    const lines = readFileSync("/proc/net/" + table, "utf8").trim().split("\n").slice(1);
+    for (const line of lines) {
+      const fields = line.trim().split(/\s+/);
+      if (fields[3] === "0A" && parseInt(fields[1].split(":")[1], 16) === port)
+        matches.add("socket:[" + fields[9] + "]");
+    }
+  }
+  return matches;
+}
+function listenerOwned(port, process2) {
+  if (!sameProcess(process2, identity(process2.pid)))
+    return false;
+  try {
+    const sock = sockets(port), dir = "/proc/" + process2.pid + "/fd/";
+    return sock.size > 0 && readdirSync(dir).some((fd) => {
+      try {
+        return sock.has(readlinkSync(dir + fd));
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+function closedListener(port) {
+  try {
+    return sockets(port).size === 0;
+  } catch {
+    return false;
+  }
+}
+function taskIdentity(pid, tid) {
+  try {
+    const stat = readFileSync("/proc/" + pid + "/task/" + tid + "/stat", "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  } catch {
+    return;
   }
 }
 
@@ -813,7 +929,7 @@ var NodeAdmission = class {
         throw new NodeAdmissionError(409, "RESIDENCY_CHANGED", "Risorse o ammissioni cambiate dopo la verifica di residenza.");
       this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision + 1));
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const job = { id, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
+      const job = { id, ...input.source ? { source: input.source } : {}, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
       this.put(job);
       return { job, duplicate: false };
     });
@@ -871,11 +987,228 @@ var NodeAdmission = class {
   }
 };
 
+// src/native-admission.ts
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
+}
+function localUrl(raw) {
+  const url2 = new URL(raw);
+  if (url2.protocol !== "http:" || url2.hostname !== "127.0.0.1" || !url2.port || url2.username || url2.password || url2.hash || url2.search)
+    throw new Error("Native observations require fixed loopback URLs.");
+  return url2;
+}
+async function read(url2, signal) {
+  const scope = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
+  try {
+    const r = await pinnedFetch(url2, { signal: scope });
+    if (!r.ok) {
+      await r.body?.cancel();
+      return;
+    }
+    return record(await readJSON(r, scope, 1048576));
+  } catch {
+    return;
+  }
+}
+var contains = (data, expected2) => Array.isArray(data?.data) && data.data.some((raw) => record(raw).id === expected2 && engineModelStatus(raw) === "ready");
+function nativeAdmissionServer(admission, config) {
+  const key = process.env[config.tokenEnv], confirmMs = config.confirmMs ?? 3e5;
+  if (!key || key.length < 32 || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !config.resources.length || config.resources.some((id) => !admission.resources.some((r) => r.id === id)) || !config.control?.models?.length || !Number.isSafeInteger(confirmMs) || confirmMs < 250 || confirmMs > 3e5)
+    throw new Error("Native control requires a private credential and registered physical resources.");
+  const models = config.control.models.map((m) => ({ ...m, url: localUrl(m.modelsUrl) })), health = localUrl(config.control.healthUrl);
+  const digest2 = (v) => createHash2("sha256").update(v).digest();
+  const bearer = digest2("Bearer " + key), workers = /* @__PURE__ */ new Map(), delegates = /* @__PURE__ */ new Map(), shutdown = new AbortController();
+  const signature = (value2) => createHmac("sha256", key).update(value2).digest("hex");
+  function delegate(job, action, url2) {
+    if (!url2 || new URL(url2).origin !== health.origin)
+      return;
+    const payload = [job.generation, job.id, action].join(".");
+    delegates.set(payload, { used: false, done: deferred() });
+    return "yed1z-native-v1." + payload + "." + signature(payload);
+  }
+  async function confirmDelegate(job, signal, dispatched) {
+    const d = ["switch", "stop"].map((a) => delegates.get([job.generation, job.id, a].join("."))).find((x) => x?.used);
+    if (!d) {
+      if (dispatched) throw new Error("Native executor did not claim the dispatched lifecycle operation.");
+      return;
+    }
+    const gate = AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(confirmMs + 2e3)]);
+    gate.throwIfAborted();
+    const expired = deferred(), abort = () => expired.resolve(false);
+    gate.addEventListener("abort", abort, { once: true });
+    try {
+      if (!await Promise.race([d.done.promise, expired.promise]))
+        throw new Error("Native lifecycle did not attest the executor and its actual effect.");
+    } finally {
+      gate.removeEventListener("abort", abort);
+    }
+  }
+  function revoke(job) {
+    for (const a of ["switch", "stop"])
+      delegates.delete([job.generation, job.id, a].join("."));
+  }
+  async function confirm(worker, proof) {
+    const model = models.find((m) => m.aliases.includes(String(proof.target).toLowerCase()));
+    const warm = worker.action === "switch" && proof.warm === true && worker.previous?.model === model?.expected && worker.previous?.owner;
+    const candidate = warm || identity(proof.launchedPid);
+    if (worker.action === "switch" && (!model || !candidate || !warm && worker.before.some((p) => sameProcess(p, candidate))))
+      return false;
+    const sig = AbortSignal.any([shutdown.signal, AbortSignal.timeout(confirmMs)]);
+    while (!sig.aborted) {
+      if (worker.action === "stop") {
+        const data = await read(health, sig);
+        if (data?.strata_state === "idle" && (data.active_model === null || data.active_model === "none") && worker.before.every((p) => !sameProcess(p, identity(p.pid))) && models.every((m) => closedListener(Number(m.url.port))))
+          return true;
+      } else if (model && candidate && (warm || worker.before.every((p) => !sameProcess(p, identity(p.pid)))) && listenerOwned(Number(model.url.port), candidate) && contains(await read(model.url, sig), model.expected))
+        return true;
+      try {
+        await delay2(200, void 0, { signal: sig });
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+  const timer = setInterval(() => {
+    for (const [id, w] of workers)
+      if (taskIdentity(w.pid, w.tid) !== w.start) {
+        try {
+          admission.settle(id, "uncertain", { reason: "Native control executor disappeared before its terminal receipt." });
+        } catch {
+        }
+        workers.delete(id);
+      }
+  }, 500);
+  timer.unref();
+  const server = createServer(async (req, res) => {
+    const reply = (status, data) => {
+      res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify(data));
+    };
+    try {
+      if (req.socket.remoteAddress !== "127.0.0.1" || !timingSafeEqual(digest2(req.headers.authorization ?? ""), bearer)) {
+        reply(401, { code: "NATIVE_AUTH" });
+        return;
+      }
+      if (req.method !== "POST") {
+        reply(404, { code: "NATIVE_ENDPOINT" });
+        return;
+      }
+      const chunks = [];
+      let n = 0;
+      for await (const bytes of req) {
+        n += bytes.length;
+        if (n > 4096)
+          throw new NodeAdmissionError(413, "NATIVE_BODY", "Body too large");
+        chunks.push(bytes);
+      }
+      admission.snapshot();
+      const body2 = record(JSON.parse(Buffer.concat(chunks).toString()));
+      if (req.url === "/begin" || req.url === "/parent") {
+        const action = body2.action;
+        if (action !== "switch" && action !== "stop") {
+          reply(400, { code: "NATIVE_ACTION" });
+          return;
+        }
+        const pid = Number(body2.pid), tid = Number(body2.tid);
+        if (!Number.isSafeInteger(pid) || !Number.isSafeInteger(tid) || pid <= 0 || tid <= 0 || typeof body2.start !== "string" || taskIdentity(pid, tid) !== body2.start || !Array.isArray(body2.enginePids) || body2.enginePids.length > 100) {
+          reply(409, { code: "NATIVE_EXECUTOR" });
+          return;
+        }
+        const before = body2.enginePids.flatMap((p) => identity(p) ?? []);
+        for (const m of models) {
+          const port = Number(m.url.port);
+          if (!closedListener(port) && !before.some((p) => listenerOwned(port, p))) {
+            reply(409, { code: "NATIVE_LISTENER_UNVERIFIED" });
+            return;
+          }
+        }
+        let job2;
+        if (req.url === "/parent") {
+          const match = /^yed1z-native-v1\.(\d+)\.([a-zA-Z0-9_-]+)\.(stop|switch)\.([0-9a-f]{64})$/.exec(String(body2.delegation));
+          if (!match) {
+            reply(401, { code: "NATIVE_DELEGATION" });
+            return;
+          }
+          const payload = [match[1], match[2], match[3]].join("."), existing = admission.get(match[2]), d = delegates.get(payload);
+          if (!existing) {
+            reply(409, { code: "NATIVE_FENCED" });
+            return;
+          }
+          job2 = existing;
+          if (!job2 || job2.source === "native" || job2.generation !== Number(match[1]) || job2.generation !== admission.generation || job2.holder !== admission.holder || job2.status !== "running" || job2.kind !== "lifecycle" || match[3] !== body2.action || !config.resources.every((id3) => job2.resources.includes(id3)) || !timingSafeEqual(digest2(match[4]), digest2(signature(payload))) || !d || d.used) {
+            reply(409, { code: "NATIVE_FENCED" });
+            return;
+          }
+          d.used = true;
+        } else {
+          const id3 = "native-" + randomUUID3();
+          job2 = admission.begin({ id: id3, kind: "lifecycle", source: "native", requestDigest: digest2(id3 + " " + action).toString("hex"), resources: config.resources }).job;
+        }
+        const id2 = job2.id;
+        const w2 = { pid, tid, start: body2.start, action, before };
+        workers.set(id2, w2);
+        if (action === "switch")
+          for (const m of models) {
+            const owner = before.find((p) => listenerOwned(Number(m.url.port), p));
+            if (owner && contains(await read(m.url, shutdown.signal), m.expected))
+              w2.previous = { model: m.expected, owner };
+          }
+        admission.snapshot();
+        const authorized = admission.get(id2);
+        if (authorized?.status !== "running" || authorized.holder !== admission.holder || taskIdentity(pid, tid) !== w2.start) {
+          reply(409, { code: "NATIVE_FENCED" });
+          return;
+        }
+        reply(req.url === "/parent" ? 200 : 201, { id: id2, generation: job2.generation });
+        return;
+      }
+      const id = String(body2.id), job = admission.get(id), w = workers.get(id);
+      if (req.url !== "/settle" || !w || !job || job.status !== "running" || job.generation !== body2.generation || job.generation !== admission.generation || job.holder !== admission.holder) {
+        reply(409, { code: "NATIVE_FENCED" });
+        return;
+      }
+      workers.delete(id);
+      const proof = record(body2.proof), delegated = delegates.get([job.generation, id, w.action].join("."));
+      const terminal = (done) => {
+        if (delegated?.used) {
+          delegated.done.resolve(done);
+          return;
+        }
+        admission.settle(id, done ? "completed" : "uncertain", { httpStatus: Number(proof.http) || void 0, reason: done ? "Original native worker returned and the previous executor stopped or the exact launching process owns the expected live listener." : "Native executor or effect could not be confirmed." });
+      };
+      if (proof.http === 200 && proof.ok === true && proof.transportLost === false) {
+        void confirm(w, proof).then(terminal).catch(() => {
+          try {
+            terminal(false);
+          } catch {
+          }
+        });
+        reply(202, { observing: true });
+        return;
+      }
+      terminal(false);
+      reply(200, { status: "uncertain" });
+    } catch (error) {
+      reply(error instanceof NodeAdmissionError ? error.status : 400, { code: error instanceof NodeAdmissionError ? error.code : "NATIVE_INPUT" });
+    }
+  });
+  server.once("close", () => {
+    clearInterval(timer);
+    shutdown.abort();
+  });
+  return { server, delegate, confirmDelegate, revoke };
+}
+
 // src/node-bridge.ts
 var openAI = /* @__PURE__ */ new Map([["/v1/models", "GET"], ["/v1/chat/completions", "POST"], ["/v1/embeddings", "POST"], ["/v1/responses", "POST"]]);
 var ollama = /* @__PURE__ */ new Map([["/api/tags", "GET"], ["/api/show", "POST"], ["/api/chat", "POST"], ["/api/embed", "POST"]]);
-var digest = (input) => createHash2("sha256").update(input).digest();
-var hash = (input) => createHash2("sha256").update(input).digest("hex");
+var digest = (input) => createHash3("sha256").update(input).digest();
+var hash = (input) => createHash3("sha256").update(input).digest("hex");
 function endpoint(value2) {
   const result = new URL(value2);
   if (!["http:", "https:"].includes(result.protocol) || result.username || result.password || result.search || result.hash) throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
@@ -898,7 +1231,7 @@ async function body(req, maximum = 7 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 function completionObserver(route, contentType, httpStatus, completed) {
-  const checksum = createHash2("sha256");
+  const checksum = createHash3("sha256");
   const lines = /event-stream|ndjson/.test(contentType);
   let pending = "", json = "", tooLarge = false, terminal = false;
   const inspect = (value2) => {
@@ -978,15 +1311,16 @@ function createNodeBridge(options) {
   const expected2 = digest("Bearer " + options.token), admin = options.adminToken ? digest("Bearer " + options.adminToken) : void 0;
   const routes = options.kind === "openai" ? openAI : ollama;
   const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
+  const native = options.nativeAdmission && nativeAdmissionServer(admission, options.nativeAdmission);
   const active2 = /* @__PURE__ */ new Map();
-  const server = createServer(async (req, res) => {
+  const server = createServer2(async (req, res) => {
     const fail = (status, code, message, extra) => {
       if (!res.headersSent) res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...code === "NODE_BUSY" ? { "Retry-After": "1" } : {} });
       res.end(JSON.stringify({ error: { code, message }, ...extra }));
     };
     const supplied = digest(req.headers.authorization ?? "");
-    const isAdmin = !!admin && timingSafeEqual(admin, supplied);
-    if (!timingSafeEqual(expected2, supplied) && !isAdmin) {
+    const isAdmin = !!admin && timingSafeEqual2(admin, supplied);
+    if (!timingSafeEqual2(expected2, supplied) && !isAdmin) {
       fail(401, "NODE_AUTH", "Chiave del nodo richiesta.");
       return;
     }
@@ -1059,21 +1393,31 @@ function createNodeBridge(options) {
         active2.set(job.id, controller);
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
-        if (action.kind === "switch") await ensureHttpEngine(action.spec, signal);
-        else if (action.kind === "stop") await stopStrataEngine(action.spec, signal);
-        else if (!await isEngineReady(action.readiness, signal)) {
+        let nativeDispatched = false;
+        if (action.kind === "switch") {
+          const token = native?.delegate(job, "switch", action.spec.switchUrl);
+          await ensureHttpEngine(token ? { ...action.spec, switchSecret: token, switchSecretEnv: void 0, lifecycleSecretEnv: void 0 } : action.spec, signal, (phase) => {
+            if (token && phase === "switching") nativeDispatched = true;
+          });
+        } else if (action.kind === "stop") {
+          const token = native?.delegate(job, "stop", action.spec.url);
+          nativeDispatched = Boolean(token);
+          await stopStrataEngine(token ? { ...action.spec, secret: token, secretEnv: void 0 } : action.spec, signal);
+        } else if (!await isEngineReady(action.readiness, signal)) {
           const result2 = await runProcess(action.argv, { cwd: action.cwd, signal, timeoutMs: action.readiness.timeoutMs ?? 3e5 });
           if (!result2.ok) throw new Error("La ricetta registrata del motore non si \xE8 conclusa.");
           await waitEngineReady(action.readiness, signal);
         }
+        if (native) await native.confirmDelegate(job, signal, nativeDispatched);
         admission.settle(job.id, "completed");
         json({ ok: true, job: admission.get(job.id), terminationConfirmed: true });
         return;
       }
-      const mounted = /^\/engines\/([a-zA-Z0-9_-]{1,80})(\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? "");
+      const mounted = /^\/engines\/([a-zA-Z0-9_-]{1,80})(\/metrics|\/(?:v1|api)\/[^/?]+(?:\/[^/?]+)?)$/.exec(req.url ?? "");
       const mount = mounted && options.engineMounts && Object.hasOwn(options.engineMounts, mounted[1]) ? options.engineMounts[mounted[1]] : void 0;
       const route = mount && mounted ? mounted[2] : req.url ?? "";
-      if (routes.get(route) !== req.method || !routes.has(route)) {
+      const readCounters = !!mount && options.kind === "openai" && route === "/metrics" && req.method === "GET";
+      if (!readCounters && routes.get(route) !== req.method) {
         fail(404, "NODE_ENDPOINT", "Endpoint non disponibile.");
         return;
       }
@@ -1117,6 +1461,22 @@ function createNodeBridge(options) {
         headers: { "content-type": "application/json", ...secret ? { authorization: "Bearer " + secret } : {} },
         ...req.method === "POST" ? { body: payload.toString("utf8") } : {}
       });
+      if (readCounters) {
+        if (!response.ok) {
+          await response.body?.cancel();
+          fail(response.status, "NODE_METRICS", "Metriche motore non disponibili.");
+          return;
+        }
+        const counts = speculativeCounts(await readBoundedText(response, signal, 128 * 1024));
+        if (!counts) {
+          res.writeHead(204, { "Cache-Control": "no-store" });
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" });
+        res.end("llamacpp:spec_decode_num_accepted_tokens_total " + counts.accepted + "\nllamacpp:spec_decode_num_draft_tokens_total " + counts.drafted + "\n");
+        return;
+      }
       const headers = { "Cache-Control": "no-store" };
       for (const name of [
         "content-type",
@@ -1158,18 +1518,32 @@ function createNodeBridge(options) {
         else fail(502, "NODE_UPSTREAM", "Motore del nodo irraggiungibile o risposta interrotta.");
       } else if (!res.destroyed) res.destroy();
     } finally {
-      if (job) active2.delete(job.id);
+      if (job) {
+        active2.delete(job.id);
+        native?.revoke(job);
+      }
     }
   });
   server.on("close", () => {
     for (const controller of active2.values()) controller.abort();
     admission.close();
   });
+  if (native) {
+    server.once("listening", () => native.server.listen(options.nativeAdmission.port, "127.0.0.1"));
+    native.server.once("error", () => {
+      server.close();
+      server.closeAllConnections();
+    });
+    server.once("close", () => {
+      native.server.close();
+      native.server.closeAllConnections();
+    });
+  }
   return Object.assign(server, { admission });
 }
 if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync2(process.argv[1])).href) {
   const bind = process.env.YED1Z_NODE_BIND || "127.0.0.1", port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
-  const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
+  const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync2(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
   const server = createNodeBridge({
     ...config,
     upstream: process.env.YED1Z_NODE_UPSTREAM ?? config.upstream ?? "http://127.0.0.1:8080/v1",

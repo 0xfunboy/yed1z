@@ -37,13 +37,23 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 390356,
-      "sha256": "6733dd2eeb8fd69cd54e0ab5410e2bce9e3907fde85ec035b1d4d9da2d4bec04"
+      "bytes": 391578,
+      "sha256": "a2bcb4bb507878dc9bcc12998db5aa22c54b4e54b9449afeaecba65dbe975283"
+    },
+    {
+      "name": "native-http/legacy_entry.py",
+      "bytes": 648,
+      "sha256": "176e25aa71823faa144d4b9970204c8212f64f31614805ea5523dec003795fc4"
+    },
+    {
+      "name": "native-http/yed1z_native_ingress.py",
+      "bytes": 4972,
+      "sha256": "abcbb1e2f97f03f6f8ba3064f7183142036fdd3a3175a5941a5a23b1a41d123b"
     },
     {
       "name": "node-bridge.mjs",
-      "bytes": 62785,
-      "sha256": "51e63ba76505d54157324f4b0707535d7023c12eb37e7cb12d84c2836bce9527"
+      "bytes": 79342,
+      "sha256": "48b8f84ddda5408fb8f2fb730ac2f3775071dd8cdea5c0ec60d662c805597b6c"
     },
     {
       "name": "runner.mjs",
@@ -52,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 889178,
-      "sha256": "a2b95d6f21c78098959d8c1432c92a239f80742f1c8a8f82c6a51fcda7b18cc7"
+      "bytes": 892186,
+      "sha256": "6bbeda2f9be32a99f445f05421e9887f92324b5de4c15a9395cf159279110ef8"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -82,8 +92,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 676882,
-      "sha256": "c1947d989c64565c1df4ba307b476de19434e57e413810cb216e26fdbf1eb029"
+      "bytes": 688223,
+      "sha256": "1c9361290c73701a4762566ddc89afd38a89dbeff6dea2d6c40e8fc410fbd7a0"
     },
     {
       "name": "web/cockpit.css",
@@ -158,7 +168,7 @@
     {
       "name": "web/index.html",
       "bytes": 705,
-      "sha256": "4679d831157f071759bcec3d5c0711e2a3d224fb69869e9b0e5b6f4818539720"
+      "sha256": "0e49fe3cf4e53bc28d4f66da24e404672dab52c02c1355665fa349ab5bf0cc9c"
     },
     {
       "name": "web/style.css",
@@ -166,7 +176,7 @@
       "sha256": "201561d52aafe405333f3973429da4a3a54a7b7855db9ff7cb556aa2adc4452b"
     }
   ],
-  "artifactDigest": "57c964bfa4abe9c1bb519a165395f3388b0ae3c3b1d1c5bdf12c46c206fb2be3",
+  "artifactDigest": "f7cd985ba294cf3945e1ac381870c12e3b43cd44c2379fc7fbc80082fbf77b05",
   "version": "1.0.0-rc.4",
   "node": "v24.18.0",
   "language": "TypeScript",

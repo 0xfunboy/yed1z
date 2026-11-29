@@ -2333,6 +2333,23 @@
       check: c("Una quota ignota indica assenza di una misura. L\u2019accesso a un progetto e la delega a un account di inferenza si gestiscono separatamente.", "An unknown quota means a measurement is missing. Project membership and access to an inference account have separate settings.")
     },
     {
+      id: "reserved-credit",
+      group: "models",
+      title: c("Leggere il credito prenotato", "Read reserved quota"),
+      destination: "connections",
+      action: c("Apri Account e connessioni", "Open Accounts and connections"),
+      keywords: "ledger quota prenotazioni riserve credito reserved dispatched available balance cooldown",
+      image: "quota",
+      caption: c("Scegli il modello nel selettore indicato. Quando il provider espone contatori confrontabili, la scheda account mostra anche i crediti impegnati.", "Use the highlighted model selector. When the provider supplies comparable counters, the account card also shows committed credit."),
+      summary: c("Due task possono scegliere lo stesso modello. Il coordinator prenota il credito disponibile prima di inviare ciascuna richiesta.", "Two tasks can choose the same model. The coordinator reserves available credit before dispatching each request."),
+      steps: [
+        c("In Account e connessioni apri \xABQuote e priorit\xE0\xBB e seleziona il modello. Individua la scheda del provider e dell\u2019account che vuoi controllare.", "Open \u201CQuotas and priorities\u201D in Accounts and connections and select the model. Find the card for the provider and account you want to inspect."),
+        c("Leggi una riga per volta. Richieste, Token e Token del progetto hanno contatori distinti. \xABOsservati\xBB riporta il saldo del provider con data ed eventuale reset. \xABPrenotati\xBB copre i tentativi ammessi in attesa di invio. \xABInviati\xBB mostra il credito gi\xE0 impegnato dagli invii che il coordinator deve ancora considerare.", "Read one row at a time. Requests, Tokens and Project tokens have separate counters. \u201CObserved\u201D is the provider balance with its timestamp and reset time when available. \u201CReserved\u201D covers admitted attempts awaiting dispatch. \u201CDispatched\u201D shows credit the coordinator still needs to account for from requests already sent."),
+        c("Confronta \xABDisponibili\xBB prima di avviare un altro task. Esempio con un saldo osservato di 1 richiesta e 1 prenotazione: restano 0 richieste disponibili. Una cancellazione prima dell\u2019invio libera la prenotazione. Dopo l\u2019invio contano le osservazioni del provider e la riconciliazione del consumo.", "Check \u201Cavailable\u201D before starting another task. With an observed balance of 1 request and 1 reservation, 0 requests are available. Cancelling before dispatch releases the reservation. After dispatch, the ledger uses provider observations and usage reconciliation.")
+      ],
+      check: c("Se vedi solo una percentuale, una stima o un dato scaduto, controllane fonte e orario. La priorit\xE0 e la riserva configurabili in \xABModifica regola\xBB sono preferenze della rotta. Le prenotazioni dei task sono registrate dal coordinator.", "If only a percentage, an estimate or an expired reading is available, check its source and timestamp. Priority and reserve under \u201CEdit rule\u201D are route preferences. Task reservations are recorded by the coordinator.")
+    },
+    {
       id: "access",
       group: "start",
       title: c("Accedere al gateway giusto", "Sign into the right gateway"),
@@ -2422,11 +2439,11 @@
       keywords: "rc modulo comune module manifest release candidate review critical worktree integration",
       summary: c("Traccia quali byte del modulo hanno superato le ricette di ciascun progetto. I membri del progetto possono consultare le distinte condivise.", "Track which module bytes passed the integration recipes of each project. Members can inspect shared manifests."),
       steps: [
-        c("Apri Configura workspace. Scegli il checkout Git separato per missione e una ricetta di integrazione. In RC, moduli e revisione scegli il nome della RC, i moduli e il progetto che pubblica ciascuno.", "Open Configure workspace. Select a separate Git checkout per mission and an integration recipe. Under Release candidates, modules and review choose a candidate name and the module names, paths and publisher projects."),
-        c("Indica i file critici da leggere. Dopo l\u2019esecuzione apri Candidati e moduli condivisi per leggere commit base e candidato, hash artefatto e prove della ricetta.", "Enter any critical files the reviewer must read. After a mission, open Candidates and shared modules to inspect its base and candidate commits, artifact digest and recipe evidence."),
+        c("In Workspace e Git apri \xABConfigura workspace\xBB. In \xABWorkspace, verifiche e destinazione\xBB scegli \xABCheckout Git separato per missione\xBB su un target locale e almeno una ricetta di verifica. Apri \xABRC, moduli e revisione\xBB e attiva \xABCondividi la distinta verificata con i membri del progetto\xBB. Assegna un nome alla RC.", "In Workspace and Git open \u201CConfigure workspace\u201D. Under \u201CWorkspace, checks and target\u201D, select a separate Git checkout per mission on a local target and at least one verification recipe. Open \u201CRelease candidates, modules and review\u201D, enable \u201CShare the verified manifest with project members\u201D and name the candidate."),
+        c("Inserisci un percorso relativo per riga in \xABFile critici da leggere\xBB. Con \xABAggiungi modulo\xBB registra nome comune, percorso nel repository e progetto che pubblica il modulo. Nella RC che lo usa indica lo stesso nome e il progetto di origine.", "List one repository-relative path per line under \u201CCritical files to read\u201D. With \u201CAdd module\u201D, record its shared name, path in the repository and publisher project. In the consuming candidate choose the same name and publisher project."),
         c("Promuovi il worktree verificato dal dettaglio missione. Il proprietario operatore o un amministratore pu\xF2 pubblicare il modulo dal Workspace del progetto origine. Per integrare un aggiornamento esegui le prove nella RC dipendente.", "Promote the verified worktree from the mission details. Its operator owner or an administrator can publish the module from the publisher project Workspace. Run the dependent candidate\u2019s own tests to integrate the update.")
       ],
-      check: c("Controlla gli identificatori delle prove nella distinta della tua RC e lo stato dei moduli prima di procedere al rilascio.", "Before releasing, check the evidence IDs for your own candidate and inspect its module versions.")
+      check: c("Nel Workspace della RC dipendente, \xABNuova versione da integrare\xBB indica un aggiornamento pubblicato. Porta i nuovi byte nel suo checkout con il normale flusso Git, avvia una missione di verifica e controlla che la nuova distinta riporti \xABTestato\xBB e l\u2019ID oggetto atteso.", "In the consuming candidate\u2019s Workspace, \u201CNew version pending integration\u201D flags a published update. Bring the new bytes into its checkout through your normal Git workflow, run verification and check that the new manifest shows \u201CTested\u201D and the expected object ID.")
     },
     {
       id: "git-account",
@@ -2504,6 +2521,7 @@
       summary: c("Il progetto definisce quali modelli il planner pu\xF2 assegnare agli incarichi di sviluppo e ricerca.", "The project controls which models its planner may assign to development and research tasks."),
       steps: [
         c("In Agenti apri Modelli per task. Spunta i modelli consentiti per ogni ruolo e salva il progetto.", "Open Task models in Agents. Select the models allowed for each role and save the project."),
+        c("Per applicare il profilo del progetto attiva \xABUsa le preferenze di lavoro del team\xBB. Il planner riceve una preferenza per Astra nelle decisioni complesse, Sol nelle implementazioni circoscritte, Hydrogen per frontend e testi, Gemma nei batch a bassa criticit\xE0. La preferenza vale soltanto per i modelli che hai gi\xE0 autorizzato per quel ruolo.", "Enable \u201CUse team workload preferences\u201D to apply the project profile. The planner receives preferences for Astra for complex decisions, Sol for focused implementation, Hydrogen for frontend and copy, and Gemma for low-risk batch work. The preference applies only to models already authorized for that role."),
         c("Allega il piano alla missione. Se due incarichi richiedono modelli diversi, descrivi nel piano i requisiti di ciascuno.", "Attach the plan to the mission. If two tasks call for different models, describe their requirements in the plan."),
         c("Apri il dettaglio del task per vedere il modello assegnato e il tentativo eseguito. Le scritture sullo stesso workspace avvengono in sequenza.", "Open a task to see its assigned model and actual attempt. Writes to the same workspace run in sequence.")
       ],
@@ -2551,6 +2569,23 @@
       steps: [c("Seleziona la conversazione e apri il percorso della missione. Usa lo storico per raggiungere esecuzioni precedenti.", "Select the conversation and open the mission journey. Use history to reach earlier runs."), c("Apri i nodi del percorso per controllare fonti incluse, rotta realmente selezionata, task e verifiche. Nel dettaglio cronologico scegli l\u2019evento da esaminare.", "Open journey nodes to inspect included sources, the actual route, tasks and checks. Select an event in the timeline to inspect it."), c("Apri il dossier per confrontare tentativi e prove. I manifest del contesto identificano il prompt assemblato per ciascuna rotta, insieme alle fonti e alle omissioni.", "Open the dossier to compare attempts and evidence. Context manifests identify the prompt assembled for each route, together with its sources and omissions.")],
       caption: c("Seleziona una fase del percorso per raggiungere la relativa osservazione nel dossier.", "Select a stage in the journey to inspect its corresponding observation in the dossier."),
       check: c("L\u2019assenza di verifiche indica che quella run non ha registrato test. Per un risultato consegnabile controlla anche la sezione file del thread.", "An empty verification section means the run recorded no tests. For a deliverable, also check the thread\u2019s files section.")
+    },
+    {
+      id: "candidate-review",
+      group: "mission",
+      title: c("Seguire la review e i test del candidato", "Trace a candidate review and its tests"),
+      destination: "journey",
+      action: c("Apri il percorso del progetto", "Open the project journey"),
+      keywords: "review read_file diff codice ricetta verificata reviewed files critical read evidenceId reviewEvidenceIds",
+      image: "journey",
+      caption: c("Apri il task di revisione dal percorso. Per vedere il diff dell\u2019intera missione torna alla vista senza un task selezionato.", "Open the review task from the journey. Return to the whole mission to see the candidate diff."),
+      summary: c("Parti dalla missione che ha prodotto il candidato. Puoi collegare i file letti dal revisore alle prove eseguite sul suo worktree.", "Start with the mission that produced the candidate. You can trace the reviewer\u2019s file reads to the checks run on that worktree."),
+      steps: [
+        c("Apri Journey nel progetto e scegli la missione. Nel task di revisione cerca le letture dei file critici mediante yed1z_read_file. Confronta percorsi e digest registrati con i file richiesti nel profilo RC.", "Open Journey in the project and select the mission. In the review task, inspect the critical-file reads made with yed1z_read_file. Compare the recorded paths and digests with the files requested in the candidate profile."),
+        c("Nella vista dell\u2019intera missione apri \xABCandidato Git isolato\xBB. Controlla il commit base e il candidato, espandi \xABFile modificati\xBB e scegli \xABApri differenze verificate\xBB per leggere la patch registrata.", "In the full mission view, find \u201CIsolated Git candidate\u201D. Check the base and candidate commits, expand the changed files and choose \u201COpen verified diff\u201D to read the recorded patch."),
+        c("In \xABVerifiche ed evidenze\xBB apri il risultato di ogni ricetta. In Workspace e Git, espandi \xABDistinta, commit e prove\xBB della stessa RC. Abbina runId e candidateCommit alla missione, poi cerca gli ID in reviewEvidenceIds e nelle voci integrationTests.", "Under \u201CChecks and evidence\u201D, open each recipe result. In Workspace and Git expand \u201CManifest, commits and evidence\u201D for the same candidate. Match runId and candidateCommit to the mission, then locate the IDs under reviewEvidenceIds and integrationTests.")
+      ],
+      check: c("Prima di promuovere il candidato accerta che le ricette richieste abbiano esito positivo su quel commit. Il digest dell\u2019artefatto identifica i byte da approvare per il rilascio.", "Before promotion, confirm that all required recipes passed on that commit. The artifact digest identifies the bytes to approve for release.")
     },
     {
       id: "delivery",
@@ -2606,6 +2641,21 @@
       summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta.", "The monitor shows node observations. The router reserves the physical groups needed by each request."),
       steps: [c("Apri il monitor o Cluster. Controlla nodo, ora del campione e stato di temperatura, ventole, memoria e rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "Open the monitor or Cluster. Check the node, sample time and readings for temperature, fans, memory and network. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
       check: c("Un modello configurato pu\xF2 trovarsi in standby. I campioni datati hanno un orario e le metriche sconosciute rimangono distinte dalle misure a zero.", "A configured model can be on standby. Older samples have timestamps, and unknown metrics are distinct from measured zeroes.")
+    },
+    {
+      id: "gpu-residency",
+      group: "admin",
+      title: c("Controllare quale modello occupa la GPU", "Check which model occupies the GPU"),
+      destination: "infrastructure",
+      action: c("Apri Dashboard cluster", "Open Cluster dashboard"),
+      keywords: "gpu residency residenza vram eviction osservazione cuda 3090 Dual Strix quarantine",
+      summary: c("La Dashboard cluster riunisce l\u2019ultima telemetria dei nodi, lo stato dei servizi configurati e i gruppi di risorse richiesti dalle rotte.", "The Cluster dashboard brings together the latest node telemetry, the state of configured services and the resource groups routes require."),
+      steps: [
+        c("In \xABResidenza di modelli e servizi\xBB, se configurata, individua il provider e leggi lo stato. \xABResidente\xBB indica che il controllo ha trovato il modello pronto. \xABStandby\xBB indica un modello da caricare. \xABSconosciuto\xBB indica che manca una conferma.", "Under \u201CModel and service residency\u201D, when configured, find the provider and read its state. \u201CResident\u201D means the readiness check found the model. \u201CStandby\u201D means it needs loading. \u201CUnknown\u201D means readiness could not be confirmed."),
+        c("Leggi la modalit\xE0 accanto al servizio. \xABOsservazione\xBB lascia la rimozione automatica disabilitata. \xABCambio automatico con verifica di ammissione\xBB richiede un controllo aggiornato sul nodo. \xABLifecycle configurato\xBB indica che l\u2019esclusivit\xE0 fisica \xE8 ancora da verificare.", "Read the mode beside the service. \u201CObserve only\u201D disables automatic eviction. \u201CAutomatic switch requires a fresh admission check\u201D calls for a fresh check on the node. \u201CConfigured lifecycle\u201D indicates that physical exclusivity still needs verification."),
+        c("Nella scheda del nodo confronta \xABOsservato\xBB, memoria GPU e utilizzo GPU. Per vedere il gruppo riservato dalla rotta apri \xABRisorse condivise e parallelismo\xBB. Un lavoro Dual Strix pu\xF2 prenotare entrambi gli Strix mentre la RTX 3090 serve una rotta indipendente.", "On the node card compare the observation time, GPU memory and GPU utilization. Find the group reserved by the route under \u201CShared resources and parallelism\u201D. A Dual Strix job can reserve both Strix nodes while the RTX 3090 serves an independent route.")
+      ],
+      check: c("Una GPU con utilizzo 0% pu\xF2 tenere in memoria un modello. Per decidere se commutarlo considera insieme residenza, et\xE0 del campione e ammissione. Con il ruolo operatore puoi richiedere una nuova lettura con \xABAggiorna telemetria\xBB.", "A GPU at 0% utilization can still hold a model in memory. Use residency, sample age and admission together when deciding whether to switch. Operators can request a new reading with \u201CRefresh telemetry\u201D.")
     },
     {
       id: "clients",
@@ -8100,14 +8150,27 @@
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      form.append(pool.root, error, save);
+      form.append(pool.root);
+      const guidance = this.el("input");
+      guidance.type = "checkbox";
+      guidance.checked = project.teamModelGuidance === true;
+      if (this.data.workbenchFeatures.teamModelGuidance) {
+        const label = this.el("label", "fallback-choice");
+        label.append(guidance, this.document.createTextNode(this.english ? "Use team workload preferences" : "Usa le preferenze di lavoro del team"));
+        form.append(label, this.el("p", "fine-print", this.english ? "Reserve Astra for complex decisions, use Sol for scoped implementation, Hydrogen for frontend and copy, and Gemma for low-impact batch work. Applies to authorized models." : "Riserva Astra alle decisioni complesse, Sol all\u2019implementazione circoscritta, Hydrogen a frontend e testi, Gemma alle elaborazioni massive a basso impatto. Vale per i modelli autorizzati."));
+      }
+      form.append(error, save);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(save, error, async () => {
           const taskModelPool = pool.changes();
-          if (taskModelPool) {
-            await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}`, { taskModelPool });
+          const guidanceChanged = guidance.checked !== (project.teamModelGuidance === true);
+          if (taskModelPool || guidanceChanged) {
+            await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}`, {
+              ...taskModelPool ? { taskModelPool } : {},
+              ...guidanceChanged ? { teamModelGuidance: guidance.checked } : {}
+            });
             await this.refresh();
           }
           dialog.close();

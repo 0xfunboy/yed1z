@@ -1,0 +1,153 @@
+{
+  "started": "2026-11-29T09:12:10.440Z",
+  "kind": "Real Chromium, compiled RC4 coordinator on loopback, temporary synthetic project, no external inference",
+  "viewport": {
+    "width": 360,
+    "height": 844
+  },
+  "checks": [
+    {
+      "language": "it",
+      "topic": "rc-modules",
+      "screen": "workspace",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": false,
+      "pageWidth": 360
+    },
+    {
+      "language": "it",
+      "topic": "candidate-review",
+      "screen": "journey",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "it",
+      "topic": "reserved-credit",
+      "screen": "connections",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "it",
+      "topic": "gpu-residency",
+      "screen": "infrastructure",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": false,
+      "pageWidth": 360
+    },
+    {
+      "language": "it",
+      "topic": "task-models",
+      "screen": "agents",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "it",
+      "settings": "teamModelGuidance",
+      "tabCount": 8,
+      "saveHttp": 200,
+      "persisted": true,
+      "focusRestored": true,
+      "layout": {
+        "viewport": 360,
+        "page": 360,
+        "dialog": {
+          "left": 17,
+          "right": 343,
+          "top": 86.515625,
+          "bottom": 757.484375,
+          "scrollWidth": 324,
+          "width": 324,
+          "formScrollWidth": 290,
+          "formWidth": 290
+        }
+      }
+    },
+    {
+      "language": "en",
+      "topic": "rc-modules",
+      "screen": "workspace",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": false,
+      "pageWidth": 360
+    },
+    {
+      "language": "en",
+      "topic": "candidate-review",
+      "screen": "journey",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "en",
+      "topic": "reserved-credit",
+      "screen": "connections",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "en",
+      "topic": "gpu-residency",
+      "screen": "infrastructure",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": false,
+      "pageWidth": 360
+    },
+    {
+      "language": "en",
+      "topic": "task-models",
+      "screen": "agents",
+      "keyboardActivation": true,
+      "focusOnArticle": true,
+      "numberedScreenshot": true,
+      "pageWidth": 360
+    },
+    {
+      "language": "en",
+      "settings": "teamModelGuidance",
+      "tabCount": 8,
+      "saveHttp": 200,
+      "persisted": false,
+      "focusRestored": true,
+      "layout": {
+        "viewport": 360,
+        "page": 360,
+        "dialog": {
+          "left": 17,
+          "right": 343,
+          "top": 86.515625,
+          "bottom": 757.484375,
+          "scrollWidth": 324,
+          "width": 324,
+          "formScrollWidth": 290,
+          "formWidth": 290
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "passed": true,
+  "artifact": "2d09ed4eed1afacb89c80d12b3955fbb93b07cb365eee031f0a905abbb13578e",
+  "version": "1.0.0-rc.4",
+  "serverSha256": "6bbeda2f9be32a99f445f05421e9887f92324b5de4c15a9395cf159279110ef8",
+  "clientSha256": "1c9361290c73701a4762566ddc89afd38a89dbeff6dea2d6c40e8fc410fbd7a0",
+  "chromium": "158.0.8127.0",
+  "finished": "2026-11-29T09:12:12.336Z"
+}

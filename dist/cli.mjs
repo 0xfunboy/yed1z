@@ -2341,6 +2341,31 @@ async function checkedJSON(connection, suffix, secret, signal, body) {
   return { data: await readJSON(response, signal), quota };
 }
 
+// src/adapters/engine-model-status.ts
+function engineModelStatus(row) {
+  const model = record(row);
+  if (typeof model.id !== "string" || !model.id.trim()) return "unknown";
+  if (!Object.hasOwn(model, "status")) return "ready";
+  const state = typeof model.status === "string" ? model.status : record(model.status).value;
+  if (typeof state !== "string") return "unknown";
+  switch (state.trim().toLowerCase()) {
+    case "loaded":
+    case "ready":
+    case "running":
+      return "ready";
+    case "available":
+    case "unloaded":
+    case "loading":
+    case "unloading":
+    case "testing":
+    case "stopped":
+    case "standby":
+      return "standby";
+    default:
+      return "unknown";
+  }
+}
+
 // src/adapters/lifecycle.ts
 function url(value2) {
   let parsed;
@@ -2369,6 +2394,9 @@ function configuredSecret(secret, environment) {
   if (!environment) return secret;
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(environment) || !process.env[environment]) throw new AdapterError("Configured lifecycle credential is unavailable.");
   return process.env[environment];
+}
+function engineObservationHeaders(spec) {
+  return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
 }
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
@@ -2399,33 +2427,37 @@ async function nodeHeaders(target, secret, signal, operationId = randomUUID2()) 
   if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
   return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
 }
-async function observedEngineStatus(spec, signal) {
+async function readEngineStatus(spec, signal) {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
   try {
-    const response = await pinnedFetch(target, { headers: auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv)), signal: attempt });
+    const response = await pinnedFetch(target, { headers: engineObservationHeaders(spec), signal: attempt });
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 401 || response.status === 403) throw new AdapterError(`Engine readiness requires valid authorization (HTTP ${response.status}).`, response.status);
-      return "unknown";
+      return "unreachable";
     }
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
     if (!Array.isArray(payload.data)) return "unknown";
-    const models = payload.data;
-    return models.some((item) => {
-      const model = record(item);
-      return ids.includes(String(model.id ?? "")) && !["available", "unloaded", "loading", "testing"].includes(String(model.status ?? "").toLowerCase());
-    }) ? "ready" : "standby";
+    const models = payload.data.map((item) => ({ id: record(item).id, state: engineModelStatus(item) }));
+    const matching = models.filter((model) => typeof model.id === "string" && ids.includes(model.id));
+    const ready = new Set(matching.filter((model) => model.state === "ready").map((model) => model.id));
+    if (matching.some((model) => model.state !== "ready" && ready.has(model.id))) return "unknown";
+    if (ready.size) return "ready";
+    if (models.some((model) => model.state === "unknown")) return "unknown";
+    return "standby";
   } catch (error) {
     signal.throwIfAborted();
-    if (attempt.aborted) return "unknown";
+    if (attempt.aborted) return "unreachable";
     const code = record(error).code;
-    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unknown";
+    if (typeof code === "string" && ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"].includes(code)) return "unreachable";
     throw error;
   }
 }
 async function isEngineReady(spec, signal) {
-  return await observedEngineStatus(spec, signal) === "ready";
+  const state = await readEngineStatus(spec, signal);
+  if (state === "unknown") throw new AdapterError("Engine catalog reports an indeterminate model status. Activation was not authorized.");
+  return state === "ready";
 }
 async function waitEngineReady(spec, signal, onStatus = () => {
 }) {
