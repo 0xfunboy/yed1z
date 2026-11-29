@@ -7331,6 +7331,7 @@
       const groups2 = /* @__PURE__ */ new Map();
       const scope = this.q("#project-workspace");
       scope.textContent = "";
+      scope.removeAttribute("title");
       scope.hidden = !this.project;
       for (const project of this.data.projects) {
         const location = this.workspaceLabel(project);
@@ -10148,6 +10149,12 @@
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
       this.loginDialog = void 0;
       for (const id of ["history", "messages", "team-body", "page-view", "fleet-ribbon", "task-detail", "project-select", "attachments-preview", "activity-strip", "composer-next"]) this.q(`#${id}`).replaceChildren();
+      const scope = this.q("#project-workspace");
+      scope.replaceChildren();
+      scope.removeAttribute("title");
+      scope.hidden = true;
+      this.q("#manage-workspace").hidden = true;
+      this.renderExecutionLocation();
       this.q("#composer-next").removeAttribute("data-blocker");
       this.q("#message-input").value = "";
       this.q("#history-search").value = "";
