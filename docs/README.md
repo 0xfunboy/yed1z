@@ -5,7 +5,12 @@
 
 Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal menu della Control Room in VS Code. Cerca un argomento, seleziona i punti numerati nelle schermate e usa il pulsante dell’articolo per passare alla funzione. Per le API, apri il riferimento ricercabile in fondo al manuale.
 
-## Consegna corrente — RC3
+## Consegna corrente — RC4
+
+- [Aprire il servizio, verificare l’artefatto e ripristinare la versione precedente](CONSEGNA-RC4.md)
+- [Versioni dei moduli, review e diagnostica dei sorgenti](RC-MODULI.md)
+
+## Consegna di partenza — RC3
 
 - [Audit completo, requisiti e priorità](AUDIT-RC3.md)
 - [Aggiornamento, rollback e gate cluster](HANDOFF-RC3.md)
@@ -79,6 +84,7 @@ Per inviare subito una richiesta a Qwen, GLM o a un provider collegato, apri la 
 | [Autonomia e permessi](GUIDA-PRODOTTO.md#autonomia) | Cosa concedi agli agenti, limiti del lavoro e quando una proposta richiede l’intervento dell’operatore. |
 | [Controllo della squadra](GUIDA-PRODOTTO.md#squadra) | Lettura del piano, dipendenze, task, istruzioni durante il lavoro, pausa e cambio rotta. |
 | [Percorso e prove](GUIDA-PRODOTTO.md#percorso) | Navigazione dal grafo al task, confronto fra eventi passati e live, tentativi, effetti incerti ed evidenze. |
+| [RC, moduli condivisi e revisione critica](RC-MODULI.md) | Configurare la distinta, verificare una combinazione di moduli e leggere le prove di integrazione. |
 | [Workspace, sincronizzazione e account Git](WORKSPACE-GIT.md) | Per ogni progetto scegli target, cartella, profilo personale e repository. Verifica ramo, pull, push e ricevute. |
 | [Esecuzione e worktree](EXECUTION.md) | Dove vengono letti e scritti i file, quali ricette si possono invocare, come si applicano approvazioni e verifiche. |
 | [Consegne e rilasci](GUIDA-PRODOTTO.md#consegne) | Apertura del rapporto, importanza del digest, promozione del candidato, health check, rollback e recupero. |
@@ -122,6 +128,8 @@ Il riferimento specifica metodo, percorso, ruolo, effetto e risultato di ogni op
 - [Errori, stati transitori e recupero](RIFERIMENTO-FUNZIONI.md#errori-e-recupero)
 
 ## Architettura, evoluzione e collaudi precedenti
+
+Le prove sui task del team coprono correzioni pubbliche AIR3, Eliza e AIRewebCMS, casi sintetici e confronto dei modelli con costi e tempi osservabili. [Corpus e istruzioni](../qa/team-tasks/README.md)
 
 Il [piano di prodotto](PIANO-PRODOTTO-1.0.md) collega le richieste ai criteri di accettazione. La [matrice P1–P9](CONSEGNA-1.0-RC1.md#stato-delle-prove-del-piano) documenta quali passaggi sono stati verificati sui provider, quali su fixture e quali richiedono ancora un consenso o una ricetta di destinazione.
 

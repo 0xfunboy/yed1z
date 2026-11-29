@@ -9,14 +9,13 @@ Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anc
 
 **Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
-**Versione 1.0.0-rc.3** · [Dashboard hardware dal vivo](https://yed1z.ai/) · [Apri la Control Room](https://yed1z.ai/control) · [Indice della documentazione](docs/README.md)
+**Versione 1.0.0-rc.4** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
 
+Apri il workspace, scegli il progetto e il modello che vuoi alla guida. Puoi fare una domanda in chat o affidare un piano alla squadra. In **Journey** segui il lavoro del progetto e puoi condividere un passaggio con un collega. In **Cluster** vedi le risorse in uso. Nella scheda del run trovi il worktree, gli strumenti invocati, i test e i file consegnati.
 
-**Consegna RC3 — 28 novembre 2026.** Revisione dell'archivio aggiornato dal team, con [audit completo e stato dei requisiti](docs/AUDIT-RC3.md), [handoff](docs/HANDOFF-RC3.md) e [verifiche eseguite](docs/VERIFICA-RC3.md). Corregge quote/riserve e cooldown, precedenza degli intenti, fonti ritirate durante l'attesa, budget dei tool, verifica dei sorgenti e interazioni durante lo streaming. Il picker conserva le politiche e permette di collegare subito un account; il planner riceve capacità e stime dei modelli ammessi. Sono preservati cockpit, Journey, Git personale e modelli per task. Bundle e VSIX sono inclusi; i gate sul vostro cluster restano nell'handoff.
+La RC4 aggiunge la prenotazione durevole del credito, il confronto fra versioni di un modulo comune, la review con prova di lettura, patch con hash di partenza e navigazione dei sorgenti TypeScript e JavaScript nei workspace locali. Il picker personale passa da Web a VS Code insieme alla bozza. L'apertura dell'archivio carica una pagina di conversazioni e i messaggi del thread scelto. Per ripetere i controlli sul proprio cluster o interpretare le misure, consulta il [registro di consegna RC4](docs/CONSEGNA-RC4.md).
 
-La [consegna integrata RC2](docs/INTEGRAZIONE-GATEWAY-RC2.md) e le misure RC1 sotto sono documentazione storica ricevuta. La RC3 non dichiara nuovi collaudi dei vostri account o nodi. Mancano ancora un registro transazionale del credito, gestione autonoma della residenza RAM/VRAM e valutazioni sui task reali: [prossimo ciclo](docs/PROSSIMO-CICLO-RC4.md).
-
-**Compatibilità operativa:** mantenere runner SSH protocollo 2, journal e contratto artefatto + health con versione. Antigravity senza barriera verificata non viene impiegato nei ruoli di sola lettura; il percorso testuale isolato Linux resta opt-in e controlla i prerequisiti a ogni avvio. Le note e le misure del 18 novembre riportate più avanti provengono dalla consegna RC1 ricevuta.
+Le precedenti [verifiche RC3](docs/VERIFICA-RC3.md), la [consegna RC2](docs/INTEGRAZIONE-GATEWAY-RC2.md) e le misure RC1 più avanti conservano le date e le condizioni originali.
 
 ![Dashboard hardware yed1z con topologia Dual Strix, stato del gateway e pannelli di telemetria](docs/media/dashboard-hardware.png)
 
@@ -107,6 +106,19 @@ Un allegato conserva testo, proprietario e digest. Una memoria proposta può div
 Il lettore TypeScript adatta le idee di Memorilla al recupero di testo per modelli eterogenei. Combina ricerca lessicale e vettori quando è configurato un encoder. Nell’installazione di riferimento un MiniLM multilingue CPU su loopback produce vettori di dimensione 384. Una domanda inglese ha recuperato una procedura italiana. Il successivo passaggio di indicizzazione ha riutilizzato i vettori invariati. Il ritiro di una memoria rimuove i passaggi dall’indice corrente. [Come vengono selezionate e citate le fonti](docs/KNOWLEDGE-MEMORILLA.md) · [Riprodurre l’encoder locale](docs/ENCODER-LOCALE.md)
 
 ## Prestazioni misurate
+
+### Collaudo RC4 sul coordinator del team
+
+| Percorso | Condizioni | p50 | p95 |
+|---|---|---:|---:|
+| Saluto deterministico con SQLite | 60 richieste HTTP loopback dopo 5 warmup, nessuna inferenza | 2.05 ms | 2.66 ms |
+| Apertura dell’indice chat | 2 chiamanti, 24 campioni, 125 chat per utente, 70 messaggi per chat | 5.64 ms | 7.57 ms |
+| Apertura dell’indice chat | 4 chiamanti, 48 campioni, stesso corpus | 8.80 ms | 11.47 ms |
+
+Nel canary su tre correzioni circoscritte dei repository AIR³, CMS ed Eliza sono state eseguite due repliche per modello. Qwen ha superato gli oracoli in 4 casi su 6, GLM in 2 su 6 e Hydrogen via GemRouter in 0 su 6. I tempi di caricamento, i limiti di output e gli errori del servizio fanno parte dell’esito. Le prove native su Antigravity hanno verificato separatamente la generazione con Hydrogen su tre account personali. [Corpus e condizioni](qa/team-tasks/README.md) · [Risultati e perimetro del collaudo](docs/CONSEGNA-RC4.md)
+
+### Misure storiche RC1
+
 
 Le prove seguenti sono del **18 novembre 2026**. La prima tabella riporta singole generazioni reali con risposta attesa `OK`. Il TTFT è il tempo fino al primo token osservato. Dove riportato, l’avvio misura separatamente il tempo fino alla disponibilità del catalogo del motore.
 
