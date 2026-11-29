@@ -40,9 +40,12 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
     const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
     assert(!workbenchProtectedPath(root), 403, 'PROTECTED_PATH', 'La root configurata contiene dati riservati.');
     const workspace = new Workspace(root, request.signal);
+    const journal=request.target.runnerStateDirectory ? await realpath(request.target.runnerStateDirectory).catch(()=>path.resolve(request.target.runnerStateDirectory!)) : undefined;
+    const reserved=(absolute:string)=>!!journal && (absolute===journal || absolute.startsWith(journal+path.sep));
     const relative = ('path' in operation ? operation.path : undefined) || '.';
     assert(!workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Cartella o file riservato: non esposto nell’explorer.');
     const resolved = await workspace.resolve(relative);
+    assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
     let data: DirectoryListing | ServerAttestation | WorkspaceFile;
     if (operation.kind === 'inspect-file') {
         const content = await workspace.read(relative);
@@ -61,7 +64,7 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
                 request.signal.throwIfAborted();
                 assert(++count <= 20000, 413, 'DIRECTORY_LARGE', 'Directory con oltre 20.000 elementi: scegli una sottocartella.');
                 const entryPath = path.join(resolved, entry.name), entryRelative = path.relative(root, entryPath);
-                if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || (!entry.isDirectory() && !entry.isFile())) { omitted++; continue; }
+                if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || (!entry.isDirectory() && !entry.isFile())) { omitted++; continue; }
                 entries.push({name: entry.name, path: entryPath, kind: entry.isDirectory() ? 'directory' : 'file'});
             }
             entries.sort((a,b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || a.name.localeCompare(b.name, 'en'));

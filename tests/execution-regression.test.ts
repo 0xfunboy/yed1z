@@ -37,10 +37,10 @@ async function healthy(t: test.TestContext, f: Awaited<ReturnType<typeof fixture
   await mkdir(path.join(f.workspace, 'dist')); await writeFile(path.join(f.workspace, 'dist/app.js'), 'approved-v1');
 }
 
-function runner(f: Awaited<ReturnType<typeof fixture>>, operation: Operation, operationId: string, options: { legacy?: boolean; generation?: number; approve?: boolean } = {}) {
+function runner(f: Awaited<ReturnType<typeof fixture>>, operation: Operation, operationId: string, options: { legacy?: boolean; generation?: number; approve?: boolean; workspace?:string } = {}) {
   const child = spawn(process.execPath, ['src/execution/runner-entry.ts', '--config', f.config, '--target', f.target.id], { cwd: path.resolve(import.meta.dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'] });
   let buffer = '', stderr = '', result: ExecutionResult | undefined, error: { code?: string; error: string } | undefined; const frames: Record<string, unknown>[] = [];
-  const start = () => child.stdin.write(JSON.stringify({ type: 'start', ...(options.legacy ? {} : { protocol: 2, operationId }), workspace: '.', operation }) + '\n');
+  const start = () => child.stdin.write(JSON.stringify({ type: 'start', ...(options.legacy ? {} : { protocol: 2, operationId }), workspace: options.workspace??'.', operation }) + '\n');
   const completed = new Promise<{ result?: ExecutionResult; error?: { code?: string; error: string }; code: number | null; frames: Record<string, unknown>[] }>((resolve, reject) => {
     child.on('error', reject); child.stderr.on('data', data => { stderr += data; });
     child.stdout.on('data', data => {
@@ -190,6 +190,27 @@ test('node fencing prevents an old controller generation from dispatching anothe
     assert.throws(() => journal.admit('old-controller', f.target, '.', { kind: 'command', recipeId: 'append' }, resource, 1), { code: 'RUNNER_FENCED' });
     assert.equal(journal.get('old-controller'), undefined);
   } finally { journal.close(); }
+});
+
+test('explicit server browsing roots permit narrow projects while protecting the same persistent journal',async t=>{
+  const f=await fixture(t);f.target.workspaceRoot=f.root;f.target.workspaceSubdirectoriesOnly=true;await f.save();
+  const browse=await runner(f,{kind:'browse-directory'},'browse-home').completed;
+  assert.equal(browse.result?.ok,true,browse.error?.error);
+  assert.ok(!(browse.result!.data as {entries:{name:string}[]}).entries.some(e=>e.name==='node-state'));
+  const inspectJournal=await runner(f,{kind:'browse-directory',path:'node-state'},'inspect-journal').completed;
+  assert.equal(inspectJournal.error?.code,'RUNNER_STATE_PROTECTED');
+  assert.throws(()=>new RunnerJournal(f.state,[f.root]),/outside every editable/u,'Existing strict root guard remains the default');
+  await mkdir(path.join(f.state,'child'));await symlink(f.state,path.join(f.root,'state-alias'));
+  for(const workspace of ['.','node-state','node-state/child','state-alias']) {
+    const result=await runner(f,{kind:'command',recipeId:'append'},'reject-'+workspace.replace(/[^a-z0-9_-]/gu,'-'),{workspace}).completed;
+    assert.ok(['WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED'].includes(result.error?.code||''),JSON.stringify(result));
+    assert.ok(!result.frames.some(frame=>frame.type==='approval'));
+  }
+  const normal=await runner(f,{kind:'command',recipeId:'append'},'narrow-project',{workspace:'workspace'}).completed;
+  assert.equal(normal.result?.ok,true,normal.error?.error);assert.equal(await readFile(path.join(f.workspace,'effects.txt'),'utf8'),'effect\n');
+  const receipt=await runner(f,{kind:'receipt',operationId:'narrow-project'},'inspect-narrow').completed;
+  assert.equal((receipt.result?.data as {resource:{path:string}}).resource.path,f.workspace);
+  await assert.rejects(execute({target:f.target,workspace:'.',operation:{kind:'prepare'},signal:new AbortController().signal,approve:async()=>true}),{code:'WORKSPACE_SCOPE'});
 });
 
 test('runner SIGKILL cannot release a recorded child process group through a false stop confirmation', async t => {

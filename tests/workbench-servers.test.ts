@@ -104,3 +104,19 @@ test('uncertain effects block a new binding but never prevent authorized inspect
     assert.equal((await f.api(f.owner.token,route+'/bind','POST',{previewId:disjoint.data.id})).status,200);
     assert.equal(await readFile(path.join(f.root,'repo','main.ts'),'utf8'),'export const answer = 42;\n');
 });
+
+test('home namespaces cannot be bound as a whole; journal stays hidden and paginated folders detect change',async t=>{
+    const f=await fixture(t);const journal=path.join(f.root,'node-journal');await mkdir(journal);
+    Object.assign(f.config.targets[0],{workspaceSubdirectoriesOnly:true,runnerStateDirectory:journal});await f.grant();const project=f.project();
+    const binding=`/api/projects/${project.id}/workspace/preview`;
+    assert.equal((await f.api(f.owner.token,binding,'POST',{serverId:'configured:local',path:f.root})).status,409);
+    assert.equal((await f.api(f.owner.token,binding,'POST',{serverId:'configured:local',path:journal})).status,403);
+    assert.equal((await f.api(f.owner.token,binding,'POST',{serverId:'configured:local',path:path.join(f.root,'repo')})).status,200);
+    const server='/api/workbench/servers/configured%3Alocal/tree';
+    assert.ok(!(await f.api<DirectoryListing>(f.owner.token,server)).data.entries.some(e=>e.name==='node-journal'));
+    await Promise.all(Array.from({length:205},(_,i)=>writeFile(path.join(f.root,'empty',`file-${i}.txt`),'x')));
+    const route=server+'?path='+encodeURIComponent(path.join(f.root,'empty'));
+    const page=await f.api<DirectoryListing>(f.owner.token,route);assert.equal(page.data.entries.length,200);assert.ok(page.data.nextCursor);
+    assert.equal((await f.api<DirectoryListing>(f.owner.token,route+'&cursor='+page.data.nextCursor)).data.entries.length,5);
+    await writeFile(path.join(f.root,'empty','another.txt'),'x');assert.equal((await f.api(f.owner.token,route+'&cursor='+page.data.nextCursor)).status,409);
+});

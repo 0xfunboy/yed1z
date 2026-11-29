@@ -33,10 +33,12 @@ function error(code: string, message: string): Error { return Object.assign(new 
  * receipt or frees its workspace. Operators must reconcile it explicitly. */
 export class RunnerJournal {
   readonly db: DatabaseSync;
+  readonly directory: string;
   constructor(directory: string, workspaceRoots: string[]) {
     if (!path.isAbsolute(directory)) throw new Error('Runner state directory must be absolute.');
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const canonical = realpathSync(directory);
+    this.directory = canonical;
     for (const configured of workspaceRoots) {
       const root = realpathSync(configured);
       if (canonical === root || canonical.startsWith(root + path.sep)) throw new Error('Runner state must be outside every editable workspace root.');
@@ -48,6 +50,18 @@ export class RunnerJournal {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);');
   }
   close(): void { this.db.close(); }
+  /** Every mutating operation is checked against the actual canonical resource,
+   * including explicitly broad browsing namespaces. The journal is never a
+   * project and cannot be moved inside one by selecting a parent or alias. */
+  assertWorkspaceScope(target: ExecutionTarget, resource: WorkspaceResource): void {
+    const root=realpathSync(target.workspaceRoot);
+    if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root + path.sep))) {
+      throw error('WORKSPACE_SCOPE','Select a project subdirectory; the server browsing root is not an editable workspace.');
+    }
+    if (workspaceResourcesOverlap(resource,{machineId:resource.machineId,path:this.directory})) {
+      throw error('RUNNER_STATE_PROTECTED','The selected workspace overlaps the persistent runner journal. Select a disjoint project directory.');
+    }
+  }
   private transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
@@ -67,7 +81,8 @@ export class RunnerJournal {
   }
   admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
     if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
-    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation) : operation, generation]));
+    this.assertWorkspaceScope(target,resource);
+    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation) : operation, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
     return this.transaction(() => {
       this.fence(generation);
       const existing = this.get(operationId);

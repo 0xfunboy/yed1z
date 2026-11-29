@@ -31,6 +31,9 @@ export interface ExecutionTarget {
   kind: 'local' | 'ssh';
   /** Absolute path on the execution machine; configured by its operator. */
   workspaceRoot: string;
+  /** Operator-approved browsing namespace. Mutations require a proper child
+   * workspace and must stay disjoint from the node's persistent journal. */
+  workspaceSubdirectoriesOnly?: boolean;
   sshHost?: string;
   sshPort?: number;
   remoteNode?: string;

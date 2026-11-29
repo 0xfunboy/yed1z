@@ -124,6 +124,7 @@ export function loadConfig(file: string): Config {
         if (t.resourceMachineId !== undefined) str(t.resourceMachineId, 'Identità macchina risorsa', 300);
         if (t.runnerGeneration !== undefined) t.runnerGeneration = integer(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
         if (t.runnerStateDirectory !== undefined) assert(path.isAbsolute(t.runnerStateDirectory), 400, 'CONFIG', 'La directory delle ricevute runner deve essere assoluta.');
+        if (t.workspaceSubdirectoriesOnly !== undefined) assert(typeof t.workspaceSubdirectoriesOnly === 'boolean',400,'CONFIG','workspaceSubdirectoriesOnly deve essere booleano.');
         for (const recipe of t.deployments ?? []) {
             if (recipe.artifact) assert(recipe.artifact.mode === 'snapshot', 400, 'CONFIG', 'Modalità artefatto non supportata.');
             if (recipe.health?.version) {

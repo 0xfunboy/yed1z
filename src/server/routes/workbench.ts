@@ -26,6 +26,10 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         return false;
     }
     if(parts[1]!=='workbench') return false;
+    if(parts.length===3 && parts[2]==='server-members' && method==='GET') {
+        assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Condivisione server riservata agli operatori.');
+        json(res,200,{users:context.workbench.store.all<User>('user').map(({id,name,role})=>({id,name,role}))});return true;
+    }
     if(parts.join('/')==='api/workbench/ssh/import/preview' && method==='POST') {
         assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Import riservato agli operatori.');
         json(res,200,previewSshImport((await body(req)).text));return true;

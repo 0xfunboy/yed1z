@@ -1,6 +1,7 @@
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
 import { executeWorkbenchRead, isWorkbenchRead } from './workbench-fs.ts';
+import { assertNarrowWorkspace } from './workspace-scope.ts';
 import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -55,6 +56,10 @@ async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
   return { digest, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
 export async function executeLocal(request: ExecutionRequest): Promise<ExecutionResult> {
+  if(request.target.workspaceSubdirectoriesOnly===true) {
+    const previous=request.assertWritable;
+    request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace);}};
+  }
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
   if (['prepare', 'write', 'command', 'verify', 'deploy', 'git-sync'].includes(op.kind)) await request.assertWritable?.();
   if (isRemoteGit(op.kind)) return executeRemoteGit(request);

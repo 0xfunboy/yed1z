@@ -17,7 +17,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   const config = JSON.parse(raw) as { targets?: ExecutionTarget[]; stateDirectory?: string };
   const configured = config.targets?.find(target => target.id === argv[targetIndex + 1]);
   if (!configured) throw new Error('Execution target not present in the node configuration.');
-  const target: ExecutionTarget = { ...configured, kind: 'local' };
+  const target: ExecutionTarget = { ...configured, kind: 'local',runnerStateDirectory:configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner') };
   const generation = configured.runnerGeneration ?? 1;
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('Invalid configured runner generation.');
   const controller = new AbortController(); let started = false, finished = false, negotiated = false;
@@ -28,7 +28,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   process.once('SIGTERM', cancel); process.once('SIGINT', cancel);
   rl.on('close', () => { if (!finished) cancel(); });
   let journal: RunnerJournal | undefined;
-  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).map(item => item.workspaceRoot));
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).filter(item=>item.workspaceSubdirectoriesOnly!==true).map(item => item.workspaceRoot));
   try {
     await new Promise<void>((resolve, reject) => {
       const complete = (result: ExecutionResult) => { finished = true; send({ type: 'result', result }); rl.close(); process.stdin.pause(); resolve(); };
@@ -77,7 +77,15 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               admitted = true;
             }
             const result = await executeLocal({ target, workspace, operation, operationId, signal: controller.signal, approve,
-              assertWritable: negotiated ? async () => { getJournal().fence(generation); } : undefined,
+              assertWritable: negotiated ? async () => {
+                getJournal().fence(generation);
+                const resource=await canonicalWorkspaceResource(target,workspace);
+                getJournal().assertWorkspaceScope(target,resource);
+                if(admitted && operationId) {
+                  const original=getJournal().get(operationId)?.resource;
+                  if(!original || original.machineId!==resource.machineId || original.path!==resource.path) throw Object.assign(new Error('Workspace identity changed after node admission.'),{code:'WORKSPACE_CHANGED'});
+                }
+              } : undefined,
               recordStep: admitted ? async step => { getJournal().step(operationId!, step); } : undefined,
               recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
               onEvent: event => send({ type: 'event', event }),

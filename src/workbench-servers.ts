@@ -7,6 +7,7 @@ import type { Store } from './store.ts';
 import { assert, hash, id, now, object, str, textList } from './util.ts';
 import { assertDisjointWorkspace, assertWorkspaceRebindable, describeWorkspace } from './project-workspaces.ts';
 import { assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
+import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
@@ -162,6 +163,7 @@ export class WorkbenchServers {
         const project=this.projectOwner(user,projectId),record=this.record(user,str(input.serverId,'Server')),target=this.target(record);
         assert(this.usable(this.actor(user),record),403,'SERVER_USE','Questo server è condiviso in sola lettura. Serve una delega developer per associarvi nuovi progetti.');
         const requested=str(input.path,'Cartella',4096),attestation=await this.verify(user,record.id,requested,signal);
+        await assertNarrowWorkspace(target,attestation.relativePath);
         let editor:WorkspaceEditorProposal|undefined;
         if(input.editor!==undefined) { const proposal=object(input.editor);editor={machineIdentity:str(proposal.machineIdentity,'Identità editor',100),path:str(proposal.path,'Cartella editor',4096)};
             assert(editor.machineIdentity===attestation.machineIdentity && path.posix.normalize(editor.path)===attestation.path,409,'EDITOR_WORKSPACE_MISMATCH','L’editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.'); }
@@ -186,6 +188,7 @@ export class WorkbenchServers {
         check(); const attestation=await this.verify(user,record.id,preview.absolutePath,signal);check();
         assert(attestation.machineIdentity===preview.machineIdentity && attestation.path===preview.absolutePath && attestation.directoryIdentity===preview.directoryIdentity,409,'BINDING_CHANGED','Macchina o directory cambiata dopo l’anteprima.');
         const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
+        await assertNarrowWorkspace(target,candidate.workspace);
         await assertDisjointWorkspace(this.store,this.config,candidate);
         await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),this.store.all<GitSyncReceipt>('git-operation'));
         check();
