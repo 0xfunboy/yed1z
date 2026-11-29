@@ -2,8 +2,35 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { renderManual } from '../web/manual.ts';
+import { topics } from '../web/manual-topics.ts';
+import { access } from 'node:fs/promises';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+for (const language of ['it', 'en'] as const) test(`all guide chapters render complete articles and packaged images in ${language}`, async t => {
+  const dom = new JSDOM('<main></main><script src="https://files.vscode-resource.vscode-cdn.net/extensions/haloforge/web/app.js?v=fixture"></script>', { url: 'https://webview.invalid/' });
+  t.after(() => dom.window.close());
+  const root: HTMLElement = dom.window.document.querySelector('main');
+  for (const topic of topics) {
+    const destinations: string[] = [];
+    renderManual(root, { language, initialTopic: topic.id, onNavigate: value => destinations.push(value) });
+    assert.equal(root.querySelector('.guide-article h3')?.textContent, topic.title[language === 'it' ? 0 : 1], topic.id);
+    assert.ok(root.querySelector('.guide-note'), topic.id + ': complete article after figure');
+    root.querySelector<HTMLButtonElement>('.guide-action')!.click();
+    assert.deepEqual(destinations, [topic.destination], topic.id);
+    const img = root.querySelector<HTMLImageElement>('.guide-example img');
+    if (topic.image) {
+      assert.ok(img, topic.id);
+      const filename = new URL(img.src).pathname.split('/').at(-1)!;
+      await access(new URL('../web/manual-images/' + filename, import.meta.url));
+      assert.equal(new URL(img.src).origin, 'https://files.vscode-resource.vscode-cdn.net');
+      if (topic.image.endsWith('-rc6')) {
+        assert.ok(filename.endsWith('.png'));
+        assert.equal(root.querySelector('.guide-mark-text'), null, 'unannotated screenshots remain usable');
+      }
+    }
+  }
+});
 
 test('manual uses packaged image origins in the VS Code webview and links to the actual product screen', t => {
   const dom = new JSDOM('<main></main><script src="https://files.vscode-resource.vscode-cdn.net/extensions/haloforge/web/app.js?v=0123456789abcdef"></script>', { url:'https://webview.invalid/' });

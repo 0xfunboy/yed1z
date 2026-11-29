@@ -164,8 +164,10 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
         mark.setAttribute('aria-pressed', String(index===0));
         mark.style.left = x+'%'; mark.style.top = y+'%'; guideMarks.append(mark);
       });
-      explanation.textContent = '1. '+points[0][2][lang];
-      frame.append(guideMarks); caption.append(explanation);
+      if (points.length) {
+        explanation.textContent = '1. '+points[0][2][lang];
+        frame.append(guideMarks); caption.append(explanation);
+      }
       figure.append(frame, caption); article.append(figure);
     }
     const note = el('aside', 'guide-note');
