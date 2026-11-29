@@ -1235,7 +1235,12 @@ async function body(req, maximum = 7 * 1024 * 1024) {
 function completionObserver(route, contentType, httpStatus, completed) {
   const checksum = createHash3("sha256");
   const lines = /event-stream|ndjson/.test(contentType);
-  let pending = "", json = "", tooLarge = false, terminal = false;
+  let pending = "", json = "", tooLarge = false, terminal = false, streamEnded = false, recorded = false;
+  const record2 = (confirmed) => {
+    if (recorded) return;
+    completed(confirmed, checksum.copy().digest("hex"));
+    recorded = true;
+  };
   const inspect = (value2) => {
     if (!value2 || typeof value2 !== "object") return;
     const v = value2;
@@ -1248,6 +1253,7 @@ function completionObserver(route, contentType, httpStatus, completed) {
     if (value2.startsWith("data:")) value2 = value2.slice(5).trim();
     if (value2 === "[DONE]") {
       terminal = true;
+      streamEnded = true;
       return;
     }
     try {
@@ -1277,6 +1283,14 @@ function completionObserver(route, contentType, httpStatus, completed) {
           json = "";
         }
       }
+      if (streamEnded && !tooLarge && httpStatus >= 200 && httpStatus < 300) {
+        try {
+          record2(true);
+        } catch (error) {
+          callback(error instanceof Error ? error : new Error("Node receipt failed."));
+          return;
+        }
+      }
       callback(null, chunk);
     },
     flush(callback) {
@@ -1288,7 +1302,7 @@ function completionObserver(route, contentType, httpStatus, completed) {
           } catch {
           }
         }
-        completed(httpStatus >= 400 && httpStatus < 500 || httpStatus >= 200 && httpStatus < 300 && terminal && !tooLarge, checksum.digest("hex"));
+        record2(httpStatus >= 400 && httpStatus < 500 || httpStatus >= 200 && httpStatus < 300 && terminal && !tooLarge);
         callback();
       } catch (error) {
         callback(error instanceof Error ? error : new Error("Node receipt failed."));

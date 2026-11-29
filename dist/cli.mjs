@@ -508,7 +508,7 @@ function providerAccessFailure(error) {
     return { kind: "service-disabled", code: "SERVICE_DISABLED", message: "Il provider ha disabilitato o sospeso l\u2019accesso. Connessione in quarantena; nessuna rotazione automatica. Verifica lo stato con il provider." };
   if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text2))
     return { kind: "terms-restricted", code: "TERMS_RESTRICTED", message: "Il provider ha segnalato una restrizione delle condizioni di accesso. Connessione in quarantena; nessun retry o passaggio automatico ad altri account." };
-  if (details.status === 401 || details.status === 403 || details.upstreamStatus === 401 || details.upstreamStatus === 403 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text2))
+  if (details.status === 401 || details.upstreamStatus === 401 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text2))
     return { kind: "authentication", code: "AUTHENTICATION_REQUIRED", message: "Il provider ha rifiutato l\u2019autenticazione di questo account. Ripara la credenziale o completa il login ufficiale." };
 }
 function isAccessQuarantined(account) {
@@ -6033,11 +6033,8 @@ var Catalog = class {
         this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" }, sampleOrder);
         throw new AppError(429, "QUOTA", "Limite quota raggiunto sul provider.");
       }
-      if (details?.status === 401 || details?.status === 403) {
-        const current2 = this.store.require("account", accountId);
-        current2.status = "error";
-        this.store.put("account", current2);
-        throw Object.assign(new AppError(502, "UPSTREAM", `Autenticazione rifiutata da ${provider.label} (HTTP ${details.status}). Controlla la credenziale di questo account.`), { upstreamStatus: details.status });
+      if (details?.status === 403) {
+        throw Object.assign(new AppError(502, "CATALOG_FORBIDDEN", `Il provider ${provider.label} ha rifiutato l\u2019accesso al catalogo (HTTP 403). Modelli e prove esistenti sono conservati; la risposta non dimostra che la credenziale sia invalida.`), { upstreamStatus: 403 });
       }
       if (!seed?.activation || !seed.models?.length && !this.store.all("model").some((m) => m.accountId === accountId))
         throw new AppError(502, "UPSTREAM", `Impossibile raggiungere ${provider.label} (${provider.baseUrl || "endpoint"}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError2(error));

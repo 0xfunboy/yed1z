@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 414706,
-      "sha256": "011833987c21fa10e3c4c0bd0993b89ac1ec74036e2ca18690d74639a8016982"
+      "bytes": 414537,
+      "sha256": "cc25de6a4b3541c37a890f4d426bd1b71645e69f34330ab6edd1d34aca1f9a1b"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -52,8 +52,8 @@
     },
     {
       "name": "node-bridge.mjs",
-      "bytes": 79410,
-      "sha256": "7ccee1a4a68f87630f7202a9ddb0bf30863556cb74e93cfedfeb3e2720f3813c"
+      "bytes": 79861,
+      "sha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9"
     },
     {
       "name": "runner.mjs",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 996621,
-      "sha256": "fb49456cd0bb72c1325f58de67b609aa1b28c1be2d7edea309198c879746dcec"
+      "bytes": 998479,
+      "sha256": "51cdeb3cb4b0740acec9dfa61061af4ba45cb82a2b403556d996c37a335a38ca"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -92,8 +92,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 765575,
-      "sha256": "604ded5d22461a9c515e8ac53ea89abf5e1b58d1b7d58acb9b301b893186020c"
+      "bytes": 786099,
+      "sha256": "f63e62fc87a4ac6d67f21908050e8e08718cc02e192b8aa871a1a7c65ec48d23"
     },
     {
       "name": "web/cockpit.css",
@@ -131,6 +131,11 @@
       "sha256": "59eb503ec76adca1cb99de73f0f8593d8e85a4807423904ae26a294fe3d9524b"
     },
     {
+      "name": "web/guide-mission-access-rc6.png",
+      "bytes": 236686,
+      "sha256": "83fcb40422361051ce1dfed1ef5b5a281ad2197340f358c4de8fa25657ae77c2"
+    },
+    {
       "name": "web/guide-models.webp",
       "bytes": 27010,
       "sha256": "3ace1e75480391c5e92c6e5f245a0ab5d786f53710874d882baed2f7104c940f"
@@ -151,6 +156,11 @@
       "sha256": "1d6ddc5d3e08a408b2490982f4943baf546cdf1a7785a1973a463f258bb2b37b"
     },
     {
+      "name": "web/guide-task-discussion-rc6.png",
+      "bytes": 195593,
+      "sha256": "731fd4bc8df60e01057f918db983706121361bcc29bbd5cddc218cbc761cd370"
+    },
+    {
       "name": "web/guide-task-models.webp",
       "bytes": 31440,
       "sha256": "ca964e3a4552edc16f8b849e59068651db1abe39c4e06f50791e9d69b206beb2"
@@ -161,6 +171,11 @@
       "sha256": "8069e8b4c26b2fe6c205becf78f60601610e069972aab88182aa2ab35446d415"
     },
     {
+      "name": "web/guide-team-profile-rc6.png",
+      "bytes": 191214,
+      "sha256": "da80f04c2406a9f64e3257b16391b83a5e37e3d7feee07ff63389da76aa042a8"
+    },
+    {
       "name": "web/guide-workspace.webp",
       "bytes": 25728,
       "sha256": "38a4ff12a4348730a6e68911aabaf459965e8232029dfa6bd891efc765804b56"
@@ -168,7 +183,7 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "fec12bab3d9b4c897b6f6f37d354e0ab0bcaa49f89053ca8aa4eb799030bd893"
+      "sha256": "73b4bfab0c556f78bdb0592edac5a4bac12885dffb7721c0e086aacf661421df"
     },
     {
       "name": "web/style.css",
@@ -176,9 +191,9 @@
       "sha256": "df0eaa0a6bebbb32c83b316abfce3df5ffb903f2b95ba7ac1d556ab25fa32470"
     }
   ],
-  "artifactDigest": "58ce1b2b21237cac46212e129ce6ae80ff0968dc07ea1e7469efd7ba2b678f7e",
+  "artifactDigest": "c5564b0d86f6e696dff0d2c4c340f9ca4ee90301e4a615a6e5d88d983b7c6c34",
   "version": "1.0.0-rc.6",
-  "node": "v24.22.3",
+  "node": "v24.18.0",
   "language": "TypeScript",
   "entrypoints": [
     "server.mjs",

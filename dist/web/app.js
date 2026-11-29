@@ -2598,12 +2598,82 @@
       summary: c("I ruoli stabiliscono chi pianifica, scrive e revisiona. Ogni task conserva la rotta effettivamente usata e i propri eventi.", "Roles determine who plans, writes and reviews. Each task records the route actually used and its own events."),
       steps: [
         c("Nelle impostazioni del progetto assegna orchestratore, coder e reviewer compatibili. In Agenti controlla la configurazione del progetto e scegli la missione che vuoi seguire.", "Assign compatible orchestrator, coder and reviewer routes in project settings. In Agents review the project team and select the mission to follow."),
-        c("In Agenti \u2192 Modelli per task autorizza i modelli di Sviluppatore e Ricercatore. Per esempio, abilita Qwen per scrivere il codice e Flash per analizzare la documentazione se entrambi sono disponibili nei rispettivi ruoli. Salva il progetto. Il planner sceglie per ogni task oppure usa il modello predefinito del ruolo.", "In Agents \u2192 Task models, authorize models for Developer and Researcher. For example, allow Qwen to write code and Flash to analyze documentation if available for those roles. Save the project. The planner chooses per task or uses the role default."),
+        c("In Agenti \u2192 Squadra del progetto apri \u201CModifica ruoli e limiti\u201D. Aggiungi i ruoli adatti al progetto, le istruzioni e i modelli compatibili. Salva la squadra. Il planner assegna le istanze ai ruoli e il coordinator applica strumenti, budget e permessi.", "In Agents \u2192 Project team open \u201CEdit roles and limits\u201D. Add the roles, instructions and compatible models needed by the project. Save the team. The planner assigns instances to roles and the coordinator applies tools, budgets and permissions."),
         c("Apri un task per leggere obiettivo, dipendenze, modello, account e stato. Le deleghe rispecchiano il piano deciso per la missione. Una chat semplice pu\xF2 terminare con una sola risposta diretta.", "Open a task to see its objective, dependencies, model, account and state. Delegation follows the mission plan. A simple chat may complete with one direct answer."),
         c("Usa i controlli disponibili sul task per inviare istruzioni, sospendere o scegliere una rotta compatibile; usa i controlli di missione per guidare l\u2019intera squadra. Controlla il nuovo stato nel registro.", "Use the task controls to send instructions, pause or choose a compatible route. Use mission controls to steer the whole team. Check the new state in the journal.")
       ],
       caption: c("Nella vista Agenti, passa dalla configurazione dei ruoli alla squadra della missione selezionata.", "In Agents, move from project role assignments to the tasks of the selected mission."),
       check: c("Un coder autorizzato pu\xF2 scrivere nel workspace. Il reviewer verifica con una rotta compatibile con la sola lettura. Il controller esegue le ricette configurate.", "An authorized coder can write to the workspace. The reviewer verifies through a route compatible with read-only work. The controller runs the configured recipes.")
+    },
+    {
+      id: "team-profile",
+      group: "mission",
+      title: c("Creare la squadra del progetto", "Build the project team"),
+      destination: "agents",
+      action: c("Configura la squadra", "Configure the team"),
+      image: "team-profile-rc6",
+      keywords: "128 agenti task ruoli frontend backend QA budget parallelismo modelli team profile roles limits",
+      summary: c("Un ruolo descrive un incarico; il piano pu\xF2 creare pi\xF9 agenti dello stesso ruolo. La squadra \xE8 versionata e appartiene al progetto.", "A role describes an assignment; a plan can create multiple agents with that role. The team is versioned and belongs to the project."),
+      steps: [
+        c("Apri Agenti, poi \u201CModifica ruoli e limiti\u201D nella Squadra del progetto. Aggiungi un ruolo, per esempio Frontend, e scrivi il risultato atteso nelle istruzioni.", "Open Agents, then \u201CEdit roles and limits\u201D in Project team. Add a role, such as Frontend, and describe its expected result in the instructions."),
+        c("Scegli la classe operativa: lettura, modifica o revisione. Controlla i modelli ammessi e, in \u201CStrumenti e delega\u201D, gli strumenti e la possibilit\xE0 di proporre sottotask. Il nome di un ruolo non concede privilegi.", "Choose an execution class: read, write or review. Check its allowed models and, under \u201CTools and delegation\u201D, tools and permission to propose subtasks. A role name does not grant privileges."),
+        c("Apri \u201CDimensione della squadra e budget\u201D. Puoi ammettere fino a 128 task logici e fino a 16 attivi. Chiamate, token, durata e profondit\xE0 della delega sono limiti condivisi: prepara un budget sufficiente anche per pianificazione e review.", "Open \u201CTeam size and budget\u201D. You can admit up to 128 logical tasks and up to 16 active tasks. Calls, tokens, duration and delegation depth are shared limits: leave enough budget for planning and review."),
+        c("Salva e avvia una missione. Leggi separatamente task pianificati, attivi, in attesa e conclusi. GPU, quota e isolamento possono ridurre il parallelismo effettivo. Un limite scelto esplicitamente nell\u2019Autonomia vale per quella missione.", "Save and start a mission. Read planned, active, waiting and completed tasks separately. GPU capacity, quota and isolation may reduce actual concurrency. An explicit Autonomy limit applies to that mission.")
+      ],
+      caption: c("Editor della squadra RC6 su un progetto di esempio. Ruoli, modelli e limiti vengono salvati nel coordinator.", "RC6 team editor on an example project. Roles, models and limits are saved in the coordinator."),
+      check: c("Se un collega ha modificato la versione, ricarica e confronta la configurazione prima di salvare. I profili personali esclusi dall\u2019orchestrazione non diventano disponibili aggiungendoli al ruolo.", "If a colleague changed the version, reload and compare settings before saving. Adding a personal profile to a role does not make it eligible for orchestration.")
+    },
+    {
+      id: "mission-access",
+      group: "mission",
+      title: c("Condividere il controllo di una missione", "Share control of a mission"),
+      destination: "agents",
+      action: c("Apri la missione e i permessi", "Open mission permissions"),
+      image: "mission-access-rc6",
+      keywords: "cooper funboy collega grant view steer approve release collaborazione permessi condivisi",
+      summary: c("La membership del progetto e il controllo di una missione sono concessioni distinte. Il titolare sceglie chi pu\xF2 leggere, guidare, approvare o rilasciare.", "Project membership and control of a mission are separate grants. Its owner chooses who can view, guide, approve or release."),
+      steps: [
+        c("Aggiungi il collega al progetto tramite \u201CAggiungi developer\u201D. Apri la missione da condividere e il pannello dei permessi.", "Add the colleague to the project using \u201CAdd developer\u201D. Open the mission to share and its permissions panel."),
+        c("Concedi solo le azioni necessarie: leggere il dossier, guidare e mettere in pausa, approvare operazioni, rilasciare. Un viewer resta in lettura. Salva i permessi.", "Grant only the required actions: view the dossier, guide and pause, approve operations, release. A viewer remains read-only. Save the permissions."),
+        c("Il collega apre la missione condivisa e usa i controlli autorizzati. Le azioni conservano l\u2019identit\xE0 di chi le ha richieste. In caso di stato cambiato, ricarica prima di ripetere il comando.", "The colleague opens the shared mission and uses authorized controls. Actions retain the requesting identity. If state has changed, reload before repeating a command."),
+        c("Per revocare l\u2019accesso modifica i permessi della stessa missione. Conversazioni private, fonti e credenziali continuano a rispettare i propri accessi.", "To revoke access, edit the same mission permissions. Private conversations, sources and credentials retain their own access rules.")
+      ],
+      caption: c("Permessi di una missione di esempio: consultazione, steering, approvazione e rilascio restano separati.", "Example mission permissions: viewing, steering, approval and release remain separate."),
+      check: c("La revoca impedisce nuove azioni non autorizzate; non annulla effetti gi\xE0 inviati a un esecutore. Ispeziona e riconcilia un\u2019operazione incerta prima di ripartire.", "Revocation prevents new unauthorized actions; it does not undo effects already sent to an executor. Inspect and reconcile uncertain operations before resuming.")
+    },
+    {
+      id: "task-discussion",
+      group: "mission",
+      title: c("Seguire discussione e deleghe dei task", "Follow task discussions and delegation"),
+      destination: "agents",
+      action: c("Apri il dettaglio dei task", "Open task details"),
+      image: "task-discussion-rc6",
+      keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
+      summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
+      steps: [
+        c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
+        c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
+        c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
+        c("Confronta Risultato, Attivit\xE0, Diff e Prove. Una descrizione del lavoro o un messaggio fra agenti non sostituisce la lettura del codice e i test sul candidato.", "Compare Result, Activity, Diff and Evidence. A work report or message between agents does not replace code inspection and tests on the candidate.")
+      ],
+      caption: c("Discussione di un task di esempio. L\u2019interfaccia mostra messaggi osservati, senza inventare dialoghi o ragionamenti interni.", "Example task discussion. The interface shows observed messages without inventing dialogue or private reasoning."),
+      check: c("Dopo un\u2019interruzione controlla stato e ricevute. Il recupero conserva i messaggi ma non ripete alla cieca strumenti gi\xE0 inviati.", "After interruption, inspect state and receipts. Recovery retains messages but does not blindly replay dispatched tools.")
+    },
+    {
+      id: "parallel-writers",
+      group: "mission",
+      title: c("Integrare il lavoro di pi\xF9 writer", "Integrate multiple writers"),
+      destination: "agents",
+      action: c("Controlla writer e candidato", "Inspect writers and candidate"),
+      keywords: "worktree Git parallelo isolamento integrazione conflitto merge candidato test review branch",
+      summary: c("Su Git locale, i writer possono lavorare in worktree separati. Il coordinator integra i risultati e verifica il candidato comune.", "On local Git, writers can work in separate worktrees. The coordinator integrates their results and verifies the combined candidate."),
+      steps: [
+        c("Configura un workspace Git locale con isolamento e ricette di verifica. Nella squadra imposta quanti writer isolati possono essere attivi, entro il limite dei task.", "Configure a local Git workspace with isolation and verification recipes. Set the number of active isolated writers in the team, within the task limit."),
+        c("Apri i task per controllare workspace effettivo, commit base e candidato. Due task distinti devono identificare worktree distinti.", "Open tasks to inspect the actual workspace, base commit and candidate. Separate tasks should identify separate worktrees."),
+        c("Attendi l\u2019integrazione nel candidato della missione, poi review e test sulla combinazione. Un test passato nel worktree di un writer non verifica la combinazione.", "Wait for integration into the mission candidate, followed by review and tests of the combination. Passing tests in a writer worktree does not verify the combination."),
+        c("In caso di conflitto ispeziona ricevuta, commit e diff conservati; non forzare una consegna. Sui target SSH o non isolabili i writer restano seriali.", "On conflict, inspect the retained receipt, commits and diffs; do not force delivery. Writers remain serial on SSH or non-isolatable targets.")
+      ],
+      check: c("La pulizia automatica dei worktree figli e il recupero guidato di tutti i conflitti non sono ancora disponibili. Conserva i checkout che servono a ispezionare o riprendere il lavoro.", "Automatic child-worktree cleanup and guided recovery for all conflicts are not yet available. Retain checkouts needed to inspect or resume work.")
     },
     {
       id: "permissions",
@@ -2775,6 +2845,9 @@
 
   // web/manual.ts
   var callouts = {
+    "team-profile-rc6": [],
+    "mission-access-rc6": [],
+    "task-discussion-rc6": [],
     "project-developers": [[14, 40, ["Controlla il proprietario e i membri.", "Check the owner and members."]], [40, 70, ["Filtra per nome e seleziona i developer.", "Filter by name and select developers."]], [19, 92, ["Conferma gli inviti selezionati.", "Confirm the selected invitations."]]],
     "team-journey": [[14, 23, ["Seleziona il thread del progetto.", "Select a project thread."]], [40, 25, ["Riprendi il passaggio usando il tuo account.", "Continue the handoff with your own account."]], [62, 71, ["Scrivi una nota per i colleghi.", "Write a note for your teammates."]]],
     "task-models": [[10, 44, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [9, 80, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [81, 93, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
@@ -2905,7 +2978,7 @@
         const img = el("img");
         img.loading = "lazy";
         img.decoding = "async";
-        const filename = `guide-${active.image}.webp${assetVersion}`;
+        const filename = `guide-${active.image}.${active.image.endsWith("-rc6") ? "png" : "webp"}${assetVersion}`;
         img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
         img.alt = t("Schermata di esempio. ", "Example screen. ") + active.caption[lang];
         const enlarge = button(t("Ingrandisci la schermata", "Enlarge screenshot"), "guide-zoom", () => {
@@ -3978,6 +4051,36 @@
   };
 
   // web/model-choices.ts
+  function pickerModelChoices(data, routes, compatible, preferredId) {
+    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
+    const grouped = /* @__PURE__ */ new Map();
+    for (const choice of modelChoices(data, routes, compatible, preferredId, true)) {
+      const key = modelIdentity(choice.model, providers.get(choice.model.providerId));
+      const members = grouped.get(key) ?? [];
+      members.push(choice);
+      grouped.set(key, members);
+    }
+    return [...grouped].map(([key, members]) => {
+      const available = members.filter((choice) => choice.compatible && choice.eligibleAccounts > 0);
+      const pool = available.length ? available : members;
+      const selected = pool.find((choice) => preferredId && choice.ids.includes(preferredId)) ?? pool[0];
+      return {
+        ...selected,
+        key,
+        label: modelPresentation(selected.model, providers.get(selected.model.providerId)).label,
+        ids: members.flatMap((choice) => choice.ids),
+        keywords: members.map((choice) => choice.keywords).join(" "),
+        compatible: members.some((choice) => choice.compatible),
+        eligibleAccounts: members.reduce((sum, choice) => sum + choice.eligibleAccounts, 0),
+        observedAvailable: members.reduce((sum, choice) => sum + choice.observedAvailable, 0),
+        manualAvailable: members.reduce((sum, choice) => sum + choice.manualAvailable, 0),
+        unreported: members.reduce((sum, choice) => sum + choice.unreported, 0),
+        busy: available.length > 0 && available.every((choice) => choice.busy),
+        queue: Math.max(0, ...available.map((choice) => choice.queue)),
+        accessChoices: members
+      };
+    }).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+  }
   function modelChoices(data, routes, compatible, preferredId, personalInteractive = false) {
     const byModel = /* @__PURE__ */ new Map();
     const providers = new Map(data.providers.map((p) => [p.id, p]));
@@ -5187,7 +5290,7 @@
     provenance.append(ui.el("summary", "", (ui.document.documentElement.lang === "en" ? "Execution \xB7 " : "Esecuzione \xB7 ") + (coordinatorPlan ? "Coordinator" : route?.label ?? task.routeId)), routePanel);
     target.append(provenance);
     if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
-    const individualControl = !historical && options.operator && ["researcher", "coder"].includes(task.role) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
+    const individualControl = !historical && options.operator && (!!task.roleId || ["researcher", "coder"].includes(task.role)) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
     if (individualControl) {
       const controls = ui.el("div", "run-controls agent-controls");
       controls.append(ui.button(taskPaused(task) ? ui.t("Riprendi agente") : ui.t("Pausa agente"), () => options.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), ui.button(ui.t("Istruzione"), () => options.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), ui.button(ui.t("Annulla"), () => options.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: ui.t("Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti") }));
@@ -5551,13 +5654,13 @@
         const heading = ui.el("summary", "", initial?.name ?? t("Nuovo ruolo", "New role"));
         const name = ui.el("input");
         name.required = true;
-        name.maxLength = 80;
+        name.maxLength = 120;
         name.value = initial?.name ?? "";
         name.addEventListener("input", () => heading.textContent = name.value || t("Nuovo ruolo", "New role"));
         const id = initial?.id ?? `role_${ui.document.defaultView.crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
         const instructions = ui.el("textarea");
         instructions.rows = 3;
-        instructions.maxLength = 12e3;
+        instructions.maxLength = 8e3;
         instructions.value = initial?.instructions ?? "";
         const authority = ui.el("select");
         for (const [value, label] of [["read", t("Leggere e ricercare", "Read and research")], ["write", t("Modificare il codice", "Write code")], ["review", t("Revisionare", "Review")]]) {
@@ -5586,6 +5689,8 @@
         };
         const tools = ui.el("div", "role-tool-options");
         let selectedTools = new Set(initial?.tools ?? readTools);
+        let previousAuthority = authority.value;
+        const toolsByAuthority = /* @__PURE__ */ new Map([[previousAuthority, new Set(selectedTools)]]);
         const renderTools = () => {
           const allowed = authority.value === "write" ? writeTools : readTools;
           selectedTools = new Set([...selectedTools].filter((tool) => allowed.includes(tool)));
@@ -5604,7 +5709,10 @@
           }
         };
         authority.addEventListener("change", () => {
-          for (const id2 of selected) if (!options.models.some((m) => m.id === id2 && options.canUse(m, authority.value))) selected.delete(id2);
+          toolsByAuthority.set(previousAuthority, new Set(selectedTools));
+          previousAuthority = authority.value;
+          selectedTools = new Set(toolsByAuthority.get(previousAuthority) ?? (previousAuthority === "write" ? writeTools : readTools));
+          for (const id2 of selected) if (!options.models.some((m) => m.id === id2 && options.canUse(m, previousAuthority))) selected.delete(id2);
           renderTools();
           renderModels();
         });
@@ -5633,7 +5741,7 @@
       const values = /* @__PURE__ */ new Map();
       for (const [key, label, min, max, divisor] of [
         ["maxTasks", t("Task logici per missione", "Logical tasks per mission"), 1, 128, 1],
-        ["maxParallel", t("Task attivi al massimo", "Maximum active tasks"), 1, 32, 1],
+        ["maxParallel", t("Task attivi al massimo", "Maximum active tasks"), 1, 16, 1],
         ["maxWriterParallel", t("Writer isolati al massimo", "Maximum isolated writers"), 1, 16, 1],
         ["maxModelCalls", t("Chiamate modello", "Model calls"), 4, 4096, 1],
         ["maxOutputTokens", t("Token output totali", "Total output tokens"), 1024, 8e6, 1],
@@ -5648,6 +5756,7 @@
         input.required = true;
         input.value = String(captured.limits[key] / divisor);
         input.dataset.divisor = String(divisor);
+        input.dataset.teamLimit = key;
         values.set(key, input);
         limits.append(field(label, input));
       }
@@ -5731,6 +5840,7 @@
         if (!access.candidates.length) form.append(ui.el("p", "fine-print", en ? "Add collaborators to the project to share a mission with them." : "Aggiungi collaboratori al progetto per condividere una missione."));
         const status = ui.el("p", "form-error");
         status.setAttribute("role", "status");
+        status.hidden = true;
         const save = ui.el("button", "button primary", en ? "Save permissions" : "Salva permessi");
         save.type = "submit";
         save.disabled = !access.candidates.length;
@@ -5741,13 +5851,17 @@
           if (!options.current()) return;
           save.disabled = true;
           status.textContent = "";
+          status.hidden = true;
           const grants = [...inputs].map(([userId, values]) => ({ userId, capabilities: [...values].filter(([, input]) => input.checked && !input.disabled).map(([cap]) => cap) })).filter((grant) => grant.capabilities.length);
           void api.request("PUT", endpoint, { expectedRevision: access.revision, grants }).then((value) => {
             if (!options.current()) return;
             options.changed(value);
             return load();
           }).catch((error) => {
-            if (options.current()) status.textContent = error instanceof Error ? error.message : String(error);
+            if (options.current()) {
+              status.textContent = error instanceof Error ? error.message : String(error);
+              status.hidden = false;
+            }
           }).finally(() => {
             if (options.current()) save.disabled = false;
           });
@@ -10113,19 +10227,97 @@
       summary.setAttribute("role", "status");
       searchWrap.append(summary);
       body.append(searchWrap, list, footer, error);
+      const selectModel = (model, button, feedback = error, accessDialog, automatic = false) => {
+        if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
+        const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
+        void this.formAction(button, feedback, async () => {
+          const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+          const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+          if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
+          else {
+            if (defaultCheck.checked && this.project && this.canWrite) {
+              const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
+              if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
+              this.project.routes.primary = saved.routes.primary;
+              this.project.routing = saved.routing;
+            }
+            this.routeId = model.id;
+            this.routingOverrides.set(this.routingKey, policy);
+            this.recordShortcutSelection(model);
+            this.saveDraft();
+          }
+          accessDialog?.close();
+          dialog.close();
+          if (task) await this.refresh();
+          this.updateComposer();
+          this.renderActivity();
+        });
+      };
+      const compatibilityReason = (model) => {
+        if (!this.routeCompatible(model)) return this.t("La CLI richiede un workspace locale autorizzato.");
+        if (!task && this.requestIntent().mode === "mission") {
+          if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
+            return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
+          const tools = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools;
+          if (!["codex", "antigravity"].includes(this.provider(model.providerId)?.kind ?? "") && (!(model.effectiveCapabilities ?? model.capabilities).includes("tools") || tools?.state === "failed" || tools?.state === "unavailable"))
+            return this.english ? "Tools unavailable for this mission. Check the connection or select another model." : "Strumenti non disponibili per questa missione. Verifica la connessione o scegli un altro modello.";
+        }
+      };
+      const chooseAccess = (label, choices, ownerButton) => {
+        const opened = this.modal(
+          this.english ? `Access to ${label}` : `Accesso a ${label}`,
+          this.english ? "Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation." : "Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.",
+          "model-access-dialog"
+        );
+        const options = this.el("div", "model-options"), feedback = this.el("p", "form-error");
+        feedback.hidden = true;
+        feedback.setAttribute("role", "alert");
+        for (const choice of choices) {
+          const model = choice.model, personal = this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+          const blocked = compatibilityReason(model);
+          const permitted = choice.compatible && choice.eligibleAccounts > 0 && !blocked;
+          const button = this.el("button", "model-option");
+          button.type = "button";
+          button.dataset.accessRouteId = model.id;
+          button.disabled = !permitted;
+          const text = this.el("span", "model-choice-text");
+          const title = personal ? this.account(model.accountId)?.label ?? choice.label : this.english ? "Automatic accounts" : "Account automatici";
+          text.append(this.el("strong", "model-choice-name", title));
+          const facts = personal ? [this.provider(model.providerId)?.label, this.english ? "Personal chat only \xB7 fixed account" : "Solo chat personale \xB7 account fisso", ...this.routeId === model.id ? [this.english ? "Current profile" : "Profilo attuale"] : []] : [this.english ? `${choice.eligibleAccounts} authorized accounts for this model` : `${choice.eligibleAccounts} account autorizzati per questo modello`, this.english ? "Same model, automatic accounts. Your authorized alternatives and routing limits are preserved." : "Stesso modello, account automatici. Alternative autorizzate e limiti di routing conservati."];
+          if (blocked) facts.push(blocked);
+          else if (!permitted) facts.push(this.availability(model.id, personal)?.reason ?? (this.english ? "Currently unavailable" : "Al momento non disponibile"));
+          else if (choice.busy) facts.push(this.t("Occupato"));
+          const toolState = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools.state;
+          if (toolState) facts.push((this.english ? "Tools: " : "Strumenti: ") + (this.english ? { verified: "verified", failed: "unavailable", unavailable: "unavailable", unknown: "unverified", declared: "declared" } : { verified: "verificati", failed: "non disponibili", unavailable: "non disponibili", unknown: "non verificati", declared: "dichiarati" })[toolState]);
+          text.append(this.el("small", "model-choice-detail", facts.filter(Boolean).join(" \xB7 ")));
+          button.append(text);
+          button.addEventListener("click", () => {
+            if (!button.disabled) selectModel(model, button, feedback, opened.dialog, !personal);
+          });
+          options.append(button);
+        }
+        opened.body.append(options, feedback, this.button(this.english ? "Back to models" : "Torna ai modelli", () => opened.dialog.close(), { className: "button subtle" }));
+        opened.dialog.addEventListener("close", () => {
+          if (dialog.open && ownerButton.isConnected && [this.document.body, this.document.documentElement].includes(this.document.activeElement)) ownerButton.focus();
+        }, { once: true });
+      };
       const render = () => {
         if (!this.data) return;
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = list.scrollTop;
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
         const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
-        const routes = source.filter((route) => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route, task?.role === "coder", !task));
+        const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
+        const routes = source.filter((route) => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route, taskWrites, !task));
         const selectedId = task?.routeId ?? this.routeId;
-        const choices = modelChoices(this.data, routes, (route) => this.routeCompatible(route), selectedId, !task).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
+        const choices = (!task && !accountId ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
         list.replaceChildren();
         for (const choice of choices) {
           const model = choice.model;
+          const personalChoices = choice.accessChoices.filter((item) => this.account(item.model.accountId)?.accessPolicy?.permissions.rotate === false);
+          const needsAccessChoice = !task && !accountId && personalChoices.length > 0;
+          const automaticChoices = choice.accessChoices.filter((item) => !personalChoices.includes(item));
           const selected = Boolean(selectedId && choice.ids.includes(selectedId));
           const option = this.el("button", "model-option" + (selected ? " selected" : ""));
           option.type = "button";
@@ -10145,8 +10337,15 @@
           head.append(title, tags);
           const detail = this.el("small", "model-choice-detail");
           const facts = [];
-          if (!choice.compatible) facts.push(this.t("La CLI richiede un workspace locale autorizzato."));
-          else {
+          if (!choice.compatible) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.t("La CLI richiede un workspace locale autorizzato."));
+          else if (needsAccessChoice) {
+            const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
+            if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
+            facts.push(this.english ? `${personalChoices.length} personal profiles \xB7 explicit selection` : `${personalChoices.length} profili personali \xB7 scelta esplicita`);
+            const current = personalChoices.find((item) => item.ids.includes(this.routeId));
+            if (current) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current.model.accountId)?.label);
+            if (choice.busy) facts.push(this.t("Occupato"));
+          } else {
             if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
             facts.push(choice.eligibleAccounts === 1 ? this.t("1 account abilitato") : this.t`${choice.eligibleAccounts} account abilitati`);
             if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
@@ -10156,7 +10355,7 @@
             if (choice.busy) facts.push(this.t("Occupato"));
             if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
           }
-          const report = this.availability(model.id, !task);
+          const report = needsAccessChoice ? void 0 : this.availability(model.id, !task);
           if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
           detail.textContent = facts.join(" \xB7 ");
           text.append(head, detail);
@@ -10168,29 +10367,8 @@
           }
           option.addEventListener("click", () => {
             if (option.disabled) return;
-            if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
-            const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
-            void this.formAction(option, error, async () => {
-              const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-              const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
-              if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
-              else {
-                if (defaultCheck.checked && this.project && this.canWrite) {
-                  const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
-                  if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
-                  this.project.routes.primary = saved.routes.primary;
-                  this.project.routing = saved.routing;
-                }
-                this.routeId = model.id;
-                this.routingOverrides.set(this.routingKey, policy);
-                this.recordShortcutSelection(model);
-                this.saveDraft();
-              }
-              dialog.close();
-              if (task) await this.refresh();
-              this.updateComposer();
-              this.renderActivity();
-            });
+            if (needsAccessChoice) chooseAccess(choice.label, choice.accessChoices, option);
+            else selectModel(model, option);
           });
           list.append(option);
         }
@@ -10444,10 +10622,26 @@
         form.append(row);
       }
       form.append(this.info(this.t("Le azioni non gi\xE0 autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.")));
-      const parallel = this.input("number", String(this.autonomy.maxParallel));
+      const teamLimits = this.data?.workbenchFeatures?.teamProfiles === true;
+      const inheritedParallel = this.project?.teamProfile?.limits.maxParallel ?? 3;
+      const inherit = this.input("checkbox");
+      inherit.checked = !this.customParallel;
+      const parallel = this.input("number", String(teamLimits && inherit.checked ? inheritedParallel : this.autonomy.maxParallel));
       parallel.min = "1";
-      parallel.max = this.data?.workbenchFeatures?.teamProfiles ? "32" : "6";
+      parallel.max = teamLimits ? "16" : "6";
       parallel.required = true;
+      parallel.dataset.missionParallel = "";
+      if (teamLimits) {
+        const label = this.el("label", "check-row");
+        label.append(inherit, this.document.createTextNode(this.english ? `Use the project team limit (${inheritedParallel})` : `Usa il limite della squadra del progetto (${inheritedParallel})`));
+        form.append(label);
+        const update = () => {
+          parallel.disabled = inherit.checked;
+          if (inherit.checked) parallel.value = String(inheritedParallel);
+        };
+        inherit.addEventListener("change", update);
+        update();
+      }
       const iterations = this.input("number", String(this.autonomy.maxIterations));
       iterations.min = "1";
       iterations.max = "6";
@@ -10464,8 +10658,9 @@
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (!form.reportValidity()) return;
         this.autonomy = { write: checks.write.checked, commands: checks.commands.checked, deploy: this.operator && checks.deploy.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
-        this.customParallel = true;
+        this.customParallel = !teamLimits || !inherit.checked;
         this.nextWorkspaceIsolation = local && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
         dialog.close();
         this.toast(this.t("Limiti aggiornati per la prossima missione."));

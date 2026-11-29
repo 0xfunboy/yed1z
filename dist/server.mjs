@@ -465,7 +465,7 @@ function providerAccessFailure(error) {
     return { kind: "service-disabled", code: "SERVICE_DISABLED", message: "Il provider ha disabilitato o sospeso l\u2019accesso. Connessione in quarantena; nessuna rotazione automatica. Verifica lo stato con il provider." };
   if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text))
     return { kind: "terms-restricted", code: "TERMS_RESTRICTED", message: "Il provider ha segnalato una restrizione delle condizioni di accesso. Connessione in quarantena; nessun retry o passaggio automatico ad altri account." };
-  if (details.status === 401 || details.status === 403 || details.upstreamStatus === 401 || details.upstreamStatus === 403 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text))
+  if (details.status === 401 || details.upstreamStatus === 401 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text))
     return { kind: "authentication", code: "AUTHENTICATION_REQUIRED", message: "Il provider ha rifiutato l\u2019autenticazione di questo account. Ripara la credenziale o completa il login ufficiale." };
 }
 function isAccessQuarantined(account) {
@@ -7216,11 +7216,8 @@ var Catalog = class {
         this.quota(account, { ...details?.quota ?? { source: "provider-headers", observedAt: now() }, state: "limited" }, sampleOrder);
         throw new AppError(429, "QUOTA", "Limite quota raggiunto sul provider.");
       }
-      if (details?.status === 401 || details?.status === 403) {
-        const current2 = this.store.require("account", accountId);
-        current2.status = "error";
-        this.store.put("account", current2);
-        throw Object.assign(new AppError(502, "UPSTREAM", `Autenticazione rifiutata da ${provider.label} (HTTP ${details.status}). Controlla la credenziale di questo account.`), { upstreamStatus: details.status });
+      if (details?.status === 403) {
+        throw Object.assign(new AppError(502, "CATALOG_FORBIDDEN", `Il provider ${provider.label} ha rifiutato l\u2019accesso al catalogo (HTTP 403). Modelli e prove esistenti sono conservati; la risposta non dimostra che la credenziale sia invalida.`), { upstreamStatus: 403 });
       }
       if (!seed?.activation || !seed.models?.length && !this.store.all("model").some((m) => m.accountId === accountId))
         throw new AppError(502, "UPSTREAM", `Impossibile raggiungere ${provider.label} (${provider.baseUrl || "endpoint"}). Verifica che il servizio sia avviato o raggiungibile: ` + safeError2(error));
@@ -7862,6 +7859,7 @@ var Connections = class {
       const latest = store.require("account", account.id);
       if (isAccessQuarantined(latest)) return result2("quarantined", latest.accessIssue.message);
       const message = safeError2(error);
+      if (error instanceof AppError && error.code === "CATALOG_FORBIDDEN") return result2("unavailable", "Il provider ha rifiutato il catalogo. I modelli e l\u2019accesso gi\xE0 verificati sono conservati; controlla i permessi del catalogo e riprova.", [message], retry);
       const limited = error instanceof AppError && error.status === 429;
       const upstreamStatus = error?.upstreamStatus;
       const rejectedKey = upstreamStatus === 401 || upstreamStatus === 403 || error instanceof AppError && error.code === "PROVIDER_AUTH_REQUIRED" || /\bHTTP (401|403)\b/.test(message);
@@ -9246,6 +9244,13 @@ async function executeWorkerBatch(user, project, run, batch, signal) {
     }
   }));
   if (results.some((result2) => result2.status === "rejected")) return results;
+  await integrateCompletedWriters.call(this, user, project, run, signal);
+  return results;
+}
+async function integrateCompletedWriters(user, project, run, signal) {
+  if (!run.worktree || this.target(project).kind !== "local") return;
+  const current = run.tasks.filter((task) => run.checkpoint?.taskIds?.includes(task.id));
+  if (current.some((task) => task.worktree && !task.worktree.integratedCommit && task.status !== "succeeded")) return;
   const pending = run.tasks.filter((task) => run.checkpoint?.taskIds?.includes(task.id) && task.role === "coder" && task.status === "succeeded" && task.worktree && !task.worktree.integratedCommit);
   for (const task of pending) {
     signal.throwIfAborted();
@@ -9283,8 +9288,7 @@ async function executeWorkerBatch(user, project, run, batch, signal) {
       throw error instanceof AppError ? error : new AppError(409, "EXECUTION_UNCERTAIN", safeError2(error));
     }
   }
-  await this.captureCandidate(user, project, run, signal);
-  return results;
+  if (pending.length) await this.captureCandidate(user, project, run, signal);
 }
 
 // src/task-model-pool.ts
@@ -10975,8 +10979,18 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
     let completeUsage = true;
     let reselections = 0;
     const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
+    const assertRoundAuthorized = (round) => {
+      const currentMaximum = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? maximumRounds;
+      assert(
+        round < Math.min(maximumRounds, currentMaximum),
+        409,
+        "TEAM_TOOL_ROUNDS_REVOKED",
+        "Il profilo ha ridotto i giri strumenti consentiti. Nessuna nuova chiamata o effetto del giro revocato \xE8 autorizzato; le prove precedenti sono conservate."
+      );
+    };
     for (let round = 0; round < maximumRounds; round++) {
       signal.throwIfAborted();
+      assertRoundAuthorized(round);
       if (!reservation) reservation = await selectRoute(route.id, false);
       const tools = (route.effectiveCapabilities ?? route.capabilities).includes("tools") ? scopedTools() : [];
       if (round === 0 && workspaceTools.length && !tools.length) {
@@ -10992,31 +11006,35 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         const activationStarted = Date.now();
         await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
         this.assertCurrentInputs(user, conversation, task.context, run);
+        assertRoundAuthorized(round);
         loadMs += Date.now() - activationStarted;
         checkAssignment(route.id);
         this.reserveCall(run, task);
         this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
         startedHttp = true;
-        result2 = await reservation.invoke(packed.inputTokens + maximum, () => this.completion({
-          connection,
-          model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
-          secret,
-          messages: packed.messages,
-          tools,
-          signal,
-          timeoutMs: chatTimeoutMs,
-          onReasoning: () => {
-            sawNonTextOutput = true;
-          },
-          onToolDelta: () => {
-            sawNonTextOutput = true;
-          },
-          onText: (delta) => {
-            checkpointText(delta);
-            onText?.(delta);
-            this.ephemeral(run, "task.delta", { delta }, task.id);
-          }
-        }));
+        result2 = await reservation.invoke(packed.inputTokens + maximum, () => {
+          assertRoundAuthorized(round);
+          return this.completion({
+            connection,
+            model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+            secret,
+            messages: packed.messages,
+            tools,
+            signal,
+            timeoutMs: chatTimeoutMs,
+            onReasoning: () => {
+              sawNonTextOutput = true;
+            },
+            onToolDelta: () => {
+              sawNonTextOutput = true;
+            },
+            onText: (delta) => {
+              checkpointText(delta);
+              onText?.(delta);
+              this.ephemeral(run, "task.delta", { delta }, task.id);
+            }
+          });
+        });
         if (task.role === "reviewer" && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store, run, task.id, packed.messages);
       } catch (error) {
         const observation = error;
@@ -11084,6 +11102,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
       task.actions = task.actions ?? [];
       for (const call of result2.toolCalls) {
         signal.throwIfAborted();
+        assertRoundAuthorized(round);
         this.assertCurrentInputs(user, conversation, task.context, run);
         assert(scopedTools().some((tool) => tool.name === call.name), 403, "TEAM_TOOL_REVOKED", "Lo strumento non \xE8 pi\xF9 autorizzato per il ruolo.");
         if (TEAM_TOOLS.includes(call.name)) {
@@ -11122,9 +11141,11 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
             captureOutputs: !readOnly && task.role === "coder",
             operationId: operation?.id,
             assertReadable: () => {
+              assertRoundAuthorized(round);
               this.assertCurrentInputs(user, conversation, task.context, run);
             },
             assertWritable: async () => {
+              assertRoundAuthorized(round);
               this.assertCurrentInputs(user, conversation, task.context, run);
               const role = effectiveTaskRole(this.store, run, task);
               assert(!role || role.tools.includes(call.name), 403, "TEAM_TOOL_REVOKED", "Permesso strumento revocato.");
@@ -11838,9 +11859,13 @@ Return JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"resea
       run.status = "executing";
       run.phase = "Squadra al lavoro";
       this.save(run);
+      await integrateCompletedWriters.call(this, user, project, run, signal);
       while (tasks.some((t) => t.status === "queued" || t.control === "paused")) {
         signal.throwIfAborted();
-        const ready = tasks.filter((t) => t.status === "queued" && t.dependencies.every((d) => run.tasks.find((x) => x.id === d)?.status === "succeeded"));
+        const ready = tasks.filter((t) => t.status === "queued" && t.dependencies.every((d) => {
+          const predecessor = run.tasks.find((x) => x.id === d);
+          return predecessor?.status === "succeeded" && (!predecessor.worktree || !!predecessor.worktree.integratedCommit);
+        }));
         if (tasks.some((t) => t.status === "cancelled"))
           throw new AppError(409, "TASK_CANCELLED", "Un agente \xE8 stato annullato. Missione in pausa; puoi indirizzare di nuovo l\u2019orchestratore.");
         if (!ready.length) {
@@ -11884,6 +11909,8 @@ Return JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"resea
           continue;
         throw new AppError(409, "TASK_FAILED", feedback);
       }
+      await integrateCompletedWriters.call(this, user, project, run, signal);
+      assert(tasks.every((task) => !task.worktree || !!task.worktree.integratedCommit), 409, "TASK_INTEGRATION_PENDING", "Un writer concluso non \xE8 ancora integrato nel candidato comune. Riprendi o riconcilia la missione prima della revisione.");
       run.status = "reviewing";
       run.phase = "Revisione indipendente";
       if (run.worktree) await this.captureCandidate(user, project, run, signal);
