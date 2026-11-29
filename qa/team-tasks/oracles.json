@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-11-29T08:30:58.129Z",
+  "evaluatorSha256": "5f686295c2383c0b49f65930b497f383c1d075163a138f18457c4a50dca8cfe9",
+  "corpusSha256": "ab0f06a87d917dc366e0259d90bbfb309b8e2a21bdc8bf1cd2930ae0bb7db68b",
+  "runtime": "v24.18.0",
+  "oracles": [
+    {
+      "id": "air-sherpa",
+      "source": "adapted-public-fix",
+      "baselinePassed": 2,
+      "referencePassed": 7,
+      "checks": 7
+    },
+    {
+      "id": "eliza-moshi",
+      "source": "adapted-public-fix",
+      "baselinePassed": 2,
+      "referencePassed": 5,
+      "checks": 5
+    },
+    {
+      "id": "cms-summary",
+      "source": "adapted-public-fix",
+      "baselinePassed": 1,
+      "referencePassed": 5,
+      "checks": 5
+    },
+    {
+      "id": "queue-log",
+      "source": "synthetic",
+      "baselinePassed": 1,
+      "referencePassed": 3,
+      "checks": 3
+    },
+    {
+      "id": "migration-drafts",
+      "source": "synthetic",
+      "baselinePassed": 1,
+      "referencePassed": 3,
+      "checks": 3
+    },
+    {
+      "id": "module-version",
+      "source": "synthetic",
+      "baselinePassed": 2,
+      "referencePassed": 4,
+      "checks": 4
+    },
+    {
+      "id": "memory-compact",
+      "source": "synthetic",
+      "baselinePassed": 2,
+      "referencePassed": 4,
+      "checks": 4
+    }
+  ],
+  "conditions": {
+    "repeats": 2,
+    "repairs": 0,
+    "maxCalls": 30,
+    "temperature": 0,
+    "outputLimit": 700,
+    "order": "repeat / task / model; serial",
+    "rates": {},
+    "sandbox": "Linux Bubblewrap private namespaces, temporary filesystem, read-only runtime, prlimit ceilings",
+    "scope": "Reduced public bug contracts and synthetic fixtures, pass only on executable checks. Model output stays inside the test sandbox."
+  },
+  "models": [],
+  "calls": []
+}

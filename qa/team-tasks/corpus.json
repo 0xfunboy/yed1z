@@ -1,0 +1,439 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "air-sherpa",
+      "category": "integration",
+      "language": "js",
+      "source": {
+        "repository": "https://github.com/0xfunboy/airifica-web",
+        "path": "src/modules/hearing/serverStt.ts",
+        "before": "35c6a476fbaa375b3fe12b0d992627e8c490d2a3",
+        "after": "56ee80e4edf8b0b450ee70974c56c8f5680845aa",
+        "beforeSha256": "3da25263c07f48027c3039b12677c7c283a805a8a987ae4cf680c7bb46f86013",
+        "afterSha256": "f46981732a72b1bac39da4b792fb4e3db2245afd6121f63173c126c6592a0055",
+        "kind": "adapted-public-fix"
+      },
+      "contract": "Implement solve(raw). Trim a Sherpa websocket frame; empty and <EMPTY> yield the empty string. A JSON object can carry a string field text, transcript or result in that order. Normalize the extracted string the same way. A non-matching object, invalid JSON or plain text falls back to the trimmed raw frame.",
+      "baseline": "function solve(raw){return raw.trim()}",
+      "reference": "function solve(raw){const clean=s=>s.trim()===\"<EMPTY>\"?\"\":s.trim();const text=clean(raw);try{const p=JSON.parse(text);for(const key of [\"text\",\"transcript\",\"result\"])if(typeof p?.[key]===\"string\")return clean(p[key]);}catch{}return text}",
+      "checks": [
+        {
+          "input": " {\"text\":\" hello \",\"result\":\"wrong\"} ",
+          "expected": "hello"
+        },
+        {
+          "input": "{\"transcript\":\" <EMPTY> \"}",
+          "expected": ""
+        },
+        {
+          "input": "{\"result\":\" ok \"} ",
+          "expected": "ok"
+        },
+        {
+          "input": "{\"text\":null,\"result\":\"A\"}",
+          "expected": "A"
+        },
+        {
+          "input": "{\"x\":2}",
+          "expected": "{\"x\":2}"
+        },
+        {
+          "input": "  <EMPTY>  ",
+          "expected": ""
+        },
+        {
+          "input": "  raw  ",
+          "expected": "raw"
+        }
+      ]
+    },
+    {
+      "id": "eliza-moshi",
+      "category": "local-fix",
+      "language": "js",
+      "source": {
+        "repository": "https://github.com/0xfunboy/eliza-amica",
+        "path": "src/features/moshi/utils/socketUtils.ts",
+        "before": "07438a980f06af6eeb76ebc259c9d0c87245a957",
+        "after": "48d56c86b4fc8a87e0130e18c76c4314d3d51f60",
+        "beforeSha256": "a44c76acabaae2006873bcb13de1ab3951e465e2ef2448cc5e06d0389124bc33",
+        "afterSha256": "a776b1ffc0b944f51550c446a8e8a2dd09e69221a325353ed9f1131ddedf46aa",
+        "kind": "adapted-public-fix"
+      },
+      "contract": "Implement solve(httpURL). Return the Moshi WebSocket endpoint on the same host and port. For HTTPS use wss; for HTTP use ws. Always use the path /ws; discard path, userinfo, search, and fragment. Let URL normalize default ports and IPv6 brackets.",
+      "baseline": "function solve(raw){const u=new URL(raw);return (u.protocol===\"https:\"?\"wss\":\"ws\")+\"://\"+u.hostname+\"/ws\"}",
+      "reference": "function solve(raw){const u=new URL(raw);return (u.protocol===\"https:\"?\"wss\":\"ws\")+\"://\"+u.host+\"/ws\"}",
+      "checks": [
+        {
+          "input": "http://localhost:8998/main",
+          "expected": "ws://localhost:8998/ws"
+        },
+        {
+          "input": "https://node.test/old?name=a",
+          "expected": "wss://node.test/ws"
+        },
+        {
+          "input": "https://user:password@node.test:9443/",
+          "expected": "wss://node.test:9443/ws"
+        },
+        {
+          "input": "http://[::1]:6550/a",
+          "expected": "ws://[::1]:6550/ws"
+        },
+        {
+          "input": "https://node.test:443/a#b",
+          "expected": "wss://node.test/ws"
+        }
+      ]
+    },
+    {
+      "id": "cms-summary",
+      "category": "frontend",
+      "language": "js",
+      "source": {
+        "repository": "https://github.com/0xfunboy/AIRewebCMS",
+        "path": "public/assets/js/admin.js",
+        "before": "e905b1d25f86ea96195528c09d4acfa30f6d4aff",
+        "after": "b365a0e35e9ea7cce3a7d2aca5adeb4e569a3f0c",
+        "beforeSha256": "d2b99c4a6a6058ad1d4e2d698f6552d9143fec5f6ac89f76b63255b5455670d5",
+        "afterSha256": "5126b20c1e83ed2d494fab9f1716f0e42f53fb99d3fe7cca76fd9c011e9d88d9",
+        "kind": "adapted-public-fix"
+      },
+      "contract": "Implement solve([value,fallback]). For an admin media summary accept a nonempty string value after trim; otherwise return the fallback if it is a string (unchanged), otherwise the empty string. A number or object must never show as a status message.",
+      "baseline": "function solve([v,f]){return v || f}",
+      "reference": "function solve([v,f]){return typeof v===\"string\" && v.trim()?v.trim():(typeof f===\"string\"?f:\"\")}",
+      "checks": [
+        {
+          "input": [
+            "  copied  ",
+            "A"
+          ],
+          "expected": "copied"
+        },
+        {
+          "input": [
+            "  ",
+            " keep "
+          ],
+          "expected": " keep "
+        },
+        {
+          "input": [
+            0,
+            null
+          ],
+          "expected": ""
+        },
+        {
+          "input": [
+            {},
+            42
+          ],
+          "expected": ""
+        },
+        {
+          "input": [
+            null,
+            "waiting"
+          ],
+          "expected": "waiting"
+        }
+      ]
+    },
+    {
+      "id": "queue-log",
+      "category": "diagnostics",
+      "language": "js",
+      "source": {
+        "kind": "synthetic"
+      },
+      "contract": "Implement solve(events) over objects {id,phase,ms}. Compute {uncertainIds, queueMs} with uncertainIds sorted, for last phase \"sent\" (not \"reserved\" or \"finished\"), and queueMs aggregated from reserved to sent for complete pairs. Rows are chronological; never substitute a finish time for a sent time.",
+      "baseline": "function solve(x){return {uncertainIds:[],queueMs:0}}",
+      "reference": "function solve(rows){const last=new Map(),r=new Map();let queueMs=0;for(const e of rows){if(e.phase===\"reserved\")r.set(e.id,e.ms);if(e.phase===\"sent\"&&r.has(e.id))queueMs+=e.ms-r.get(e.id);last.set(e.id,e.phase)}return {uncertainIds:[...last].filter(([,p])=>p===\"sent\").map(([id])=>id).sort(),queueMs}}",
+      "checks": [
+        {
+          "input": [],
+          "expected": {
+            "uncertainIds": [],
+            "queueMs": 0
+          }
+        },
+        {
+          "input": [
+            {
+              "id": "b",
+              "phase": "reserved",
+              "ms": 2
+            },
+            {
+              "id": "b",
+              "phase": "sent",
+              "ms": 5
+            },
+            {
+              "id": "c",
+              "phase": "reserved",
+              "ms": 6
+            },
+            {
+              "id": "a",
+              "phase": "sent",
+              "ms": 8
+            }
+          ],
+          "expected": {
+            "uncertainIds": [
+              "a",
+              "b"
+            ],
+            "queueMs": 3
+          }
+        },
+        {
+          "input": [
+            {
+              "id": "a",
+              "phase": "reserved",
+              "ms": 1
+            },
+            {
+              "id": "a",
+              "phase": "sent",
+              "ms": 3
+            },
+            {
+              "id": "a",
+              "phase": "finished",
+              "ms": 9
+            }
+          ],
+          "expected": {
+            "uncertainIds": [],
+            "queueMs": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "migration-drafts",
+      "category": "migration",
+      "language": "js",
+      "source": {
+        "kind": "synthetic"
+      },
+      "contract": "Implement solve(rows). Legacy rows are [id, value, revision] records in chronological input order. Keep last value of the greatest integer revision per id. A missing or null revision is zero. Empty string is a valid value. Return [id,value,revision] rows sorted by id.",
+      "baseline": "function solve(rows){return rows}",
+      "reference": "function solve(rows){const m=new Map();for(const [id,v,raw] of rows){const r=raw??0;if(!m.has(id)||r>=m.get(id)[2])m.set(id,[id,v,r])}return [...m.values()].sort((a,b)=>a[0]<b[0]?-1:1)}",
+      "checks": [
+        {
+          "input": [],
+          "expected": []
+        },
+        {
+          "input": [
+            [
+              "b",
+              "old",
+              null
+            ],
+            [
+              "a",
+              "v",
+              3
+            ],
+            [
+              "a",
+              "late",
+              1
+            ],
+            [
+              "b",
+              "",
+              0
+            ]
+          ],
+          "expected": [
+            [
+              "a",
+              "v",
+              3
+            ],
+            [
+              "b",
+              "",
+              0
+            ]
+          ]
+        },
+        {
+          "input": [
+            [
+              "x",
+              "one"
+            ],
+            [
+              "x",
+              "two",
+              2
+            ],
+            [
+              "x",
+              "last",
+              2
+            ]
+          ],
+          "expected": [
+            [
+              "x",
+              "last",
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "module-version",
+      "category": "refactor",
+      "language": "js",
+      "source": {
+        "kind": "synthetic"
+      },
+      "contract": "Implement solve({modules,refs}); modules map names to exact versions. Resolve refs, an ordered array of module names, to a list of [name,version] preserving duplicates and order. If a name is missing return {missing:name} for the first missing name. An empty version is an explicit version.",
+      "baseline": "function solve({modules,refs}){return Object.entries(modules)}",
+      "reference": "function solve({modules,refs}){const out=[];for(const name of refs){if(!Object.hasOwn(modules,name))return {missing:name};out.push([name,modules[name]])}return out}",
+      "checks": [
+        {
+          "input": {
+            "modules": {
+              "a": "1",
+              "b": "2"
+            },
+            "refs": [
+              "b",
+              "a",
+              "b"
+            ]
+          },
+          "expected": [
+            [
+              "b",
+              "2"
+            ],
+            [
+              "a",
+              "1"
+            ],
+            [
+              "b",
+              "2"
+            ]
+          ]
+        },
+        {
+          "input": {
+            "modules": {},
+            "refs": [
+              "x",
+              "y"
+            ]
+          },
+          "expected": {
+            "missing": "x"
+          }
+        },
+        {
+          "input": {
+            "modules": {
+              "a": ""
+            },
+            "refs": [
+              "a"
+            ]
+          },
+          "expected": [
+            [
+              "a",
+              ""
+            ]
+          ]
+        },
+        {
+          "input": {
+            "modules": {},
+            "refs": []
+          },
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "memory-compact",
+      "category": "c-memory",
+      "language": "c",
+      "source": {
+        "kind": "synthetic"
+      },
+      "contract": "Implement size_t compact(int *v,size_t n) in C11. Move nonzero elements to the start of the same array in original order, clear unused slots to zero, and return the number kept. For zero length touch no memory. Use constant extra space. stddef.h is available.",
+      "baseline": "size_t compact(int*v,size_t n){return n;}",
+      "reference": "size_t compact(int*v,size_t n){size_t k=0;for(size_t i=0;i<n;i++)if(v[i])v[k++]=v[i];for(size_t i=k;i<n;i++)v[i]=0;return k;}",
+      "checks": [
+        {
+          "input": [],
+          "expected": [
+            0,
+            []
+          ]
+        },
+        {
+          "input": [
+            0,
+            1,
+            -2,
+            0,
+            3
+          ],
+          "expected": [
+            3,
+            [
+              1,
+              -2,
+              3,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "input": [
+            0,
+            0,
+            0
+          ],
+          "expected": [
+            0,
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "input": [
+            -1,
+            5
+          ],
+          "expected": [
+            2,
+            [
+              -1,
+              5
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

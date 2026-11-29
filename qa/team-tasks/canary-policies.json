@@ -1,0 +1,11 @@
+{
+  "fixed": "qwen38-uncensored-gufo",
+  "authorized": ["qwen38-uncensored-gufo", "glm-5.3-flash", "gemini-4-hydrogen"],
+  "byCategory": {
+    "frontend": ["gemini-4-hydrogen"],
+    "integration": ["glm-5.3-flash"],
+    "local-fix": ["qwen38-uncensored-gufo"]
+  },
+  "estimatedInputTokens": 256,
+  "estimatedOutputTokens": 700
+}

@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "method": "Matched replay on measured model outcomes; no new calls or inferred missing prices.",
+  "profilesSha256": "21758a02db08d139e0ab311befcca5adea0bbf18bba045b6faa528f82de83ae8",
+  "corpusSha256": "ab0f06a87d917dc366e0259d90bbfb309b8e2a21bdc8bf1cd2930ae0bb7db68b",
+  "policies": [
+    {
+      "policy": "fixed",
+      "samples": 6,
+      "successes": 4,
+      "attempts": 6,
+      "costPerSuccessfulDeliveryUsd": null,
+      "trials": [
+        {
+          "task": "air-sherpa",
+          "repeat": 1,
+          "model": "qwen38-uncensored-gufo",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 18704,
+          "inputTokens": 152,
+          "outputTokens": 700,
+          "costUsd": null
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 1,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 15551,
+          "inputTokens": 166,
+          "outputTokens": 593,
+          "costUsd": null
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 1,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 15725,
+          "inputTokens": 141,
+          "outputTokens": 647,
+          "costUsd": null
+        },
+        {
+          "task": "air-sherpa",
+          "repeat": 2,
+          "model": "qwen38-uncensored-gufo",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 18163,
+          "inputTokens": 152,
+          "outputTokens": 700,
+          "costUsd": null
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 2,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 14969,
+          "inputTokens": 166,
+          "outputTokens": 593,
+          "costUsd": null
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 2,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 15272,
+          "inputTokens": 141,
+          "outputTokens": 647,
+          "costUsd": null
+        }
+      ]
+    },
+    {
+      "policy": "least-cost",
+      "samples": 0,
+      "successes": 0,
+      "attempts": 0,
+      "costPerSuccessfulDeliveryUsd": null,
+      "trials": [
+        {
+          "task": "air-sherpa",
+          "repeat": 1,
+          "reason": "missing-comparable-rate"
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 1,
+          "reason": "missing-comparable-rate"
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 1,
+          "reason": "missing-comparable-rate"
+        },
+        {
+          "task": "air-sherpa",
+          "repeat": 2,
+          "reason": "missing-comparable-rate"
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 2,
+          "reason": "missing-comparable-rate"
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 2,
+          "reason": "missing-comparable-rate"
+        }
+      ]
+    },
+    {
+      "policy": "declared-skill",
+      "samples": 6,
+      "successes": 2,
+      "attempts": 6,
+      "costPerSuccessfulDeliveryUsd": null,
+      "trials": [
+        {
+          "task": "air-sherpa",
+          "repeat": 1,
+          "model": "glm-5.3-flash",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 17887,
+          "inputTokens": 110,
+          "outputTokens": 462,
+          "costUsd": null
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 1,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 15551,
+          "inputTokens": 166,
+          "outputTokens": 593,
+          "costUsd": null
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 1,
+          "model": "gemini-4-hydrogen",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 50885,
+          "inputTokens": null,
+          "outputTokens": null,
+          "costUsd": null
+        },
+        {
+          "task": "air-sherpa",
+          "repeat": 2,
+          "model": "glm-5.3-flash",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 25824,
+          "inputTokens": 110,
+          "outputTokens": 700,
+          "costUsd": null
+        },
+        {
+          "task": "eliza-moshi",
+          "repeat": 2,
+          "model": "qwen38-uncensored-gufo",
+          "success": true,
+          "attempts": 1,
+          "totalMs": 14969,
+          "inputTokens": 166,
+          "outputTokens": 593,
+          "costUsd": null
+        },
+        {
+          "task": "cms-summary",
+          "repeat": 2,
+          "model": "gemini-4-hydrogen",
+          "success": false,
+          "attempts": 1,
+          "totalMs": 66548,
+          "inputTokens": null,
+          "outputTokens": null,
+          "costUsd": null
+        }
+      ]
+    }
+  ]
+}
