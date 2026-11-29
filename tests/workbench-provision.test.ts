@@ -101,3 +101,13 @@ test('a journal appearing or being replaced after preview cannot create a parall
     const replaced=new RunnerJournal(existing.journal,[existing.projects]);replaced.fence(3);replaced.close();
     await assert.rejects(existing.service.install(existing.admin,existing.server,original.id),/JOURNAL_REPLACED/u);assert.equal(existing.config.targets.length,1);
 });
+
+test('a later runner build gets a distinct immutable target while retries keep the same private server identity',async t=>{
+    const f=await fixture(t),preview=await f.service.preview(f.admin,f.server),first=await f.service.install(f.admin,f.server,preview.id);
+    const same=await f.service.preview(f.admin,f.server),repeat=await f.service.install(f.admin,f.server,same.id);assert.equal(repeat.id,first.id);assert.equal(f.config.targets.length,1);
+    assert.equal(f.store.get<{id:string;nodeCreated:boolean}>('workbench-target','target:'+first.id)?.nodeCreated,true);
+    await writeFile(f.bundlePath,'// second reviewed runner bundle\n');
+    const updated=await f.service.preview(f.admin,f.server),second=await f.service.install(f.admin,f.server,updated.id);
+    assert.notEqual(second.id,first.id);assert.notEqual(second.remoteRunner,first.remoteRunner);assert.equal(second.runnerStateDirectory,first.runnerStateDirectory);assert.equal(second.resourceMachineId,first.resourceMachineId);
+    assert.equal(await readFile(first.remoteRunner!,'utf8'),'// fixture runner bundle\n');assert.equal(f.config.targets.length,2);
+});
