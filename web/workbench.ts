@@ -406,7 +406,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const previousView = currentView; data = next; project = selected; currentView = view;
       if (!explicitActivity && (next.workbenchFeatures as { serverExplorer?: boolean } | undefined)?.serverExplorer) layout.activity = 'explorer';
       const openServers = previousView !== view && view === 'servers';
-      if (openServers) { layout.activity = 'remote'; layout.collapsed = false; applyLayout(); }
+      if (openServers) { explicitActivity = true; layout.activity = 'remote'; layout.collapsed = false; applyLayout(); }
       if ((currentView !== 'control' || currentConversationId !== conversationId) && currentFile) showFile(undefined);
       currentConversationId = conversationId;
       if (lastChromeKey !== chromeKey()) renderChrome(); if (changed || openServers || !panel.childNodes.length) { directory = undefined; renderActivity(); }

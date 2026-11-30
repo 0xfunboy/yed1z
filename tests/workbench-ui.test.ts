@@ -88,3 +88,14 @@ test('SSH aliases needing coordinator review remain selectable as pending metada
 test('choosing another conversation shows chat while retaining file tabs in the same project',async t=>{
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'read me',sha256:'a'.repeat(64),bytes:7}:listing);await tick();f.view.update(f.state,f.state.projects[0],'control','one');f.button('README.md').click();await tick();assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'file');f.view.update(f.state,f.state.projects[0],'control','two');assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'chat');assert.match(f.root.querySelector('#wb-document-tabs')?.textContent??'',/README.md/);
 });
+
+
+test('direct server navigation keeps remote explorer through coordinator refresh',async t=>{
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:listing);await tick();
+  f.view.update(f.state,f.state.projects[0],'servers');await tick();
+  assert.equal(f.root.querySelector('[data-activity="remote"]')?.getAttribute('aria-pressed'),'true');
+  assert.equal(f.root.querySelectorAll('.wb-server-card').length,1);
+  f.view.update({...f.state},f.state.projects[0],'servers');await tick();
+  assert.equal(f.root.querySelector('[data-activity="remote"]')?.getAttribute('aria-pressed'),'true');
+  assert.equal(f.root.querySelectorAll('.wb-server-card').length,1);
+});
