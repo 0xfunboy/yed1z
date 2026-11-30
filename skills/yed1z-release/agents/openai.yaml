@@ -1,0 +1,4 @@
+interface:
+  display_name: "yed1z · Rilascio verificabile"
+  short_description: "Qualifica build, VSIX, rollout e rollback reali"
+  default_prompt: "Usa $yed1z-release per qualificare il candidato richiesto e verificare gli artefatti e il runtime effettivamente distribuiti."

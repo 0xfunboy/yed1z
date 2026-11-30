@@ -1,0 +1,4 @@
+interface:
+  display_name: "yed1z · Prodotto"
+  short_description: "Preserva obiettivi, UX e confini dell’harness"
+  default_prompt: "Usa $yed1z-product per migliorare il flusso richiesto conservando funzionalità, continuità e confini del prodotto."

@@ -1,0 +1,65 @@
+# Invarianti di prodotto yed1z
+
+Questa è la memoria normativa degli obiettivi del titolare, non un elenco di funzioni già collaudate. Per sapere cosa è implementato, distribuito o ancora limitato leggere [HANDOFF.md](../HANDOFF.md), il suo documento operativo corrente e le prove riferite al candidato. Le istruzioni esplicite più recenti dell’utente prevalgono; una nuova decisione accettata va riportata qui senza cancellare la provenienza delle precedenti.
+
+## Il lavoro quotidiano che deve riuscire
+
+1. L’utente sceglie il progetto e riconosce la macchina e la cartella del workspace.
+2. Sceglie il modello orchestratore; il coordinator seleziona un account autorizzato e disponibile.
+3. Invia un prompt semplice, mantenendo il controllo diretto, oppure un piano per una missione.
+4. Osserva la squadra formarsi, le dipendenze, le attese, l’esecuzione e le revisioni. Può approfondire messaggi tra agenti, strumenti, diff e prove.
+5. Interviene con steering, pausa o cancellazione nei confini consentiti; il cambiamento resta nello storico.
+6. Riceve una consegna concreta, rintracciabile e verificata, la prova e prosegue dallo stesso progetto anche cambiando client o modello.
+
+Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una richiesta di implementazione. Una futura notifica esterna richiede un canale configurato e l’autorizzazione applicabile; non è implicita nella chiusura della missione.
+
+## Proprietà, macchine e confini
+
+- L’identità applicativa è personale. Il creatore possiede il progetto e può aggiungere developer; conversazioni, Journey, task, decisioni e consegne appartengono a quel progetto. Un account del provider condiviso non sostituisce l’identità dell’operatore che agisce.
+- Un workspace identifica **macchina/esecutore e percorso canonico**, con proprietario e grant. Il progetto può essere sul coordinator o su un server SSH. Un alias, un nome di cartella o una connessione Remote SSH aperta sul PC non provano che il coordinator operi nella stessa directory.
+- La selezione deve offrire cartelle reali, percorso copiabile e associazione verificata. L’host VS Code propone la propria cartella; il coordinator verifica identità, percorso, autorizzazioni, sovrapposizioni e quarantena. Non spostare o riassegnare automaticamente i progetti esistenti.
+- Condividere un progetto concede l’accesso alla sua cartella. Condividere la lettura di un server non concede nuovi binding, comandi o scritture su altre cartelle. Anche alias e percorsi padre/figlio devono rispettare le stesse barriere fisiche.
+- Il coordinator resta autorevole per autenticazione, contesto, routing, risorse, autorizzazioni ed effetti. Il client invia proposte validate; testo di progetto, memoria, tool output e webview non si concedono autorità da soli.
+
+## Modelli, account e risorse
+
+- **Scegliere un modello non significa scegliere un account.** Il picker della chat raggruppa lo stesso modello e può mostrare quanti account autorizzati risultano disponibili. Quote, priorità, deleghe e preferenze degli account hanno una sezione dedicata.
+- La scelta automatica considera quote osservate, riserve, cooldown e ammissioni. Distingue saldi osservati, stime e dati ignoti. Usa soltanto alternative autorizzate; dopo testo o effetti parziali non ripete automaticamente il lavoro su un altro account o modello.
+- Conservare tutte le fonti supportate: API compatibili, GemRouter, runtime ufficiali Codex/Antigravity quando autorizzati, inferenza locale e su altri nodi. Catalogo, chat, tool, cancellazione e metriche sono capacità distinte da verificare. Un nome recente in catalogo non attesta strumenti o finestra di contesto.
+- Ordine, etichette SOTA/FAST/LOCAL/NSFW e preferenze di costo derivano da metadata o policy esplicite. Non trasformare preferenze sui modelli in misure inventate. I modelli locali restano parte dell’orchestrazione; un rifiuto non autorizza replay di effetti o estensione dei permessi.
+- Nodi di inferenza, target di esecuzione e destinazioni di rilascio sono entità diverse. Strix distribuito e CUDA indipendente mantengono i rispettivi domini di esclusività; GemRouter è un provider. Timeout o trasporto perso non provano la fine del calcolo.
+
+## Agenti, contesto e consegna
+
+- Squadre e ruoli sono definiti dal progetto e dal piano, con budget, dipendenze e limiti osservabili. Non ridurre il prodotto a tre agenti fissi. Il numero di task logici non equivale al numero di inferenze simultanee.
+- I writer restano seriali finché il percorso concreto non dispone di isolamento per task, integrazione controllata e verifiche sul candidato comune. Una capacità locale verificata non dimostra la stessa capacità SSH.
+- Conversazioni e checkpoint sono canonici nel coordinator. Cambio di modello/account/client conserva intento, correzioni, fonti e lavoro aperto. Rendicontare le omissioni di contesto e mantenere originali e coppie tool-call/result. Una sintesi non diventa memoria condivisa approvata né autorizzazione ai tool.
+- Review, test e approvazione riguardano il candidato identificato. La consegna collega richiesta, piano, tentativi, fonti revisionate, diff, verifiche, artefatto, approvazione e release. Health e rollback attestano la versione effettiva; HTTP 200 da un altro artefatto non basta.
+- Gli effetti incerti mantengono quarantena e ricevute attraverso nuovi run, alias, progetti e restart. Nessun replay cieco, cancellazione di journal o riduzione della generazione per superare un blocco.
+
+## Superfici diverse, continuità comune
+
+| Superficie | Responsabilità dell’interfaccia |
+|---|---|
+| Web desktop | Workbench proprio: navigazione, server/cartelle, progetto, chat, squadra e dettaglio; pannelli configurabili e controlli compatti. Conservare la dashboard hardware alla radice e la Control Room nel suo ingresso. |
+| Web mobile | Gli stessi flussi autorizzati adattati a viewport stretta, touch, navigazione e pannelli richiudibili. Non comprimere quattro colonne desktop sul telefono. Un’app mobile nativa resta un incremento distinto finché non esiste una consegna verificata. |
+| VS Code | Pannello dell’harness: progetto, chat, modello, piano, agenti, Journey, prove e interventi. Explorer, editor, diff, terminale, Source Control, Remote Explorer ed estensioni usano l’host nativo. Non ricreare il chrome dell’IDE o un secondo explorer completo nel webview. |
+
+**Client condiviso e API condivise non significano shell identiche.** Il bundle può adattare presentazione e comandi al proprio host. La parità richiesta riguarda capacità dell’harness, autorizzazioni e continuità dei dati. Web e VS Code preservano progetto, conversazione, bozza e selezione; non trascinano continuamente la navigazione di un’altra finestra o persona.
+
+La UX va verificata con browser ed editor reali: tastiera, focus, tooltip, scroll durante streaming, zoom, viewport stretta e reduced motion. I movimenti rappresentano eventi reali; la telemetria mostra fonte, qualità e ultimo dato disponibile. Un test JSDOM o un conteggio di controlli non certifica da solo l’esperienza visiva.
+
+## Stato operativo da non annullare
+
+Il 30 novembre 2026 il titolare ha richiesto la disconnessione di tre profili Antigravity del coordinator e l’archiviazione delle loro 17 rotte. Non riattivarli tramite seed, import, migrazione, ripristino di backup, refresh del catalogo o collaudo automatico. La riconnessione richiede una nuova richiesta esplicita del titolare per il profilo interessato; un’autorizzazione generale a testare o distribuire yed1z non la implica.
+
+Questo vincolo conserva la decisione dell’utente; non prova logout sull’IDE di un altro computer o revoca del consenso presso il provider. Stato effettivo e variazioni successive appartengono all’handoff corrente. Non inserire indirizzi personali, token, profili OAuth o backup privati nei documenti, negli esempi o negli artefatti del repository.
+
+## Riferimenti mirati
+
+- [Piano prodotto](PIANO-PRODOTTO-1.0.md): motivazioni e percorso completo, con attribuzione storica.
+- [Architettura](ARCHITETTURA-RC6.md), [contesto e continuità](RC2-CONTINUITY.md), [orchestrazione](RC6-ORCHESTRATION.md).
+- [Server/workspace](WORKSPACE-SERVER-DESIGN.md), [Git remoto](GIT-REMOTE.md), [accesso ai provider](RC6-PROVIDERS.md).
+- [Indice documentazione](README.md) e [manifest](../release/manifest.json): orientamento; lo stato live si verifica nuovamente sul candidato interessato.
+
+I riferimenti RC descrivono anche limiti e prove del proprio periodo. Se una modifica cambia un comportamento normativo, aggiornare questo documento e l’handoff pertinente; se cambia soltanto l’esito di un test, registrarlo nelle evidenze del candidato senza riscrivere gli intenti del prodotto.
