@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createNativeApi, type HostContext } from '../web/api.ts';
+import { ApiError, createNativeApi, type HostContext } from '../web/api.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -52,4 +52,29 @@ test('native client accepts legacy editor hosts and drops malformed folder metad
   emit({ type: 'host-context', endpoint: {}, host: 'Host locale' });
   emit({ type: 'host-context', endpoint: 'https://gateway.test', host: '\0' });
   assert.equal(observed.length, 2);
+});
+
+test('native handoff RPC exposes capabilities and errors separately from project and editor binding', async t => {
+  const dom = new JSDOM('<html lang="it"><body></body></html>');
+  const sent: Record<string,unknown>[] = [];
+  const api = createNativeApi(dom.window, { postMessage: value => sent.push(value as Record<string,unknown>) });
+  t.after(() => { api.dispose?.(); dom.window.close(); });
+  const respond = (data: unknown, ok=true) => {
+    const last=sent.at(-1)!;
+    dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data: {type:'api.result',id:last.id,ok,status:ok?200:400,data} }));
+  };
+  const available=api.ideSurfaces!();
+  assert.equal(sent.at(-1)?.type,'ideSurfaces');
+  const capabilities=[{surface:'remoteExplorer',available:false,reason:'command-unavailable'}];
+  respond(capabilities);assert.deepEqual(await available,capabilities);
+  const opening=api.openIdeSurface!('sourceControl');
+  assert.deepEqual(sent.at(-1),{type:'openIdeSurface',surface:'sourceControl',id:'ui-2'});
+  respond(undefined);await opening;
+  const missing=api.openIdeSurface!('remoteExplorer');
+  respond({code:'editor_surface_unavailable',error:'Remote Explorer unavailable'},false);
+  await assert.rejects(missing,(error:unknown)=>error instanceof ApiError&&error.code==='editor_surface_unavailable');
+  const portal=api.openControlRoom!({view:'workspace',projectId:'project-1'});
+  assert.deepEqual(sent.at(-1),{type:'openControlRoom',context:{view:'workspace',projectId:'project-1'},id:'ui-4'});
+  respond(undefined);await portal;
+  assert.equal(sent.some(message=>message.type==='api'||message.type==='editorFolder'),false,'UI handoffs cannot bind or mutate coordinator state.');
 });

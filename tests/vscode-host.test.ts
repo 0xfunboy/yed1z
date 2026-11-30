@@ -15,13 +15,15 @@ async function host(t:test.TestContext){
   const {build}=require('esbuild') as {build:(options:unknown)=>Promise<unknown>};
   const bundle=path.join(directory,'extension.cjs');await build({entryPoints:[path.resolve(import.meta.dirname,'../vscode/src/extension.ts')],outfile:bundle,bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],logLevel:'silent'});
   const external:string[]=[],posts:Record<string,unknown>[]=[],secrets=new Map<string,string>(),state=new Map<string,unknown>(),inputs:Array<string|undefined>=[],errors:string[]=[],commands:string[]=[],writes:Array<{path:string;content:string}>=[],writtenBytes:Buffer[]=[];
+  const availableCommands=new Set(['workbench.view.explorer','workbench.view.scm','workbench.view.remote','workbench.view.extensions']);
+  const commandCalls:Array<{command:string;args:unknown[]}>=[];
   let receive:(value:unknown)=>void=()=>{},disposeView:()=>void=()=>{};
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},
     workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
-    commands:{executeCommand:async(command:string)=>{commands.push(command);}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
+    commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
   const context={extensionUri:uri(directory),globalState:{get:<T>(key:string,fallback:T)=>state.has(key)?state.get(key):fallback,update:async(key:string,value:unknown)=>{state.set(key,value);}},secrets:{get:async(key:string)=>secrets.get(key),store:async(key:string,value:string)=>{secrets.set(key,value);}},subscriptions:[]};
   const loader=Module as unknown as {_load:(...args:unknown[])=>unknown};const original=loader._load;
   loader._load=function(name:unknown,...args:unknown[]){if(name==='vscode')return vscode;return original.call(this,name,...args);};
@@ -32,7 +34,7 @@ async function host(t:test.TestContext){
   const wait=async(predicate:()=>boolean)=>{const until=Date.now()+3000;while(!predicate()){if(Date.now()>until)throw new Error('Host response timeout.');await new Promise(resolve=>setTimeout(resolve,5));}};
   const send=async(message:Record<string,unknown>)=>{receive(message);await wait(()=>posts.some(item=>item.id===message.id));return posts.find(item=>item.id===message.id)!;};
   const connect=(endpoint:string,token='host-private-key')=>{state.set('yed1z.endpoint',endpoint);secrets.set('yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex'),token);};
-  return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,writes,vscode,send,receive,wait,connect,uri,folderListeners};
+  return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,commandCalls,availableCommands,writes,vscode,send,receive,wait,connect,uri,folderListeners};
 }
 async function server(t:test.TestContext,handler:RequestListener){
   const app=createServer(handler);await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>app.close(()=>resolve())));const address=app.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;
@@ -91,6 +93,65 @@ test('editor folder proposal observes the real host and ignores forged webview p
 test('Extensions uses a fixed native command and cannot accept a webview command override',async t=>{
   const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});
   await h.wait(()=>h.commands.length>0);assert.deepEqual(h.commands,['workbench.view.extensions']);
+});
+test('native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments',async t=>{
+  const h=await host(t);let gatewayCalls=0;
+  h.connect(await server(t,(_req,res)=>{gatewayCalls++;res.end('{}');}));
+  h.vscode.env.remoteName='ssh-remote';h.vscode.workspace.workspaceFolders=[{name:'Editor folder',uri:h.uri('/actual/editor')}];
+  const capabilities=await h.send({type:'ideSurfaces',id:'surfaces'});
+  assert.deepEqual(capabilities.data,[{surface:'explorer',available:true},{surface:'sourceControl',available:true},{surface:'remoteExplorer',available:true}]);
+  for(const surface of ['explorer','sourceControl','remoteExplorer']){
+    const result=await h.send({type:'openIdeSurface',id:surface,surface,command:'vscode.openFolder',args:['vscode-remote://ssh-remote+other-server/etc'],path:'/other/project',targetId:'other-server'});
+    assert.equal(result.ok,true);
+  }
+  assert.deepEqual(h.commandCalls,[{command:'workbench.view.explorer',args:[]},{command:'workbench.view.scm',args:[]},{command:'workbench.view.remote',args:[]}]);
+  assert.deepEqual(h.vscode.workspace.workspaceFolders.map(folder=>folder.uri.fsPath),['/actual/editor']);
+  assert.equal(gatewayCalls,0);assert.equal(h.writes.length,0);assert.equal(h.external.length,0);
+  for(const surface of ['workbench.action.terminal.new','vscode.openFolder','__proto__','constructor','toString']){
+    const result=await h.send({type:'openIdeSurface',id:'rejected-'+surface,surface});
+    assert.equal(result.ok,false);assert.equal((result.data as {code:string}).code,'invalid_editor_surface');
+  }
+  assert.equal(h.commands.length,3);
+});
+test('native Remote Explorer availability is observed again at invocation and missing or failed commands never fall back to another host',async t=>{
+  const h=await host(t);
+  h.availableCommands.delete('workbench.view.remote');
+  const capabilities=await h.send({type:'ideSurfaces',id:'missing-surfaces'});
+  assert.deepEqual(capabilities.data,[{surface:'explorer',available:true},{surface:'sourceControl',available:true},{surface:'remoteExplorer',available:false,reason:'command-unavailable'}]);
+  const missing=await h.send({type:'openIdeSurface',id:'missing-remote',surface:'remoteExplorer'});
+  assert.equal(missing.ok,false);assert.equal((missing.data as {code:string}).code,'editor_surface_unavailable');
+  assert.deepEqual(h.commands,[]);assert.deepEqual(h.external,[]);
+  h.availableCommands.add('workbench.view.remote');
+  assert.equal((await h.send({type:'openIdeSurface',id:'installed-remote',surface:'remoteExplorer'})).ok,true);
+  h.availableCommands.delete('workbench.view.remote');
+  assert.equal((await h.send({type:'openIdeSurface',id:'removed-remote',surface:'remoteExplorer'})).ok,false);
+  h.vscode.commands.executeCommand=async()=>{throw new Error('private-extension-stack-with-secret');};
+  assert.equal((await h.send({type:'openIdeSurface',id:'failed-scm',surface:'sourceControl'})).ok,false);
+  h.vscode.commands.getCommands=async()=>{throw new Error('private-extension-stack-with-secret');};
+  const failed=await h.send({type:'ideSurfaces',id:'unavailable-registry'});
+  assert.equal(failed.ok,false);assert.equal((failed.data as {code:string}).code,'editor_unavailable');
+  assert.doesNotMatch(JSON.stringify(h.posts),/private-extension-stack/);assert.deepEqual(h.commands,['workbench.view.remote']);
+});
+test('native portal handoff preserves project context using only the configured origin without credentials, arbitrary views or URLs',async t=>{
+  const h=await host(t);h.connect('https://gateway.example','private-gateway-key');
+  for(const view of ['workspace','servers','control']){
+    const result=await h.send({type:'openControlRoom',id:'portal-'+view,context:{view,projectId:'project-1'},url:'https://evil.example',token:'injected-token'});
+    assert.equal(result.ok,true);
+  }
+  assert.deepEqual(h.external,['https://gateway.example/control#view=workspace&project=project-1','https://gateway.example/control#view=servers&project=project-1','https://gateway.example/control#view=control&project=project-1']);
+  const invalid=[{view:'terminal'},{view:'workspace',projectId:'x&view=terminal'},{view:'workspace',projectId:'/etc'},{view:'workspace',projectId:'x'.repeat(201)},{view:'workspace',url:'https://evil.example'},{view:'workspace',token:'injected-token'},null,[],{view:{}}];
+  for(const [index,context] of invalid.entries()){
+    const result=await h.send({type:'openControlRoom',id:'bad-link-'+index,context});
+    assert.equal(result.ok,false);assert.equal((result.data as {code:string}).code,'invalid_portal_link');
+  }
+  assert.equal(h.external.length,3);assert.equal(h.commands.length,0);
+  h.connect('https://second-gateway.example');
+  assert.equal((await h.send({type:'openControlRoom',id:'new-origin',context:{view:'servers'}})).ok,true);
+  assert.equal(h.external.at(-1),'https://second-gateway.example/control#view=servers');
+  h.vscode.env.openExternal=async()=>false;
+  const rejected=await h.send({type:'openControlRoom',id:'no-browser',context:{view:'control'}});
+  assert.equal(rejected.ok,false);assert.equal((rejected.data as {code:string}).code,'portal_unavailable');
+  assert.doesNotMatch(JSON.stringify([h.posts,h.external]),/private-gateway-key|injected-token|evil\.example/);
 });
 test('SSH import reads only the chosen config and rejects private keys before returning to the webview',async t=>{
   const h=await host(t);

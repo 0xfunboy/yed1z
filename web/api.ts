@@ -1,5 +1,5 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
-import type { RunEvent } from '../src/contracts.ts';
+import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
 import type { WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
@@ -26,6 +26,10 @@ export interface ClientApi {
   copyText?(text: string): void;
   openDiff?(text: string): void;
   openExtensions?(): void;
+  /** Native UI surfaces belong to the current editor, independently of the selected project. */
+  ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
+  openIdeSurface?(surface: IdeSurface): Promise<void>;
+  openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(): Promise<WorkspaceEditorProposal | undefined>;
   importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
@@ -201,6 +205,9 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     copyText: text => host.postMessage({ type: 'copyText', text }),
     openDiff: text => host.postMessage({ type: 'openDiff', text }),
     openExtensions: () => host.postMessage({ type: 'openExtensions' }),
+    ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
+    openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
+    openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: () => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder' }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),
     saveFile(name, content, mime) {

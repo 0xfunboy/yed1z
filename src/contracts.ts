@@ -1,4 +1,15 @@
 /** Shared product contract. Runtime, browser and VS Code are authored in TypeScript. */
+/** Fixed handoffs to the current editor window; these do not identify an execution target. */
+export type IdeSurface = 'explorer' | 'sourceControl' | 'remoteExplorer';
+export interface IdeSurfaceAvailability {
+    surface: IdeSurface;
+    available: boolean;
+    reason?: 'command-unavailable';
+}
+export interface ControlRoomLink {
+    view: 'workspace' | 'servers' | 'control';
+    projectId?: string;
+}
 export type { RouteAvailability, RouteDecision } from './routing-types.ts';
 export type { ConnectionInput, ConnectionResult, ConnectionOptions, ConnectionDetection, ConnectionPreset } from './connection-types.ts';
 export type { ProviderLoadObservation } from './load-types.ts';
