@@ -196,7 +196,7 @@ export class ControlRoom {
     this.updateShellLanguage = bindShellLanguage(root, this.t);
     this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
     this.syncNavigation();
-    this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled));
+    this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled), api.native);
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => { void this.uploadText(selection.name, selection.content, true); }));
     if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderHost(); if(this.api.native && ['workspace','servers'].includes(this.view))this.renderPage(); }));

@@ -28,7 +28,7 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
   fact(t('Progetto harness','Harness project'),options.project?.name??t('Nessun progetto selezionato','No project selected'));
   fact(t('Esecuzione degli agenti','Agent execution'),target?[target.label,target.kind==='ssh'?'SSH':'coordinator',target.host].filter(Boolean).join(' · '):t('Non configurata','Not configured'));
   fact(t('Cartella del progetto','Project directory'),execution?.directory??options.project?.workspace??t('Non configurata','Not configured'));
-  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
+  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.folders?.map(folder=>folder.path).join(' · ')||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
   panel.append(facts,el('p',t('La cartella aperta nell’editor può essere diversa da quella degli agenti. L’associazione controlla macchina e percorso sul coordinator prima di salvarli.','The folder open in the editor can differ from the agents’ folder. Binding checks the machine and directory with the coordinator before saving.'),'fine-print'));
   const binding=el('div',undefined,'row');
   if(options.canConfigure)binding.append(action(t('Configura workspace','Configure workspace'),options.configure));

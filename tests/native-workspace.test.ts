@@ -22,3 +22,11 @@ test('native IDE availability can be retried after an extension activates or the
   fail=false;f.buttonText('Aggiorna viste dell’editor').click();await f.flush();assert.equal(remote.disabled,true);assert.doesNotMatch(remote.title,/command-unavailable/);
   available=true;f.buttonText('Aggiorna viste dell’editor').click();await f.flush();assert.equal(remote.disabled,false);assert.equal(requests,3);
 });
+
+test('native project view shows the actual editor folder paths even when the workspace display name differs',async t=>{
+  const api=new FixtureApi();api.native=true;
+  Object.assign(api,{onHost(handler:(value:unknown)=>void){handler({host:'Remote SSH',machine:'editor-machine',workspace:'friendly.code-workspace',folders:[{name:'checkout',path:'/srv/team/existing-checkout',scheme:'file'}]});return()=>{};}});
+  const f=await setup(t,api);f.click('[data-view="workspace"]');await f.flush();
+  const panel=f.root.querySelector('.native-workspace')!;assert.match(panel.textContent!,/editor-machine · \/srv\/team\/existing-checkout/);
+  assert.equal(api.calls.some(c=>c.method!=='GET'&&c.path.includes('/workspace/')),false);
+});

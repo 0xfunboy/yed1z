@@ -617,6 +617,7 @@ try {
     });
     await check('native-harness-long-editor-path-keeps-composer-visible-without-ide-chrome', async () => {
         const compact = await context.newPage(); observe(compact, 'compact-native-rpc');
+        const nativeConversation={...conversation,id:'qa-native-project-actions',projectId:sshProject.id,title:'Native project actions and long conversation title'};application!.store.put('conversation',nativeConversation);
         const editorPath = '/home/developer/long-editor-folder/remote-workspaces/shared-project/checkout/feature-branch';
         await compact.addInitScript(({ endpoint, folder }: { endpoint:string;folder:string }) => {
             (window as any).acquireVsCodeApi = () => ({
@@ -630,7 +631,7 @@ try {
                         const data = await response.json();
                         // Deliberately exercise the no-model notice as well as long editor metadata.
                         // This is an RPC fixture, not a claim about an installed extension host.
-                        if (message.path.startsWith('/api/bootstrap') && response.ok) { data.models=[]; data.accounts=[]; data.providers=[]; }
+                        if (message.path.startsWith('/api/bootstrap') && response.ok) { data.models=[]; data.accounts=[]; data.providers=[]; data.workbenchFeatures={...data.workbenchFeatures,projectDevelopers:true}; }
                         window.postMessage({type:'api.result',id:message.id,ok:response.ok,status:response.status,data}, '*');
                     }
                 }
@@ -638,7 +639,7 @@ try {
         }, { endpoint:origin, folder:editorPath });
         const sizes: unknown[] = [];
         try {
-            await compact.goto(`${origin}/control#project=${sshProject.id}&view=control`, {waitUntil:'domcontentloaded'});
+            await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
             await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'attached'});
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
@@ -648,6 +649,10 @@ try {
                 for (const selector of ['#message-input','#send']) {
                     const box=await compact.locator(selector).boundingBox();
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
+                }
+                for(const selector of ['#open-journey','#add-developer','#open-cluster','#branch-thread']){
+                    const button=compact.locator(selector);assert.ok(await button.isVisible(),selector+' must remain available');
+                    const box=await button.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Native project action clipped: '+selector);
                 }
                 sizes.push({width,height,editorPathVisible:(await compact.locator('#host-context').textContent()).includes(editorPath),composerAndSendVisible:true});
             }

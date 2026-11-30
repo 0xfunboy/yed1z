@@ -1420,3 +1420,14 @@ test('la pubblicazione di un messaggio personale richiede revisione e conferma e
   assert.deepEqual(api.posts.map(p=>p.text),['Solo questo passaggio.']);
   assert.match(root.querySelector('.project-discussion')!.textContent!,/Solo questo passaggio/);
 });
+
+test('native system appearance follows the editor theme live while an explicit appearance remains authoritative',async t=>{
+  const api=new FixtureApi();api.native=true;api.state.user.appearance={theme:'system'};
+  const f=await setup(t,api,win=>{win.document.body.classList.add('vscode-dark');win.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}}) as unknown as MediaQueryList;});
+  assert.equal(f.dom.window.document.documentElement.dataset.theme,'dark','editor dark wins over operating-system light');
+  f.dom.window.document.body.className='vscode-light';await f.flush();assert.equal(f.dom.window.document.documentElement.dataset.theme,'light');
+  f.click('#appearance-settings');const dialog=f.root.querySelector<HTMLDialogElement>('.appearance-dialog')!;
+  dialog.querySelector<HTMLSelectElement>('#appearance-theme')!.value='dark';dialog.querySelector('form')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));await f.flush();
+  f.dom.window.document.body.dataset.vscodeThemeKind='vscode-high-contrast-light';await f.flush();assert.equal(f.dom.window.document.documentElement.dataset.theme,'dark','explicit user preference still wins');
+  assert.deepEqual(api.calls.filter(c=>c.path==='/api/me/appearance').map(c=>c.body),[{theme:'dark'}]);
+});

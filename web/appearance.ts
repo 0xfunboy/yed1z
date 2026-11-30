@@ -24,12 +24,15 @@ export function storeAppearance(win: Window, appearance: Appearance): void {
   } catch { /* Storage can be disabled in the browser or isolated by the host. */ }
 }
 
-export function createAppearance(win: Window, render: (motionEnabled: boolean) => void) {
+export function createAppearance(win: Window, render: (motionEnabled: boolean) => void, native = false) {
   const dark = win.matchMedia?.('(prefers-color-scheme: dark)');
   const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)');
   let preference = localAppearance(win);
   const apply = () => {
-    const theme = preference.theme === 'dark' || preference.theme === 'light' ? preference.theme : dark?.matches === false ? 'light' : 'dark';
+    const body=win.document.body, editorKind=body.dataset.vscodeThemeKind;
+    const editorTheme=native ? (editorKind==='vscode-light'||editorKind==='vscode-high-contrast-light'||body.classList.contains('vscode-light')||body.classList.contains('vscode-high-contrast-light') ? 'light'
+      : editorKind==='vscode-dark'||editorKind==='vscode-high-contrast'||body.classList.contains('vscode-dark')||body.classList.contains('vscode-high-contrast') ? 'dark' : undefined) : undefined;
+    const theme = preference.theme === 'dark' || preference.theme === 'light' ? preference.theme : editorTheme ?? (dark?.matches === false ? 'light' : 'dark');
     const motion = preference.motion !== 'off' && !reduced?.matches;
     const html = win.document.documentElement;
     html.dataset.theme = theme;
@@ -42,6 +45,9 @@ export function createAppearance(win: Window, render: (motionEnabled: boolean) =
       apply();
     }
   };
+  const Observer=win.document.defaultView?.MutationObserver;
+  const editorThemeObserver=native && Observer ? new Observer(apply) : undefined;
+  editorThemeObserver?.observe(win.document.body,{attributes:true,attributeFilter:['class','data-vscode-theme-kind']});
   dark?.addEventListener('change', apply);
   reduced?.addEventListener('change', apply);
   win.addEventListener('storage', storage);
@@ -57,6 +63,7 @@ export function createAppearance(win: Window, render: (motionEnabled: boolean) =
       apply();
     },
     dispose(): void {
+      editorThemeObserver?.disconnect();
       dark?.removeEventListener('change', apply);
       reduced?.removeEventListener('change', apply);
       win.removeEventListener('storage', storage);
