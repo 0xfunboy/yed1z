@@ -6076,6 +6076,7 @@
         if (!explicitActivity && next.workbenchFeatures?.serverExplorer) layout.activity = "explorer";
         const openServers = previousView !== view && view === "servers";
         if (openServers) {
+          explicitActivity = true;
           layout.activity = "remote";
           layout.collapsed = false;
           applyLayout();

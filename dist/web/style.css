@@ -5352,6 +5352,7 @@ button.activity-compact-model:hover { color:var(--text); }
   :root[data-theme] .workbench-shell .activity-compact-model { max-width: 45%; }
 }
 @media (max-width: 480px) and (max-height: 550px) {
+  :root[data-theme] .workbench-shell .composer-tools { padding-block: 3px; }
   :root[data-theme] .workbench-shell .execution-location { min-height: 38px; padding-block: 3px; }
   :root[data-theme] .workbench-shell .fleet-ribbon, :root[data-theme] .workbench-shell .composer-caption { display: none; }
 }
