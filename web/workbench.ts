@@ -3,7 +3,7 @@ import type { Bootstrap, Project } from '../src/contracts.ts';
 import type { DirectoryListing, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 
-export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; }
+export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
 export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; onSelect?: (selection: WorkspaceSelection) => void; }
 export interface WorkbenchOptions {
   navigate(view: string): void;

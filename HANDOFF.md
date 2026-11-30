@@ -21,9 +21,10 @@ host nel browser restano fuori da questa consegna. Un nuovo server richiede alia
 credenziali SSH e host key già verificati dal coordinator; il provisioning non
 trasferisce le chiavi del PC. Le ricette vanno configurate da chi amministra il nodo.
 
-Due profili Antigravity indicati dal titolare sono stati disconnessi e le dodici
-rotte collegate archiviate. Il terzo indirizzo non risultava nei profili attivi
-esaminati. Questo non attesta il logout nell’IDE Windows né revoca il consenso Google.
+Aggiornamento account del 30 novembre, successivo al rollout: tutti e tre i
+profili Antigravity del coordinator sono disconnessi; le 17 rotte sono archiviate.
+Non ripristinare le credenziali dai backup antecedenti alle disconnessioni. Questo
+non attesta il logout nell’IDE Windows né revoca il consenso Google.
 
 Il [precedente incremento server/workspace](docs/ROLLOUT-WORKSPACE-SSH.md) e le
 sezioni seguenti conservano la qualifica storica del 29 novembre. Non descrivono

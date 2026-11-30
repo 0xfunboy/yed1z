@@ -36,6 +36,8 @@ import { providerAccessNotice } from './provider-access.ts';
 import { catalogSource } from './catalog-source.ts';
 import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
+import { mountNativeHarness } from './native-harness.ts';
+import { nativeWorkspacePanel } from './native-workspace.ts';
 import type { WorkspaceBindingPreview } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 import { renderMessage } from './chat/message-view.ts';
@@ -177,13 +179,13 @@ export class ControlRoom {
       error: (id, error) => { if (!this.disposed && this.conversationId === id) this.showBanner(this.errorMessage(error), true); },
       invalid: () => this.english ? 'Invalid history cursor' : 'Cursore storico non valido',
     });
-    root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
+    root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS, api.native);
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
       const c = findConversation(id); if (c) this.selectConversation(c);
     }, id => { const c = findConversation(id); if (c) this.conversationOptions(c); });
     this.installIcons(); this.bind();
-    this.workbench = mountWorkbench(root, api, {
+    this.workbench = (api.native ? mountNativeHarness : mountWorkbench)(root, api, {
       navigate: view => { if (views.includes(view as View)) this.setView(view as View); },
       configureProject: () => this.projectDialog(this.project, 'execution'),
       refresh: () => this.refresh(),
@@ -197,7 +199,7 @@ export class ControlRoom {
     this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled));
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => { void this.uploadText(selection.name, selection.content, true); }));
-    if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderHost(); }));
+    if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderHost(); if(this.api.native && ['workspace','servers'].includes(this.view))this.renderPage(); }));
     if (api.onConfigured) this.disposers.push(api.onConfigured(() => { this.clearPrivateView(); void this.refresh(true); }));
     void this.refresh(true);
   }
@@ -256,7 +258,7 @@ export class ControlRoom {
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
     const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
-    for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
+    for (const [view, icon] of Object.entries(navigation)) { if(this.api.native && view==='servers')continue; this.q(`[data-view="${view}"]`).prepend(this.icon(icon)); }
     this.q('#model-picker').append(this.icon('down'));
     this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
     this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
@@ -385,7 +387,7 @@ export class ControlRoom {
 
   private syncNavigation(): void {
     const shell = this.q('#shell'), sidebar = this.q('.sidebar'), team = this.q('.team-panel');
-    const compact = this.win.innerWidth <= 720, hasTeamDrawer = this.win.innerWidth <= 1020;
+    const compact = this.api.native || this.win.innerWidth <= 720, hasTeamDrawer = this.api.native || this.win.innerWidth <= 1020;
     if (!compact) shell.classList.remove('sidebar-open');
     if (!hasTeamDrawer || this.view !== 'control') shell.classList.remove('team-open');
     const navOpen = compact && shell.classList.contains('sidebar-open');
@@ -407,7 +409,7 @@ export class ControlRoom {
   }
 
   private setTeamDrawer(open: boolean): void {
-    if (this.win.innerWidth > 1020) return;
+    if (!this.api.native && this.win.innerWidth > 1020) return;
     this.q('#shell').classList.toggle('team-open',open);
     this.syncNavigation();
     this.q(open ? '#close-team' : '#show-team').focus();
@@ -1763,9 +1765,9 @@ export class ControlRoom {
     if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Workspace e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo') };
+    const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.api.native ? this.t('Progetto ed editor') : this.t('Workspace e Git'), servers: this.api.native ? this.t('Progetto ed editor') : this.t('Server SSH'), manual: this.t('Manuale interattivo') };
     this.q('#page-title').textContent = titles[this.view];
-    for (const item of this.root.querySelectorAll<HTMLButtonElement>('[data-view]')) { const selected = item.dataset.view === this.view; item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
+    for (const item of this.root.querySelectorAll<HTMLButtonElement>('[data-view]')) { const selected = item.dataset.view === (this.api.native && this.view==='servers'?'workspace':this.view); item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
     this.q('#control-view').hidden = this.view !== 'control'; this.q('#page-view').hidden = this.view === 'control';
   }
 
@@ -1930,6 +1932,19 @@ export class ControlRoom {
     this.manualKey = '';
     if(this.view==='journey' && this.project && this.data.workbenchFeatures?.projectJourney && !this.teamRun){
       this.renderProjectJourney(page,this.project);return;
+    }
+    if(this.api.native && (this.view==='workspace'||this.view==='servers')) {
+      const project=this.project,execution=this.data.executionContexts?.find(item=>item.projectId===project?.id);
+      const key=JSON.stringify(['native',this.identityEpoch,this.data.user.id,this.data.user.role,project?.id,project?.updatedAt,execution,this.host,language,this.view]);
+      if(this.workspacePanel?.key!==key){
+        const epoch=this.identityEpoch,projectId=project?.id,view=this.view;
+        const element=nativeWorkspacePanel(this.document,this.api,{project,execution,host:this.host,english:this.english,
+          canConfigure:!!project&&this.canConfigureTeam(),configure:()=>this.projectDialog(this.project,'execution'),bindEditor:()=>this.workbench.bindEditor(),
+          current:()=>!this.disposed&&epoch===this.identityEpoch&&this.project?.id===projectId&&this.view===view});
+        if(project&&this.data.workbenchFeatures?.releaseCandidates)element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator&&this.canConfigureTeam()));
+        this.workspacePanel={key,element};
+      }
+      if(page.firstElementChild!==this.workspacePanel.element)page.replaceChildren(this.workspacePanel.element);return;
     }
     if (this.view === 'servers') {
       const data = this.data, project = this.project;
@@ -3074,6 +3089,7 @@ export class ControlRoom {
   private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
     if (!this.data || !this.canWrite) return;
     const { dialog, body } = this.modal(project ? this.t('Impostazioni del progetto') : this.t('Un posto per il tuo prossimo risultato.'), project ? this.t('Obiettivo, squadra e destinazione restano legati al progetto.') : this.t('Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare.'));
+    const dialogEpoch=this.identityEpoch, dialogProjectId=this.projectId;
     const form = this.el('form'); const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
     const description = this.el('textarea'); description.value = project?.description ?? ''; description.rows = 3; description.placeholder = this.t('Scopo, convenzioni e criteri di riuscita del progetto');
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(this.data.models.filter(item => this.usableRoute(item)),project?.routes.primary)];
@@ -3105,7 +3121,7 @@ export class ControlRoom {
     let savedProject: Project | undefined;
     const pickedPath = this.el('p', 'fine-print');
     if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
-      const browse = this.button(this.english ? 'Browse server folders…' : 'Sfoglia cartelle del server…', () => this.workbench.openFolderPicker({
+      const browse = this.button(this.api.native ? (this.english ? 'Use a folder open in VS Code…' : 'Usa una cartella aperta in VS Code…') : (this.english ? 'Browse server folders…' : 'Sfoglia cartelle del server…'), () => this.workbench.openFolderPicker({
         serverId: target.value ? 'configured:' + target.value : undefined,
         onSelect: selection => {
           pickedWorkspace = selection;
@@ -3153,6 +3169,18 @@ export class ControlRoom {
     form.append(advanced);
     const submit = this.el('button', 'button primary full', project ? this.t('Salva progetto') : this.t('Crea progetto')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
+      const selection=pickedWorkspace, selectedTarget=target.value, selectedWorkspace=workspace.value;
+      const guard=()=>{
+        if(this.disposed||this.identityEpoch!==dialogEpoch||this.projectId!==dialogProjectId||!dialog.isConnected||!dialog.open||selection!==pickedWorkspace||target.value!==selectedTarget||workspace.value!==selectedWorkspace)
+          throw new Error(this.english?'The project, editor or session changed. Reopen the project settings.':'Il progetto, l’editor o la sessione sono cambiati. Riapri le impostazioni del progetto.');
+      };
+      const verifyEditorSelection=async()=>{
+        guard();if(!selection?.editor)return;
+        const current=await this.api.editorFolder?.();guard();
+        if(!current||current.path!==selection.editor.path||current.machineIdentity!==selection.editor.machineIdentity)
+          throw new Error(this.english?'The editor folder changed. Select and verify it again before saving.':'La cartella dell’editor è cambiata. Selezionala e verificala di nuovo prima di salvare.');
+      };
+      guard();
       const routes: Project['routes'] = { primary: primary.value }; for (const [role, input] of Object.entries(roleInputs)) routes[role as keyof Project['routes']] = input.value;
       const value: Record<string, unknown> = { name: name.value.trim(), description: description.value.trim(), routes, routing };
       const releaseProfile=releaseEditor?.value(); if(releaseProfile!==undefined)value.releaseProfile=releaseProfile;
@@ -3171,14 +3199,16 @@ export class ControlRoom {
         value.deploymentRecipeId = existing?.deploymentRecipeId ?? '';
         value.workspaceIsolation = existing?.workspaceIsolation ?? 'shared';
       }
+      await verifyEditorSelection();
       let saved = await this.api.request<Project>(existing ? 'PATCH' : 'POST', existing ? `/api/projects/${encodeURIComponent(existing.id)}` : '/api/projects', value);
-      savedProject = saved;
-      if (pickedWorkspace) {
-        const preview = await this.api.request<WorkspaceBindingPreview>('POST', `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, {serverId:pickedWorkspace.serverId,path:pickedWorkspace.path});
+      guard(); savedProject = saved;
+      if (selection) {
+        const preview = await this.api.request<WorkspaceBindingPreview>('POST', `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, {serverId:selection.serverId,path:selection.path,...(selection.editor?{editor:selection.editor}:{})});
+        await verifyEditorSelection();
         saved = await this.api.request<Project>('POST', `/api/projects/${encodeURIComponent(saved.id)}/workspace/bind`, {previewId:preview.id, ...bindingSettings});
-        savedProject = saved;
+        guard(); savedProject = saved;
       }
-      if (saved.id === this.projectId) { this.routingOverrides.delete(this.routingKey); this.saveDraft(); } const changed = saved.id !== this.projectId; if (changed) this.saveDraft(); this.projectId = saved.id; this.routeId = saved.routes.primary ?? this.routeId; if (changed) { this.conversationId = ''; this.runId = ''; } await this.refresh(); dialog.close(); if (changed) this.restoreDraft(); this.setView('control'); this.updateComposer();
+      if (saved.id === this.projectId) { this.routingOverrides.delete(this.routingKey); this.saveDraft(); } const changed = saved.id !== this.projectId; if (changed) this.saveDraft(); this.projectId = saved.id; this.routeId = saved.routes.primary ?? this.routeId; if (changed) { this.conversationId = ''; this.runId = ''; } await this.refresh(); if(this.disposed||this.identityEpoch!==dialogEpoch||!dialog.isConnected||!dialog.open)return; dialog.close(); if (changed) this.restoreDraft(); this.setView('control'); this.updateComposer();
     }); }); (focus === 'execution' && this.operator ? target : name).focus();
   }
 

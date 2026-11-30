@@ -79,3 +79,43 @@ test('retry after a failed folder binding repairs the newly created project with
   assert.equal(api.calls.filter(c=>c.path==='/api/projects'&&c.method==='POST').length,1);assert.equal(api.calls.filter(c=>c.path==='/api/projects/p2'&&c.method==='PATCH').length,1);
   assert.equal(api.state.projects.filter(p=>p.name==='New remote project').length,1);const saved=api.state.projects.find(p=>p.id==='p2') as Project;assert.equal(saved.targetId,'coordinator');assert.equal(saved.workspace,'chosen');
 });
+
+class NativeBindingApi extends WorkbenchApi {
+  editor={path:'/servers/coordinator/chosen',machineIdentity:'machine',name:'chosen'};
+  folderWait?:Promise<typeof this.editor>;
+  configured?:()=>void;
+  constructor(){super();this.native=true;}
+  onConfigured(handler:()=>void){this.configured=handler;return()=>{this.configured=undefined;};}
+  async editorFolder(){return this.folderWait??structuredClone(this.editor);}
+  override async request<T>(method:string,path:string,body?:any):Promise<T>{
+    if(path.endsWith('/verify')&&path.startsWith('/api/workbench/servers/')){
+      this.calls.push({method,path,body});return {path:body.path,relativePath:'chosen',machineIdentity:'machine'} as T;
+    }
+    return super.request<T>(method,path,body);
+  }
+}
+async function pickNative(f:Awaited<ReturnType<typeof setup>>){
+  f.buttonText('Usa una cartella aperta in VS Code…').click();await f.flush();
+  f.buttonText('Verifica associazione').click();await f.flush();
+  f.buttonText('Usa questa cartella').click();await f.flush();
+}
+test('native project creation verifies the host folder again and sends editor provenance to coordinator binding',async t=>{
+  const api=new NativeBindingApi(),f=await setup(t,api);f.click('#new-project');
+  const form=f.root.querySelector<HTMLFormElement>('dialog[open] form')!;form.querySelector<HTMLInputElement>('input[required]')!.value='Editor project';
+  await pickNative(f);submit(f,form);await f.flush();
+  assert.equal(api.calls.filter(c=>c.path==='/api/projects'&&c.method==='POST').length,1);
+  const preview=api.calls.find(c=>c.path.endsWith('/workspace/preview'))!;assert.deepEqual(preview.body.editor,api.editor);
+  assert.equal(api.calls.filter(c=>c.path.endsWith('/workspace/bind')).length,1);
+  assert.equal(api.calls.some(c=>c.path.includes('/tree?')),false,'Native binding uses the host folder, never a duplicate browser explorer');
+});
+for(const change of ['identity','folder','manual-selection'] as const)test(`native project save stops after ${change} changes during the host folder confirmation`,async t=>{
+  const api=new NativeBindingApi(),f=await setup(t,api);f.click('#new-project');
+  const form=f.root.querySelector<HTMLFormElement>('dialog[open] form')!;form.querySelector<HTMLInputElement>('input[required]')!.value='Must not save';await pickNative(f);
+  let resolve!:(value:typeof api.editor)=>void;api.folderWait=new Promise(r=>{resolve=r;});submit(f,form);await f.flush();
+  if(change==='identity'){api.configured!();await f.flush();}
+  else if(change==='manual-selection'){
+    const workspace=form.querySelector<HTMLInputElement>('input[placeholder="Percorso relativo alla radice autorizzata"]')!;workspace.value='another';workspace.dispatchEvent(new f.dom.window.Event('input'));
+  }
+  resolve(change==='folder'?{...api.editor,path:'/servers/coordinator/other'}:api.editor);await f.flush();
+  assert.equal(api.calls.some(c=>c.method!=='GET'&&/^\/api\/projects(?:\/|$)/.test(c.path)),false,'No project write may escape a stale editor confirmation');
+});

@@ -615,7 +615,7 @@ try {
             return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
         } finally {await ui.close();}
     });
-    await check('workbench-narrow-native-rpc-long-path-keeps-composer-visible', async () => {
+    await check('native-harness-long-editor-path-keeps-composer-visible-without-ide-chrome', async () => {
         const compact = await context.newPage(); observe(compact, 'compact-native-rpc');
         const editorPath = '/home/developer/long-editor-folder/remote-workspaces/shared-project/checkout/feature-branch';
         await compact.addInitScript(({ endpoint, folder }: { endpoint:string;folder:string }) => {
@@ -639,15 +639,15 @@ try {
         const sizes: unknown[] = [];
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&view=control`, {waitUntil:'domcontentloaded'});
-            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor();
+            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'attached'});
             await compact.locator('#composer-next').waitFor();
-            for (const [width,height] of [[300,900],[300,600],[300,500],[300,450],[480,600],[480,450]]) {
+            for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
                 await layout(compact,`workbench-native-rpc-${width}-${height}`);
-                const status = await compact.locator('#wb-statusbar').boundingBox(); assert.ok(status);
+                assert.equal(await compact.locator('[id^="wb-"]').count(),0,'Native harness must not mount IDE workbench controls');
                 for (const selector of ['#message-input','#send']) {
                     const box=await compact.locator(selector).boundingBox();
-                    assert.ok(box && box.y>=0 && box.y+box.height<=status.y+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box,status})}`);
+                    assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
                 sizes.push({width,height,editorPathVisible:(await compact.locator('#host-context').textContent()).includes(editorPath),composerAndSendVisible:true});
             }
