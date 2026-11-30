@@ -2087,12 +2087,14 @@
     } catch {
     }
   }
-  function createAppearance(win, render) {
+  function createAppearance(win, render, native = false) {
     const dark = win.matchMedia?.("(prefers-color-scheme: dark)");
     const reduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
     let preference = localAppearance(win);
     const apply = () => {
-      const theme = preference.theme === "dark" || preference.theme === "light" ? preference.theme : dark?.matches === false ? "light" : "dark";
+      const body = win.document.body, editorKind = body.dataset.vscodeThemeKind;
+      const editorTheme = native ? editorKind === "vscode-light" || editorKind === "vscode-high-contrast-light" || body.classList.contains("vscode-light") || body.classList.contains("vscode-high-contrast-light") ? "light" : editorKind === "vscode-dark" || editorKind === "vscode-high-contrast" || body.classList.contains("vscode-dark") || body.classList.contains("vscode-high-contrast") ? "dark" : void 0 : void 0;
+      const theme = preference.theme === "dark" || preference.theme === "light" ? preference.theme : editorTheme ?? (dark?.matches === false ? "light" : "dark");
       const motion = preference.motion !== "off" && !reduced?.matches;
       const html = win.document.documentElement;
       html.dataset.theme = theme;
@@ -2105,6 +2107,9 @@
         apply();
       }
     };
+    const Observer = win.document.defaultView?.MutationObserver;
+    const editorThemeObserver = native && Observer ? new Observer(apply) : void 0;
+    editorThemeObserver?.observe(win.document.body, { attributes: true, attributeFilter: ["class", "data-vscode-theme-kind"] });
     dark?.addEventListener("change", apply);
     reduced?.addEventListener("change", apply);
     win.addEventListener("storage", storage);
@@ -2122,6 +2127,7 @@
         apply();
       },
       dispose() {
+        editorThemeObserver?.disconnect();
         dark?.removeEventListener("change", apply);
         reduced?.removeEventListener("change", apply);
         win.removeEventListener("storage", storage);
@@ -2839,7 +2845,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Il pannello mostra progetto, conversazione, modello e composer. Conversazioni apre lo storico; il menu Strumenti contiene agenti, Journey, conoscenza e consegne. Squadra apre il dettaglio dei task senza sottrarre una colonna permanente alla chat.", "The panel shows the project, conversation, model and composer. Conversations opens history; Harness tools contains agents, Journey, knowledge and deliveries. Team opens task details without taking a permanent column from chat."), c("File, Git, terminale, diff ed estensioni appartengono a VS Code. In Workspace puoi aprire Explorer, Source Control e Remote Explorer della finestra corrente. Le viste non disponibili restano disabilitate; Aggiorna viste dell\u2019editor ripete il controllo.", "Files, Git, terminal, diffs and extensions belong to VS Code. In Workspace you can open Explorer, Source Control and Remote Explorer for the current window. Unavailable views stay disabled; Refresh editor views checks them again."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Il cambio non \xE8 automatico. Per importare server o gestire le identit\xE0 Git del gateway apri il portale dal pannello: le credenziali native dell\u2019editor restano separate.", "Bind editor folder compares the machine and directory with the project server. The change is never automatic. To import servers or manage gateway Git identities open the portal from the panel: native editor credentials remain separate.")],
+      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Il pannello mostra progetto, conversazione, modello e composer. Il tema Sistema segue il tema di VS Code; una scelta esplicita chiaro/scuro continua a prevalere. Conversazioni apre lo storico; il menu Strumenti contiene agenti, Journey, conoscenza e consegne. Squadra apre il dettaglio dei task senza sottrarre una colonna permanente alla chat.", "The panel shows the project, conversation, model and composer. System theme follows VS Code; an explicit light/dark preference still takes priority. Conversations opens history; Harness tools contains agents, Journey, knowledge and deliveries. Team opens task details without taking a permanent column from chat."), c("File, Git, terminale, diff ed estensioni appartengono a VS Code. In Workspace puoi aprire Explorer, Source Control e Remote Explorer della finestra corrente. Le viste non disponibili restano disabilitate; Aggiorna viste dell\u2019editor ripete il controllo.", "Files, Git, terminal, diffs and extensions belong to VS Code. In Workspace you can open Explorer, Source Control and Remote Explorer for the current window. Unavailable views stay disabled; Refresh editor views checks them again."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Il cambio non \xE8 automatico. Per importare server o gestire le identit\xE0 Git del gateway apri il portale dal pannello: le credenziali native dell\u2019editor restano separate.", "Bind editor folder compares the machine and directory with the project server. The change is never automatic. To import servers or manage gateway Git identities open the portal from the panel: native editor credentials remain separate.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -6438,7 +6444,7 @@
     fact(t("Progetto harness", "Harness project"), options.project?.name ?? t("Nessun progetto selezionato", "No project selected"));
     fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
     fact(t("Cartella del progetto", "Project directory"), execution?.directory ?? options.project?.workspace ?? t("Non configurata", "Not configured"));
-    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
+    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
     panel.append(facts, el("p", t("La cartella aperta nell\u2019editor pu\xF2 essere diversa da quella degli agenti. L\u2019associazione controlla macchina e percorso sul coordinator prima di salvarli.", "The folder open in the editor can differ from the agents\u2019 folder. Binding checks the machine and directory with the coordinator before saving."), "fine-print"));
     const binding = el("div", void 0, "row");
     if (options.canConfigure) binding.append(action(t("Configura workspace", "Configure workspace"), options.configure));
@@ -7738,7 +7744,7 @@
       this.updateShellLanguage = bindShellLanguage(root, this.t);
       this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
       this.syncNavigation();
-      this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled));
+      this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
         void this.uploadText(selection.name, selection.content, true);
