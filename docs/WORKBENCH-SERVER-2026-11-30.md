@@ -16,11 +16,11 @@ Base: `main` a `6bee2a5dd6ab5d734a2ad3f4cb008d2d18d71cd5`, checkout inizialmente
 
 - [x] Registrare HEAD e preservare le modifiche esistenti.
 - [x] Disconnettere i profili Antigravity richiesti presenti sul coordinator; conservare gli altri account.
-- [ ] Chiudere le regressioni backend su filesystem, autorizzazioni, binding e Git SSH.
-- [ ] Verificare interazioni e layout in Chromium e nel workbench ufficiale VS Code.
-- [ ] Collaudare runner aggiornati sui nodi registrati e Git in cartelle canary disgiunte.
-- [ ] Build, smoke, VSIX e verifiche dell'identità dei bundle.
-- [ ] Commit separabili su main, push e rollout con backup consistente, verifica pubblica e dossier dei risultati.
+- [x] Chiudere le regressioni backend su filesystem, autorizzazioni, binding e Git SSH.
+- [x] Verificare interazioni e layout in Chromium e nel workbench ufficiale VS Code.
+- [x] Collaudare runner aggiornati sui nodi registrati e Git in cartelle canary disgiunte.
+- [x] Build, smoke, VSIX e verifiche dell'identità dei bundle.
+- [x] Commit separabili su main, push e rollout con backup consistente, verifica pubblica e dossier dei risultati.
 
 ## Disconnessione Antigravity
 
@@ -34,7 +34,7 @@ L'organizzazione riprende i componenti familiari descritti dalla [documentazione
 
 Il pannello Run mostra le ricette effettivamente configurate. Non deve presentare un terminale o un debugger simulati. Nel plugin, Estensioni apre il gestore nativo di VS Code; nel browser deve rendere esplicita la disponibilità delle integrazioni del gateway e del VSIX.
 
-I risultati di fixture, canary e produzione verranno riportati separatamente nel dossier finale. I numeri dei collaudi precedenti restano storici e non certificano questo candidato.
+I risultati di fixture, canary e produzione sono separati nel [dossier della qualifica](../release/evidence/workbench-2026-11-30/README.md). I numeri dei collaudi precedenti restano storici e non certificano questo candidato.
 
 ## Come usarlo
 
@@ -80,3 +80,72 @@ Tutti gli endpoint richiedono identità e ACL correnti. I viewer possono leggere
 - Importazione di Include/Match non espansa; alias con opzioni complesse restano selezionabili come metadati e richiedono preparazione esplicita. Il provisioning non procede se non riesce ad attestare i target già registrati, per evitare journal paralleli sulla stessa macchina.
 - Git remoto supporta checkout standard e ricette strutturate; writer paralleli isolati SSH e integrazione automatica di worktree remoti non sono aggiunti da questo incremento.
 - Le operazioni SSH arbitrarie eseguite fuori dal runner non sono protette automaticamente dal journal del gateway. La protezione applicativa non viene presentata come isolamento completo del sistema operativo.
+
+## Qualifica e installazione effettiva
+
+Distribuito il **30 novembre 2026 alle 01:04 Europe/Rome** su [Control Room](https://yed1z.ai/control). Checkout `/home/funboy/Gateway`, ramo `main`, sorgenti `fe651e0`, commit di qualifica runtime `b9eedd8`. La CI di quel commit è [riuscita](https://github.com/0xfunboy/yed1z/actions/runs/46326589154). I commit successivi del dossier non cambiano i byte distribuiti.
+
+| Prova | Risultato e perimetro |
+|---|---|
+| Architettura, TypeScript e suite finale | 715/715 test, zero saltati o falliti. |
+| Build e smoke | Bundle standalone, startup, HTTP/CSP, accesso e arresto verificati. |
+| Chromium completo | 51/51 scenari; fixture SSH offline esplicitamente distinta dagli errori inattesi. |
+| Interazioni workbench | 6 scenari e 6 combinazioni di viewport, incluse 300×450 e 480×450; campo prompt e Invio raggiungibili. |
+| VS Code ufficiale 1.146 | 8/8 scenari: associazione della vera cartella, trasporto nativo, SecretStorage, pannello 297 px, gestore Estensioni. |
+| Git SSH Strix02 / CUDA | 25/25 controlli per nodo reale; remoto Git fixture, due operatori e viewer; zero inferenza. |
+| Home Strix02 / CUDA | Navigazione fuori da yed1z-workspaces, credenziali nascoste, macchina errata e intera home rifiutate, binding isolato senza modifiche ai file remoti. |
+| Preparazione CUDA | Installazione immutabile effettiva, attestazione, riuso del journal/generazione, retry stabile e persistenza dopo riavvio in stato canary. |
+| Stato reale e restore | 150 record canonici e file privati invariati nella copia isolata; nessuna rete o inferenza. |
+| Sito pubblico dopo rollout | 15/15 controlli, zero errori client/HTTP inattesi; preferenze e binding esistenti conservati. |
+| Compatibilità | I 6 file della dashboard hardware sono identici alla versione precedente. Sei alias di inferenza del cluster presenti nel catalogo pubblico. |
+| VSIX installato | 27 file confrontati con il pacchetto; metadati dell’installer esclusi. Ricaricare le finestre aperte. |
+
+Le categorie rimangono distinte. Non sono state misurate nuove prestazioni dei modelli, eseguiti login OAuth personali o qualificati nuovi account cloud. Le prove Git live riguardano il trasporto e gli effetti sui nodi reali con un remoto fixture; non pubblicano codice nei repository personali del team.
+
+Identità del runtime:
+
+```text
+d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194
+```
+
+SHA-256 del VSIX `artifacts/yed1z-control-room-1.0.0-rc.6.vsix`:
+
+```text
+86581567efa62169b4118db3aa70a13bd778b0ba1c9d239b228ce78835e9950f
+```
+
+Runner Strix/CUDA: `0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca`. Il cambio di CSS e navigazione successivo alle prove Git non modifica quel bundle. Il servizio `yed1z-control-room.service` avvia il runtime immutabile sotto:
+
+```text
+/home/funboy/yed1z-lab/consegne/2026-11-30-workbench/runtime/d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194
+```
+
+Il coordinator conserva 13 account, 2 progetti e 2 conversazioni. I 150 record canonici sono invariati al cutover. Le sole variazioni agli account precedono il rollout e corrispondono al logout richiesto. La configurazione conserva provider, chiavi e rotte; aggiorna i runner e aggiunge `strix02-home` e `cuda-node-home`, con gli stessi journal e identità fisiche. Nessun progetto è stato spostato automaticamente.
+
+## Ripetizione e rollback
+
+Per il codice: Node 24.15+ della serie 24, `npm ci --ignore-scripts --no-audit --no-fund`, `npm run check`, `npm run smoke`, `npm run package:vsix`. Il nuovo test Chromium è in `scripts/browser-smoke.ts`; strumenti e condizioni sono nel dossier. Le verifiche native usano l’extension host ufficiale; un browser stretto non lo sostituisce.
+
+Il backup coerente, successivo alla disconnessione Antigravity, è privato:
+
+```text
+/home/funboy/.local/share/yed1z-private-backups/rc6-workbench-team-20261130T010428
+```
+
+Per tornare indietro, interrompere nuove ammissioni, attendere o riconciliare run e operazioni Git, quindi fermare il servizio effettivo. Conservare i journal correnti e le prove delle operazioni avvenute dopo il backup. Ripristinare il precedente runtime e la configurazione delle relative unità; un restore completo dello stato torna al punto del backup e non deve sovrascrivere dati nuovi senza una valutazione esplicita. Il vecchio runtime è ancora nella consegna `2026-11-29-workspace-ssh`. Verificare health contro il digest precedente `1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c`.
+
+I runner precedenti e le loro configurazioni non sono stati sovrascritti. Non eliminare i journal, non abbassare generazioni e non ripristinare credenziali Antigravity da backup anteriori al logout. Il ripristino provato nel dossier è su copia isolata; la produzione non è stata riportata indietro dopo il rollout riuscito.
+
+## Impatto sulla matrice P1–P9
+
+| Requisito | Esito di questo incremento |
+|---|---|
+| P1 Continuità | Conservati chat, progetto e draft; cambiare thread riapre la chat senza perdere i tab file, cambiare binding elimina le anteprime del vecchio workspace. La suite di contesto resta verde. |
+| P2 Connessioni | Registro e readiness dei server distinti dagli account modello; import dei metadata non implica autenticazione SSH. Logout richiesto eseguito sui profili presenti. |
+| P3 Squadra | Ruoli, grant e Journey conservati; server condiviso in lettura distinto da autorizzazione developer. Nessuna nuova promessa di parallelismo SSH. |
+| P4 Contesa/routing | Alias della stessa macchina riusano identità/journal/generazione; Git mutante attraversa ammissione e quarantena. Nessuna modifica all’arbitraggio GPU in questo incremento. |
+| P5 Chat/metriche | Nessuna generazione o misura di performance aggiunta; telemetria e catalogo preservati, nessun valore inventato. |
+| P6 UX/client | Quattro colonne configurabili, explorer e picker, percorso copiabile, manuale 38 capitoli, Web e VS Code qualificati. Anteprime Web ancora in sola lettura. |
+| P7 Produzione/recupero | Runtime immutabile distribuito, health con digest, backup successivo al logout, journal preservati, recupero Git verificato. |
+| P8 Compatibilità/scala | API esistenti mantenute; Git remoto personale provato su entrambi i runner, dashboard identica e alias cluster verificati. Non è un test di carico prolungato. |
+| P9 Consegna/upgrade | ZIP/VSIX e sorgenti identificati, commit su main, prove separabili e restore su copia dello stato reale; nessuna perdita dei 150 record al rollout. |

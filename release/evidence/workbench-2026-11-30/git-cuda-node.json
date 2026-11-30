@@ -1,0 +1,165 @@
+{
+  "startedAt": "2026-11-29T23:52:10.786Z",
+  "targetId": "cuda-node",
+  "sshHost": "aireward-llm",
+  "workspace": "workbench-canary-20261130-cuda-node-final",
+  "runnerGeneration": 1,
+  "resourceMachineId": "node:aireward",
+  "coordinatorCommit": "e7016c5ecf1a7cb7f08e403f135f766b8384b94b",
+  "mode": "actual SSH to configured node; real Git smart HTTP fixture via private SSH reverse tunnel; isolated coordinator state; fixture credentials only",
+  "checks": [
+    {
+      "name": "private reverse tunnel established",
+      "passed": true
+    },
+    {
+      "name": "canary directory prepared by admitted runner",
+      "passed": true
+    },
+    {
+      "name": "personal profile creation",
+      "passed": true
+    },
+    {
+      "name": "first account selected",
+      "passed": true
+    },
+    {
+      "name": "colleague cannot select another account",
+      "passed": true
+    },
+    {
+      "name": "colleague selects own account",
+      "passed": true
+    },
+    {
+      "name": "viewer denied Git sync",
+      "passed": true
+    },
+    {
+      "name": "remote folder observed empty",
+      "passed": true
+    },
+    {
+      "name": "clone on actual node",
+      "passed": true
+    },
+    {
+      "name": "remote checked out expected commit",
+      "passed": true
+    },
+    {
+      "name": "fetch preserves remote worktree HEAD",
+      "passed": true
+    },
+    {
+      "name": "pull fast-forward on actual node",
+      "passed": true
+    },
+    {
+      "name": "runner write confined to canary",
+      "passed": true
+    },
+    {
+      "name": "canary-only commit created",
+      "passed": true
+    },
+    {
+      "name": "upstream observation before push",
+      "passed": true
+    },
+    {
+      "name": "push requires explicit confirmation",
+      "passed": true
+    },
+    {
+      "name": "push reached fixture remote only",
+      "passed": true
+    },
+    {
+      "name": "both personal accounts used",
+      "passed": true
+    },
+    {
+      "name": "four completed central receipts",
+      "passed": true
+    },
+    {
+      "name": "node receipt push",
+      "passed": true
+    },
+    {
+      "name": "node receipt pull",
+      "passed": true
+    },
+    {
+      "name": "node receipt fetch",
+      "passed": true
+    },
+    {
+      "name": "node receipt clone",
+      "passed": true
+    },
+    {
+      "name": "no fixture credentials in receipts",
+      "passed": true
+    },
+    {
+      "name": "unrelated root entry metadata unchanged",
+      "passed": true
+    }
+  ],
+  "inferenceCalls": 0,
+  "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+  "receipts": [
+    {
+      "action": "push",
+      "central": "gitsync_63556840b526462b94456dce4979c89d",
+      "node": "gitnode_11912b8de1f642f69153438bd86a3f58",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:aireward",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-cuda-node-final"
+      },
+      "processes": 1
+    },
+    {
+      "action": "pull",
+      "central": "gitsync_a20833c12cee4dd7886dc10ccdc90abf",
+      "node": "gitnode_e5bed965a95f4228a6a2390cadfdfefa",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:aireward",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-cuda-node-final"
+      },
+      "processes": 2
+    },
+    {
+      "action": "fetch",
+      "central": "gitsync_d9df4fea1d634ce5964487263cb24434",
+      "node": "gitnode_5fcee88450304f18a43363420f9dc881",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:aireward",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-cuda-node-final"
+      },
+      "processes": 2
+    },
+    {
+      "action": "clone",
+      "central": "gitsync_679a38695450453fa221349a5f42b01f",
+      "node": "gitnode_d256fdb4530440909613ac4ecdabadc8",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:aireward",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-cuda-node-final"
+      },
+      "processes": 2
+    }
+  ],
+  "scopeVerification": "All mutating commands are scoped to the new canary directory or local fixture bare repository. Sibling root entry metadata was compared; arbitrary contents of unrelated projects were not read.",
+  "fixtureRepository": "http://127.0.0.1:40695/org/canary.git",
+  "installedHead": "7f06ec07e453061b5ee610c560f7ecaeb454e121",
+  "finishedAt": "2026-11-29T23:52:17.095Z",
+  "status": "passed"
+}

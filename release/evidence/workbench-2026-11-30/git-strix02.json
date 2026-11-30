@@ -1,0 +1,165 @@
+{
+  "startedAt": "2026-11-29T23:52:10.781Z",
+  "targetId": "strix02",
+  "sshHost": "02-evo-x3-tb",
+  "workspace": "workbench-canary-20261130-strix02-final",
+  "runnerGeneration": 1,
+  "resourceMachineId": "node:strix02",
+  "coordinatorCommit": "e7016c5ecf1a7cb7f08e403f135f766b8384b94b",
+  "mode": "actual SSH to configured node; real Git smart HTTP fixture via private SSH reverse tunnel; isolated coordinator state; fixture credentials only",
+  "checks": [
+    {
+      "name": "private reverse tunnel established",
+      "passed": true
+    },
+    {
+      "name": "canary directory prepared by admitted runner",
+      "passed": true
+    },
+    {
+      "name": "personal profile creation",
+      "passed": true
+    },
+    {
+      "name": "first account selected",
+      "passed": true
+    },
+    {
+      "name": "colleague cannot select another account",
+      "passed": true
+    },
+    {
+      "name": "colleague selects own account",
+      "passed": true
+    },
+    {
+      "name": "viewer denied Git sync",
+      "passed": true
+    },
+    {
+      "name": "remote folder observed empty",
+      "passed": true
+    },
+    {
+      "name": "clone on actual node",
+      "passed": true
+    },
+    {
+      "name": "remote checked out expected commit",
+      "passed": true
+    },
+    {
+      "name": "fetch preserves remote worktree HEAD",
+      "passed": true
+    },
+    {
+      "name": "pull fast-forward on actual node",
+      "passed": true
+    },
+    {
+      "name": "runner write confined to canary",
+      "passed": true
+    },
+    {
+      "name": "canary-only commit created",
+      "passed": true
+    },
+    {
+      "name": "upstream observation before push",
+      "passed": true
+    },
+    {
+      "name": "push requires explicit confirmation",
+      "passed": true
+    },
+    {
+      "name": "push reached fixture remote only",
+      "passed": true
+    },
+    {
+      "name": "both personal accounts used",
+      "passed": true
+    },
+    {
+      "name": "four completed central receipts",
+      "passed": true
+    },
+    {
+      "name": "node receipt push",
+      "passed": true
+    },
+    {
+      "name": "node receipt pull",
+      "passed": true
+    },
+    {
+      "name": "node receipt fetch",
+      "passed": true
+    },
+    {
+      "name": "node receipt clone",
+      "passed": true
+    },
+    {
+      "name": "no fixture credentials in receipts",
+      "passed": true
+    },
+    {
+      "name": "unrelated root entry metadata unchanged",
+      "passed": true
+    }
+  ],
+  "inferenceCalls": 0,
+  "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+  "receipts": [
+    {
+      "action": "push",
+      "central": "gitsync_98abee58d9c4495e9f8a0cd285258318",
+      "node": "gitnode_f3d25d62dcb14e75902af347296483ce",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:strix02",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-strix02-final"
+      },
+      "processes": 1
+    },
+    {
+      "action": "pull",
+      "central": "gitsync_d7ca67339915436b9c1798b07956869b",
+      "node": "gitnode_ec5d9b2c45454a9cb8dc1e43b7873427",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:strix02",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-strix02-final"
+      },
+      "processes": 2
+    },
+    {
+      "action": "fetch",
+      "central": "gitsync_b8c36d120e13423ea27c6e82d0818e51",
+      "node": "gitnode_a02f6e0db0dd4f1f9ee43c1c3f25e63b",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:strix02",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-strix02-final"
+      },
+      "processes": 2
+    },
+    {
+      "action": "clone",
+      "central": "gitsync_956aea826f9742bc9c2e16c876f94c37",
+      "node": "gitnode_5062c829510449d5beb3470018ac84ce",
+      "status": "succeeded",
+      "resource": {
+        "machineId": "node:strix02",
+        "path": "/home/funboy/yed1z-workspaces/workbench-canary-20261130-strix02-final"
+      },
+      "processes": 2
+    }
+  ],
+  "scopeVerification": "All mutating commands are scoped to the new canary directory or local fixture bare repository. Sibling root entry metadata was compared; arbitrary contents of unrelated projects were not read.",
+  "fixtureRepository": "http://127.0.0.1:43277/org/canary.git",
+  "installedHead": "54e6e6313dbb4e107b69553aff3b9fdfda844c08",
+  "finishedAt": "2026-11-29T23:52:17.718Z",
+  "status": "passed"
+}

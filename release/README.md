@@ -2,7 +2,7 @@
 
 La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
 la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-Il [registro operativo corrente](../docs/ROLLOUT-WORKSPACE-SSH.md) identifica il runtime pubblico,
+Il [registro operativo corrente](../docs/WORKBENCH-SERVER-2026-11-30.md) identifica il runtime pubblico,
 il VSIX, i bridge, i backup e i limiti delle prove.
 
 | Percorso | Contenuto |
@@ -13,9 +13,10 @@ il VSIX, i bridge, i backup e i limiti delle prove.
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
-| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `d72d714`; include tutte le correzioni applicative. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `b9eedd8`; include tutte le correzioni applicative. |
 | `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
-| `release/evidence/rc6-team/` | Prove fixture, live, browser, editor, migrazione e rollout di questa sessione. |
+| `release/evidence/workbench-2026-11-30/` | Qualifica corrente: fixture, SSH live, browser, editor, stato e rollout. |
+| `release/evidence/rc6-team/` | Prove storiche del primo rollout RC6. |
 | `release/evidence/rc6/` | Prove originali ricevute, con attribuzione conservata. |
 | `release/history/rc6-input/` | Manifest, checksum, handoff, bundle e patch della confezione RC6 ricevuta. |
 | `release/history/rc5/`, altre directory storiche | Provenienza delle consegne precedenti. |
@@ -38,11 +39,13 @@ npm run package:vsix
 Lo ZIP non contiene `node_modules`, database operativi, chiavi, profili OAuth,
 backup privati o le root private dei canary. Gli screenshot inclusi nel manuale
 usano dati sintetici. Gli endpoint pubblici sono verificati rispetto ai file di
-questa consegna; il confronto della dashboard conserva i 17 file della RC5.
+questa consegna; il confronto del workbench conserva i 6 file runtime della dashboard precedente.
 
 I test live non attestano tutte le combinazioni possibili di modelli e account.
-Hydrogen GemRouter, il secondo login Codex e gli incrementi SSH/mobile/residenza
+Hydrogen GemRouter, il secondo login Codex e gli incrementi di terminale/debugger Web, writer SSH paralleli, mobile e residenza
 mantengono i limiti dichiarati nell'handoff. I fallimenti iniziali e le relative
 correzioni restano nelle evidenze, separati dalle prove finali riuscite.
 
 `release/evidence/workspace-ssh/` contiene le verifiche ripetute nell’incremento server/workspace; quelle in `rc6-team/` conservano la qualifica precedente.
+
+`release/changes-from-workspace.patch` isola l’incremento corrente rispetto a `6bee2a5`. Le istruzioni e i limiti operativi sono nell’handoff corrente.

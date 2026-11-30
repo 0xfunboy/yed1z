@@ -1,11 +1,33 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento più recente: server/workspace, 29 novembre 2026 alle 23:16.**
-[Percorso utente, identità installata e prove](docs/ROLLOUT-WORKSPACE-SSH.md):
-672 test, 50 scenari Chromium, 15 nel VS Code reale e 10 sul sito pubblico.
-Runtime `1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c`.
-Configurazione accessibile anche senza Git; contesto editor distinto dall’esecuzione.
-Le sezioni seguenti conservano il collaudo iniziale RC6 precedente a questo incremento.
+**Aggiornamento corrente: workbench server/SSH, 30 novembre 2026, 01:04 Europe/Rome.**
+È live su [yed1z.ai/control](https://yed1z.ai/control), con shell a quattro colonne,
+registro server, import SSH, explorer, selettore cartelle, binding verificato della
+cartella VS Code e Git remoto. [Guida operativa, prove e rollback](docs/WORKBENCH-SERVER-2026-11-30.md).
+
+- **715 test**, **51 scenari Chromium**, **8 nel VS Code reale**, **15 sul sito pubblico**.
+- Git sui nodi reali: **25 controlli Strix02 e 25 CUDA**, remoto Git fixture; nessuna inferenza.
+- Preparazione runner e navigazione delle home provate sui nodi; 150 record conservati al cutover.
+- Commit runtime **b9eedd8**, sorgenti **fe651e0**, CI verde. [Manifest](release/manifest.json).
+- VSIX installato nell’host SSH: eseguire **Developer: Reload Window** nelle finestre aperte.
+- [Manuale illustrato IT/EN: 38 capitoli](https://yed1z.ai/control#view=manual) e [come scegliere server/cartella](https://yed1z.ai/control#view=manual&topic=server-folders).
+
+```text
+d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194
+```
+
+Le anteprime file Web sono in sola lettura. Terminale PTY, debugger Web ed extension
+host nel browser restano fuori da questa consegna. Un nuovo server richiede alias,
+credenziali SSH e host key già verificati dal coordinator; il provisioning non
+trasferisce le chiavi del PC. Le ricette vanno configurate da chi amministra il nodo.
+
+Due profili Antigravity indicati dal titolare sono stati disconnessi e le dodici
+rotte collegate archiviate. Il terzo indirizzo non risultava nei profili attivi
+esaminati. Questo non attesta il logout nell’IDE Windows né revoca il consenso Google.
+
+Il [precedente incremento server/workspace](docs/ROLLOUT-WORKSPACE-SSH.md) e le
+sezioni seguenti conservano la qualifica storica del 29 novembre. Non descrivono
+il digest o il numero di account autenticati attualmente in produzione.
 
 **Installazione iniziale collaudata il 29 novembre 2026** su [yed1z.ai](https://yed1z.ai/)
 e [Control Room](https://yed1z.ai/control). Il checkout resta `/home/funboy/Gateway`,
@@ -42,7 +64,7 @@ nell'host SSH dell'utente. **Ricaricare le finestre VS Code aperte**. ID invaria
 `funboy.haloforge`.
 
 GemRouter Hydrogen è a catalogo ma non qualificato per i tool e ha restituito
-sovraccarico nelle prove chat. I tre profili Antigravity funzionano come chat
+sovraccarico nelle prove chat. Nel collaudo storico i tre profili Antigravity funzionavano come chat
 personali fissate; il pacchetto li esclude da missioni e rotazione. Codex
 principale funziona; un altro profilo necessita del login del titolare.
 

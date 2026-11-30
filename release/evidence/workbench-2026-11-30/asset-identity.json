@@ -1,0 +1,20 @@
+{
+  "sourceRevision": "fe651e03232945f185478d9d8fd55fff4df99a17",
+  "verifiedAt": "2026-11-30T00:02:56.267Z",
+  "artifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
+  "sha256": {
+    "webApp": "ce697d53e1cb5d58df0efa52779194fda3f3e38ca2f1ff488dfa35c280d44037",
+    "webStyle": "432c96484f5395942e0da2797c67005447ff3b893baff07aff26be44d2ce0c21",
+    "extension": "549d298eda4e0905783fdd970290c4235062845c5d81f5b7ed2254bf4a5427c8",
+    "vsix": "86581567efa62169b4118db3aa70a13bd778b0ba1c9d239b228ce78835e9950f"
+  },
+  "installedInOfficialEditor": {
+    "webApp": "ce697d53e1cb5d58df0efa52779194fda3f3e38ca2f1ff488dfa35c280d44037",
+    "webStyle": "432c96484f5395942e0da2797c67005447ff3b893baff07aff26be44d2ce0c21",
+    "extension": "549d298eda4e0905783fdd970290c4235062845c5d81f5b7ed2254bf4a5427c8"
+  },
+  "servedByFixture": {
+    "webApp": "ce697d53e1cb5d58df0efa52779194fda3f3e38ca2f1ff488dfa35c280d44037",
+    "webStyle": "432c96484f5395942e0da2797c67005447ff3b893baff07aff26be44d2ce0c21"
+  }
+}

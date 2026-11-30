@@ -1,0 +1,19 @@
+{
+  "runners": [
+    {
+      "targetId": "strix02",
+      "alias": "strix02-home",
+      "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+      "journalPreserved": "/home/funboy/.local/share/yed1z-runner",
+      "generation": 1
+    },
+    {
+      "targetId": "cuda-node",
+      "alias": "cuda-node-home",
+      "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+      "journalPreserved": "/home/funboy/.local/share/yed1z-runner",
+      "generation": 1
+    }
+  ],
+  "productionConfigChanged": false
+}

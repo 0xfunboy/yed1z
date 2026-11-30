@@ -1,0 +1,77 @@
+{
+  "startedAt": "2026-11-30T00:05:13.125Z",
+  "surface": "public HTTPS + authenticated real coordinator + SSH read APIs",
+  "checks": [
+    {
+      "name": "authenticated bootstrap and exact health identity",
+      "projects": 2,
+      "models": 35
+    },
+    {
+      "name": "public JavaScript CSS and new guide images match qualified bytes"
+    },
+    {
+      "name": "public inference catalog preserves six cluster aliases",
+      "models": 27,
+      "newGenerations": 0
+    },
+    {
+      "name": "real SSH home explorer with protected credential folders",
+      "target": "strix02-home",
+      "entries": 11
+    },
+    {
+      "name": "real SSH home explorer with protected credential folders",
+      "target": "cuda-node-home",
+      "entries": 12
+    },
+    {
+      "name": "requested Antigravity routes remain disabled",
+      "routes": 12
+    },
+    {
+      "name": "original hardware dashboard remains available"
+    },
+    {
+      "name": "remote explorer renders real configured servers"
+    },
+    {
+      "name": "visual remote folder picker opens without rebinding a project"
+    },
+    {
+      "name": "project team still accessible through activity navigation"
+    },
+    {
+      "name": "new illustrated workbench guides",
+      "language": "it",
+      "topics": 38
+    },
+    {
+      "name": "new illustrated workbench guides",
+      "language": "en",
+      "topics": 38
+    },
+    {
+      "name": "narrow workspace and model picker",
+      "width": 480
+    },
+    {
+      "name": "narrow workspace and model picker",
+      "width": 320
+    },
+    {
+      "name": "existing position appearance and project bindings preserved"
+    }
+  ],
+  "interceptedPreferences": 5,
+  "unexpectedMutations": 0,
+  "clientErrors": [],
+  "networkErrors": [],
+  "inferenceCalls": 0,
+  "health": {
+    "version": "1.0.0-rc.6",
+    "artifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194"
+  },
+  "ok": true,
+  "finishedAt": "2026-11-30T00:05:19.669Z"
+}

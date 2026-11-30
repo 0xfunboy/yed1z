@@ -1,10 +1,10 @@
 {
   "schema": 3,
   "version": "1.0.0-rc.6",
-  "generatedAt": "2026-11-29T22:17:57.124336+00:00",
-  "revision": "d72d714da7c4cdae95cb98e23dc5fb83663a7c93",
-  "sourceRevision": "95fcb2b1ed2026c85f493945c570da3bbcca2b5b",
-  "sourceTree": "9b8a17fba5ae856abb43e806f1088634c54cccc0",
+  "generatedAt": "2026-11-30T00:08:29.949855+00:00",
+  "revision": "b9eedd882937ab4fe7b4d12980f2e92c64822b43",
+  "sourceRevision": "fe651e03232945f185478d9d8fd55fff4df99a17",
+  "sourceTree": "40eba5b50a025a1440c9aed450080cd0668a31ca",
   "revisionMeaning": "Qualified application sources and runtime bundles; subsequent documentation/evidence commits are recorded by checkout.json in the archive.",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
@@ -12,28 +12,28 @@
   "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
   "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
   "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
-  "previousTeamRevision": "b479a3ce2f7b853506511aff6625c4c780418720",
+  "previousTeamRevision": "6bee2a5dd6ab5d734a2ad3f4cb008d2d18d71cd5",
   "originalManifest": "release/history/rc6-input/manifest.json",
   "sourceHistory": {
     "kind": "full-main-history-through-qualified-runtime-commit",
     "bundle": "release/source.bundle",
-    "bundleSha256": "5658a6331f8862e0a113104f8457fdc03743b672f1204a96728925a93d7c0ec8",
-    "head": "d72d714da7c4cdae95cb98e23dc5fb83663a7c93",
+    "bundleSha256": "90efed13a0dd5bb08adf7184f7b0768af3c1408a15e06f36ac8c06915d8edfca",
+    "head": "b9eedd882937ab4fe7b4d12980f2e92c64822b43",
     "isRemoteFullHistory": true
   },
   "patch": "release/changes-from-rc5.patch",
-  "patchSha256": "8a5f6c81276e63cd5c92302dc7f09b66c41522cd8e056c39de3fcdcefcb3cac7",
+  "patchSha256": "7cf4f7b8c2db052702c872dc6bde9c28353821cf4720890d130ea1903b19e86c",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
+  "runtimeArtifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
   "buildManifest": "dist/build.json",
-  "runtimeFiles": 38,
+  "runtimeFiles": 40,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "cc9ae3b0a8e159f657174d900d1f58dfee07477ae25dc0ff6ae21ddb6f2dc3d6",
-  "vsixBytes": 1171978,
+  "vsixSha256": "86581567efa62169b4118db3aa70a13bd778b0ba1c9d239b228ce78835e9950f",
+  "vsixBytes": 1479237,
   "validation": {
     "tests": {
-      "total": 672,
-      "passed": 672,
+      "total": 715,
+      "passed": 715,
       "failed": 0,
       "skipped": 0
     },
@@ -43,28 +43,54 @@
     "smoke": true,
     "vsix": true,
     "chromium": {
-      "passed": 50,
-      "total": 50
+      "passed": 51,
+      "total": 51,
+      "expectedOfflineFixture502": 7
+    },
+    "workbenchInteractions": {
+      "passed": 6,
+      "total": 6
+    },
+    "compactViewports": {
+      "passed": 6,
+      "total": 6
     },
     "vscode": {
-      "passed": 15,
-      "total": 15,
+      "passed": 8,
+      "total": 8,
       "host": "official Microsoft VS Code 1.146.0 on Linux",
-      "remoteTarget": "synthetic, no SSH dispatch",
-      "sessionExpired401Verified": true
+      "observedPanelWidth": 297,
+      "actualEditorFolderBinding": true
     },
     "publicBrowser": {
-      "passed": 10,
-      "total": 10
+      "passed": 15,
+      "total": 15
     },
-    "sshLiveReadOnly": {
-      "targetId": "cuda-node",
-      "runnerProbe": true,
-      "list": true,
-      "generationCalls": 0
+    "gitSshLive": {
+      "strix02": 25,
+      "cudaNode": 25,
+      "remoteGitService": "smart HTTP fixture through SSH loopback tunnel",
+      "users": "two operators and one viewer, isolated central state",
+      "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca"
     },
-    "canonicalRecordsPreserved": 150,
-    "schemaMigration": "none",
+    "homeExplorerLive": {
+      "nodes": 2,
+      "remoteWorkspaceWrites": 0
+    },
+    "provisionLive": {
+      "node": "CUDA",
+      "immutableInstall": true,
+      "journalPreserved": true,
+      "sameBuildRetryStable": true,
+      "isolatedCoordinator": true
+    },
+    "stateRestore": {
+      "realStateCopy": true,
+      "networkPidMountNamespaces": true,
+      "canonicalRecordsPreserved": 150
+    },
+    "hardwareRuntimeFilesIdentical": 6,
+    "installedVsixFilesCompared": 27,
     "productionDeployment": true,
     "externalGenerationRepeated": false
   },
@@ -79,54 +105,48 @@
       "https://yed1z.ai/control",
       "https://inference.yed1z.ai/v1"
     ],
-    "runtimeArtifactDigest": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
+    "runtimeArtifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
     "bridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
     "bridgeGenerations": {
       "strix": 5,
       "cuda": 6
     },
-    "runnerSha256": "5f1597af195c6163f818843fba3b00214366c64dd0cfa2cc7d8cb8a31c532589",
-    "runnerChanged": false,
-    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/rc6-workspace-team-20261129T231611"
+    "runnerSha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+    "runnerChanged": true,
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/rc6-workbench-team-20261130T010428",
+    "at": "2026-11-30T01:04:29+0100",
+    "bridgesChanged": false,
+    "bridgeValidationRepeated": false
   },
   "evidence": [
-    "release/evidence/workspace-ssh/browser-qualified.json",
-    "release/evidence/workspace-ssh/browser-session-expired.png",
-    "release/evidence/workspace-ssh/check-qualified.log",
-    "release/evidence/workspace-ssh/deploy-preview-1d5dda1bc6f8.json",
-    "release/evidence/workspace-ssh/deploy-preview-86c944977243.json",
-    "release/evidence/workspace-ssh/deploy-team-1d5dda1bc6f8.json",
-    "release/evidence/workspace-ssh/deploy-team-86c944977243.json",
-    "release/evidence/workspace-ssh/execution-context-live.json",
-    "release/evidence/workspace-ssh/hash-fixture-diagnostic.json",
-    "release/evidence/workspace-ssh/public-endpoints.json",
-    "release/evidence/workspace-ssh/public-ui.json",
-    "release/evidence/workspace-ssh/smoke-final.log",
-    "release/evidence/workspace-ssh/ssh-readonly.json",
-    "release/evidence/workspace-ssh/user-extension.json",
-    "release/evidence/workspace-ssh/vscode-session-expired.png",
-    "release/evidence/workspace-ssh/vscode-workspace.png",
-    "release/evidence/workspace-ssh/vsix-final.log",
-    "release/evidence/workspace-ssh/workbench-final.json",
-    "release/evidence/workspace-ssh/workspace-panel-it-320.png"
+    "release/evidence/workbench-2026-11-30/asset-identity.json",
+    "release/evidence/workbench-2026-11-30/browser-final.json",
+    "release/evidence/workbench-2026-11-30/compact-layout-proof.json",
+    "release/evidence/workbench-2026-11-30/compatibility-assets.json",
+    "release/evidence/workbench-2026-11-30/deploy-team-d21be109a86f.json",
+    "release/evidence/workbench-2026-11-30/git-cuda-node.json",
+    "release/evidence/workbench-2026-11-30/git-strix02.json",
+    "release/evidence/workbench-2026-11-30/home-live-canary.json",
+    "release/evidence/workbench-2026-11-30/installed-vsix.json",
+    "release/evidence/workbench-2026-11-30/native-workbench-proof.json",
+    "release/evidence/workbench-2026-11-30/provision-live-canary.json",
+    "release/evidence/workbench-2026-11-30/public-workbench.json",
+    "release/evidence/workbench-2026-11-30/qualification.json",
+    "release/evidence/workbench-2026-11-30/real-state-qualified.json",
+    "release/evidence/workbench-2026-11-30/runner-staging.json",
+    "release/evidence/workbench-2026-11-30/workbench-browser-proof.json"
   ],
-  "handoff": "HANDOFF.md",
-  "verification": "docs/ROLLOUT-WORKSPACE-SSH.md",
+  "handoff": "docs/WORKBENCH-SERVER-2026-11-30.md",
+  "verification": "docs/WORKBENCH-SERVER-2026-11-30.md",
   "requirements": "docs/AUDIT-RC6-TEAM.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "limits": [
-    "128 logical tasks were tested with deterministic providers; live parallel writers were two, not 128 simultaneous GPU inferences.",
-    "Personal Antigravity profiles are owner-pinned interactive only; no orchestration, delegation or automatic account rotation.",
-    "GemRouter Hydrogen catalog works, live chat reported high demand and tool probe was rejected. A second Codex profile still needs owner login.",
-    "Parallel writer integration is local Git only; remote SSH Git/worktrees are not at feature parity.",
-    "Raw engine ingress and observe residency policies do not constitute exclusive physical admission.",
-    "Cloudflare rejects the Python-urllib default user-agent; tested curl HTTP/1.1 and HTTP/2 reach the API edge. No global edge policy was changed.",
-    "Canary deployment targets are temporary, not AIR3/Polar/Eliza production recipes. No mobile app or Telegram integration was added.",
-    "Fixture benchmarks and small live samples are not production SLOs or evidence of the most economical model.",
-    "Automatic child-worktree cleanup and guided resolution of all integration conflicts remain future improvements.",
-    "SSH server registry editing, Windows SSH alias import, verified editor binding, web file explorer and guided command execution are still pending.",
-    "Configured project paths are not filesystem access attestations; the existing CUDA project binding and zero command recipes were preserved."
+    "Web file previews are read-only; no browser PTY, debugger or arbitrary extension host.",
+    "New SSH nodes require trusted coordinator aliases, credentials, host keys and Node 24; command recipes are configured separately.",
+    "Parallel isolated SSH writers, arbitrary remote worktree integration, mobile and model residency remain separate increments.",
+    "Antigravity signout covers active coordinator profiles, not the inaccessible Windows IDE or global Google consent.",
+    "No model generations or new model performance qualification in this increment."
   ],
   "excludedLocalArtifacts": [
     "node_modules/",
@@ -137,7 +157,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "qualifiedTree": "a7a8edefdd5803205e304ff48d59ad08278c9f85",
+  "qualifiedTree": "40eba5b50a025a1440c9aed450080cd0668a31ca",
   "previousQualification": {
     "revision": "a28e21df505d71370cbac300b5c3b023945602a9",
     "runtimeArtifactDigest": "33fe6e9177acf0ae5852c1d794b61055cfe998af0c6c96c311d6269613f9828d",
@@ -231,8 +251,8 @@
     "verification": "docs/ROLLOUT-RC6.md",
     "historical": true
   },
-  "qualificationRevision": "a4dc43ec044b7150745811517dbb2438d7e21018",
-  "buildProvenance": "Built from sourceRevision with Node 24.18.0; qualificationRevision changes only the browser QA fixture; the installed runtime was not rebuilt after qualification.",
+  "qualificationRevision": "b9eedd882937ab4fe7b4d12980f2e92c64822b43",
+  "buildProvenance": "Built from sourceRevision with Node 24.18.0; revision commits the exact qualified runtime bytes. Subsequent documentation/evidence commits do not alter those bytes. Browser and installed VSIX assets were compared by digest.",
   "supersededWorkspaceQualification": {
     "revision": "e48feee85af2abdc7fd2be0479c9bdcda321dd7e",
     "artifactDigest": "86c9449772431442e4e3a29e65b2889ad86c5088d7be00681930473b311eeacb",
@@ -240,5 +260,24 @@
     "chromium": 49,
     "vscode": 14,
     "reason": "Additional session cleanup regression and live 401 verification"
+  },
+  "incrementPatch": {
+    "file": "release/changes-from-workspace.patch",
+    "base": "6bee2a5dd6ab5d734a2ad3f4cb008d2d18d71cd5",
+    "sha256": "93913c223d831021d5c766c81ca4029d35bd87361b48b20ca6cd8c8514c85d1b"
+  },
+  "operationalIncrement": "server-workbench-2026-11-30",
+  "evidenceDirectory": "release/evidence/workbench-2026-11-30",
+  "ci": {
+    "runtimeCommit": "b9eedd882937ab4fe7b4d12980f2e92c64822b43",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46326589154",
+    "conclusion": "success"
+  },
+  "previousWorkspaceQualification": {
+    "revision": "d72d714da7c4cdae95cb98e23dc5fb83663a7c93",
+    "artifactDigest": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
+    "historical": true,
+    "manifest": "release/history/workspace-ssh-20261129/manifest.json",
+    "verification": "docs/ROLLOUT-WORKSPACE-SSH.md"
   }
 }

@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-30T01:02:56+0100",
+  "scope": "Existing offline team backup, separate network+PID+mount namespaces; no live writes or inference.",
+  "stages": [
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 2,
+        "run": 45,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 2,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "open-previous-workspace-runtime",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 2,
+        "run": 45,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 2,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "open-workbench",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 2,
+        "run": 45,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 2,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "restart-workbench",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    },
+    {
+      "version": "1.0.0-rc.6",
+      "counts": {
+        "user": 2,
+        "account": 13,
+        "project": 2,
+        "conversation": 2,
+        "run": 45,
+        "evidence": 72,
+        "artifact": 14
+      },
+      "visibleModels": 35,
+      "visibleProjects": 2,
+      "privateHistoryIndex": 2,
+      "authenticated": true,
+      "databaseIntegrity": "ok",
+      "openedNetworkListeners": false,
+      "phase": "restore-offline-previous-runtime",
+      "canonicalRecordsAndPrivateFilesUnchanged": true
+    }
+  ],
+  "privateFilesCompared": 6432,
+  "runtimeDigests": {
+    "previous": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
+    "workbench": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194"
+  },
+  "accountComparison": "All account fields preserved except additive accessPolicy migration; native profile files and master key compared separately."
+}

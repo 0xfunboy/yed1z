@@ -1,0 +1,1 @@
+Metadati della precedente consegna server/workspace del 29 novembre. Il suo ZIP originale è conservato in /home/funboy/yed1z-lab/consegne/2026-11-29-workspace-ssh/. I riferimenti a bundle e file in questi manifest descrivono quella confezione storica.

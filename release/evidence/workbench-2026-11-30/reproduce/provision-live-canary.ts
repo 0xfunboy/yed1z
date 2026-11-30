@@ -1,0 +1,30 @@
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {WorkbenchServers} from '/home/funboy/Gateway/src/workbench-servers.ts';
+import {WorkbenchProvisioner} from '/home/funboy/Gateway/src/workbench-provision.ts';
+import {Store} from '/home/funboy/Gateway/src/store.ts';
+import {defaultConfig} from '/home/funboy/Gateway/src/config.ts';
+const qa=import.meta.dirname,state=await mkdtemp(path.join(qa,'provision-canary-')),store=new Store(state);
+const actor=store.createUser('Provision canary','admin').user;
+const stranger=store.createUser('Unrelated operator','operator').user;
+const targets=JSON.parse(await readFile(path.join(qa,'targets-staged.json'),'utf8'));
+const config={...defaultConfig(),targets,nodes:[],providers:[],resourceGroups:[],links:[]};
+const service=new WorkbenchServers(store,config);
+Object.defineProperty(service,'provisioner',{value:new WorkbenchProvisioner(store,config,{bundlePath:path.join(qa,'candidate/dist/runner.mjs')})});
+try {
+ const server=await service.create(actor,{label:'Live CUDA provisioning canary',sshAlias:'aireward-llm'});
+ const preview=await service.provisionPreview(actor,server.id,'/home/funboy',AbortSignal.timeout(90000));
+ assert.equal(preview.reusesExistingJournal,true);assert.equal(preview.journalDirectory,'/home/funboy/.local/share/yed1z-runner');
+ const installed=await service.provision(actor,server.id,preview.id,AbortSignal.timeout(90000));assert(installed.targetId?.startsWith('ssh_'));
+ const repeatedPreview=await service.provisionPreview(actor,installed.id,'/home/funboy',AbortSignal.timeout(90000));
+ const repeated=await service.provision(actor,installed.id,repeatedPreview.id,AbortSignal.timeout(90000));assert.equal(repeated.targetId,installed.targetId);assert.equal(repeated.version,installed.version);
+ const observed=await service.verify(actor,installed.id);assert.equal(observed.machineIdentity,preview.machineIdentity);assert.equal(observed.path,preview.rootPath);
+ assert.equal(service.canUseTarget(stranger,installed.targetId),false);assert(!service.list(stranger).servers.some(s=>s.id===installed.id));
+ const existing=targets.find((t:any)=>t.id==='cuda-node'),newTarget=config.targets.find(t=>t.id===installed.targetId)!;
+ assert.equal(newTarget.resourceMachineId,existing.resourceMachineId);assert.equal(newTarget.runnerStateDirectory,existing.runnerStateDirectory);assert.equal(newTarget.runnerGeneration,existing.runnerGeneration);
+ const restartedConfig={...defaultConfig(),targets:targets.filter((t:any)=>t.id!==installed.targetId),nodes:[],providers:[],resourceGroups:[],links:[]};
+ const restarted=new WorkbenchServers(store,restartedConfig);assert.equal(restarted.canUseTarget(stranger,installed.targetId),false);assert(restarted.list(actor).servers.some(s=>s.id===installed.id));
+ await writeFile(path.join(qa,'provision-live-canary.json'),JSON.stringify({at:new Date().toISOString(),target:'cuda-node',runnerDigest:preview.runnerDigest,knownSshAlias:true,previewThenExplicitInstall:true,postInstallAttestation:true,existingJournalAndGenerationPreserved:true,privateTargetDeniedToUnrelatedOperator:true,durableRestart:true,sameBuildRetryTargetStable:true,productionCoordinatorChanged:false,inferenceCalls:0,installedRuntime:newTarget.remoteRunner,installedConfig:newTarget.remoteConfig},null,2)+'\n');
+ console.log('Live provision canary passed: immutable runner/config, existing journal/generation, private grants, restart');
+}finally{store.close();await rm(state,{recursive:true,force:true});}

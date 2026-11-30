@@ -1,0 +1,16 @@
+# Qualifica workbench — 30 novembre 2026
+
+Le categorie non vanno sommate come una singola suite. `final-source-validation.log`: 715 test, tutti riusciti. `check-delivery.log` documenta il check completo precedente alla sola rifinitura UI (714 test); il build finale è identificato da `qualification.json` e dai digest effettivamente confrontati in `asset-identity.json`.
+
+- `browser-final.json`: 51 scenari Chromium su fixture HTTP/SQLite reali, zero inferenza. La fixture SSH volutamente irraggiungibile produce sette 502 attesi e separati; nessun errore inatteso.
+- `workbench-browser-proof.json` e `compact-layout-proof.json`: interazioni e sei dimensioni, con screenshot. Non sono sessioni di VS Code.
+- `native-workbench-proof.json`: otto scenari nell’extension host ufficiale VS Code 1.146, cartella effettivamente aperta e backend canary locale. Il binding richiede fiducia esplicita nel workspace; nessuna equivalenza inferita da JSDOM.
+- `git-strix02.json`, `git-cuda-node.json`: 25 controlli per nodo SSH reale, con due operatori e viewer sintetici, servizio Git smart HTTP fixture su tunnel loopback. Il runner remoto viene confrontato per SHA prima delle mutazioni; nessun push a repository personali, nessuna generazione modello. I report conservano HEAD della prima qualifica con lo stesso identico runner finale.
+- `home-live-canary.json`: lettura delle home reali e binding in stato centrale isolato, senza scritture nei workspace remoti. `provision-live-canary.json`: installazione effettiva di runner/configurazione immutabili su CUDA, journal/generazione esistenti, retry e riavvio del registro isolato. I file installati dal canary non sostituiscono i target del coordinator di produzione.
+- `real-state-qualified.json`: copia privata dopo il logout richiesto; namespace rete/PID/mount isolati, apertura del vecchio/nuovo runtime, riavvio e restore della copia. Record canonici e file privati confrontati, senza esportare il contenuto.
+- `public-workbench.json`: 15 controlli sul servizio distribuito, preferenze intercettate nel browser per non cambiare posizione e bozze dell’utente. Catalogo API verificato; non è una nuova qualifica dell’inferenza dei singoli modelli.
+- `deploy-team-*.json`: runtime attivato, backup e identità health. `installed-vsix.json`: 27 file dell’estensione realmente installata confrontati con il VSIX, esclusi i metadati aggiunti da VS Code.
+
+Le riproduzioni cluster in `reproduce/` usano i percorsi operativi di questo coordinator. Richiedono Node 24, checkout `/home/funboy/Gateway`, credenziali già configurate privatamente e file `targets-staged.json` generato localmente: questi dati non sono distribuiti. Non avviare `stage-runners.py` durante un rollout concorrente. I canary Git devono usare un nome workspace nuovo e disgiunto; il servizio Git fixture e i tunnel vengono chiusi dalla prova. I test portabili di filesystem/processi/HTTP/provisioning sono nella suite `tests/`.
+
+Le schermate sono fixture senza account personali. Le correzioni emerse includono convalida del trasporto native, perdita di ricette durante il binding, revoca durante attesa, esposizione di target privati, protezione di directory credenziali, layout molto basso e selezione Server persa al refresh. Il quadro definitivo è nel documento WORKBENCH-SERVER-2026-11-30.

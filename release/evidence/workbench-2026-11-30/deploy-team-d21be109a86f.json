@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-30T01:04:29+0100",
+  "service": "yed1z-control-room.service",
+  "version": "1.0.0-rc.6",
+  "previousVersion": "1.0.0-rc.6",
+  "previousArtifact": "1d5dda1bc6f8c99de722cc6b7312e027386a4c1ec9f492b540e109cdac56fa3c",
+  "artifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
+  "canonicalRecordsPreservedExceptAdditiveAccessPolicy": 150,
+  "accounts": 13,
+  "projects": 2,
+  "conversations": 2,
+  "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/rc6-workbench-team-20261130T010428",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-11-30-workbench/runtime/d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
+  "generationCalls": 0,
+  "nodeRuntime": "v24.18.0"
+}

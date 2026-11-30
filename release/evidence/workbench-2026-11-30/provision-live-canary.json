@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-29T23:54:10.261Z",
+  "target": "cuda-node",
+  "runnerDigest": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca",
+  "knownSshAlias": true,
+  "previewThenExplicitInstall": true,
+  "postInstallAttestation": true,
+  "existingJournalAndGenerationPreserved": true,
+  "privateTargetDeniedToUnrelatedOperator": true,
+  "durableRestart": true,
+  "sameBuildRetryTargetStable": true,
+  "productionCoordinatorChanged": false,
+  "inferenceCalls": 0,
+  "installedRuntime": "/home/funboy/.local/share/yed1z-runner/installs/0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca/runner.mjs",
+  "installedConfig": "/home/funboy/.local/share/yed1z-runner/targets/ssh_c67869c0ac59966c6aee5f3b/00d1510480d7e333d25fe8bc57fe1f5df0520741734262ff516dd065d68735b3.json"
+}

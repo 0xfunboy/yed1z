@@ -1,0 +1,27 @@
+{
+  "at": "2026-11-29T23:52:07.702Z",
+  "report": [
+    {
+      "target": "strix02-home",
+      "browsedHome": true,
+      "credentialDirectoriesHidden": true,
+      "outsideLegacyRootAttested": true,
+      "selectedDirectory": "/home/funboy/models",
+      "wholeHomeDenied": true,
+      "wrongMachineDenied": true,
+      "verifiedBindingInIsolatedState": true,
+      "remoteFilesystemMutations": 0
+    },
+    {
+      "target": "cuda-node-home",
+      "browsedHome": true,
+      "credentialDirectoriesHidden": true,
+      "outsideLegacyRootAttested": true,
+      "selectedDirectory": "/home/funboy/INFERENCE",
+      "wholeHomeDenied": true,
+      "wrongMachineDenied": true,
+      "verifiedBindingInIsolatedState": true,
+      "remoteFilesystemMutations": 0
+    }
+  ]
+}

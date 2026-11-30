@@ -25,3 +25,5 @@ release/candidate/
 release/history/
 release/changes-from-rc4.patch
 release/changes-from-rc5.patch
+
+release/changes-from-workspace.patch

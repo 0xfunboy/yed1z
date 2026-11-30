@@ -1,0 +1,155 @@
+{
+  "surface": "Real Chromium with long editor metadata; compact CSS regression",
+  "cases": [
+    {
+      "width": 300,
+      "height": 900,
+      "scroll": 300,
+      "composer": {
+        "top": 705,
+        "bottom": 855,
+        "height": 150
+      },
+      "input": {
+        "top": 706,
+        "bottom": 777.5,
+        "height": 71.5
+      },
+      "send": {
+        "top": 815,
+        "bottom": 849,
+        "height": 34
+      },
+      "status": {
+        "top": 876,
+        "bottom": 900,
+        "height": 24
+      }
+    },
+    {
+      "width": 300,
+      "height": 600,
+      "scroll": 300,
+      "composer": {
+        "top": 422.5,
+        "bottom": 555,
+        "height": 132.5
+      },
+      "input": {
+        "top": 423.5,
+        "bottom": 477.5,
+        "height": 54
+      },
+      "send": {
+        "top": 515,
+        "bottom": 549,
+        "height": 34
+      },
+      "status": {
+        "top": 576,
+        "bottom": 600,
+        "height": 24
+      }
+    },
+    {
+      "width": 300,
+      "height": 500,
+      "scroll": 300,
+      "composer": {
+        "top": 346.1875,
+        "bottom": 474.6875,
+        "height": 128.5
+      },
+      "input": {
+        "top": 347.1875,
+        "bottom": 401.1875,
+        "height": 54
+      },
+      "send": {
+        "top": 436.6875,
+        "bottom": 470.6875,
+        "height": 34
+      },
+      "status": {
+        "top": 476,
+        "bottom": 500,
+        "height": 24
+      }
+    },
+    {
+      "width": 300,
+      "height": 450,
+      "scroll": 300,
+      "composer": {
+        "top": 292,
+        "bottom": 420.5,
+        "height": 128.5
+      },
+      "input": {
+        "top": 293,
+        "bottom": 347,
+        "height": 54
+      },
+      "send": {
+        "top": 382.5,
+        "bottom": 416.5,
+        "height": 34
+      },
+      "status": {
+        "top": 426,
+        "bottom": 450,
+        "height": 24
+      }
+    },
+    {
+      "width": 480,
+      "height": 600,
+      "scroll": 480,
+      "composer": {
+        "top": 454,
+        "bottom": 555,
+        "height": 101
+      },
+      "input": {
+        "top": 455,
+        "bottom": 509,
+        "height": 54
+      },
+      "send": {
+        "top": 515,
+        "bottom": 549,
+        "height": 34
+      },
+      "status": {
+        "top": 576,
+        "bottom": 600,
+        "height": 24
+      }
+    },
+    {
+      "width": 480,
+      "height": 450,
+      "scroll": 480,
+      "composer": {
+        "top": 321,
+        "bottom": 418,
+        "height": 97
+      },
+      "input": {
+        "top": 322,
+        "bottom": 376,
+        "height": 54
+      },
+      "send": {
+        "top": 380,
+        "bottom": 414,
+        "height": 34
+      },
+      "status": {
+        "top": 426,
+        "bottom": 450,
+        "height": 24
+      }
+    }
+  ]
+}

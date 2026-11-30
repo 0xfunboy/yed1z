@@ -1,5 +1,8 @@
 # Audit RC6 sul Gateway del team
 
+> Aggiornamento 30 novembre: [workbench server/SSH e qualifica corrente](WORKBENCH-SERVER-2026-11-30.md). Il dossier sotto conserva il collaudo iniziale RC6. La lacuna Git multiaccount sui runner SSH è stata chiusa per checkout standard con canary sui due nodi e remoto Git fixture; writer paralleli SSH e verifica su repository aziendali restano distinti.
+
+
 29 novembre 2026, Europe/Rome. Questo documento riguarda il checkout reale e i
 collaudi sul cluster. L'[audit del pacchetto](REQUISITI-RC6.md) conserva il proprio
 perimetro; le sue prove locali non vengono riclassificate come prove di produzione.
