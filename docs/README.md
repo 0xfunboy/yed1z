@@ -7,6 +7,9 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Harness nativo VS Code, Web completo e skill del progetto](NATIVE-HARNESS-2026-11-30.md)
+- [Invarianti e obiettivi del prodotto](PRODUCT-INVARIANTS.md)
+
 - [Workbench a quattro colonne, server SSH, explorer, binding editor e prove del 30 novembre](WORKBENCH-SERVER-2026-11-30.md)
 - [Git sui runner SSH: profili personali, fetch, pull, push e ricevute](GIT-REMOTE.md)
 

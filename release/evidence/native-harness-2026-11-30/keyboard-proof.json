@@ -1,0 +1,12 @@
+{
+  "kind": "Chromium real native-client fixture (not extension host)",
+  "cases": [
+    "legacy servers URL maps workspace active navigation",
+    "drawer Escape restores focus",
+    "project menu keyboard traversal and Escape",
+    "conversation tab arrow navigation",
+    "dark system theme and reduced motion",
+    "draft retained"
+  ],
+  "passed": 6
+}

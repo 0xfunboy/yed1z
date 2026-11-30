@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0-rc.6",
+  "sourceRevision": "b1dafea5c99f9647d4352bafd4dacf08629d9e21",
+  "sourceTree": "96dd62b5a7086cfe77c5dc0e5c9cf447cc4b266d",
+  "runtimeCommit": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+  "runtimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "node": "v24.18.0",
+  "tests": {
+    "total": 735,
+    "passed": 735,
+    "failed": 0,
+    "skipped": 0
+  },
+  "browser": {
+    "passed": 51,
+    "total": 51,
+    "clientErrors": 0,
+    "networkFailures": 0
+  },
+  "generationCalls": 0,
+  "vsixSha256": "e70bcab2739a21c306a7674fd7f1bc705d662b65c256aea49a43004b6f4f242e"
+}

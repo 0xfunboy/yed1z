@@ -1,0 +1,91 @@
+{
+  "startedAt": "2026-11-30T10:21:43.887Z",
+  "surface": "public HTTPS + authenticated real coordinator + SSH read APIs",
+  "checks": [
+    {
+      "name": "authenticated bootstrap and exact health identity",
+      "projects": 2,
+      "models": 35
+    },
+    {
+      "name": "public JavaScript CSS and illustrated guides match qualified candidate bytes"
+    },
+    {
+      "name": "public inference catalog preserves six cluster aliases",
+      "models": 22,
+      "newGenerations": 0
+    },
+    {
+      "name": "all Antigravity routes remain disabled or archived",
+      "routes": 17,
+      "enabledRoutes": 0
+    },
+    {
+      "name": "real SSH home explorer excludes credential folders",
+      "target": "strix02-home",
+      "entries": 11
+    },
+    {
+      "name": "real SSH home explorer excludes credential folders",
+      "target": "cuda-node-home",
+      "entries": 12
+    },
+    {
+      "name": "original hardware dashboard remains at the public root"
+    },
+    {
+      "name": "Web retains its complete IDE workbench and eleven sections; native shell is absent"
+    },
+    {
+      "name": "remote explorer renders configured servers"
+    },
+    {
+      "name": "remote folder picker opens without rebinding a project"
+    },
+    {
+      "name": "project agent roles and team controls remain accessible"
+    },
+    {
+      "name": "existing conversation list and thread selection verified",
+      "availableThreads": 2,
+      "expectedHistory": 2,
+      "selectionExecuted": true
+    },
+    {
+      "name": "project selector retains the requested project"
+    },
+    {
+      "name": "illustrated manual explains Web and native responsibilities",
+      "language": "it",
+      "topics": 38
+    },
+    {
+      "name": "illustrated manual explains Web and native responsibilities",
+      "language": "en",
+      "topics": 38
+    },
+    {
+      "name": "narrow Web chat and logical model picker remain usable",
+      "width": 480
+    },
+    {
+      "name": "narrow Web chat and logical model picker remain usable",
+      "width": 320
+    },
+    {
+      "name": "existing position appearance project bindings and provider signouts preserved"
+    }
+  ],
+  "interceptedPreferences": 6,
+  "unexpectedMutations": 0,
+  "clientErrors": [],
+  "networkErrors": [],
+  "inferenceCalls": 0,
+  "health": {
+    "version": "1.0.0-rc.6",
+    "artifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b"
+  },
+  "ok": true,
+  "sessionLogout": true,
+  "finishedAt": "2026-11-30T10:21:50.524Z"
+}

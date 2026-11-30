@@ -1,6 +1,33 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente: workbench server/SSH, 30 novembre 2026, 01:04 Europe/Rome.**
+**Aggiornamento corrente: harness nativo VS Code, 30 novembre 2026, 11:20 Europe/Rome.**
+Il Web conserva il workbench completo; il plugin mostra progetto, chat, modelli,
+squadra, Journey e consegne, usando Explorer/Git/Remote Explorer dell’editor.
+[Guida, identità, prove e rollback](docs/NATIVE-HARNESS-2026-11-30.md).
+
+- **735 test**, **51 scenari Chromium**, **17 nel VS Code ufficiale 1.146**,
+  **18 controlli sul sito pubblico**.
+- Cartella dell’editor verificata e persistente; bozze, modello e progetto conservati.
+- Tema Sistema collegato al tema dell’editor; comandi visibili anche nel pannello stretto.
+- Runtime **5b4fda0**, sorgenti **b1dafea**, CI verde. [Manifest](release/manifest.json).
+- VSIX installato nell’host SSH e confrontato con il pacchetto. Eseguire
+  **Developer: Reload Window** nelle finestre aperte.
+- Skill [yed1z-product](skills/yed1z-product/SKILL.md) e
+  [yed1z-release](skills/yed1z-release/SKILL.md) installate; obiettivi in
+  [PRODUCT-INVARIANTS](docs/PRODUCT-INVARIANTS.md).
+
+```text
+21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b
+```
+
+Tre profili Antigravity restano disconnessi, con 17 rotte archiviate. Il backup
+corrente è successivo a tutte le disconnessioni. Nessuna inferenza in questo
+incremento; le prove live dei modelli riportate sotto rimangono storiche.
+
+Le sezioni seguenti conservano la provenienza delle consegne precedenti e non
+identificano il runtime attuale.
+
+**Aggiornamento precedente: workbench server/SSH, 30 novembre 2026, 01:04 Europe/Rome.**
 È live su [yed1z.ai/control](https://yed1z.ai/control), con shell a quattro colonne,
 registro server, import SSH, explorer, selettore cartelle, binding verificato della
 cartella VS Code e Git remoto. [Guida operativa, prove e rollback](docs/WORKBENCH-SERVER-2026-11-30.md).

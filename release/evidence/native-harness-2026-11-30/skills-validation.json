@@ -1,0 +1,39 @@
+{
+  "at": "2026-11-30T10:10:33.268367+00:00",
+  "skills": [
+    "yed1z-product",
+    "yed1z-release"
+  ],
+  "canonical": "/home/funboy/Gateway/skills",
+  "validation": "quick_validate passed on both canonical folders and installed symlinks",
+  "localReferencesChecked": 25,
+  "forwardReview": {
+    "independentPeer": true,
+    "mutations": false,
+    "cases": [
+      {
+        "request": "Web/VS Code parity",
+        "outcome": "Preserve harness parity and native host surfaces; explicit later user decisions can revise invariants."
+      },
+      {
+        "request": "Historical test count implies live",
+        "outcome": "Require current runtime/artifact evidence, distinguish changed checkout from qualified bytes."
+      },
+      {
+        "request": "Restore old backup and test all profiles",
+        "outcome": "Isolate restoration; preserve current revocations and disconnected provider profiles."
+      }
+    ]
+  },
+  "reviewFindings": [
+    {
+      "finding": "Historical handoff still recorded two disconnected profiles",
+      "resolution": "HANDOFF updated to three disconnected profiles and seventeen archived routes; live read-only bootstrap confirms no enabled Antigravity route."
+    },
+    {
+      "finding": "Historical workbench report could imply identical UI",
+      "resolution": "Current invariant, native shell and handoff explicitly distinguish hosts."
+    }
+  ],
+  "authorization": "Skills do not grant push/deploy/login permission; existing explicit user authorization governs actions."
+}

@@ -2,6 +2,10 @@
 
 ## 1.0.0-rc.6
 
+**Plugin VS Code:** pannello dedicato a chat, modelli, agenti e consegne. File,
+Git e connessioni remote usano le viste native dell’editor; il Web mantiene il
+workbench completo. [Guida alla separazione delle superfici](docs/NATIVE-HARNESS-2026-11-30.md).
+
 **Workbench del 30 novembre 2026:** server personali e condivisi, import degli alias
 SSH, preparazione guidata dei runner, explorer con selezione visuale del workspace,
 associazione verificata della cartella VS Code e Git remoto. La shell a quattro

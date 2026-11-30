@@ -1,0 +1,19 @@
+{
+  "at": "2026-11-30T11:20:31+0100",
+  "service": "yed1z-control-room.service",
+  "version": "1.0.0-rc.6",
+  "previousVersion": "1.0.0-rc.6",
+  "previousArtifact": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
+  "artifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "canonicalRecordsPreservedExceptAdditiveAccessPolicy": 150,
+  "accounts": 13,
+  "projects": 2,
+  "conversations": 2,
+  "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/rc6-native-harness-team-20261130T112031",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-11-30-native-harness/runtime/21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "generationCalls": 0,
+  "configurationUnchanged": true,
+  "disconnectedProfilesPreserved": 3,
+  "enabledAntigravityRoutes": 0,
+  "nodeRuntime": "v24.18.0"
+}
