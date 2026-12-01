@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-human-ux/yed1z-control-room-1.0.0-rc.6-human-ux-451efb0.zip",
+  "sha256": "0e94dfd6c372b9c6f93c8ad4e47197217e7712295ca5f89f4701b1cfa2b96eaf",
+  "bytes": 54649848,
+  "checksummedFiles": 877,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "451efb0094a897c1f0a615ffb98e1b31400afac6",
+  "runtimeRevision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+  "sourceRevision": "675efd216d1e454c363e28600c6f699fff2ba394",
+  "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+  "vsixSha256": "b1b8c741b6db475fa7dc712e7a17cf910bfed0274d06edbed7c26e924fe5f3cb"
+}
