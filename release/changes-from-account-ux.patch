@@ -1,0 +1,1880 @@
+diff --git a/docs/PRODUCT-INVARIANTS.md b/docs/PRODUCT-INVARIANTS.md
+index 3d72378..d54a75e 100644
+--- a/docs/PRODUCT-INVARIANTS.md
++++ b/docs/PRODUCT-INVARIANTS.md
+@@ -49,6 +49,8 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
+ 
+ **Client condiviso e API condivise non significano shell identiche.** Il bundle può adattare presentazione e comandi al proprio host. La parità richiesta riguarda capacità dell’harness, autorizzazioni e continuità dei dati. Web e VS Code preservano progetto, conversazione, bozza e selezione; non trascinano continuamente la navigazione di un’altra finestra o persona.
+ 
++Nel Web, chat e lavoro del progetto hanno una voce distinta dalle impostazioni. Explorer include albero e ricerca per nome. Git parte dai checkout rilevati e mostra il loro stato prima di chiedere credenziali per sincronizzare. Gli agenti eseguono e verificano dalla chat. L’associazione della cartella mostra server, percorso e un solo pulsante primario di conferma.
++
+ La UX va verificata con browser ed editor reali: tastiera, focus, tooltip, scroll durante streaming, zoom, viewport stretta e reduced motion. I movimenti rappresentano eventi reali; la telemetria mostra fonte, qualità e ultimo dato disponibile. Un test JSDOM o un conteggio di controlli non certifica da solo l’esperienza visiva.
+ 
+ ## Stato operativo da non annullare
+diff --git a/scripts/browser-smoke.ts b/scripts/browser-smoke.ts
+index 31a3d7b..dcf3d36 100644
+--- a/scripts/browser-smoke.ts
++++ b/scripts/browser-smoke.ts
+@@ -30,6 +30,7 @@ const clientErrors: Array<{ page: string; kind: string; message: string }> = [];
+ const networkFailures: Array<{ page: string; url: string; status?: number; error?: string }> = [];
+ const expectedOfflineFixture: Array<{page:string;url:string;status:number}> = [];
+ const offlineFixturePath = '/api/projects/qa-ssh-workspace-project/files';
++const offlineFixture = (url: string) => [offlineFixturePath, '/api/workbench/servers/configured:qa-ssh/repositories'].includes(decodeURIComponent(new URL(url).pathname));
+ const layouts: unknown[] = [];
+ const startedAt = now();
+ let modelCalls = 0, application: Application | undefined, browser: any, origin = '', closing = false;
+@@ -51,11 +52,11 @@ function observe(page: any, label: string) {
+     page.on('console', (message: any) => {
+         // This fixture deliberately has an unresolvable SSH alias. Its typed
+         // unavailable response is recorded separately; other failures still fail QA.
+-        if(message.type()==='error' && message.text().includes('502') && message.location().url && new URL(message.location().url).pathname===offlineFixturePath)return;
++        if(message.type()==='error' && message.text().includes('502') && message.location().url && offlineFixture(message.location().url))return;
+         if (message.type() === 'error' && !closing) clientErrors.push({ page: label, kind: 'console', message: message.text() });
+     });
+     page.on('response', (response: any) => {
+-        if(response.status()===502 && new URL(response.url()).pathname===offlineFixturePath) {
++        if(response.status()===502 && offlineFixture(response.url())) {
+             expectedOfflineFixture.push({page:label,url:response.url().replace(origin,''),status:502});return;
+         }
+         if (response.status() >= 400 && !closing) networkFailures.push({ page: label, url: response.url().replace(origin, ''), status: response.status() });
+@@ -93,15 +94,24 @@ async function layout(page: any, name: string) {
+     return result;
+ }
+ async function navigate(page: any, view: string) {
+-    if (!(await page.locator(`[data-view="${view}"]`).isVisible())) {
+-        // The new activity bar opens the contextual project navigation. Exercise
+-        // that actual user path instead of clicking hidden legacy navigation.
+-        if (await page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'))) await page.keyboard.press('Escape');
+-        const projectActivity = page.locator('[data-activity="project"]');
+-        if (await projectActivity.isVisible()) await projectActivity.click();
+-        else await page.locator('#mobile-menu').click();
++    const activity = view === 'workspace' ? 'git' : view === 'servers' ? 'remote'
++        : ['control','agents','knowledge','releases','journey'].includes(view) ? 'conversations' : 'settings';
++    const target = page.locator(`[data-view="${view}"]`);
++    if (!(await target.isVisible())) {
++        const drawer = () => page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'));
++        let tab = page.locator(`[data-activity="${activity}"]:visible`);
++        if (!await tab.count()) {
++            if (!await drawer()) await page.locator('#mobile-menu').click();
++            tab = page.locator(`[data-activity="${activity}"]:visible`);
++        }
++        await tab.click();
++        if (view === 'workspace' || view === 'servers') {
++            if (await drawer()) await page.keyboard.press('Escape');
++            await settled(page);
++            return;
++        }
+     }
+-    await page.locator(`[data-view="${view}"]`).click();
++    await target.click();
+     await settled(page);
+ }
+ async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'off' = 'off') {
+@@ -204,33 +214,20 @@ try {
+             await layout(page,`server-workspace-chat-${language}-${width}`);
+             const workspaceAction=strip.getByRole('button',{name:language==='en'?'Server and directory':'Server e cartella',exact:true});
+             await workspaceAction.focus();await page.keyboard.press('Enter');
+-            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+-            assert.ok((await execution.innerText()).includes('unused-fixture'));
+-            assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
+-            assert.ok((await execution.innerText()).includes(language==='en'?'SSH has not been checked yet':'SSH non ancora verificato'));
+-            await page.getByText(language==='en'?
+-                'Verify the server machine identity before using remote Git.':
+-                'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
+-            const recipeDisclosure=execution.locator('details');await recipeDisclosure.locator('summary').click();
+-            assert.ok((await recipeDisclosure.innerText()).includes(language==='en'?
+-                'No commands or verification recipes are configured for this server.':'Nessun comando o ricetta di verifica configurato per questo server.'));
+-            assert.equal(await page.locator('.workspace-git').getByRole('button',{
+-                name:/^(Clona nella cartella vuota|Clone into empty directory|Ricevi · fast-forward|Pull · fast-forward|Pubblica commit…|Push commit…)$/u
+-            }).count(),0);
+-            assert.equal(await page.locator('.workspace-git').getByRole('heading',{
+-                name:language==='en'?'Personal Git accounts':'Account Git personali',exact:true
+-            }).isVisible(),true);
+-            await layout(page,`server-workspace-panel-${language}-${width}`);
+-            const configure=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
+-            assert.equal(await configure.isEnabled(),true);
+-            await configure.focus();await page.keyboard.press('Enter');
+             const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
+             assert.equal(await dialog.getByLabel(language==='en'?'Execution machine':'Macchina di esecuzione').inputValue(),'qa-ssh');
+             assert.equal(await dialog.getByLabel(language==='en'?'Relative directory on server':'Cartella relativa sul server').inputValue(),'team/Eliza/nested-checkout');
+             assert.ok((await dialog.innerText()).includes(language==='en'?'No verification recipes configured on this server.':'Nessuna ricetta di verifica configurata su questo server.'));
+             await layout(page,`server-workspace-settings-${language}-${width}`);
+             await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+-            assert.equal(await configure.evaluate((button:HTMLElement)=>button===document.activeElement),true);
++            assert.equal(await workspaceAction.evaluate((button:HTMLElement)=>button===document.activeElement),true);
++            await navigate(page,'workspace');
++            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
++            assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
++            await page.getByText(language==='en'?'Verify the server machine identity before using remote Git.':'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
++            assert.ok(await page.locator('.workspace-git summary').filter({hasText:language==='en'?'Accounts for Git sync':'Account per la sincronizzazione'}).count());
++            assert.equal(await page.locator('.workspace-git button:visible').filter({hasText:/Clona nella cartella|Clone into empty|Ricevi · fast-forward|Pubblica commit/}).count(),0);
++            await layout(page,`server-workspace-panel-${language}-${width}`);
+             assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');
+             assert.deepEqual(sshContextRequests,[]);
+             assert.equal(application!.bootstrap(user).executionContexts?.find(item=>item.projectId===sshProject.id)?.inspection,undefined);assert.equal(modelCalls,0);
+@@ -545,7 +542,7 @@ try {
+         try {
+             await ui.setViewportSize({width:1440,height:1000});
+             await ui.goto(controlUrl, {waitUntil:'domcontentloaded'});
+-            await ui.locator('[data-activity="conversations"]').click();
++            await ui.locator('[data-activity="conversations"]:visible').click();
+             const row=ui.locator(`.history-row:has([data-conversation-id="${conversation.id}"])`);
+             await row.locator('.history-item').hover();
+             await ui.locator('#history-title-tooltip').waitFor({state:'visible'});
+diff --git a/src/catalog.ts b/src/catalog.ts
+index d9677df..8fea8d7 100644
+--- a/src/catalog.ts
++++ b/src/catalog.ts
+@@ -1,3 +1,4 @@
++import { workspaceEffects } from './resource-quarantine.ts';
+ import path from 'node:path';
+ import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
+ import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
+@@ -23,6 +24,14 @@ import { Scheduler } from './scheduler.ts';
+ import { Store } from './store.ts';
+ import { AppError,assert,hash,id,now,safeError } from './util.ts';
+ export class Catalog {
++    private readonly saturatedRoutes = new Map<string, number>();
++    markSaturated(routeId: string): void { this.saturatedRoutes.set(routeId, Date.now() + 90_000); }
++    isSaturated(routeId: string): boolean {
++        const until = this.saturatedRoutes.get(routeId);
++        if (until === undefined || until > Date.now()) return until !== undefined;
++        this.saturatedRoutes.delete(routeId);
++        return false;
++    }
+     readonly credits: QuotaCredits;
+     store: Store;
+     config: Config;
+@@ -547,7 +556,7 @@ export class Catalog {
+         let operation: ReturnType<typeof journal.begin> | undefined;
+         try {
+             if (releaseFence) {
+-                await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation'));
++                await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), workspaceEffects(this.store));
+             }
+             operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
+             const operationId = operation.id;
+@@ -564,7 +573,7 @@ export class Catalog {
+                 const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
+                 onStatus('Attivazione del modello configurato');
+                 const result = await execute({ target: target!, operation: { kind: 'command', recipeId: spec.recipeId! }, operationId: operation.id, signal: launch,
+-                    assertWritable: async () => { journal.assertAvailable(resources, operationId); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }, approve: async () => true });
++                    assertWritable: async () => { journal.assertAvailable(resources, operationId); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), workspaceEffects(this.store)); }, approve: async () => true });
+                 assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
+                 await waitEngineReady(spec, launch, onStatus);
+             }
+diff --git a/src/contracts.ts b/src/contracts.ts
+index 92cefd6..c15ec69 100644
+--- a/src/contracts.ts
++++ b/src/contracts.ts
+@@ -526,6 +526,7 @@ export interface Run {
+     createdAt: string;
+     updatedAt: string;
+     error?: string;
++    errorCode?: string;
+     summary?: string;
+     releasedAt?: string;
+     verificationPassed?: boolean;
+diff --git a/src/execution/git-workspace.ts b/src/execution/git-workspace.ts
+index 025706e..98b1e57 100644
+--- a/src/execution/git-workspace.ts
++++ b/src/execution/git-workspace.ts
+@@ -85,6 +85,18 @@ export async function inspect(root: string, origins: string[], signal: AbortSign
+     const branch = await git(root,['symbolic-ref','--short','-q','HEAD'],opts);
+     const rev = await git(root,['rev-parse','--verify','HEAD'],opts);
+     const tracking = branch.code ? undefined : await git(root,['rev-parse','--verify','refs/remotes/origin/'+validBranch(branch.out)],opts);
+-    const files = await checked(root,['status','--porcelain=v1','--ignore-submodules=all'],opts);
+-    return { state:'repository', repository, ...(tracking && sha.test(tracking.out) ? {trackingHead:tracking.out} : {}), ...(splitPushUrl ? {splitPushUrl:true} : {}), branch:branch.code ? undefined : branch.out, head:sha.test(rev.out) ? rev.out : undefined, dirty:!!files };
++    const trackingHead = tracking && sha.test(tracking.out) ? tracking.out : undefined;
++    const head = sha.test(rev.out) ? rev.out : undefined;
++    const [files, recent, difference] = await Promise.all([
++        checked(root,['status','--porcelain=v1','--ignore-submodules=all'],opts),
++        head ? git(root,['log','-8','--no-decorate','--format=%H%x00%aI%x00%s',head,'--'],opts) : undefined,
++        trackingHead && head ? git(root,['rev-list','--left-right','--count',head+'...'+trackingHead,'--'],opts) : undefined
++    ]);
++    const commits = recent?.code === 0 ? recent.out.split('\n').flatMap(row => {
++        const [id,date,subject]=row.split('\0');
++        return id && date && sha.test(id) && Number.isFinite(Date.parse(date)) ? [{id,date,subject:(subject??'').slice(0,240)}] : [];
++    }) : undefined;
++    const counts = difference?.code === 0 && /^(\d+)\s+(\d+)$/u.exec(difference.out);
++    return { state:'repository', repository, trackingHead, ...(splitPushUrl ? {splitPushUrl:true} : {}), branch:branch.code ? undefined : branch.out, head, dirty:!!files,
++        changedFiles:files ? files.split('\n').length : 0, recentCommits:commits, ...(counts ? {ahead:Number(counts[1]),behind:Number(counts[2])} : {}) };
+ }
+diff --git a/src/execution/index.ts b/src/execution/index.ts
+index 79658d4..2b2e0a7 100644
+--- a/src/execution/index.ts
++++ b/src/execution/index.ts
+@@ -1,3 +1,4 @@
++import { isWorkspaceMutation } from './types.ts';
+ import { queryTypeScript } from './code-intelligence.ts';
+ import { applyTextEdits } from './patch.ts';
+ import { executeLocal } from './local.ts';
+@@ -13,7 +14,7 @@ export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceN
+ 
+ export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
+   if(!request.target||!['local','ssh'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
+-  if(['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind))await request.assertWritable?.();
++  if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
+   return request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
+ }
+ const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
+diff --git a/src/execution/local.ts b/src/execution/local.ts
+index 779c948..ab1173e 100644
+--- a/src/execution/local.ts
++++ b/src/execution/local.ts
+@@ -1,6 +1,7 @@
++import { isWorkspaceMutation } from './types.ts';
+ import { executeRemoteGit } from './remote-git.ts';
+ import { isRemoteGit } from './remote-git-types.ts';
+-import { executeWorkbenchRead, isWorkbenchRead } from './workbench-fs.ts';
++import { executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead } from './workbench-fs.ts';
+ import { assertNarrowWorkspace } from './workspace-scope.ts';
+ import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
+ import { lstat, mkdir, realpath } from 'node:fs/promises';
+@@ -61,8 +62,9 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
+     request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace);}};
+   }
+   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
+-  if (['prepare', 'write', 'command', 'verify', 'deploy', 'git-sync'].includes(op.kind)) await request.assertWritable?.();
++  if (isWorkspaceMutation(op.kind)) await request.assertWritable?.();
+   if (isRemoteGit(op.kind)) return executeRemoteGit(request);
++  if (op.kind === 'trash-workbench-entry') return executeWorkbenchTrash(request);
+   if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request);
+   if (op.kind === 'telemetry') {
+     const { collectLocalTelemetry } = await import('../adapters/local-telemetry.ts');
+diff --git a/src/execution/remote.ts b/src/execution/remote.ts
+index 3cb62ed..4cb6ac9 100644
+--- a/src/execution/remote.ts
++++ b/src/execution/remote.ts
+@@ -1,3 +1,4 @@
++import { isWorkspaceMutation } from './types.ts';
+ import { isRemoteGit } from './remote-git-types.ts';
+ import { spawn } from 'node:child_process';
+ import { MAX_OUTPUT_BYTES } from '../output-file.ts';
+@@ -29,14 +30,14 @@ export function sshArguments(target: ExecutionTarget): string[] {
+ export async function executeRemote(request: ExecutionRequest): Promise<ExecutionResult> {
+   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
+   const gitOperation = isRemoteGit(request.operation.kind);
+-  const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : [])];
++  const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
+   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+   return await new Promise((resolve,reject)=>{
+     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
+     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
+     const pending=new Set<string>();
+     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND','WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED']);
+-    const uncertain=(error:unknown)=>dispatched&&['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
++    const uncertain=(error:unknown)=>dispatched&&isWorkspaceMutation(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
+     const stop=()=>{if(stopping)return;stopping=true;const pid=child.pid;if(pid&&process.platform!=='win32'){try{process.kill(-pid,'SIGTERM');}catch{}const timer=setTimeout(()=>{try{process.kill(-pid,'SIGKILL');}catch{}},500);timer.unref();}else child.kill('SIGKILL');};
+     const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();stop();reject(uncertain(error));};
+     const onAbort=()=>fail(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
+@@ -51,7 +52,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
+       if(value.type==='hello'){
+         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
+         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
+-        if(['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind))await request.assertWritable?.();
++        if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
+         if(settled)return;
+         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
+       }else if(value.type==='approval'){
+diff --git a/src/execution/runner.ts b/src/execution/runner.ts
+index e726fa1..d3c81e3 100644
+--- a/src/execution/runner.ts
++++ b/src/execution/runner.ts
+@@ -1,3 +1,4 @@
++import { isWorkspaceMutation } from './types.ts';
+ import { readFile } from 'node:fs/promises';
+ import { randomUUID } from 'node:crypto';
+ import { createInterface } from 'node:readline';
+@@ -44,14 +45,14 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
+           try {
+             if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error('Runner protocol or configured controller generation differs. Upgrade both ends before dispatch.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false });
+             getJournal().fence(generation); negotiated = true;
+-            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read'] });
++            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash'] });
+           } catch (error) { fail(error); }
+           return;
+         }
+         if (frame.type !== 'start' || started) { fail(new Error('Expected exactly one start frame.')); return; }
+         started = true;
+         if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
+-        const operation = frame.operation as Operation, mutating = ['prepare', 'write', 'command', 'verify', 'deploy', 'git-sync'].includes(operation.kind);
++        const operation = frame.operation as Operation, mutating = isWorkspaceMutation(operation.kind);
+         if ((!negotiated && (mutating || ['receipt', 'reconcile_receipt'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+           fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
+         }
+diff --git a/src/execution/types.ts b/src/execution/types.ts
+index 8cb5b65..8e9eadb 100644
+--- a/src/execution/types.ts
++++ b/src/execution/types.ts
+@@ -58,6 +58,9 @@ export type Operation =
+   | { kind: 'browse-directory'; path?: string; cursor?: string }
+   | { kind: 'attest-workspace'; path?: string }
+   | { kind: 'inspect-file'; path: string }
++  | { kind: 'inspect-workbench-entry'; path: string }
++  | { kind: 'scan-workbench'; repositories: true } | { kind: 'scan-workbench'; query: string }
++  | { kind: 'trash-workbench-entry'; path: string; identity: string }
+   | { kind: 'prepare' }
+   | { kind: 'snapshot' }
+   | { kind: 'read-output'; path: string; raw?: boolean }
+@@ -143,3 +146,7 @@ export interface ExecutionRequest {
+ }
+ export interface ToolCall { name: string; arguments: string | Record<string, unknown>; }
+ export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
++
++export function isWorkspaceMutation(kind: Operation['kind']): boolean {
++  return ['prepare','write','command','verify','deploy','git-sync','trash-workbench-entry'].includes(kind);
++}
+diff --git a/src/execution/workbench-fs.ts b/src/execution/workbench-fs.ts
+index d49f8e7..c3bda22 100644
+--- a/src/execution/workbench-fs.ts
++++ b/src/execution/workbench-fs.ts
+@@ -1,9 +1,9 @@
+ import path from 'node:path';
+ import os from 'node:os';
+-import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
++import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
+ import type { ExecutionRequest, ExecutionResult } from './types.ts';
+-import { Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
+-import type { DirectoryListing, ServerAttestation, WorkspaceFile } from '../workbench-types.ts';
++import { WORKBENCH_TRASH, Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
++import type { DirectoryListing, ServerAttestation, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
+ import { AppError, assert } from '../util.ts';
+ 
+ /** Shared with the extension host. Hostnames and SSH aliases are never identity proof. */
+@@ -20,7 +20,86 @@ export function workbenchProtectedPath(value: string): boolean {
+         /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) ||
+         /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
+ }
+-export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file'].includes(kind); }
++export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file', 'scan-workbench', 'inspect-workbench-entry'].includes(kind); }
++
++async function entryIdentity(workspace: Workspace, relative: string): Promise<WorkbenchEntryIdentity> {
++    const absolute = await workspace.resolve(relative);
++    assert(absolute !== workspace.root && !workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Seleziona un file o una sottocartella del progetto.');
++    const s = await lstat(absolute);
++    assert(!s.isSymbolicLink() && (s.isFile() || s.isDirectory()), 403, 'PROTECTED_PATH', 'Il percorso non è un file o una directory reale.');
++    return {path:absolute,name:path.basename(absolute),kind:s.isDirectory()?'directory':'file',identity:sha256(JSON.stringify([absolute,s.dev,s.ino,s.ctimeMs,s.mtimeMs,s.size]))};
++}
++
++export async function executeWorkbenchTrash(request: ExecutionRequest): Promise<ExecutionResult> {
++    const {operation:op,operationId,signal}=request;
++    assert(op.kind==='trash-workbench-entry' && operationId && /^trash_[a-f0-9]{32}$/u.test(operationId),400,'RUNNER_REQUEST','Identificativo cestino non valido.');
++    const startedAt=new Date().toISOString();
++    const root=await workspaceRoot(request.target.workspaceRoot,request.workspace);
++    assert(!workbenchProtectedPath(root),403,'PROTECTED_PATH','La root contiene dati riservati.');
++    const workspace=new Workspace(root,signal);
++    const item=await entryIdentity(workspace,op.path);
++    const journal=request.target.runnerStateDirectory;
++    assert(!journal || !(journal===item.path || journal.startsWith(item.path+path.sep) || item.path.startsWith(journal+path.sep)),403,'RUNNER_STATE_PROTECTED','Il journal del nodo è protetto.');
++    const unchanged=()=>({ok:false,output:'Il file è cambiato. Riapri la conferma.',evidence:[]});
++    if(item.identity!==op.identity)return unchanged();
++    const approved=await request.approve({kind:'write',title:'Sposta nel cestino',detail:item.path,targetId:request.target.id,workspace:request.workspace??'.',digest:item.identity});
++    if(!approved)return {ok:false,denied:true,output:'Operazione annullata.',evidence:[]};
++    await request.assertWritable?.();
++    signal.throwIfAborted();
++    if((await entryIdentity(workspace,op.path)).identity!==op.identity)return unchanged();
++    const metadata=path.join(root,'.git');
++    const git=await lstat(metadata).catch(()=>undefined);
++    const trash=path.join(git?.isDirectory() && !git.isSymbolicLink() && await realpath(metadata)===metadata ? metadata : root,WORKBENCH_TRASH);
++    await mkdir(trash,{mode:0o700}).catch(error=>{if(error?.code!=='EEXIST')throw error;});
++    const location=await lstat(trash);
++    assert(location.isDirectory() && !location.isSymbolicLink() && await realpath(trash)===trash,403,'PROTECTED_PATH','Il cestino del progetto deve essere una directory reale.');
++    const slot=path.join(trash,operationId);
++    await mkdir(slot,{mode:0o700});
++    const destination=path.join(slot,item.name);
++    try { signal.throwIfAborted(); await rename(item.path,destination); }
++    catch(error) { await rmdir(slot).catch(()=>{}); throw error; }
++    const data={path:item.path,trashPath:destination};
++    return {ok:true,output:'Spostato nel cestino.',data,evidence:[{kind:op.kind,targetId:request.target.id,workspace:request.workspace??'.',operationId,startedAt,finishedAt:new Date().toISOString()}]};
++}
++
++const scanIgnored = new Set(['node_modules', 'vendor', 'dist', 'build', 'artifacts', 'coverage', '.git', '.next', '.venv', 'venv', '__pycache__']);
++
++async function scan(workspace: Workspace, mode: { repositories: true } | { query: string }, reserved: (absolute: string) => boolean): Promise<WorkbenchScan> {
++    const repositories = 'repositories' in mode && mode.repositories === true;
++    const query = 'query' in mode && typeof mode.query === 'string' ? mode.query.trim().toLocaleLowerCase() : '';
++    assert(repositories || query.length >= 2 && query.length <= 120, 400, 'FILE_QUERY', 'Inserisci almeno due caratteri del nome.');
++    const entries: WorkbenchScan['entries'] = [];
++    const directories = [{ relative: '.', depth: 0 }];
++    let visited = 0, examined = 0, truncated = false;
++    for (const { relative, depth } of directories) {
++        workspace.signal.throwIfAborted();
++        if (++visited > 600 || entries.length >= 100 || examined >= 12_000) { truncated = true; break; }
++        const absolute = await workspace.resolve(relative).catch(() => undefined);
++        if (!absolute || reserved(absolute)) continue;
++        if (repositories) {
++            const marker = await lstat(path.join(absolute, '.git')).catch(() => undefined);
++            if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
++                entries.push({name: path.basename(absolute), path: absolute, kind: 'directory'});
++            }
++        }
++        const stream = await opendir(absolute).catch(() => undefined);
++        if (!stream) { truncated = true; continue; }
++        for await (const entry of stream) {
++            workspace.signal.throwIfAborted();
++            if (++examined > 12_000 || entries.length >= 100) { truncated = true; break; }
++            const item = path.join(relative, entry.name), full = path.join(absolute, entry.name);
++            if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) continue;
++            if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
++                entries.push({name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file'});
++            }
++            if (entry.isDirectory()) {
++                if (depth < 5 && directories.length <= 600) directories.push({relative: item, depth: depth + 1});
++                else truncated = true;
++            }
++        }
++    }
++    return {rootPath: workspace.root, entries: entries.sort((a,b) => a.path.localeCompare(b.path, 'en')), truncated};
++}
+ 
+ export async function executeWorkbenchRead(request: ExecutionRequest): Promise<ExecutionResult> {
+     try { return await readWorkbench(request); }
+@@ -47,8 +126,12 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
+     assert(!workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Cartella o file riservato: non esposto nell’explorer.');
+     const resolved = await workspace.resolve(relative);
+     assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
+-    let data: DirectoryListing | ServerAttestation | WorkspaceFile;
+-    if (operation.kind === 'inspect-file') {
++    let data: DirectoryListing | ServerAttestation | WorkspaceFile | WorkbenchScan | WorkbenchEntryIdentity;
++    if (operation.kind === 'scan-workbench') {
++        data = await scan(workspace, operation, reserved);
++    } else if (operation.kind === 'inspect-workbench-entry') {
++        data = await entryIdentity(workspace, relative);
++    } else if (operation.kind === 'inspect-file') {
+         const content = await workspace.read(relative);
+         data = {path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content)};
+     } else {
+diff --git a/src/execution/workspace.ts b/src/execution/workspace.ts
+index 292a15c..b23f9fb 100644
+--- a/src/execution/workspace.ts
++++ b/src/execution/workspace.ts
+@@ -6,7 +6,8 @@ import { lstat, mkdir, open, readdir, readlink, realpath } from 'node:fs/promise
+ 
+ export const MAX_FILE_BYTES = 500_000;
+ export const WORKTREE_DIRECTORY = 'yed1z-worktrees';
+-const EXCLUDED = new Set(['.git', 'node_modules', '.venv', 'venv', '.next', 'dist', 'build', '.ssh', '.aws', '.azure', '.gnupg', '.cloudflared', '.codex', WORKTREE_DIRECTORY]);
++export const WORKBENCH_TRASH = '.yed1z-trash';
++const EXCLUDED = new Set(['.git', 'node_modules', '.venv', 'venv', '.next', 'dist', 'build', '.ssh', '.aws', '.azure', '.gnupg', '.cloudflared', '.codex', WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
+ export const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
+ export function protectedPath(relative: string): boolean {
+   return relative.split(/[\\/]/).some(part => EXCLUDED.has(part) ||
+diff --git a/src/git-contracts.ts b/src/git-contracts.ts
+index ffd5225..cc32fcd 100644
+--- a/src/git-contracts.ts
++++ b/src/git-contracts.ts
+@@ -14,6 +14,10 @@ export interface GitCheckout {
+     /** Locally observed origin tracking ref; never presented as a fresh network observation. */
+     trackingHead?: string;
+     dirty?: boolean;
++    changedFiles?: number;
++    ahead?: number;
++    behind?: number;
++    recentCommits?: {id:string; subject:string; date:string}[];
+     splitPushUrl?: boolean;
+     repository?: string;
+ }
+diff --git a/src/orchestration/agent-execution.ts b/src/orchestration/agent-execution.ts
+index 6387b24..3ae8b59 100644
+--- a/src/orchestration/agent-execution.ts
++++ b/src/orchestration/agent-execution.ts
+@@ -22,6 +22,7 @@ import { authorizeNativeAction } from './authority.ts';
+ import { effectiveTaskRole, READ_TOOLS, TEAM_TOOLS, WRITE_TOOLS } from '../team-profile.ts';
+ import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
+ import { AppError, assert, now, safeError } from '../util.ts';
++import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
+ import { realpath } from 'node:fs/promises';
+ import path from 'node:path';
+ 
+@@ -112,7 +113,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
+             task.routeId = result.route.id;
+             const attempt = task.attempts?.at(-1);
+             if (attempt) attempt.routeId = result.route.id;
+-            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
++            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
+             run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
+             this.store.put('run', run);
+             this.emit(run, 'route.selected', result.reason, { ...task.routing, creditAttemptId:result.creditAttemptId, attemptId:task.attempts?.at(-1)?.id }, task.id);
+@@ -366,7 +367,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
+             }
+             catch (error) {
+                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
+-                if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
++                const capacity = startedHttp && providerAtCapacity(error);
++                if (capacity) this.catalog.markSaturated(route.id);
++                const failure = capacity ? modelCapacityError() : error;
++                if (!startedHttp || (!capacity && observation?.status !== 429) || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw failure;
+                 exhaustedAccounts.add(account.id);
+                 const original = this.store.require<ModelRoute>('model', initialRouteId);
+                 const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
+@@ -375,8 +379,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
+                     return kind !== 'antigravity' && kind !== 'codex';
+                 }).map(model => model.id) : [...new Set([initialRouteId, ...(run.routing?.fallbackRouteIds ?? [])])];
+                 fallbackRouteIds = permitted.filter(key => available.has(key));
+-                if (!fallbackRouteIds.length) throw error;
+-                this.emit(run, 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
++                if (!fallbackRouteIds.length) throw failure;
++                this.emit(run, capacity ? 'route.saturated' : 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: capacity ? 503 : 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
+             }
+             finally {
+                 this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - maximum));
+@@ -392,7 +396,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
+                 task.context = nextContext.report;
+                 messages = [...nextContext.messages];
+                 reselections++;
+-                this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo limite quota', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
++                this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo indisponibilità del provider', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
+                 round--;
+                 continue;
+             }
+diff --git a/src/orchestrator.ts b/src/orchestrator.ts
+index 5d8d697..787403c 100644
+--- a/src/orchestrator.ts
++++ b/src/orchestrator.ts
+@@ -18,7 +18,7 @@ import type { Config } from './config.ts';
+ import { Catalog } from './catalog.ts';
+ import { Store } from './store.ts';
+ import { Knowledge } from './knowledge.ts';
+-import { assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
++import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
+ import { Scheduler } from './scheduler.ts';
+ import { compatibleModelProfile, RouteRouter } from './routing.ts';
+ import { conversationMessageChars } from './message-limits.ts';
+@@ -236,6 +236,7 @@ export class Orchestrator {
+             run.status = uncertain ? 'interrupted' : requested === 'cancel' ? 'cancelled' : requested === 'pause' || ['TASK_PAUSED', 'TASK_CANCELLED'].includes(code) ? 'paused' : controller.signal.aborted ? 'interrupted' : 'failed';
+             run.phase = uncertain ? (code === 'INFERENCE_INTERRUPTED' ? safeError(error) : 'Esito di esecuzione incerto: verificare il workspace. '+safeError(error)) : requested === 'pause' ? 'In pausa: controlla le evidenze prima di riprendere' : requested === 'cancel' ? 'Annullato' : safeError(error);
+             run.error = run.phase;
++            if (code !== 'undefined') run.errorCode = code;
+             this.interruptAttempts(run, requested === 'cancel' && !uncertain ? 'cancelled' : 'interrupted', run.phase);
+             for (const task of run.tasks)
+                 if (task.status === 'running') {
+@@ -249,10 +250,18 @@ export class Orchestrator {
+             }
+             const c = this.store.get<Conversation>('conversation', run.conversationId);
+             if (c) {
+-                for (const m of c.messages)
+-                    if (m.runId === run.id && m.status === 'streaming')
+-                        m.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
+-                this.store.put('conversation', c);
++                const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
++                for (const message of pending) {
++                    if (run.mode === 'chat') {
++                        message.text = run.tasks[0]?.output || message.text;
++                        message.routeId = run.tasks[0]?.routeId ?? message.routeId;
++                    }
++                    message.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
++                }
++                if (pending.length) {
++                    c.updatedAt = new Date(Math.max(Date.now(), Date.parse(c.updatedAt) + 1)).toISOString();
++                    this.store.put('conversation', c);
++                }
+             }
+             this.save(run);
+         }).finally(() => { this.active.delete(run.id); });
+@@ -260,7 +269,7 @@ export class Orchestrator {
+     target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
+     async assertWorkspaceWritable(project: Project): Promise<void> {
+         const runs = this.store.all<Run>('run');
+-        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }
++        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), workspaceEffects(this.store)); }
+         catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
+     }
+     async captureResource(project: Project, run: Run): Promise<void> {
+@@ -355,6 +364,7 @@ export class Orchestrator {
+         const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: run.routeId, runId: run.id, source: 'model', status: 'streaming' };
+         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
+         conversation.messages.push(message);
++        conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
+         this.store.put('conversation', conversation);
+         let lastSave = 0;
+         const result = await this.agent(user, project, run, task, true, signal, delta => { message.routeId = task.routeId; const offset = message.text.length; message.text += delta; this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset }, task.id); if (Date.now() - lastSave > 500) {
+@@ -373,7 +383,7 @@ export class Orchestrator {
+         message.status = 'complete';
+         const final = this.store.require<Conversation>('conversation', run.conversationId);
+         Object.assign(final.messages.find(m => m.id === message.id)!, message);
+-        final.updatedAt = now();
++        final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
+         this.store.put('conversation', final);
+         run.status = 'succeeded';
+         run.phase = 'Risposta completata';
+diff --git a/src/project-workspaces.ts b/src/project-workspaces.ts
+index 866cd4d..fa002b2 100644
+--- a/src/project-workspaces.ts
++++ b/src/project-workspaces.ts
+@@ -108,7 +108,7 @@ function physicalTargets(target: ExecutionTarget, config: Config): Set<Execution
+ /** Rebinding cannot strand an unresolved writer or Git operation on the old directory. */
+ export function assertWorkspaceRebindable(store: Store, projectId: string): void {
+     const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
+-        (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
++        (kind IN ('git-operation','file-operation') AND json_extract(data,'$.status') IN ('running','uncertain'))
+         OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
+             WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
+     ) LIMIT 1`).get(projectId);
+diff --git a/src/provider-capacity.ts b/src/provider-capacity.ts
+new file mode 100644
+index 0000000..b1a71e2
+--- /dev/null
++++ b/src/provider-capacity.ts
+@@ -0,0 +1,16 @@
++import { AppError } from './util.ts';
++
++export const capacityMessage = 'Il provider segnala che il modello è saturo. Attendi qualche minuto o scegli un altro modello.';
++
++export function providerAtCapacity(error: unknown): boolean {
++    if (!(error instanceof Error)) return false;
++    if (error instanceof AppError) return error.code === 'MODEL_CAPACITY';
++    const { status, providerCode, code } = error as Error & { status?: number; providerCode?: string; code?: string };
++    return code === 'MODEL_CAPACITY' || status === 503 || status === 529 ||
++        /^(overloaded|overloaded_error|model_overloaded|model_capacity_exceeded)$/iu.test(providerCode ?? '') ||
++        /\bmodel is currently experiencing high demand\b/iu.test(error.message);
++}
++
++export function modelCapacityError(): AppError {
++    return new AppError(503, 'MODEL_CAPACITY', capacityMessage);
++}
+diff --git a/src/remote-workspace-git.ts b/src/remote-workspace-git.ts
+index b5481b7..6ed85a3 100644
+--- a/src/remote-workspace-git.ts
++++ b/src/remote-workspace-git.ts
+@@ -8,7 +8,7 @@ import { gitIntent } from './execution/remote-git-types.ts';
+ import { executeRemote } from './execution/remote.ts';
+ import { acquireWorkspace } from './execution/leases.ts';
+ import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
+-import { assertWorkspaceNotQuarantined, canonicalWorkspaceResource, workspaceResourcesOverlap, type WorkspaceResource } from './resource-quarantine.ts';
++import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource, workspaceResourcesOverlap, type WorkspaceResource } from './resource-quarantine.ts';
+ import { endpoint, sha, validBranch } from './execution/git-workspace.ts';
+ import { assert, AppError, hash, id, now, str } from './util.ts';
+ 
+@@ -106,7 +106,7 @@ export async function syncRemoteGit(context: RemoteSyncContext) {
+       const profile = validate();
+       assert(context.auth(profile,repository) === auth,409,'GIT_ACCOUNT_CHANGED','La credenziale Git è cambiata durante l’attesa.');
+       await assertWorkspaceNotQuarantined(target,project.workspace,store.all<Run>('run'),key=>config.targets.find(t=>t.id===key),
+-        store.all<GitSyncReceipt>('git-operation').filter(op=>op.id !== receipt?.id));
++        workspaceEffects(store).filter(op=>op.id !== receipt?.id));
+       for (const launch of store.all<{id:string;targetId?:string;recipeId?:string;state:string}>('lifecycle-operation')) {
+         if (!launch.targetId || !launch.recipeId || !['running','uncertain'].includes(launch.state)) continue;
+         const original = config.targets.find(t=>t.id===launch.targetId);
+diff --git a/src/resource-quarantine.ts b/src/resource-quarantine.ts
+index 4bd0b94..71c5bf5 100644
+--- a/src/resource-quarantine.ts
++++ b/src/resource-quarantine.ts
+@@ -61,10 +61,10 @@ export async function assertWorkspaceNotQuarantined(
+   workspace: string | undefined,
+   runs: readonly Run[],
+   resolveTarget: (id: string) => ExecutionTarget | undefined,
+-  gitOperations: readonly import('./git-contracts.ts').GitSyncReceipt[] = [],
++  effects: readonly WorkspaceEffect[] = [],
+ ): Promise<void> {
+   const requested = await canonicalWorkspaceResource(target, workspace ?? '.');
+-  const blockers: QuarantineBlocker[] = gitOperations.filter(op => ['running','uncertain'].includes(op.status) &&
++  const blockers: QuarantineBlocker[] = effects.filter(op => ['running','uncertain'].includes(op.status) &&
+     workspaceResourcesOverlap(requested, op.resource)).map(op => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
+   for (const run of runs) {
+     const uncertain = run.operations?.filter(operation => operation.state === 'uncertain') ?? [];
+@@ -89,3 +89,13 @@ export async function assertWorkspaceNotQuarantined(
+   }
+   if (blockers.length) throw new WorkspaceQuarantinedError(blockers);
+ }
++export interface WorkspaceEffect {
++  id: string;
++  projectId: string;
++  resource: WorkspaceResource;
++  status: string;
++}
++
++export function workspaceEffects(store: import('./store.ts').Store): WorkspaceEffect[] {
++  return [...store.all<WorkspaceEffect>('git-operation'), ...store.all<WorkspaceEffect>('file-operation')];
++}
+diff --git a/src/routing.ts b/src/routing.ts
+index f2b2960..61535c7 100644
+--- a/src/routing.ts
++++ b/src/routing.ts
+@@ -108,6 +108,7 @@ export class RouteRouter {
+         const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
+         if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);
+         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
++        if (this.catalog.isSaturated(route.id)) return deny('MODEL_CAPACITY', capacityMessage, 'cooldown');
+         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
+         candidate.credit=this.catalog.credits.inspect(account,account.quota);
+         if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
+@@ -344,7 +345,7 @@ export class RouteRouter {
+                     } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
+                     if (Date.now()-started < maxWaitMs) continue;
+                 }
+-                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
++                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
+             }
+             let lease: Reservation;
+@@ -376,7 +377,7 @@ export class RouteRouter {
+                     user = this.currentActor(request.user.id);
+                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
+                 }
+-                if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
++                if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+                 if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
+                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
+                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {
+@@ -419,3 +420,4 @@ export class RouteRouter {
+         }
+     }
+ }
++import { capacityMessage } from './provider-capacity.ts';
+diff --git a/src/server/routes/workbench.ts b/src/server/routes/workbench.ts
+index 192ec7c..15ec2ec 100644
+--- a/src/server/routes/workbench.ts
++++ b/src/server/routes/workbench.ts
+@@ -4,6 +4,7 @@ import type { WorkbenchServers } from '../../workbench-servers.ts';
+ import { previewSshImport } from '../../workbench-server-import.ts';
+ import { assert, str } from '../../util.ts';
+ import { body, json } from '../http.ts';
++import { WorkbenchFileOperations } from '../../workbench-file-operations.ts';
+ 
+ interface WorkbenchRoutes {
+     workbench: WorkbenchServers;
+@@ -16,6 +17,15 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
+     if(parts[0]!=='api') return false;
+     if(parts[1]==='projects' && parts.length>=4) {
+         const projectId=parts[2];
++        if(parts[3]==='files' && parts[4]==='trash') {
++            const files=new WorkbenchFileOperations(context.workbench.store,context.workbench.config);
++            if(method==='GET' && parts.length===5) {json(res,200,await files.inspect(user,projectId,str(url.searchParams.get('path'),'Percorso',4096),signal));return true;}
++            if(method==='GET' && parts.length===6) {json(res,200,await files.receipt(user,projectId,parts[5],signal));return true;}
++            if(method==='POST' && parts.length===5) {json(res,200,await files.trash(user,projectId,await body(req),signal));context.changed(user,projectId);return true;}
++        }
++        if(method==='GET' && parts.length===5 && parts[3]==='files' && parts[4]==='find') {
++            json(res,200,await context.workbench.findFiles(user,projectId,str(url.searchParams.get('q'),'Nome file',120),signal));return true;
++        }
+         if(method==='GET' && parts.length===4 && ['files','file'].includes(parts[3])) {
+             json(res,200,await context.workbench.projectFiles(user,projectId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,parts[3]==='file',signal));return true;
+         }
+@@ -49,6 +59,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
+     if(parts.length===5) {
+         if(parts[4]==='provision' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='previewId'),400,'PROVISION_INPUT','Conferma soltanto l’anteprima verificata.');const result=await context.serializeWorkspaceEdit(()=>context.workbench.provision(user,serverId,str(input.previewId,'Anteprima'),AbortSignal.timeout(90000)));context.changed(user);json(res,200,result);return true;}
+         if(parts[4]==='tree' && method==='GET') {json(res,200,await context.workbench.tree(user,serverId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,signal));return true;}
++        if(parts[4]==='repositories' && method==='GET') {json(res,200,await context.workbench.repositories(user,serverId,signal));return true;}
+         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal));return true;}
+         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}
+     }
+diff --git a/src/workbench-file-operations.ts b/src/workbench-file-operations.ts
+new file mode 100644
+index 0000000..44f4290
+--- /dev/null
++++ b/src/workbench-file-operations.ts
+@@ -0,0 +1,116 @@
++import type { Config } from './config.ts';
++import type { Project, Run, User } from './contracts.ts';
++import { acquireWorkspace, execute } from './execution/index.ts';
++import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
++import type { RunnerReceipt } from './execution/runner-journal.ts';
++import { assertWorkspaceNotQuarantined, canonicalWorkspaceResource, workspaceEffects, workspaceResourcesOverlap, WorkspaceQuarantinedError, type WorkspaceEffect } from './resource-quarantine.ts';
++import type { Store } from './store.ts';
++import { AppError, assert, id, now, str } from './util.ts';
++import type { WorkbenchEntryIdentity, WorkbenchTrashResult } from './workbench-types.ts';
++
++interface Receipt extends WorkspaceEffect {
++    ownerId: string;
++    targetId: string;
++    workspace?: string;
++    generation: number;
++    status: 'running' | 'uncertain' | 'succeeded' | 'failed';
++    result?: WorkbenchTrashResult;
++    path: string;
++    createdAt: string;
++}
++
++export class WorkbenchFileOperations {
++    private readonly store: Store;
++    private readonly config: Config;
++    constructor(store: Store, config: Config) { this.store=store;this.config=config; }
++
++    private project(user: User, projectId: string): Project {
++        const actor = this.store.require<User>('user', user.id);
++        const project = this.store.projectFor(actor, projectId);
++        assert(actor.role === 'admin' || (actor.role === 'operator' && project.ownerId === actor.id),
++            403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
++        return project;
++    }
++
++    private context(user: User, projectId: string) {
++        const project = this.project(user, projectId);
++        const target = this.config.targets.find(t => t.id === project.targetId);
++        assert(target,409,'WORKSPACE_MISSING','Associa una cartella al progetto.');
++        const validate = () => {
++            const current = this.project(user,projectId);
++            assert(current.targetId === target.id && current.workspace === project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
++        };
++        return {project,target,validate};
++    }
++
++    async inspect(user: User, projectId: string, pathname: string, signal: AbortSignal): Promise<WorkbenchEntryIdentity> {
++        const {target,project,validate}=this.context(user,projectId);
++        try {
++            const result=await execute({target,workspace:project.workspace,operation:{kind:'inspect-workbench-entry',path:pathname},signal,approve:async()=>false,assertReadable:validate});
++            validate();
++            return result.data as WorkbenchEntryIdentity;
++        } catch (error) {
++            if (error instanceof Error && error.message.includes('Runner capabilities')) throw new AppError(409,'RUNNER_TRASH_REQUIRED','Aggiorna il runner per spostare file nel cestino su questo server.');
++            throw error;
++        }
++    }
++
++    async trash(user: User, projectId: string, input: Record<string,unknown>, signal: AbortSignal): Promise<WorkbenchTrashResult> {
++        const {target,project,validate}=this.context(user,projectId);
++        const pathname=str(input.path,'Percorso',4096), expected=str(input.identity,'Identità file',64);
++        assert(/^[a-f0-9]{64}$/u.test(expected),400,'FILE_IDENTITY','Riapri la conferma del file.');
++        const unlock=await acquireWorkspace(target,project.workspace,signal);
++        let releaseFence: (()=>void) | undefined, admitted: Receipt | undefined;
++        try {
++            if (target.kind==='local') releaseFence=await acquireGitLifecycleFence(target,project.workspace??'.','git');
++            const resource=await canonicalWorkspaceResource(target,project.workspace);
++            const receipt: Receipt={id:id('trash'),projectId,ownerId:user.id,targetId:target.id,workspace:project.workspace,
++                generation:target.runnerGeneration??1,resource,path:pathname,status:'running',createdAt:now()};
++            const check=async()=>{
++                validate();
++                await assertWorkspaceNotQuarantined(target,project.workspace,this.store.all<Run>('run'),key=>this.config.targets.find(t=>t.id===key),
++                    workspaceEffects(this.store).filter(e=>e.id!==receipt.id));
++                for (const launch of this.store.all<{targetId?:string;recipeId?:string;state:string}>('lifecycle-operation')) {
++                    if (!launch.targetId || !launch.recipeId || !['running','uncertain'].includes(launch.state)) continue;
++                    const other=this.config.targets.find(t=>t.id===launch.targetId);
++                    assert(other && !workspaceResourcesOverlap(resource,await canonicalWorkspaceResource(other,'.')),409,'LIFECYCLE_UNCERTAIN','Una ricetta sul server richiede riconciliazione.');
++                }
++                validate();
++            };
++            const result=await execute({target,workspace:project.workspace,operation:{kind:'trash-workbench-entry',path:pathname,identity:expected},
++                operationId:receipt.id,signal,assertWritable:check,approve:async approval=>{
++                    if(approval.kind!=='write' || approval.digest!==expected)return false;
++                    await check(); signal.throwIfAborted();
++                    this.store.put('file-operation',receipt); admitted=receipt;
++                    return true;
++                }});
++            if(admitted) this.store.put<Receipt>('file-operation',{...admitted,status:result.ok?'succeeded':'failed',result:result.ok?result.data as WorkbenchTrashResult:undefined});
++            assert(result.ok,409,'FILE_CHANGED',result.output);
++            return result.data as WorkbenchTrashResult;
++        } catch(error) {
++            if (admitted) {
++                const current=this.store.require<Receipt>('file-operation',admitted.id);
++                if(current.status==='running') {
++                    this.store.put<Receipt>('file-operation',{...current,status:'uncertain'});
++                    throw new AppError(409,'FILE_MOVE_UNCERTAIN','Spostamento da riconciliare prima di modificare il workspace. Ricevuta '+current.id);
++                }
++            }
++            if (error instanceof WorkspaceQuarantinedError) throw new AppError(409,'RESOURCE_QUARANTINED',error.message);
++            throw error;
++        } finally {releaseFence?.();unlock();}
++    }
++
++    async receipt(user: User, projectId: string, key: string, signal: AbortSignal): Promise<Receipt> {
++        const {target,project,validate}=this.context(user,projectId);
++        const entry=this.store.require<Receipt>('file-operation',key);
++        assert(entry.projectId===projectId && entry.targetId===target.id && entry.workspace===project.workspace,404,'NOT_FOUND','Ricevuta cestino non disponibile.');
++        if (target.kind!=='ssh' || !['uncertain','running'].includes(entry.status) || entry.generation!==(target.runnerGeneration??1)) return entry;
++        const observed=await execute({target,workspace:project.workspace,operation:{kind:'receipt',operationId:entry.id},signal,approve:async()=>false});
++        validate();
++        const node=observed.data as RunnerReceipt | undefined;
++        if (!node || node.operationId!==entry.id || node.generation!==entry.generation ||
++            node.resource.machineId!==entry.resource.machineId || node.resource.path!==entry.resource.path ||
++            !['succeeded','failed','denied'].includes(node.state)) return entry;
++        return this.store.put<Receipt>('file-operation',{...entry,status:node.state==='succeeded'?'succeeded':'failed',result:node.result?.data as WorkbenchTrashResult|undefined});
++    }
++}
+diff --git a/src/workbench-servers.ts b/src/workbench-servers.ts
+index f6fdc8b..736e8be 100644
+--- a/src/workbench-servers.ts
++++ b/src/workbench-servers.ts
+@@ -1,16 +1,15 @@
+ import path from 'node:path';
+ import type { Config } from './config.ts';
+ import type { Project, Run, User } from './contracts.ts';
+-import type { GitSyncReceipt } from './git-contracts.ts';
+ import { execute, type ExecutionTarget, type Operation } from './execution/index.ts';
+ import type { Store } from './store.ts';
+ import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
+ import { assertDisjointWorkspace, assertWorkspaceRebindable, describeWorkspace } from './project-workspaces.ts';
+-import { assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
++import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
+ import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
+ import { previewSshImport } from './workbench-server-import.ts';
+ import { WorkbenchProvisioner } from './workbench-provision.ts';
+-import type { DirectoryListing, ServerAttestation, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
++import type { DirectoryListing, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+ 
+ type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
+ interface BindingRecord extends WorkspaceBindingPreview {
+@@ -98,6 +97,9 @@ export class WorkbenchServers {
+         catch (error) {
+             readable();
+             if (error instanceof AppError || target.kind !== 'ssh') throw error;
++            if (operation.kind === 'scan-workbench' && error instanceof Error && error.message.includes('Runner capabilities')) {
++                throw new AppError(409,'RUNNER_SCAN_REQUIRED','Aggiorna il runner per cercare file e repository su questo server.');
++            }
+             throw new AppError(502,'SERVER_UNREACHABLE','Server SSH non raggiungibile o runner non disponibile. Verifica il collegamento in Server remoti e riprova.');
+         }
+         readable(); assert(result.ok,502,'SERVER_READ','Il server non ha completato la lettura. Controlla SSH, runner e root autorizzata.');
+@@ -197,6 +199,22 @@ export class WorkbenchServers {
+         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
+         return this.run(target,scope.workspace,{kind:'inspect-file',path:relative(scope.absolute,proposed)},()=>{const current=this.record(user,serverId);assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');},signal);
+     }
++    async repositories(user:User,serverId:string,signal:AbortSignal):Promise<WorkbenchScan> {
++        const record = this.record(user,serverId), target = this.target(record), scope = this.root(record,target);
++        return this.run(target, scope.workspace, {kind:'scan-workbench',repositories:true}, () => {
++            const current = this.record(user,serverId);
++            assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
++        },signal);
++    }
++    async findFiles(user:User,projectId:string,query:string,signal:AbortSignal):Promise<WorkbenchScan> {
++        const project = this.store.projectFor(this.actor(user),projectId);
++        const target = this.config.targets.find(t => t.id===project.targetId);
++        assert(target,409,'WORKSPACE_MISSING','Associa una cartella al progetto.');
++        return this.run(target,project.workspace||'.',{kind:'scan-workbench',query},() => {
++            const current=this.store.projectFor(this.actor(user),projectId);
++            assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
++        },signal);
++    }
+     async projectFiles(user:User,projectId:string,relativePath:string|undefined,cursor?:string,file=false,signal?:AbortSignal):Promise<DirectoryListing|WorkspaceFile> {
+         const project=this.store.projectFor(this.actor(user),projectId),target=this.config.targets.find(t=>t.id===project.targetId);
+         assert(target,409,'WORKSPACE_MISSING','Associa una cartella verificata al progetto.');
+@@ -240,7 +258,7 @@ export class WorkbenchServers {
+         const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
+         await assertNarrowWorkspace(target,candidate.workspace);
+         await assertDisjointWorkspace(this.store,this.config,candidate);
+-        await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),this.store.all<GitSyncReceipt>('git-operation'));
++        await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
+         check();
+         if(project.targetId!==target.id) { candidate.verifyRecipeIds=[];delete candidate.deploymentRecipeId;candidate.workspaceIsolation='shared'; }
+         if(settings.verifyRecipeIds!==undefined) candidate.verifyRecipeIds=textList(settings.verifyRecipeIds);
+diff --git a/src/workbench-types.ts b/src/workbench-types.ts
+index bb4eab8..0d3112d 100644
+--- a/src/workbench-types.ts
++++ b/src/workbench-types.ts
+@@ -20,6 +20,9 @@ export interface DirectoryListing {
+     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
+ }
+ export interface WorkspaceFile { path: string; content: string; sha256: string; bytes: number; }
++export interface WorkbenchScan { rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean; }
++export interface WorkbenchEntryIdentity extends WorkbenchDirectoryEntry { identity: string; }
++export interface WorkbenchTrashResult { path: string; trashPath: string; }
+ export interface SshAliasPreview {
+     alias: string; hostname?: string; username?: string; port?: number;
+     identityConfigured: boolean; proxyJump?: string; supported: boolean; diagnostics: string[];
+diff --git a/tests/interaction.test.ts b/tests/interaction.test.ts
+index 0ac3eca..16e2377 100644
+--- a/tests/interaction.test.ts
++++ b/tests/interaction.test.ts
+@@ -374,6 +374,41 @@ test('an explicit pre-output HTTP 429 can switch within the approved account poo
+     assert.equal(messages.at(-1)?.text, 'Alternative reply');
+ });
+ 
++test('inline upstream capacity error settles chat, cools that route, and honors authorized pre-output fallback', async t => {
++    const message = 'This model is currently experiencing high demand. Spikes in demand are usually temporary.';
++    const endpoint = await http(t, (req,res) => {
++        let body = '';
++        req.on('data', chunk => { body += String(chunk); });
++        req.on('end', () => {
++            const payload = JSON.parse(body);
++            res.setHeader('content-type','text/event-stream');
++            if (payload.model === 'primary-model') res.end('data: '+JSON.stringify({error:{message}})+'\n\n');
++            else res.end('data: '+JSON.stringify({choices:[{delta:{content:'Alternative reply'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');
++        });
++    });
++    const f=await fixture(t,{complete:request=>completeHttp({...request,connection:{...request.connection,baseUrl:endpoint+'/v1'}})});
++    const route=f.routes['primary-provider'], alternative=f.routes['alternate-provider'], chat=await f.conversation();
++    const request={text:'Domanda di collaudo',mode:'chat',routeId:route.id};
++    const failed=await f.done((await f.send(chat,{...request,routing:{strategy:'pinned'}})).data);
++    assert.equal(failed.errorCode,'MODEL_CAPACITY');
++    const conversation=f.app.store.require<Conversation>('conversation',chat.id);
++    assert.equal(conversation.messages.at(-1)?.status,'error');
++    assert.ok(conversation.updatedAt > conversation.messages.at(-1)!.createdAt);
++    assert.equal(f.app.catalog.isSaturated(route.id),true);
++    assert.notEqual(f.app.store.require<Account>('account',route.accountId).status,'cooldown');
++    const fastFailure=await f.done((await f.send(chat,{...request,routing:{strategy:'pinned'}})).data);
++    assert.equal(fastFailure.errorCode,'MODEL_CAPACITY');
++    assert.equal(fastFailure.budget.callsUsed,0);
++    // Expire only the observed availability so the next run sees overload mid-stream again.
++    const realNow=Date.now;
++    try{Date.now=()=>realNow()+91_000;assert.equal(f.app.catalog.isSaturated(route.id),false);}
++    finally{Date.now=realNow;}
++    const recovered=await f.done((await f.send(chat,{...request,routing:{strategy:'auto',fallbackRouteIds:[alternative.id]}})).data);
++    assert.equal(recovered.status,'succeeded',recovered.error);
++    assert.equal(recovered.budget.callsUsed,2);
++    assert.equal(f.app.store.require<Conversation>('conversation',chat.id).messages.at(-1)?.text,'Alternative reply');
++});
++
+ test('pinned HTTP 429 never uses an alternative', async t => {
+     const f = await fixture(t, { complete: async () => { throw Object.assign(new Error('Quota reached'), { status: 429 }); } });
+     const conversation = await f.conversation();
+diff --git a/tests/web.acceptance.test.ts b/tests/web.acceptance.test.ts
+index 2bc3418..6d29404 100644
+--- a/tests/web.acceptance.test.ts
++++ b/tests/web.acceptance.test.ts
+@@ -44,12 +44,18 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
+   assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
+   click('#manage-workspace'); await flush();
+   assert.equal(location.hidden, false);
+-  const panel = root.querySelector(native ? '.native-workspace' : '.workspace-execution')!;
+-  assert.ok(panel); assert.match(panel.textContent!, /aireward-llm.*192\.168\.178\.47/);
+-  assert.ok(panel.textContent!.includes(expectedDirectory));
+-  if(native){assert.equal(root.querySelector('.workspace-git'),null);assert.match(panel.textContent!,/File, Git e connessioni remote si gestiscono in VS Code/);assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);}
+-  else assert.match(root.querySelector('.workspace-git')!.textContent!, /workspace è su un nodo SSH/);
+-  buttonText('Configura workspace', panel).click(); await flush();
++  if(native) {
++    const panel = root.querySelector('.native-workspace')!;
++    assert.ok(panel); assert.match(panel.textContent!, /aireward-llm.*192\.168\.178\.47/);
++    assert.ok(panel.textContent!.includes(expectedDirectory));
++    assert.equal(root.querySelector('.workspace-git'),null);
++    assert.match(panel.textContent!,/File, Git e connessioni remote si gestiscono in VS Code/);
++    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
++    buttonText('Configura workspace', panel).click(); await flush();
++  } else {
++    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
++    assert.ok(root.querySelector('dialog[open]'));
++  }
+   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
+   const execution = details.find(item => item.querySelector('summary')?.textContent === 'Server e cartella');
+   assert.equal(execution?.open, true);
+diff --git a/tests/workbench-servers.test.ts b/tests/workbench-servers.test.ts
+index 513d02f..0dce50c 100644
+--- a/tests/workbench-servers.test.ts
++++ b/tests/workbench-servers.test.ts
+@@ -7,7 +7,7 @@ import path from 'node:path';
+ import { Store } from '../src/store.ts';
+ import { defaultConfig } from '../src/config.ts';
+ import type { Project, Run, User } from '../src/contracts.ts';
+-import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation } from '../src/workbench-types.ts';
++import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
+ import { WorkbenchServers } from '../src/workbench-servers.ts';
+ import { workbenchRoutes } from '../src/server/routes/workbench.ts';
+ import { sendHttpError } from '../src/server/http.ts';
+@@ -61,6 +61,38 @@ test('HTTP explorer exposes real directories, protects secrets and symlinks, sep
+     assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
+ });
+ 
++test('repository discovery and name search use real paths; trash needs authorization and the current file identity', async t=>{
++    const f=await fixture(t); await f.grant({memberIds:[f.viewer.user.id]});
++    const repo=path.join(f.root,'repo');
++    await mkdir(path.join(repo,'.git'));
++    await mkdir(path.join(repo,'src'));
++    await writeFile(path.join(repo,'src','reader.ts'),'old');
++    await writeFile(path.join(repo,'src','.env'),'private');
++    await mkdir(path.join(f.root,'.ssh','.git'));
++    const project={...f.project(),targetId:'local',workspace:'repo'};
++    f.store.put('project',project);
++    const base=`/api/projects/${project.id}/files`;
++    const repos=await f.api<WorkbenchScan>(f.owner.token,'/api/workbench/servers/configured%3Alocal/repositories');
++    assert.deepEqual(repos.data.entries.map(entry=>entry.path),[repo]);
++    const search=await f.api<WorkbenchScan>(f.viewer.token,base+'/find?q=reader');
++    assert.equal(search.data.entries[0]?.path,path.join(repo,'src','reader.ts'));
++    assert.deepEqual((await f.api<WorkbenchScan>(f.owner.token,base+'/find?q=.env')).data.entries,[]);
++    const selected='src/reader.ts';
++    const preview=()=>f.api<WorkbenchEntryIdentity>(f.owner.token,base+'/trash?path='+encodeURIComponent(selected));
++    const stale=await preview();
++    assert.equal((await f.api(f.viewer.token,base+'/trash','POST',{path:selected,identity:stale.data.identity})).status,403);
++    await writeFile(path.join(repo,selected),'fresh contents');
++    assert.equal((await f.api(f.owner.token,base+'/trash','POST',{path:selected,identity:stale.data.identity})).status,409);
++    const current=await preview();
++    const moved=await f.api<WorkbenchTrashResult>(f.owner.token,base+'/trash','POST',{path:selected,identity:current.data.identity});
++    assert.equal(moved.status,200,JSON.stringify(moved.data));
++    assert.equal(await readFile(moved.data.trashPath,'utf8'),'fresh contents');
++    await assert.rejects(readFile(path.join(repo,selected)));
++    assert.equal((await f.api(f.owner.token,base+'/trash?path=.')).status,403);
++    const files=await f.api<DirectoryListing>(f.owner.token,base);
++    assert.ok(!files.data.entries.some(entry=>entry.name==='.yed1z-trash'));
++});
++
+ test('durable server import repairs the same alias, uses optimistic edits and keeps read and developer sharing distinct',async t=>{
+     const f=await fixture(t),input={text:'Host dev\n HostName dev.example',aliases:['dev']};
+     const first=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input),second=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input);
+diff --git a/tests/workbench-ui.test.ts b/tests/workbench-ui.test.ts
+index 5323dcb..69d42a2 100644
+--- a/tests/workbench-ui.test.ts
++++ b/tests/workbench-ui.test.ts
+@@ -17,6 +17,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
+   const view = mountWorkbench(root, api, { navigate: path => navigated.push(path), configureProject() {}, refresh() {} });
+   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
+   view.update(state,state.projects[0],'control');
++  root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+   t.after(() => { view.dispose(); dom.window.close(); });
+   const button = (text:string,parent:ParentNode=root) => { const result=[...parent.querySelectorAll<HTMLButtonElement>('button')].find(item=>item.textContent?.trim()===text); assert.ok(result,`Button: ${text}`); return result; };
+   return {dom,root,view,state,api,calls,copied,navigated,button};
+diff --git a/web/app.ts b/web/app.ts
+index bb47430..f2a6329 100644
+--- a/web/app.ts
++++ b/web/app.ts
+@@ -259,7 +259,9 @@ export class ControlRoom {
+     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
+     this.q('#team-title').prepend(this.icon('people'));
+     const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
+-    for (const [view, icon] of Object.entries(navigation)) { if(this.api.native && view==='servers')continue; this.q(`[data-view="${view}"]`).prepend(this.icon(icon)); }
++    for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
++    this.root.querySelector('#wb-project-setup')?.prepend(this.icon('settings'));
++    this.root.querySelector('#wb-workspace-setup')?.prepend(this.icon('file'));
+     this.q('#model-picker').append(this.icon('down'));
+     this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
+     this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
+@@ -308,7 +310,7 @@ export class ControlRoom {
+     });
+     this.q('#new-project').addEventListener('click', () => this.projectDialog());
+     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
+-    this.q('#manage-workspace').addEventListener('click', () => this.setView('workspace'));
++    this.q('#manage-workspace').addEventListener('click', () => this.api.native ? this.setView('workspace') : this.projectDialog(this.project, 'execution'));
+     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
+     this.q('#model-picker').addEventListener('click', () => {
+       if (this.data?.user.id === 'guest') this.showLogin();
+@@ -356,7 +358,9 @@ export class ControlRoom {
+     };
+     this.q('#mobile-menu').addEventListener('click', () => {
+       this.q('#shell').classList.add('sidebar-open'); this.syncNavigation();
+-      this.q<HTMLElement>('.sidebar [aria-current="page"]').focus();
++      const current = this.root.querySelector<HTMLElement>('.sidebar [aria-current="page"]');
++      const active = this.root.querySelector<HTMLElement>('#wb-mobile-activities [aria-pressed="true"]');
++      (current && !current.closest('[hidden]') ? current : active ?? this.q('#close-navigation')).focus();
+     });
+     this.q('#close-navigation').addEventListener('click',closeNavigation);
+     this.q('#sidebar-backdrop').addEventListener('click',closeNavigation);
+@@ -1144,7 +1148,7 @@ export class ControlRoom {
+     copy.title = label + (context?.directory ? ' · ' + context.directory : '');
+     copy.append(this.el('strong','',label));
+     if (context) copy.append(this.el('code','',context.directory ?? (this.english ? 'No execution directory configured' : 'Cartella di esecuzione non configurata')));
+-    strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.setView('workspace'),{icon:'settings'}));
++    strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.api.native ? this.setView('workspace') : this.projectDialog(this.project,'execution'),{icon:'settings'}));
+   }
+ 
+   private renderConnection(): void {
+@@ -1452,7 +1456,7 @@ export class ControlRoom {
+         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
+         const key = JSON.stringify([message, this.document.documentElement.lang, this.data?.user.name, this.canWrite,
+           this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label,
+-          run?.mode, run?.status, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
++          run?.mode, run?.status, run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+         let rendered = this.renderedMessages.get(message.id);
+         if (!rendered || rendered.key !== key) {
+           rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
+@@ -1566,6 +1570,24 @@ export class ControlRoom {
+ 
+   private messageElement(message: ChatMessage): HTMLElement {
+     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
++    const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
++    const recover = original && this.canWrite && !this.activeChat ? () => {
++      const input = this.q<HTMLTextAreaElement>('#message-input');
++      const restore = () => {
++        input.value = original.text;
++        this.selectedAttachments = (original.attachmentIds ?? []).flatMap(id => this.data?.artifacts.find(a => a.id === id) ?? []);
++        input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
++        this.renderAttachments();
++        this.modelDialog();
++      };
++      if (input.value.trim() || this.selectedAttachments.length) {
++        const {dialog,body}=this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
++        body.append(this.button(this.t('Mantieni bozza'),()=>dialog.close()),
++          this.button(this.t('Sostituisci bozza'),()=>{dialog.close();restore();},{className:'button primary'}));
++      } else {
++        restore();
++      }
++    } : undefined;
+     const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite &&
+       this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== 'streaming' && message.role !== 'system'
+       ? () => this.shareMessage(project, chat, message) : undefined;
+@@ -1574,7 +1596,7 @@ export class ControlRoom {
+       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
+       artifacts: this.data?.artifacts ?? [], run: this.data?.runs.find(item => item.id === message.runId), labels: this.labels,
+       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
+-      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share,
++      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover,
+     });
+   }
+ 
+diff --git a/web/chat/message-view.ts b/web/chat/message-view.ts
+index 8dbb140..5d9b70e 100644
+--- a/web/chat/message-view.ts
++++ b/web/chat/message-view.ts
+@@ -13,6 +13,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't'
+   openArtifact(id: string): Promise<void>;
+   openRun(run: Run): void;
+   share?: () => void;
++  recover?: () => void;
+ }
+ 
+ /** Presentation receives already-authorized actions. It cannot choose a project,
+@@ -45,7 +46,16 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
+     details.append(summary, list);
+     article.append(details);
+   }
+-  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
++  const failed = message.role === 'assistant' && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
++  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' && !failed ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
++  if (failed) {
++    const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
++    const notice = ui.el('div', 'chat-failure');
++    notice.append(ui.el('strong', '', capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
++      ui.el('p', '', capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : (ui.run?.error || ui.t('Puoi recuperare la domanda e riprovare.'))));
++    if (ui.recover) notice.append(ui.button(ui.t('Scegli modello e recupera domanda'), ui.recover, {className:'button small',icon:'chip'}));
++    article.append(notice);
++  }
+   if (message.attachmentIds?.length) {
+     const files = ui.el('div', 'response-metrics');
+     for (const id of message.attachmentIds) {
+diff --git a/web/en.json b/web/en.json
+index f9f65c3..f83e1a7 100644
+--- a/web/en.json
++++ b/web/en.json
+@@ -1085,7 +1085,17 @@
+   "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all’avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools.",
+   "Gestisci server e cartella": "Manage server and directory",
+   "Server di esecuzione": "Execution server",
+-  "Server e cartella": "Server and directory",
++  "Server e cartella": "Server and folder",
+   "Cartella relativa sul server": "Relative directory on server",
+-  "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server."
++  "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server.",
++  "Il modello è temporaneamente saturo": "The model is temporarily at capacity",
++  "Puoi attendere qualche minuto o scegliere un altro modello.": "Wait a few minutes or choose another model.",
++  "La risposta si è interrotta": "The response was interrupted",
++  "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
++  "Scegli modello e recupera domanda": "Choose a model and recover the question",
++  "Impostazioni progetto": "Project settings",
++  "Recupera domanda": "Recover question",
++  "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
++  "Mantieni bozza": "Keep draft",
++  "Sostituisci bozza": "Replace draft"
+ }
+diff --git a/web/style.css b/web/style.css
+index 6b1b29c..343efbc 100644
+--- a/web/style.css
++++ b/web/style.css
+@@ -5520,3 +5520,29 @@ body:has(.native-harness) { padding: 0; }
+ .workbench-shell[data-wb-activity="remote"] .wb-context-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+ .workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
+ .wb-folder-browser .wb-code { white-space: pre; overflow: auto; }
++
++.wb-activitybar [data-activity="settings"] { margin-top: auto; }
++.wb-mobile-activities { display: none; }
++.wb-binding-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel); }
++.wb-binding-footer .primary { min-height: 36px; font-size: 13px; padding-inline: 12px; }
++.wb-binding-server { color: var(--muted); margin: 0; }
++.wb-tree-group { padding-inline-start: 13px; margin-inline-start: 8px; border-inline-start: 1px solid var(--line); }
++.wb-tree-row .wb-tree-chevron { order: -1; width: 13px; flex-basis: 13px; }
++.wb-tree-row[aria-expanded="true"] .wb-tree-chevron { transform: rotate(90deg); }
++.wb-search-parent, .wb-repository small { color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.wb-repository { display: grid; padding: 4px 0; gap: 2px; min-width: 0; border-top: 1px solid var(--line); }
++.wb-repository small { padding-inline: 7px; }
++.wb-repositories { margin-top: 8px; }
++.wb-context-panel .wb-panel-toolbar select, .wb-context-panel > input[type="search"] { width: 100%; min-width: 0; font-size: 12px; }
++.wb-explorer-list > input { margin-bottom: 8px; }
++.chat-failure { padding: .8rem 1rem; border-inline-start: 2px solid var(--danger, #ef7e84); background: var(--panel); }
++.chat-failure p { margin: .35rem 0 .65rem; }
++.git-commits ol { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
++.git-commits li { border-top: 1px solid var(--line); padding: 5px 0; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; }
++.git-commits li time { color: var(--muted); margin-inline-start: auto; }
++@media (max-width: 720px) {
++  .wb-mobile-activities { display: flex; justify-content: space-between; gap: 3px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
++  .wb-mobile-activities .wb-icon-button { min-width: 36px; min-height: 36px; }
++  .wb-mobile-activities button[aria-pressed="true"] { background: var(--hover); border-color: var(--accent); }
++  .wb-binding-footer { padding-inline: 12px; flex-wrap: wrap; }
++}
+diff --git a/web/ui/shell.ts b/web/ui/shell.ts
+index f2c850c..128c82b 100644
+--- a/web/ui/shell.ts
++++ b/web/ui/shell.ts
+@@ -9,7 +9,7 @@ export function controlRoomShell(messageLimit: number, native = false): string {
+   return `<a class="skip-link" href="#message-input">All'orchestratore</a>
+       <div class="shell control-room-shell ${native ? 'native-harness' : 'workbench-shell'}" id="shell">${native ? '' : '<header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav>'}<aside class="sidebar" aria-label="Progetti e conversazioni">
+       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span></div>
+-      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">‹</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attività" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">${native ? 'Progetto ed editor' : 'Workspace e Git'}</button>${native ? '' : '<button class="nav-item" data-view="servers">Server SSH</button>'}<button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav></div>
++      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">‹</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attività"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attività" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button>${native ? '<button class="nav-item" data-view="workspace">Progetto ed editor</button>' : '<button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button>'}<button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
+       <div id="${native ? 'native-history' : 'wb-conversations'}" class="${native ? 'native-history' : 'wb-conversations'}" ${native ? 'role="tabpanel" aria-labelledby="native-tab-conversations"' : ''}><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
+       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni…" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
+       <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione…</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div>${native ? '' : '<div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div>'}</aside>
+diff --git a/web/workbench.ts b/web/workbench.ts
+index 77291a5..e4395f1 100644
+--- a/web/workbench.ts
++++ b/web/workbench.ts
+@@ -1,10 +1,10 @@
+ import type { ClientApi } from './api.ts';
+ import type { Bootstrap, Project } from '../src/contracts.ts';
+-import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview } from '../src/workbench-types.ts';
++import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
+ import { openDialog } from './ui/dialog.ts';
+ 
+ export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
+-export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
++export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
+ export interface WorkbenchOptions {
+   navigate(view: string): void;
+   configureProject(): void;
+@@ -20,17 +20,15 @@ export interface Workbench {
+   openFolderPicker(options?: FolderPickerOptions): Promise<void>;
+   bindEditor(): Promise<void>;
+ }
+-type Activity = 'explorer' | 'search' | 'git' | 'run' | 'remote' | 'extensions' | 'project' | 'conversations';
++type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
+ type Layout = { sidebar: number; inspector: number; collapsed: boolean; inspectorHidden: boolean; activity: Activity };
+ const layoutKey = 'yed1z.workbench.layout.v1';
+-const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' | 'close' | 'copy' | 'more', string> = {
++const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' | 'close' | 'copy' | 'more' | 'chevron', string> = {
+   explorer: 'M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10',
+-  search: 'M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+   git: 'M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+-  run: 'M4 3v16l12-8z M16 16h5v6h-5z M17 14v2 M20 14v2 M14 18h2 M21 18h2',
+   remote: 'M3 3h18v13H3z M8 21h8 M12 16v5 M6 7l3 3-3 3 M12 12h5',
+-  extensions: 'M3 3h7v7H3z M3 14h7v7H3z M14 14h7v7h-7z M17 2l5 5-5 5-5-5z',
+-  project: 'M3 5h6l2 2h10v14H3z M7 12h10 M7 16h7',
++  settings: 'M10 2h4l.5 3 2 1.2 2.8-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.8-1-2 1.2-.5 3h-4l-.5-3-2-1.2-2.8 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.8 1 2-1.2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
++  chevron: 'M9 5l7 7-7 7',
+   conversations: 'M3 4h18v13H9l-6 4z M7 8h10 M7 12h7',
+   left: 'M4 4h16v16H4z M9 4v16', right: 'M4 4h16v16H4z M15 4v16',
+   more: 'M5 12h.2 M12 12h.2 M19 12h.2',
+@@ -57,22 +55,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+   const iconButton = (label: string, action: () => void, icon: keyof typeof icons) => { const node = button(label, action, icon); node.classList.add('wb-icon-button'); return node; };
+   let data: Bootstrap | undefined, project: Project | undefined, currentView = 'control', identity = '', epoch = 0, paneRevision = 0, fileRequest = 0, disposed = false;
+   let directory: DirectoryListing | undefined;
++  const expandedFolders = new Set<string>();
++  const treePages = new Map<string, DirectoryListing>();
+   let currentFile: string | undefined, currentConversationId: string | undefined;
+   const files = new Map<string, WorkspaceFile>();
+   const dialogs = new Set<HTMLDialogElement>(), cleanups: Array<() => void> = [];
+   let closeContext: (() => void) | undefined;
+-  const layout: Layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: 'project' };
+-  const canOpenExtensions = Boolean(options.openExtensions ?? api.openExtensions);
+-  let restoredActivity = false;
++  const layout: Layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: 'conversations' };
+   try {
+     const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? '{}');
+     if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
+     if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
+     layout.collapsed = saved.collapsed === true; layout.inspectorHidden = saved.inspectorHidden === true;
+-    if (typeof saved.activity === 'string' && ['explorer','search','git','run','remote','extensions','project','conversations'].includes(saved.activity) &&
+-      (saved.activity !== 'extensions' || canOpenExtensions)) { layout.activity = saved.activity as Activity; restoredActivity = true; }
++    if (['explorer','git','remote','settings','conversations'].includes(saved.activity)) layout.activity = saved.activity;
++    if (saved.activity === 'search') layout.activity = 'explorer';
+   } catch { /* Layout storage is optional; it never holds project data. */ }
+-  let explicitActivity = restoredActivity, lastChromeKey = '';
++  let lastChromeKey = '';
+   const chromeKey = () => JSON.stringify([identity, project?.name, data?.version, doc.documentElement.lang]);
+   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
+   const applyLayout = () => {
+@@ -93,24 +91,32 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+   const valid = (captured: number) => !disposed && captured === epoch;
+   const relativePath = (path: string, base: string) => path === base ? '' : path.startsWith(base.replace(/\/$/, '') + '/') ? path.slice(base.replace(/\/$/, '').length + 1) : path;
+   const projectPath = () => data?.executionContexts?.find(item => item.projectId === project?.id)?.directory ?? project?.workspace ?? '';
+-  const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), search: t('Cerca file', 'Search files'), git: t('Controllo sorgente', 'Source control'), run: t('Esegui e verifica', 'Run and verify'), remote: t('Server remoti', 'Remote explorer'), extensions: t('Estensioni', 'Extensions'), project: t('Progetto e impostazioni', 'Project and setup'), conversations: t('Conversazioni', 'Conversations') })[id];
++  const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'remote', 'settings'];
++  const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', remote: t('Server remoti', 'Remote explorer'), settings: t('Impostazioni', 'Settings'), conversations: t('Conversazioni', 'Conversations') })[id];
+   const focusNav = () => { if (win.innerWidth <= 720 && !shell.classList.contains('sidebar-open')) q('#mobile-menu').click(); };
+-  const activate = (activity: Activity) => { explicitActivity = true; layout.activity = activity; layout.collapsed = false; applyLayout(); saveLayout(); renderActivity(); focusNav(); };
++  const activate = (activity: Activity) => {
++    layout.activity = activity; layout.collapsed = false; applyLayout(); saveLayout();
++    if (activity === 'git') navigate('workspace');
++    if (activity === 'remote') navigate('servers');
++    if (activity === 'conversations' && !['control','agents','journey','knowledge','releases'].includes(currentView)) navigate('control');
++    renderActivity(); focusNav();
++  };
+   const navigate = (view: string) => { showFile(undefined); options.navigate(view); };
+ 
+   function renderChrome() {
+-    const bar = q('#wb-activitybar'); bar.replaceChildren();
+-    for (const id of ['explorer', 'search', 'git', 'run', 'remote', 'extensions', 'project', 'conversations'] as Activity[]) {
+-      if (id === 'extensions' && !canOpenExtensions) continue;
+-      const node = iconButton(activityLabel(id), () => activate(id), id); node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
++    for (const selector of ['#wb-activitybar','#wb-mobile-activities']) {
++      const bar = q(selector); bar.replaceChildren();
++      for (const id of activities) {
++        const node = iconButton(activityLabel(id), () => activate(id), id);
++        node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
++      }
+     }
+     const menu = q('#wb-menubar'); menu.replaceChildren(el('span', 'y', 'wb-mark'));
+     const menus: Array<[string, Array<[string, () => void]>]> = [
+       ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click()]]],
+       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }], [t('Impostazioni progetto', 'Project settings'), options.configureProject]]],
+-      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), () => { layout.collapsed = !layout.collapsed; applyLayout(); saveLayout(); }], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector], [t('Ripristina disposizione', 'Reset layout'), () => { Object.assign(layout, { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false }); applyLayout(); saveLayout(); }], ...(['explorer', 'remote', 'project'] as Activity[]).map(id => [activityLabel(id), () => activate(id)] as [string, () => void])]],
++      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), () => { layout.collapsed = !layout.collapsed; applyLayout(); saveLayout(); }], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector], [t('Ripristina disposizione', 'Reset layout'), () => { Object.assign(layout, { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false }); applyLayout(); saveLayout(); }], ...(['explorer', 'remote', 'settings'] as Activity[]).map(id => [activityLabel(id), () => activate(id)] as [string, () => void])]],
+       [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control')], [t('Percorso del progetto', 'Project Journey'), () => navigate('journey')], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases')]]],
+-      [t('Esegui', 'Run'), [[t('Ricette e verifiche', 'Recipes and checks'), () => activate('run')], [t('Agenti e attività', 'Agents and activity'), () => navigate('agents')]]],
+       [t('Aiuto', 'Help'), [[t('Manuale interattivo', 'Interactive manual'), () => navigate('manual')], [t('Account e connessioni', 'Accounts and connections'), () => navigate('connections')]]],
+     ];
+     for (const [label, entries] of menus) {
+@@ -137,85 +143,234 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+   function renderActivity() {
+     ++paneRevision;
+     shell.dataset.wbActivity = layout.activity;
+-    for (const node of q('#wb-activitybar').querySelectorAll<HTMLElement>('[data-activity]')) node.setAttribute('aria-pressed', String(node.dataset.activity === layout.activity));
++    for (const node of root.querySelectorAll<HTMLElement>('[data-activity]')) node.setAttribute('aria-pressed', String(node.dataset.activity === layout.activity));
+     q('#wb-context-title').textContent = activityLabel(layout.activity);
+-    q('#wb-legacy-nav').hidden = layout.activity !== 'project';
+-    q('#wb-conversations').hidden = !['project', 'conversations'].includes(layout.activity);
+-    panel.hidden = ['project', 'conversations'].includes(layout.activity); panel.replaceChildren();
+-    if (layout.activity === 'project' || layout.activity === 'conversations') return;
+-    if (!data) { info(panel, t('Accedi per esplorare i file.', 'Sign in to browse your files.')); return; }
+-    if (layout.activity === 'remote') { void renderServers(); return; }
+-    if (layout.activity === 'extensions') {
+-      info(panel, t('Il client Web e il pannello VS Code condividono funzioni, progetto e conversazioni.', 'Web and VS Code share features, project and conversations.'));
+-      if (options.openExtensions || api.openExtensions) panel.append(button(t('Gestisci estensioni in VS Code', 'Manage VS Code extensions'), () => (options.openExtensions ?? api.openExtensions)?.(), 'extensions'));
+-      else info(panel, t('Le estensioni dell’editor si installano in VS Code; non vengono eseguite dal browser.', 'Editor extensions are installed in VS Code; they do not run in the browser.'));
+-      panel.append(button(t('Installazione e collegamento editor', 'Editor installation and connection'), () => navigate('manual'))); return;
++    const isNavigation = ['settings','conversations'].includes(layout.activity);
++    q('#wb-legacy-nav').hidden = !isNavigation;
++    for (const item of q('#wb-legacy-nav').querySelectorAll<HTMLElement>('[data-nav-area]')) {
++      item.hidden = item.dataset.navArea !== (layout.activity === 'settings' ? 'settings' : 'chat');
+     }
++    q('#wb-conversations').hidden = layout.activity !== 'conversations';
++    panel.hidden = isNavigation; panel.replaceChildren();
++    if (isNavigation) return;
++    if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
++    if (layout.activity === 'remote') { void renderServers(); return; }
+     if (!project) { info(panel, t('Scegli o crea un progetto.', 'Choose or create a project.')); panel.append(button(t('Nuovo progetto', 'New project'), () => q('#new-project').click())); return; }
+     if (layout.activity === 'git') {
+-      info(panel, `${data.targets.find(item => item.id === project?.targetId)?.label ?? ''} · ${projectPath()}`);
+-      panel.append(button(t('Apri Git del workspace', 'Open workspace Git'), () => navigate('workspace'), 'git'));
+-      info(panel, t('Stato, diff, branch, account Git e sincronizzazione appartengono alla cartella verificata del progetto.', 'Status, diff, branches, Git accounts and synchronization belong to the verified project folder.')); return;
+-    }
+-    if (layout.activity === 'run') {
+-      const target = data.targets.find(item => item.id === project?.targetId);
+-      info(panel, t('Ricette configurate sul server del progetto', 'Recipes configured on the project server'));
+-      for (const command of target?.commands ?? []) { const row = el('div', undefined, 'wb-recipe'); row.append(svg('run'), el('span', command.label)); panel.append(row); }
+-      if (!target?.commands.length) info(panel, t('Nessuna ricetta disponibile. Configura le verifiche del progetto.', 'No recipes available. Configure project checks.'));
+-      panel.append(button(t('Configura verifiche', 'Configure checks'), options.configureProject), button(t('Apri attività e approvazioni', 'Open activity and approvals'), () => navigate('agents')));
+-      info(panel, t('Le esecuzioni passano dalle missioni e dalle approvazioni del coordinator. Il browser non apre una shell arbitraria.', 'Executions use coordinator missions and approvals. The browser does not open an arbitrary shell.')); return;
++      void renderRepositories();
++      return;
+     }
+     if (!project.targetId || !data.executionContexts?.find(item => item.projectId === project?.id)?.configured && !project.workspace) {
+       info(panel, t('Questo progetto non ha ancora una cartella di esecuzione. Associa un server e una cartella per esplorare i file.', 'This project has no execution folder yet. Bind a server and folder to browse files.'));
+       panel.append(button(t('Scegli server e cartella', 'Choose server and folder'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder')); return;
+     }
+-    const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna file', 'Refresh files'), () => { directory = undefined; void renderProjectFiles(); }, 'refresh'), button(t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'));
++    const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna file', 'Refresh files'), () => { directory = undefined; treePages.clear(); void renderProjectFiles(); }, 'refresh'), button(t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'));
+     if ((options.bindEditor || api.editorFolder) && api.native) toolbar.append(button(t('Usa cartella dell’editor', 'Use editor folder'), () => { void (options.bindEditor ?? bindEditor)(); }));
+     panel.append(toolbar);
+     void renderProjectFiles();
+   }
+   async function renderProjectFiles() {
+-    const captured = epoch, revision = paneRevision, request = ++fileRequest, selectedProject = project;
+-    if (!selectedProject) return;
+-    const listing = el('div', undefined, 'wb-explorer-list'); panel.querySelector('.wb-explorer-list')?.remove(); panel.append(listing); info(listing, t('Lettura cartella…', 'Reading folder…'));
+-    try {
+-      const result = await api.request<DirectoryListing>('GET', `/api/projects/${encodeURIComponent(selectedProject.id)}/files?path=${encodeURIComponent(directory ? relativePath(directory.path, directory.rootPath) : '')}`);
+-      if (!valid(captured) || revision !== paneRevision || request !== fileRequest) return;
+-      directory = result; listing.replaceChildren();
+-      const search = layout.activity === 'search' ? el('input') : undefined;
+-      if (search) { search.type = 'search'; search.placeholder = t('Filtra questa cartella…', 'Filter this folder…'); search.setAttribute('aria-label', t('Filtra file nella cartella', 'Filter files in folder')); listing.append(search); }
+-      const heading = el('div', result.path.split('/').filter(Boolean).at(-1) || selectedProject.name, 'wb-folder-heading'); heading.title = result.path; listing.append(heading);
+-      const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('File del progetto', 'Project files')); listing.append(tree);
+-      const render = () => renderTree(tree, result, async (entry) => {
+-        if (entry.kind === 'directory') { directory = { ...result, path: entry.path }; await renderProjectFiles(); }
+-        else await openProjectFile(entry);
+-      }, (entry) => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path.startsWith('/') ? entry.path : `${result.rootPath.replace(/\/$/, '')}/${entry.path}`); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(relativePath(entry.path, result.rootPath)); } }, ...(entry.kind === 'directory' && data?.user.role !== 'viewer' ? [{label:t('Usa come workspace…', 'Use as workspace…'),action:()=>{void openFolderPicker({projectId:selectedProject.id,initialPath:entry.path});}}] : [])], search?.value);
+-      render(); search?.addEventListener('input', render);
+-      if (result.parent !== undefined) listing.prepend(button(t('Cartella superiore', 'Parent folder'), () => { directory = { ...result, path: result.parent! }; void renderProjectFiles(); }, 'folder'));
+-      if (result.nextCursor) { const more = button(t('Carica altri file', 'Load more files'), () => { void moreEntries(result, selectedProject.id, listing, tree); }); more.classList.add('wb-load-more'); listing.append(more); }
+-    } catch (reason) { if (valid(captured) && revision === paneRevision && request === fileRequest) { listing.replaceChildren(); error(listing, reason); listing.append(button(t('Riprova', 'Retry'), () => { void renderProjectFiles(); })); } }
++    const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
++    if (!selected) return;
++    const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
++    const base = `/api/projects/${encodeURIComponent(selected.id)}/files`;
++    const listing = el('div', undefined, 'wb-explorer-list');
++    panel.querySelector('.wb-explorer-list')?.remove(); panel.append(listing);
++    const search = el('input'); search.type='search'; search.placeholder=t('Cerca per nome…','Find by name…');
++    search.setAttribute('aria-label',t('Cerca file per nome','Find files by name'));
++    const tree = el('div',undefined,'wb-file-tree');
++    tree.setAttribute('role','tree'); tree.setAttribute('aria-label',t('File del progetto','Project files'));
++    listing.append(search,tree);
++    const fetchPage = (key = '', cursor?: string) => api.request<DirectoryListing>('GET',
++      base+'?'+new URLSearchParams({path:key,...(cursor?{cursor}:{})}));
++    const actions = (entry: WorkbenchDirectoryEntry) => {
++      const result = [{label:t('Copia percorso','Copy path'),action:()=>{void copy(entry.path);}},
++        {label:t('Copia percorso relativo','Copy relative path'),action:()=>{void copy(relativePath(entry.path,directory!.rootPath));}}];
++      if (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId)) {
++        result.push({label:t('Sposta nel cestino…','Move to trash…'),action:()=>{void trashFile(entry);}});
++      }
++      return result;
++    };
++    let searchRevision=0, timer: ReturnType<typeof setTimeout>;
++    const loadBranch = async (container: HTMLElement, key: string, page?: DirectoryListing) => {
++      const resultRevision=searchRevision;
++      if (!validPane() || !container.isConnected) return;
++      if (!page) {
++        container.replaceChildren(); info(container,t('Lettura cartella…','Reading folder…'));
++        try { page=treePages.get(key) ?? await fetchPage(key); }
++        catch(reason) {
++          if(validPane() && container.isConnected && resultRevision===searchRevision) {container.replaceChildren();error(container,reason);container.append(button(t('Riprova','Retry'),()=>{void loadBranch(container,key);}));}
++          return;
++        }
++      }
++      if (!validPane() || !container.isConnected || resultRevision!==searchRevision) return;
++      const result = page;
++      treePages.set(key,result);
++      if (!key) directory = result;
++      renderTree(container,result,entry=>{if(entry.kind==='file')void openProjectFile(entry);},actions,undefined,(entry,row)=>{
++        const child = el('div',undefined,'wb-tree-group');
++        child.setAttribute('role','group');
++        const relative = relativePath(entry.path,result.rootPath);
++        child.id='wb-folder-'+encodeURIComponent(relative);
++        row.setAttribute('aria-controls',child.id);
++        const toggle = (open: boolean) => {
++          row.setAttribute('aria-expanded',String(open)); child.hidden=!open;
++          if (open) {expandedFolders.add(relative);if(!child.childNodes.length)void loadBranch(child,relative);}
++          else expandedFolders.delete(relative);
++        };
++        row.addEventListener('click',()=>toggle(child.hidden));
++        row.addEventListener('keydown',event=>{
++          if(event.key==='ArrowRight' || event.key==='ArrowLeft') {
++            event.preventDefault();
++            if (event.key==='ArrowRight' && !child.hidden) child.querySelector<HTMLElement>('.wb-tree-row')?.focus();
++            else if (event.key==='ArrowLeft' && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
++            else toggle(event.key==='ArrowRight');
++          }
++        });
++        row.append(svg('chevron')); row.lastElementChild!.classList.add('wb-tree-chevron');
++        child.hidden=!expandedFolders.has(relative);
++        row.setAttribute('aria-expanded',String(!child.hidden));
++        row.after(child);
++        if (!child.hidden) void loadBranch(child,relative);
++      });
++      if (!result.entries.length) info(container,t('Cartella vuota','Empty folder'));
++      if (result.nextCursor) {
++        const more=button(t('Carica altri file','Load more files'),()=>{
++          more.disabled=true;
++          void fetchPage(key,result.nextCursor).then(next=>{
++            if(validPane() && container.isConnected && resultRevision===searchRevision)void loadBranch(container,key,{...next,entries:[...result.entries,...next.entries]});
++          }).catch(reason=>{if(validPane() && container.isConnected && resultRevision===searchRevision){error(container,reason);more.disabled=false;}});
++        });
++        container.append(more);
++      }
++    };
++    search.addEventListener('input',()=>{
++      clearTimeout(timer);
++      const query=search.value.trim(), searchId=++searchRevision;
++      if(query.length<2){void loadBranch(tree,'');return;}
++      tree.replaceChildren(); info(tree,t('Ricerca dei file…','Searching files…'));
++      timer=setTimeout(()=>{void (async()=>{
++        try {
++          const result=await api.request<WorkbenchScan>('GET',base+'/find?'+new URLSearchParams({q:query}));
++          if(!validPane() || searchId!==searchRevision)return;
++          renderTree(tree,{...result,path:result.rootPath,omitted:0},entry=>{
++            if(entry.kind==='file')void openProjectFile(entry);
++            else {
++              const segments=relativePath(entry.path,result.rootPath).split('/');
++              for (let count=1;count<=segments.length;count++) expandedFolders.add(segments.slice(0,count).join('/'));
++              search.value=''; search.dispatchEvent(new win.Event('input'));
++            }
++          },actions);
++          for (const row of tree.querySelectorAll<HTMLButtonElement>('.wb-tree-row')) {
++            const path = relativePath(row.dataset.path ?? '',result.rootPath);
++            const parent = path.split('/').slice(0,-1).join('/');
++            if (parent) row.append(el('small',parent,'wb-search-parent'));
++          }
++          if(!result.entries.length)info(tree,t('Nessun file trovato','No files found'));
++          if(result.truncated)info(tree,t('Ricerca parziale. Prova con un nome più preciso.','Partial search. Try a more specific name.'));
++        } catch(reason){if(validPane() && searchId===searchRevision){tree.replaceChildren();error(tree,reason);}}
++      })();},240);
++    });
++    async function trashFile(entry: WorkbenchDirectoryEntry) {
++      const relative=relativePath(entry.path,directory?.rootPath??projectPath());
++      const {dialog:modal,body}=dialog(t('Sposta nel cestino','Move to trash'),entry.path);
++      info(body,t('Il contenuto rimane recuperabile nel cestino del progetto.','You can recover the content from the project trash.'));
++      const action=button(t('Sposta nel cestino','Move to trash'),()=>{
++        if (!verified) return;
++        action.disabled=true;
++        void api.request<WorkbenchTrashResult>('POST',base+'/trash',{path:relative,identity:verified.identity}).then(result=>{
++          if(!validPane() || !modal.isConnected)return;
++          files.delete(entry.path);
++          if(currentFile===entry.path || currentFile?.startsWith(entry.path+'/'))showFile(undefined);
++          treePages.clear(); search.value=''; ++searchRevision; void loadBranch(tree,'');
++          body.replaceChildren(el('p',t('Spostato nel cestino','Moved to trash')),el('code',result.trashPath),
++            button(t('Copia percorso di recupero','Copy recovery path'),()=>{void copy(result.trashPath);}));
++        }).catch(reason=>{if(validPane() && modal.isConnected){error(body,reason);action.disabled=false;}});
++      });
++      action.classList.add('primary'); action.disabled=true; body.append(action);
++      let verified: WorkbenchEntryIdentity | undefined;
++      try {
++        verified=await api.request('GET',base+'/trash?'+new URLSearchParams({path:relative}));
++        if(validPane() && modal.isConnected){action.disabled=false;action.focus();}
++      } catch(reason){if(validPane() && modal.isConnected)error(body,reason);}
++    }
++    await loadBranch(tree,'');
+   }
+-  async function moreEntries(result: DirectoryListing, projectId: string, listing: HTMLElement, tree: HTMLElement) {
+-    const captured = epoch, revision = paneRevision;
+-    try { const more = await api.request<DirectoryListing>('GET', `/api/projects/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(relativePath(result.path, result.rootPath))}&cursor=${encodeURIComponent(result.nextCursor!)}`); if (!valid(captured) || revision !== paneRevision) return; result.entries.push(...more.entries); result.nextCursor = more.nextCursor; renderTree(tree, result, entry => entry.kind === 'file' ? void openProjectFile(entry) : (directory = { ...result, path: entry.path }, void renderProjectFiles()), entry => [{ label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(relativePath(entry.path, result.rootPath)); } }]); if (!more.nextCursor) listing.querySelector('.wb-load-more')?.remove(); }
+-    catch (reason) { if (valid(captured) && revision === paneRevision) error(listing, reason); }
++  async function renderRepositories() {
++    const captured=epoch, revision=paneRevision, selectedProject=project;
++    if(!selectedProject)return;
++    const tree=el('div',undefined,'wb-repositories');
++    const select=el('select'); select.setAttribute('aria-label',t('Server dei repository','Repository server'));
++    const filter=el('input'); filter.type='search';filter.placeholder=t('Cerca repository…','Find repositories…');
++    filter.setAttribute('aria-label',t('Cerca repository','Find repositories'));
++    const toolbar=el('div',undefined,'wb-panel-toolbar');
++    toolbar.append(iconButton(t('Aggiorna repository','Refresh repositories'),()=>{void load();},'refresh'),select);
++    panel.append(toolbar,filter,tree);
++    let list:WorkbenchServersView, found:WorkbenchScan|undefined, sequence=0;
++    const current=()=>valid(captured) && revision===paneRevision;
++    const render=()=>{
++      if(!found || !current())return;
++      tree.replaceChildren();
++      const query=filter.value.trim().toLocaleLowerCase();
++      const results=found.entries.filter(entry=>!query || entry.path.toLocaleLowerCase().includes(query));
++      for(const entry of results){
++        const row=el('div',undefined,'wb-repository');
++        const active=entry.path===projectPath() && list.servers.find(s=>s.id===select.value)?.targetId===project?.targetId;
++        const open=button(entry.name,()=>{
++          if(active){navigate('workspace');return;}
++          if(!list.servers.find(s=>s.id===select.value)?.canBind)return;
++          void openFolderPicker({serverId:select.value,initialPath:entry.path,projectId:selectedProject.id,repository:true});
++        },'git');
++        open.title=entry.path;
++        if(!active && (!list.servers.find(s=>s.id===select.value)?.canBind || (data?.user.id!==selectedProject.ownerId && data?.user.role!=='admin')))open.disabled=true;
++        row.append(open,el('small',active?t('Repository del progetto','Project repository'):relativePath(entry.path,found.rootPath)||found.rootPath));tree.append(row);
++      }
++      if(!results.length)info(tree,query?t('Nessun repository corrisponde alla ricerca.','No repositories match.'):t('Nessun repository trovato in questa root.','No repositories found in this root.'));
++      if(found.truncated)info(tree,t('Elenco parziale. Apri una cartella dal server per trovare altri repository.','Partial listing. Open a folder on the server to find more repositories.'));
++    };
++    async function load(){
++      const id=select.value, request=++sequence, host=list?.servers.find(s=>s.id===id);
++      found=undefined;tree.replaceChildren();
++      if(!host)return;
++      info(tree,t('Cerco i repository sul server…','Finding repositories on the server…'));
++      try{
++        const result=await api.request<WorkbenchScan>('GET',`/api/workbench/servers/${encodeURIComponent(id)}/repositories`);
++        if(current() && request===sequence){found=result;render();}
++      }catch(reason){if(current() && request===sequence){tree.replaceChildren();error(tree,reason);}}
++    }
++    try{
++      list=await getServers(); if(!current())return;
++      const servers=list.servers.filter(server=>server.canBrowse);
++      for(const host of servers){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
++      if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
++      const path=projectPath();
++      const target = data?.targets.find(t=>t.id===selectedProject.targetId);
++      const targetsOnNode = new Set(data?.targets.filter(t=>t.nodeId===target?.nodeId).map(t=>t.id));
++      const preferred=servers.filter(s=>s.targetId && targetsOnNode.has(s.targetId)).sort((a,b)=>(a.rootPath?.length??0)-(b.rootPath?.length??0))
++        .find(s=>!s.rootPath || path===s.rootPath || path.startsWith(s.rootPath.replace(/\/$/,'')+'/'));
++      if(preferred)select.value=preferred.id;
++      filter.addEventListener('input',render);select.addEventListener('change',()=>{void load();});
++      await load();
++    }catch(reason){if(current())error(tree,reason);}
+   }
+-  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => Array<{ label: string; action(): void }>, filter?: string) {
++  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => Array<{ label: string; action(): void }>, filter?: string, directoryRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void) {
+     parent.replaceChildren();
+     for (const entry of result.entries.filter(item => !filter || item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))) {
+       const row = button(entry.name, () => open(entry), entry.kind === 'directory' ? 'folder' : 'file'); row.classList.add('wb-tree-row'); row.title = entry.path; row.dataset.path = entry.path; row.setAttribute('role', 'treeitem'); row.setAttribute('aria-label', `${entry.name} · ${entry.kind === 'directory' ? t('cartella', 'folder') : t('file', 'file')}`); row.tabIndex = parent.children.length ? -1 : 0;
+       const context = (x?: number, y?: number) => contextMenu(row, actions(entry), x, y);
+       row.addEventListener('contextmenu', event => { event.preventDefault(); context(event.clientX, event.clientY); });
+       row.addEventListener('keydown', event => {
+-        const rows = [...parent.querySelectorAll<HTMLButtonElement>('.wb-tree-row')], at = rows.indexOf(row);
++        const tree = parent.closest('[role="tree"]') ?? parent;
++        const rows = [...tree.querySelectorAll<HTMLButtonElement>('.wb-tree-row')].filter(item=>!item.closest('[hidden]')), at = rows.indexOf(row);
+         let target: HTMLButtonElement | undefined;
+         if (event.key === 'ArrowDown') target = rows[Math.min(at + 1, rows.length - 1)];
+         if (event.key === 'ArrowUp') target = rows[Math.max(at - 1, 0)];
+         if (event.key === 'Home') target = rows[0]; if (event.key === 'End') target = rows.at(-1);
+         if (target) { event.preventDefault(); row.tabIndex = -1; target.tabIndex = 0; target.focus(); }
+-        if (event.key === 'ArrowRight' && entry.kind === 'directory') { event.preventDefault(); open(entry); }
++        if (event.key === 'ArrowRight' && entry.kind === 'directory' && !directoryRow) { event.preventDefault(); open(entry); }
+         if (event.key === 'F10' && event.shiftKey) { event.preventDefault(); context(); }
+       }); parent.append(row);
++      if(directoryRow && entry.kind==='directory')directoryRow(entry,row);
+     }
+     if (!parent.children.length) info(parent, t('Nessun file in questa cartella.', 'No files in this folder.'));
+     if (result.omitted) info(parent, t(`${result.omitted} voci non accessibili o filtrate.`, `${result.omitted} inaccessible or filtered entries.`));
+@@ -358,21 +513,23 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+   }
+   async function openFolderPicker(picker: FolderPickerOptions = {}) {
+     const captured = epoch;
+-    const { dialog: modal, body } = dialog(picker.connect ? t('Connessione SSH','SSH connection') : t('Apri cartella sul server', 'Open server folder'));
++    const { dialog: modal, body } = dialog(picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection') : t('Apri cartella sul server', 'Open server folder'));
+     info(body, t('Lettura server…', 'Loading servers…'));
+     try {
+       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
+       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
+       for (const server of available.servers.filter(item => item.canBrowse)) { const option = el('option', `${server.label} · ${server.rootPath ?? ''}`); option.value = server.id; select.append(option); }
+       const requested = available.servers.find(item => item.id === picker.serverId && item.canBrowse);
+-      const initial = picker.connect ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
++      const initial = picker.connect || picker.repository ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
+       if (!initial) { info(body, t('Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.', 'No browsable servers. Configure a runner in Remote explorer.')); body.append(button(t('Apri server remoti', 'Open Remote explorer'), () => { modal.close(); activate('remote'); })); return; }
+       select.value = initial.id;
+       let listing: DirectoryListing | undefined, request = 0, connected = '';
+       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
+       const choose = button(picker.projectId ? t('Usa questa cartella per il progetto', 'Use this folder for project') : t('Seleziona cartella', 'Select folder'), () => { void selectFolder(); }); choose.classList.add('primary'); choose.disabled = true;
+       const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
+-      body.append(select, controls, explorer, feedback, choose);
++      const footer = el('div', undefined, 'wb-binding-footer');
++      body.append(select, controls, explorer, feedback); modal.append(footer);
++      footer.append(choose);
+       path.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void load(path.value); } }); select.addEventListener('change', () => { void load(selectedServer().rootPath); });
+       async function load(absolutePath?: string, append = false) {
+         const sequence = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
+@@ -410,19 +567,59 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+         } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) error(feedback,reason); }
+       }
+       async function selectFolder() {
+-        if (!listing) return; choose.disabled = true; feedback.replaceChildren();
+-        const selection: WorkspaceSelection = { serverId: select.value, targetId: selectedServer().targetId, path: listing.path, relativePath: listing.path.slice(listing.rootPath.length).replace(/^\//, '') };
++        if (!listing) return;
++        const sequence = ++request;
++        choose.disabled = true; feedback.replaceChildren();
++        const server = selectedServer();
++        const selection: WorkspaceSelection = { serverId: server.id, targetId: server.targetId, path: listing.path, relativePath: relativePath(listing.path,listing.rootPath) };
++        let confirmation = false;
+         try {
+           if (!picker.projectId) { picker.onSelect?.(selection); modal.close(); return; }
+-          const proof = await api.request<WorkspaceBindingPreview>('POST', `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selection.serverId, path: selection.path, ...(picker.editor ? { editor: picker.editor } : {}) });
+-          if (!valid(captured) || !modal.isConnected) return;
++          info(feedback,t('Controllo della cartella…','Checking the folder…'));
++          const base = `/api/projects/${encodeURIComponent(picker.projectId)}/workspace`;
++          const proof = await api.request<WorkspaceBindingPreview>('POST', base+'/preview', { serverId: selection.serverId, path: selection.path, ...(picker.editor ? { editor: picker.editor } : {}) });
++          if (!valid(captured) || !modal.isConnected || sequence !== request) return;
+           if (picker.editor && proof.editorMatch !== true) throw new Error(t('La cartella dell’editor non corrisponde al server verificato.', 'The editor folder does not match the verified server.'));
+-          feedback.append(el('strong', t('Cartella verificata', 'Folder verified')), el('code', proof.absolutePath), el('p', `${t('Identità macchina', 'Machine identity')}: ${proof.machineIdentity}`, 'wb-help'));
+-          info(feedback, t('I prossimi lavori di questo progetto useranno questa cartella. Chat e prove esistenti restano conservate.', 'Future work for this project uses this folder. Existing chats and evidence are retained.'));
+-          const confirm = button(t('Conferma associazione', 'Confirm binding'), () => { void (async () => { confirm.disabled = true; try { if (picker.editor) { const currentEditor = await api.editorFolder?.(); if (!valid(captured) || !modal.isConnected) return; if (!currentEditor || currentEditor.machineIdentity !== picker.editor.machineIdentity || currentEditor.path !== picker.editor.path) throw new Error(t('La cartella dell’editor è cambiata. Chiudi e ripeti l’associazione dalla cartella corrente.', 'The editor folder changed. Close and repeat binding from the current folder.')); } await api.request('POST', `/api/projects/${encodeURIComponent(picker.projectId!)}/workspace/bind`, { previewId: proof.id }); if (valid(captured)) { picker.onSelect?.({ ...selection, relativePath: proof.relativePath }); modal.close(); await options.refresh(); directory = undefined; renderActivity(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(feedback, reason); } finally { confirm.disabled = false; } })(); }); feedback.append(confirm); confirm.focus();
+-        } catch (reason) { if (valid(captured) && modal.isConnected) error(feedback, reason); } finally { choose.disabled = false; }
++          confirmation = true;
++          for (const element of [select,controls,explorer]) element.hidden=true;
++          feedback.replaceChildren(el('strong', t('Cartella verificata', 'Folder verified')),
++            el('p',server.label,'wb-binding-server'),el('code', proof.absolutePath));
++          info(feedback,t('I prossimi lavori di questo progetto useranno questa cartella. Chat e prove restano nel progetto.','Future work for this project uses this folder. Chats and evidence stay in the project.'));
++          const back = button(t('Cambia cartella','Change folder'),()=>{
++            for (const element of [select,controls,explorer]) element.hidden=false;
++            footer.replaceChildren(choose);
++            void load(selection.path);
++          });
++          const confirm = button(t('Conferma associazione','Confirm binding'),()=>{
++            confirm.disabled=back.disabled=true;
++            void (async()=>{
++              try {
++                if(picker.editor){
++                  const currentEditor=await api.editorFolder?.();
++                  if(!valid(captured) || !modal.isConnected)return;
++                  if(!currentEditor || currentEditor.machineIdentity!==picker.editor.machineIdentity || currentEditor.path!==picker.editor.path)
++                    throw new Error(t('La cartella dell’editor è cambiata. Riapri l’associazione.', 'The editor folder changed. Reopen the binding.'));
++                }
++                await api.request('POST',base+'/bind',{previewId:proof.id});
++                if (!valid(captured)) return;
++                picker.onSelect?.({...selection,relativePath:proof.relativePath});
++                modal.close();
++                await options.refresh();
++                directory=undefined;treePages.clear();renderActivity();
++              } catch(reason){if(valid(captured) && modal.isConnected){error(feedback,reason);confirm.disabled=back.disabled=false;}}
++            })();
++          });
++          confirm.classList.add('primary');
++          footer.replaceChildren(back,confirm);
++          confirm.focus({preventScroll:true});
++        } catch (reason) {
++          if (valid(captured) && modal.isConnected && sequence===request) { feedback.replaceChildren(); error(feedback, reason); }
++        } finally {
++          if (!confirmation && sequence===request && modal.isConnected) choose.disabled=!selectedServer().canBind;
++        }
+       }
+       await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
++      if(picker.repository && listing && !choose.disabled) await selectFolder();
+     } catch (reason) { if (valid(captured) && modal.isConnected) { body.replaceChildren(); error(body, reason); } }
+   }
+   async function bindEditor() {
+@@ -441,6 +638,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return; const tabs = [...q('#wb-document-tabs').querySelectorAll<HTMLButtonElement>('[role=tab]')], at=tabs.indexOf(doc.activeElement as HTMLButtonElement); if(at<0)return; event.preventDefault(); tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length]?.focus();
+   });
+   resize(q('#wb-sidebar-sash'), 'sidebar', 200); resize(q('#wb-inspector-sash'), 'inspector', 240);
++  q('#wb-project-setup')?.addEventListener('click', options.configureProject);
++  q('#wb-workspace-setup')?.addEventListener('click', () => { void openFolderPicker({ projectId: project?.id }); });
+   q('#wb-collapse-sidebar').addEventListener('click', () => { if (win.innerWidth <= 720) q('#close-navigation').click(); else { layout.collapsed = true; applyLayout(); saveLayout(); } });
+   const overlayObserver = new win.MutationObserver(() => { const overlay = (win.innerWidth <= 720 && shell.classList.contains('sidebar-open')) || (win.innerWidth <= 1020 && shell.classList.contains('team-open')); for (const id of ['#wb-menubar', '#wb-activitybar', '#wb-statusbar']) q(id).inert = overlay; });
+   overlayObserver.observe(shell, { attributes: true, attributeFilter: ['class'] });
+@@ -454,14 +653,17 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
+       if (identity && identity !== nextIdentity) { this.clear(); }
+       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
+       const previousView = currentView; data = next; project = selected; currentView = view;
+-      if (!explicitActivity && (next.workbenchFeatures as { serverExplorer?: boolean } | undefined)?.serverExplorer) layout.activity = 'explorer';
+       const openServers = previousView !== view && view === 'servers';
+-      if (openServers) { explicitActivity = true; layout.activity = 'remote'; layout.collapsed = false; applyLayout(); }
++      if (openServers) { layout.activity = 'remote'; layout.collapsed = false; applyLayout(); }
++      const area = ['models','connections','manual','infrastructure'].includes(view) ? 'settings' : view === 'workspace' ? 'git'
++        : view === 'control' && layout.activity === 'settings' ? 'conversations' : undefined;
++      const areaChanged = previousView !== view && area !== undefined && layout.activity !== area;
++      if (areaChanged) layout.activity = area;
+       if ((currentView !== 'control' || currentConversationId !== conversationId) && currentFile) showFile(undefined);
+       currentConversationId = conversationId;
+-      if (lastChromeKey !== chromeKey()) renderChrome(); if (changed || openServers || !panel.childNodes.length) { directory = undefined; renderActivity(); }
++      if (lastChromeKey !== chromeKey()) renderChrome(); if (changed || openServers || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
+     },
+-    clear() { ++epoch; ++paneRevision; closeContext?.(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; files.clear(); identity = ''; currentConversationId = undefined; panel.replaceChildren(); showFile(undefined); renderStatus(); },
++    clear() { ++epoch; ++paneRevision; closeContext?.(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; panel.replaceChildren(); showFile(undefined); renderStatus(); },
+     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); overlayObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
+     openFolderPicker, bindEditor,
+   };
+diff --git a/web/workspace-git.ts b/web/workspace-git.ts
+index 6797d2a..18b3202 100644
+--- a/web/workspace-git.ts
++++ b/web/workspace-git.ts
+@@ -14,7 +14,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
+     const panel=el('section',undefined,'workspace-git');
+     const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
+     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
+-    panel.append(execution,info,accounts,feedback);
++    panel.append(info,feedback,accounts,execution);
+     const project=options.project;
+     const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
+     let state:WorkspaceGitState|undefined, observation:Observation|undefined;
+@@ -129,20 +129,26 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
+         const list=el('dl',undefined,'git-details');
+         function metric(label:string,value?:string){const box=el('div');box.append(el('dt',label),el('dd',value||'—'));list.append(box);}
+         const c=s.checkout;
+-        if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('Ultimo fetch locale','Last local fetch'),c.trackingHead?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
++        if(c.state==='repository'){
++            metric(t('Ramo','Branch'),c.branch);
++            metric(t('Commit locale','Local commit'),c.head?.slice(0,12));
++            metric(t('Ultimo riferimento origin','Last origin reference'),c.trackingHead?.slice(0,12));
++            metric(t('File locali','Local files'),c.dirty ? (c.changedFiles ? t(`${c.changedFiles} modificati`,`${c.changedFiles} changed`) : t('Modifiche presenti','Local changes')) : t('Puliti','Clean'));
++            if(c.ahead!==undefined && c.behind!==undefined)metric(t('Rispetto all’ultimo fetch','Compared with last fetch'),t(`${c.ahead} avanti · ${c.behind} indietro`,`${c.ahead} ahead · ${c.behind} behind`));
++        }
+         info.replaceChildren(heading,list);
+         if(c.repository)info.append(message(c.repository));
+         accounts.hidden=!s.canSync;accounts.replaceChildren();
+         const selected=s.profiles.find(p=>p.id===s.selectedProfileId);
+         if(s.canSync){
+-            accounts.append(el('h2',t('Account Git personali','Personal Git accounts')));
++            const settings=el('details'); settings.append(el('summary',t('Account per la sincronizzazione','Accounts for Git sync'))); settings.open=false;
+             const wrap=el('label'),sel=el('select');const empty=el('option',t('Scegli un profilo','Choose a profile'));empty.value='';sel.append(empty);
+             for(const p of s.profiles){const o=el('option',p.label+' · '+p.username+' · '+new URL(p.origin).host);o.value=p.id;sel.append(o);}
+             sel.value=selected?.id??'';sel.addEventListener('change',async()=>{sel.disabled=true;
+                 try{await api.request('POST',path+'/profile',{profileId:sel.value});observation=undefined;await load();}
+                 catch(e){feedback.textContent=e instanceof Error?e.message:t('Errore profilo.','Profile error.');sel.value=selected?.id??'';}finally{sel.disabled=false;}});
+             wrap.append(el('span',t('Profilo usato da te in questo progetto','Your profile for this project')),sel);
+-            accounts.append(wrap,profileForm());if(selected)accounts.append(profileForm(selected));
++            settings.append(wrap,profileForm());if(selected)settings.append(profileForm(selected));accounts.append(settings);
+         }
+         if(c.reason){const reason=reasons[c.reason];info.append(message(reason?t(...reason):t('Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.','Git inspection unavailable. Check the server, runner and directory, then refresh status.')));}
+         const tools=el('div',undefined,'git-actions');info.append(tools);
+@@ -150,9 +156,12 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
+             const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
+             observation=undefined;await load();feedback.textContent=(response.status==='up-to-date'? t('Già aggiornato','Already up to date'):t('Operazione completata','Operation completed'))+(response.head?' · '+response.head.slice(0,12):'');
+         };
++        if(c.state!=='repository' && options.onOpenServers) {
++            info.append(message(t('Scegli un repository esistente dall’elenco Git. Puoi cambiare server e associarlo al progetto.','Choose an existing repository from the Git list. You can switch servers and link a repository to the project.')));
++        }
+         if(selected && c.state==='empty'){
+             const url=field(t('URL HTTPS del repository','Repository HTTPS URL'),'url'),branch=field(t('Ramo esistente','Existing branch'),'text','main');
+-            tools.append(url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));
++            const clone=el('details'); clone.append(el('summary',t('Clona un nuovo repository','Clone a new repository')),url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));tools.append(clone);
+         } else if(c.state==='repository' && !c.repository) info.append(message(t('Configura un origin HTTPS abilitato nel checkout.','Configure an allowed HTTPS origin in the checkout.')));
+         else if(selected && c.state==='repository' && c.repository){
+             const check=button(t('Verifica remoto','Check remote'),async()=>{
+@@ -173,6 +182,16 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
+                 if(c.splitPushUrl)info.append(message(t('La destinazione push configurata è diversa da origin. Per questa configurazione pubblica dall’editor.','Push and fetch destinations differ. Publish this configuration from the editor.')));
+             }
+         }
++        if(c.recentCommits?.length){
++            const history=el('section',undefined,'git-commits'),rows=el('ol');
++            history.append(el('h3',t('Commit recenti','Recent commits')),rows);
++            for(const commit of c.recentCommits){
++                const row=el('li');
++                row.append(el('code',commit.id.slice(0,10)),el('span',commit.subject),el('time',new Date(commit.date).toLocaleDateString(options.language)));
++                rows.append(row);
++            }
++            info.append(history);
++        }
+         if(s.operations.length) {
+             const history=el('details'),rows=el('ol');history.append(el('summary',t('Ricevute di sincronizzazione','Sync receipts')),rows);
+             for(const op of s.operations){const row=el('li',op.action+' · '+op.branch+' · '+op.status+' · '+op.expected.slice(0,12));

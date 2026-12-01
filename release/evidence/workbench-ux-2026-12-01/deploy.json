@@ -1,0 +1,44 @@
+{
+  "at": "2026-12-01T12:55:46.482581+01:00",
+  "service": "yed1z-control-room.service",
+  "runtimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+  "previousRuntimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-workbench-ux/runtime/bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+  "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/workbench-ux-20261201T125544",
+  "canonicalRecordsPreserved": 158,
+  "authAndSecretValuesPreserved": true,
+  "configChangedOnlyInRunnerPointers": true,
+  "nodeRunners": [
+    {
+      "host": "02-evo-x3-tb",
+      "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+      "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+      "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+      "targets": [
+        "strix02",
+        "strix02-home"
+      ],
+      "staged": true
+    },
+    {
+      "host": "aireward-llm",
+      "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+      "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+      "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+      "targets": [
+        "cuda-node",
+        "cuda-node-home"
+      ],
+      "staged": true
+    }
+  ],
+  "currentOAuthProfilePreserved": true,
+  "rollbackExecuted": false,
+  "schemaMigration": false,
+  "preservedNodeQuarantines": [
+    "life_5f844c302897488aa787544ad20989da"
+  ],
+  "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
+  "codexVersion": "0.172.0",
+  "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0"
+}

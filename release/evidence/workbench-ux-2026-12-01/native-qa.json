@@ -1,0 +1,13 @@
+{
+  "host": "Microsoft VS Code 1.148.0",
+  "checks": [
+    {
+      "name": "native-harness-keeps-native-editor-chrome",
+      "width": 297
+    },
+    {
+      "name": "terminal-chat-error-and-prompt-recovery-in-official-vscode"
+    }
+  ],
+  "ok": true
+}

@@ -1,0 +1,24 @@
+[
+  {
+    "host": "02-evo-x3-tb",
+    "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+    "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+    "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+    "targets": [
+      "strix02",
+      "strix02-home"
+    ],
+    "staged": true
+  },
+  {
+    "host": "aireward-llm",
+    "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+    "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+    "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+    "targets": [
+      "cuda-node",
+      "cuda-node-home"
+    ],
+    "staged": true
+  }
+]

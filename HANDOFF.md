@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 1 dicembre 2026 alle 08:39 Europe/Rome.**
+**Aggiornamento corrente del 1 dicembre 2026 alle 12:55 Europe/Rome.**
+Runtime **702417b**. Recupero della domanda dopo un errore, navigazione
+separata, Explorer con albero e ricerca, inventario Git via SSH e conferma
+cartella in evidenza. Runner aggiornati sui due nodi SSH.
+[Percorsi, prove e rollback](docs/WORKBENCH-USO-2026-12-01.md).
+
+**Aggiornamento precedente del 1 dicembre 2026 alle 08:39 Europe/Rome.**
 Runtime **354c2fe**. Stato degli account aggiornato dal coordinator,
 gestione separata da login e catalogo, connessione SSH dal Web con navigazione
 e anteprima file. [Percorsi, prove e rollback](docs/CONNESSIONI-UX-2026-12-01.md).

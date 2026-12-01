@@ -1,0 +1,13 @@
+{
+  "kind": "production-chat-synthetic-prompt",
+  "at": "2026-12-01T11:57:53.762Z",
+  "primarySource": "GemRouter",
+  "primaryModel": "gemini-4-hydrogen",
+  "finalModel": "gemini-4-hydrogen",
+  "status": "succeeded",
+  "answerPresent": true,
+  "messageStatus": "complete",
+  "calls": 1,
+  "elapsedMs": 3233,
+  "userThreadUnchanged": true
+}

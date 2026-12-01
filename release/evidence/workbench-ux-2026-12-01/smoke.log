@@ -1,0 +1,5 @@
+
+> yed1z-command@1.0.0-rc.6 smoke
+> node scripts/smoke.ts
+
+Release smoke PASS: bundled CLI + symlink startup + setup preservation + HTTP/CSP/assets + cookie login + authorization + project workspace + graceful shutdown.

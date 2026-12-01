@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-01T07:42:06.135600+00:00",
-  "revision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
-  "qualificationRevision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
-  "sourceRevision": "675efd216d1e454c363e28600c6f699fff2ba394",
-  "sourceTree": "4d43cdb219e9735f69f5705c13b430124cd4605e",
+  "generatedAt": "2026-12-01T12:00:23.157430+00:00",
+  "revision": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+  "qualificationRevision": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+  "sourceRevision": "4a4444f9faf229514baaf7d1143d8e8f8e2770d7",
+  "sourceTree": "39eb8c0ca16d61aacaf98f47e824dc268333e494",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+  "runtimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "b1b8c741b6db475fa7dc712e7a17cf910bfed0274d06edbed7c26e924fe5f3cb",
-  "vsixBytes": 1494641,
+  "vsixSha256": "d4329bcc3d9b0dfcd1fa3ded265d70dd7b69936630f3aeea5f5cf8d98272e1ea",
+  "vsixBytes": 1498445,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -51,8 +51,8 @@
   },
   "validation": {
     "tests": {
-      "total": 758,
-      "passed": 758,
+      "total": 760,
+      "passed": 760,
       "failed": 0,
       "skipped": 0
     },
@@ -63,33 +63,69 @@
     "vsix": true,
     "installedVsixEntries": 26,
     "chromiumScenarios": 51,
-    "targetedBrowserScenarios": 2,
+    "targetedBrowserScenarios": 5,
     "vscodeScenarios": 2,
     "publicScenarios": 7,
-    "liveSshNode": "02-EVO-X3",
+    "sshInventory": [
+      {
+        "node": "02-evo-x3-tb",
+        "repositories": 2,
+        "partial": true
+      },
+      {
+        "node": "aireward-llm",
+        "repositories": 10,
+        "partial": true
+      }
+    ],
     "productionDeployment": true,
-    "productionInferenceCalls": 0,
-    "canonicalRecordsPreserved": 142,
+    "productionInferenceCalls": 2,
+    "canonicalRecordsPreserved": 158,
     "migrationRequired": false
   },
   "deployment": {
-    "at": "2026-12-01T08:39:28.953707+01:00",
+    "at": "2026-12-01T12:55:46.482581+01:00",
     "service": "yed1z-control-room.service",
-    "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
-    "previousRuntimeArtifactDigest": "a634624ff37680e5cc2b3c66ba8c255a7cc614fa0f50d1aecbd766ab7b69f6ba",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-human-ux/runtime/94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
-    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/human-ux-20261201T083927",
-    "canonicalRecordsPreserved": 142,
+    "runtimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+    "previousRuntimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-workbench-ux/runtime/bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/workbench-ux-20261201T125544",
+    "canonicalRecordsPreserved": 158,
     "authAndSecretValuesPreserved": true,
-    "configPreserved": true,
+    "configChangedOnlyInRunnerPointers": true,
+    "nodeRunners": [
+      {
+        "host": "02-evo-x3-tb",
+        "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+        "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+        "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+        "targets": [
+          "strix02",
+          "strix02-home"
+        ],
+        "staged": true
+      },
+      {
+        "host": "aireward-llm",
+        "old": "/home/funboy/.local/share/yed1z/releases/workbench-0997d027fb15/runner.mjs",
+        "new": "/home/funboy/.local/share/yed1z/releases/workbench-6947c45302c9/runner.mjs",
+        "digest": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35",
+        "targets": [
+          "cuda-node",
+          "cuda-node-home"
+        ],
+        "staged": true
+      }
+    ],
     "currentOAuthProfilePreserved": true,
     "rollbackExecuted": false,
     "schemaMigration": false,
+    "preservedNodeQuarantines": [
+      "life_5f844c302897488aa787544ad20989da"
+    ],
     "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
     "codexVersion": "0.172.0",
     "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
-    "preIncrementRuntimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
-    "preIncrementBackupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/human-ux-20261201T083535",
     "ports": [
       8081,
       18561
@@ -102,52 +138,54 @@
   },
   "sourceHistory": {
     "kind": "full-main-history-through-qualified-runtime-commit",
-    "head": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+    "head": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
     "bundle": "release/source.bundle",
-    "bundleSha256": "2a9f9122a5f5b7fe356b250a350363c02459afc8a14e2fc6c2bb0dd06e02ed2c",
+    "bundleSha256": "05273ed4a710b0ddc1dc7fe57c4402f9738d1bc0ab1e2c6fa796f8a5759b21be",
     "isRemoteFullHistory": true
   },
   "patch": "release/changes-from-rc5.patch",
   "patchSha256": "af5b5b95289ede41efaa836ad230609854ae820bada446b01348d46aebcde420",
   "incrementPatch": {
-    "file": "release/changes-from-cli-updater.patch",
-    "sha256": "0b5cee90d523882a225dc8b58dcf0c59c086871a87c9fada54f34d4b6d34aac4",
-    "base": "572bd5debf428b65015eb8d48676dcf6051563b1"
+    "file": "release/changes-from-account-ux.patch",
+    "sha256": "ef3c901223655e79d2eaadf068cc9a17bf9857bf0b1d0c5374acca6693ab11b4",
+    "base": "6a7f6895468c07c051cc463fd72948a1a6ada641"
   },
   "evidence": [
-    "release/evidence/human-ux-2026-12-01/browser-final.json",
-    "release/evidence/human-ux-2026-12-01/check-final.log",
-    "release/evidence/human-ux-2026-12-01/deploy-first.json",
-    "release/evidence/human-ux-2026-12-01/deploy.json",
-    "release/evidence/human-ux-2026-12-01/installed-final-vsix.json",
-    "release/evidence/human-ux-2026-12-01/native-qa.json",
-    "release/evidence/human-ux-2026-12-01/public-final.json",
-    "release/evidence/human-ux-2026-12-01/smoke-final.log",
-    "release/evidence/human-ux-2026-12-01/vsix-final.log",
-    "release/evidence/human-ux-2026-12-01/web-qa.json"
+    "release/evidence/workbench-ux-2026-12-01/check.log",
+    "release/evidence/workbench-ux-2026-12-01/smoke.log",
+    "release/evidence/workbench-ux-2026-12-01/vsix.log",
+    "release/evidence/workbench-ux-2026-12-01/browser-final.json",
+    "release/evidence/workbench-ux-2026-12-01/workbench-qa.json",
+    "release/evidence/workbench-ux-2026-12-01/native-qa.json",
+    "release/evidence/workbench-ux-2026-12-01/public-workbench.json",
+    "release/evidence/workbench-ux-2026-12-01/deploy.json",
+    "release/evidence/workbench-ux-2026-12-01/runners.json",
+    "release/evidence/workbench-ux-2026-12-01/installed-vsix.json",
+    "release/evidence/workbench-ux-2026-12-01/chat-canary.json",
+    "release/evidence/workbench-ux-2026-12-01/hydrogen-canary.json"
   ],
-  "evidenceDirectory": "release/evidence/human-ux-2026-12-01",
-  "operationalIncrement": "human-ux-2026-12-01",
-  "handoff": "docs/CONNESSIONI-UX-2026-12-01.md",
-  "verification": "docs/CONNESSIONI-UX-2026-12-01.md",
+  "evidenceDirectory": "release/evidence/workbench-ux-2026-12-01",
+  "operationalIncrement": "workbench-ux-2026-12-01",
+  "handoff": "docs/WORKBENCH-USO-2026-12-01.md",
+  "verification": "docs/WORKBENCH-USO-2026-12-01.md",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
-    "sourceRevision": "20cbe715d4266184ec0e76f605c9928d78296882",
-    "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
-    "manifest": "release/history/cli-updater-20261201/manifest.json",
+    "revision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+    "sourceRevision": "675efd216d1e454c363e28600c6f699fff2ba394",
+    "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+    "manifest": "release/history/human-ux-20261201/manifest.json",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "354c2fe8bed58f159f6db19e799c0180a63e3801",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46600132800",
+    "runtimeCommit": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46640824880",
     "conclusion": "success"
   },
   "limits": [
-    "Account changes were exercised on synthetic accounts in the browser and official VS Code.",
-    "Live Antigravity validation read existing profile/catalogue metadata. No OAuth enrollment or inference generation was executed.",
-    "SSH live validation used the authorized runner on 02-EVO-X3 to attest the machine and list a directory. Project bindings were preserved."
+    "Git inventory and filename searches are bounded to authorized roots, five directory levels, 600 folders and up to 100 matches.",
+    "File trash and workspace rebinding were tested with synthetic data. Live SSH inventory was read-only.",
+    "Live Gemini 4 Hydrogen and GLM-5.3 responses are canaries, not performance or availability guarantees. The pre-existing Dual Strix lifecycle quarantine was preserved."
   ]
 }

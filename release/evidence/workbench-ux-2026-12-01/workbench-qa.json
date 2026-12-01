@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "name": "settings-do-not-contain-chat",
+      "ok": true
+    },
+    {
+      "name": "terminal-overload-renders-inline-and-restores-prompt",
+      "ok": true
+    },
+    {
+      "name": "tree-expands-in-place-and-search-finds-nested-files",
+      "ok": true
+    },
+    {
+      "name": "file-trash-is-confirmed-and-keeps-bytes",
+      "ok": true
+    },
+    {
+      "name": "git-repository-picker-binds-in-visible-footer",
+      "ok": true,
+      "confirmationWidth": 390,
+      "commitVisible": true
+    }
+  ],
+  "networkFailures": [],
+  "ok": true
+}
