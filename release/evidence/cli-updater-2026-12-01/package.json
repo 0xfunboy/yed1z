@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-cli-updater/yed1z-control-room-1.0.0-rc.6-cli-updater-7010ef9.zip",
+  "sha256": "de78adb38f53eeb6abea405404a97b0135f2fbc1ea8001e391d94f1d5aa09a7c",
+  "bytes": 54473683,
+  "checksummedFiles": 861,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "7010ef9723d173f13790b7de36ff8e4706f0cff4",
+  "runtimeRevision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+  "sourceRevision": "20cbe715d4266184ec0e76f605c9928d78296882",
+  "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+  "vsixSha256": "c5c83ca866eeda64c54948d96bd6c72edd73dbd3931a45738f2643263911f370"
+}
