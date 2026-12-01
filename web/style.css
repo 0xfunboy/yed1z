@@ -5504,3 +5504,19 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .native-harness .banner { flex: 0 0 auto; margin: 4px 8px; padding: 6px 7px; font-size: 10px; line-height: 15px; max-height: 66px; overflow-y: auto; }
 :root[data-theme] .native-harness .activity-compact { flex-wrap: nowrap; min-width: 0; }
 :root[data-theme] .native-harness .activity-compact-model { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Account actions stay visible. Diagnostics and model settings open on demand. */
+.connection-account { border-top: 1px solid var(--line); margin-block: 10px 0; padding-block: 12px 4px; min-width: 0; }
+.connection-account > .account-row { gap: 8px; padding: 0; }
+.connection-account > .account-row strong { overflow-wrap: anywhere; min-width: 0; }
+.connection-account > .card-actions { margin-top: 8px; gap: 5px; }
+.account-connection-details { margin-top: 8px; }
+.account-connection-details > summary, .wb-archived-servers > summary { cursor: pointer; color: var(--muted); font-size: 11px; padding: 5px 0; }
+.account-edit-dialog { width: min(460px, calc(100vw - 24px)); }
+.account-edit-dialog .row.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.workbench-shell[data-wb-activity="remote"] #project-workspace,
+.workbench-shell[data-wb-activity="remote"] #manage-workspace { display: none; }
+:root[data-theme] .workbench-shell[data-wb-activity="remote"] .sidebar-footer { flex-shrink: 0; position: static; }
+.workbench-shell[data-wb-activity="remote"] .wb-context-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
+.wb-folder-browser .wb-code { white-space: pre; overflow: auto; }

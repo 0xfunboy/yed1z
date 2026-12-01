@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { bindAntigravityProfile,privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
+import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { ResidencyNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
 import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
@@ -99,14 +99,16 @@ export class Catalog {
             this.store.put('provider', p);
             const native = p.kind === 'codex' || p.kind === 'antigravity';
             const secret = !native && secretEnv ? process.env[secretEnv] : undefined;
-            const a = this.store.all<Account>('account').find(a => a.providerId === p.id && a.ownerId === p.ownerId && a.label === 'Principale') ?? this.addAccount(user, p.id, 'Principale', secret, !native && sharedAccount !== false);
-            if (secret) {
+            const accounts = this.store.all<Account>('account').filter(a => a.providerId === p.id && a.ownerId === p.ownerId);
+            const a = accounts.find(a => a.configuredDefault) ?? accounts.find(a => a.label === 'Principale') ?? this.addAccount(user, p.id, 'Principale', secret, !native && sharedAccount !== false);
+            if (secret && !a.removedAt) {
                 this.store.setSecret(a.id, secret);
                 a.hasSecret = true;
                 this.store.put('account', a);
             }
             for (const route of this.store.all<ModelRoute>('model').filter(m => m.providerId === p.id))
                 this.store.put('model', { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
+            if (a.removedAt) continue;
             const accountRoutes = this.store.all<ModelRoute>('model').filter(r => r.accountId === a.id);
             for (const m of models ?? []) {
                 const old = accountRoutes.find(r => r.model === m.model && this.matchesMayaConfig(r));
@@ -143,6 +145,7 @@ export class Catalog {
         if (account.accessIssue) throw new AppError(isAccessQuarantined(account) ? 403 : 502, isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
     }
     canUseAccount(user: User, account: Account): boolean {
+        if (account.removedAt) return false;
         const policy = this.accountAccess(account).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
     }
@@ -151,8 +154,8 @@ export class Catalog {
         return accounts.filter(account => this.canUseAccount(user,account)).map(account => {
             const quota = this.effectiveQuota(account, accounts);
             const status = account.status === 'ready' && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now() ? 'cooldown' : account.status;
-            const { quotaDomain, grantedUserIds, ...published } = this.accountAccess(account);
-            return { ...published, quota, status, ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds } : {}) };
+            const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
+            return { ...published, quota, status, ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel } : {}) };
         });
     }
     effectiveQuota(account: Account, accounts?: Account[]): Quota | undefined {
@@ -291,7 +294,9 @@ export class Catalog {
         warnings: string[];
         standby?: boolean;
     }> {
-        const account = this.store.own<Account>(user, 'account', accountId), provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
+        const account = this.store.own<Account>(user, 'account', accountId);
+        assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
+        const provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
         if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
         const accessPolicy=effectiveAccessPolicy(provider,account);
         assert(accessPolicy.permissions.interactive,403,'PROVIDER_ACCESS_POLICY',accessPolicy.reason);
@@ -302,6 +307,10 @@ export class Catalog {
         try {
             this.store.put<Account>('account', { ...account, catalogAttemptedAt: now() });
             return await this.discoverAccount(account, provider, connection, signal);
+        } catch (error) {
+            const current = this.store.require<Account>('account', accountId);
+            if (!current.accessIssue) this.store.put<Account>('account', { ...current, catalogProblem: 'unreachable' });
+            throw error;
         } finally {
             this.inspectingAccounts.delete(accountId);
         }
@@ -313,19 +322,21 @@ export class Catalog {
     async refreshDueAccount(signal: AbortSignal): Promise<Account | undefined> {
         const at = Date.now();
         const dueSince = (value: string | undefined, interval: number) => !value || !Number.isFinite(Date.parse(value)) || at - Date.parse(value) >= interval;
-        const eligible = this.store.all<Account>('account').filter(account =>
-            (account.status === 'ready' || account.status === 'cooldown') && !this.inspectingAccounts.has(account.id) &&
-            (this.store.get<Provider>('provider', account.providerId)?.kind === 'codex'
-                ? dueSince(account.catalogAttemptedAt, 4 * 60_000)
-                : dueSince(account.catalogObservedAt, 6 * 3_600_000) && dueSince(account.catalogAttemptedAt, 15 * 60_000)))
+        const eligible = this.store.all<Account>('account').filter(account => {
+            const kind = this.store.get<Provider>('provider', account.providerId)?.kind;
+            const native = kind === 'codex' || kind === 'antigravity';
+            const connected = account.status === 'ready' || account.status === 'cooldown' || !native && account.status === 'unknown';
+            return connected && !account.removedAt && !account.accessIssue && !this.inspectingAccounts.has(account.id) &&
+                dueSince(account.catalogAttemptedAt, (kind === 'codex' ? 4 : 15) * 60_000);
+        })
             .sort((a, b) => (a.catalogAttemptedAt ?? '').localeCompare(b.catalogAttemptedAt ?? ''));
         for (const account of eligible) {
             signal.throwIfAborted();
             const provider = this.store.get<Provider>('provider', account.providerId);
             if (!provider?.enabled || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
             const native = provider.kind === 'codex' || provider.kind === 'antigravity';
-            if(provider.kind==='antigravity' && !effectiveAccessPolicy(provider,account).permissions.orchestrate)continue;
-            if (!native && provider.tag !== 'cloud' && provider.tag !== 'gemrouter') continue;
+            if (provider.kind === 'antigravity' && !effectiveAccessPolicy(provider,account).permissions.interactive) continue;
+            if (!native && (provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama')) continue;
             const owner = this.store.get<User>('user', account.ownerId);
             if (!owner || owner.role === 'viewer' || (native && !['admin', 'operator'].includes(owner.role))) continue;
             const quota = this.effectiveQuota(account);
@@ -423,6 +434,8 @@ export class Catalog {
         this.quota(account, result.quota,sampleOrder);
         if (provider.kind === 'codex' && (result.accountChecked === false || result.authenticated && result.catalogComplete === false)) {
             const current = this.store.require<Account>('account', accountId);
+            current.catalogProblem = 'incomplete';
+            this.store.put('account', current);
             return { models: known, account: current, warnings: result.warnings };
         }
         const profiles = seed?.models?.filter(m => m.mayaAbliteration) ?? [];
@@ -454,8 +467,20 @@ export class Catalog {
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
         });
+        const suggestion = isAuthenticated && provider.kind === 'antigravity' ? await antigravitySuggestedLabel(connection) : undefined;
         const current = this.store.require<Account>('account', accountId);
+        delete current.catalogProblem;
         if (isAuthenticated) current.catalogObservedAt = now();
+        if (suggestion) {
+            current.suggestedLabel = suggestion;
+            if (current.automaticLabel) {
+                const used = new Set(this.store.all<Account>('account').filter(a => !a.removedAt && a.id !== current.id &&
+                    a.ownerId === current.ownerId && a.providerId === current.providerId).map(a => a.label.toLowerCase()));
+                let label = suggestion;
+                for (let n = 2; used.has(label.toLowerCase()); n++) label = `${suggestion} (${n})`;
+                current.label = label;
+            }
+        }
         // A public HTTP catalog cannot repair rejected generation credentials.
         if (result.authenticated === true && current.accessIssue?.kind === 'authentication') delete current.accessIssue;
         current.status = current.accessIssue ? 'error' : Date.parse(current.quota?.cooldownUntil ?? '') > Date.now() ? 'cooldown' : ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
@@ -465,6 +490,7 @@ export class Catalog {
     async login(user: User, accountId: string, onAuth: (event: { verificationUri: string; userCode?: string; respond?: (value:string)=>void }) => void, signal: AbortSignal): Promise<void> {
         assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'CLI riservate a operatori fidati.');
         const account = this.store.own<Account>(user, 'account', accountId);
+        assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
         if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
         const provider = this.store.require<Provider>('provider', account.providerId);
         const accessPolicy=effectiveAccessPolicy(provider,account);
@@ -476,6 +502,7 @@ export class Catalog {
         if (current.accessIssue?.kind === 'authentication') delete current.accessIssue;
         current.status = current.accessIssue ? 'error' : 'unknown';
         delete current.quota;
+        delete current.suggestedLabel;
         // A new official sign-in can change the identity behind this profile.
         // Old generation/tool checks cannot certify the newly signed-in account.
         for (const route of this.store.all<ModelRoute>('model').filter(route => route.accountId === accountId)) this.store.remove('route-health', 'route-health_' + route.id);

@@ -1,10 +1,10 @@
 import type { ClientApi } from './api.ts';
 import type { Bootstrap, Project } from '../src/contracts.ts';
-import type { DirectoryListing, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview } from '../src/workbench-types.ts';
+import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
-export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; onSelect?: (selection: WorkspaceSelection) => void; }
+export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
 export interface WorkbenchOptions {
   navigate(view: string): void;
   configureProject(): void;
@@ -23,7 +23,7 @@ export interface Workbench {
 type Activity = 'explorer' | 'search' | 'git' | 'run' | 'remote' | 'extensions' | 'project' | 'conversations';
 type Layout = { sidebar: number; inspector: number; collapsed: boolean; inspectorHidden: boolean; activity: Activity };
 const layoutKey = 'yed1z.workbench.layout.v1';
-const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' | 'close' | 'copy', string> = {
+const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' | 'close' | 'copy' | 'more', string> = {
   explorer: 'M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10',
   search: 'M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
   git: 'M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
@@ -33,6 +33,7 @@ const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' 
   project: 'M3 5h6l2 2h10v14H3z M7 12h10 M7 16h7',
   conversations: 'M3 4h18v13H9l-6 4z M7 8h10 M7 12h7',
   left: 'M4 4h16v16H4z M9 4v16', right: 'M4 4h16v16H4z M15 4v16',
+  more: 'M5 12h.2 M12 12h.2 M19 12h.2',
   refresh: 'M20 9a8 8 0 1 0 0 6 M20 3v6h-6', folder: 'M3 5h6l2 2h10v13H3z', file: 'M5 3h9l5 5v13H5z M14 3v5h5', close: 'M6 6l12 12 M6 18L18 6', copy: 'M8 8h12v13H8z M4 16H2V2h12v2',
 };
 
@@ -61,13 +62,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const dialogs = new Set<HTMLDialogElement>(), cleanups: Array<() => void> = [];
   let closeContext: (() => void) | undefined;
   const layout: Layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: 'project' };
+  const canOpenExtensions = Boolean(options.openExtensions ?? api.openExtensions);
   let restoredActivity = false;
   try {
     const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? '{}');
     if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
     if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
     layout.collapsed = saved.collapsed === true; layout.inspectorHidden = saved.inspectorHidden === true;
-    if (typeof saved.activity === 'string' && ['explorer','search','git','run','remote','extensions','project','conversations'].includes(saved.activity)) { layout.activity = saved.activity as Activity; restoredActivity = true; }
+    if (typeof saved.activity === 'string' && ['explorer','search','git','run','remote','extensions','project','conversations'].includes(saved.activity) &&
+      (saved.activity !== 'extensions' || canOpenExtensions)) { layout.activity = saved.activity as Activity; restoredActivity = true; }
   } catch { /* Layout storage is optional; it never holds project data. */ }
   let explicitActivity = restoredActivity, lastChromeKey = '';
   const chromeKey = () => JSON.stringify([identity, project?.name, data?.version, doc.documentElement.lang]);
@@ -98,6 +101,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function renderChrome() {
     const bar = q('#wb-activitybar'); bar.replaceChildren();
     for (const id of ['explorer', 'search', 'git', 'run', 'remote', 'extensions', 'project', 'conversations'] as Activity[]) {
+      if (id === 'extensions' && !canOpenExtensions) continue;
       const node = iconButton(activityLabel(id), () => activate(id), id); node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
     }
     const menu = q('#wb-menubar'); menu.replaceChildren(el('span', 'y', 'wb-mark'));
@@ -132,6 +136,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function toggleInspector() { if (win.innerWidth <= 1020) { q(shell.classList.contains('team-open') ? '#close-team' : '#show-team').click(); } else { layout.inspectorHidden = !layout.inspectorHidden; applyLayout(); saveLayout(); } }
   function renderActivity() {
     ++paneRevision;
+    shell.dataset.wbActivity = layout.activity;
     for (const node of q('#wb-activitybar').querySelectorAll<HTMLElement>('[data-activity]')) node.setAttribute('aria-pressed', String(node.dataset.activity === layout.activity));
     q('#wb-context-title').textContent = activityLabel(layout.activity);
     q('#wb-legacy-nav').hidden = layout.activity !== 'project';
@@ -247,25 +252,40 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   async function renderServers() {
     const captured = epoch, revision = paneRevision; panel.replaceChildren(); info(panel, t('Lettura server…', 'Loading servers…'));
     try { const result = await getServers(); if (!valid(captured) || revision !== paneRevision) return; panel.replaceChildren();
-      const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna server', 'Refresh servers'), () => { void renderServers(); }, 'refresh'));
-      if (data?.user.role === 'admin') toolbar.append(button(t('Alias del coordinator', 'Coordinator aliases'), () => { void importCoordinatorAliases(); }));
-      if (result.canManage) toolbar.append(button(t('Aggiungi server', 'Add server'), () => serverForm()), button(t('Importa SSH', 'Import SSH'), () => { void importSsh(); })); panel.append(toolbar);
-      info(panel, t('Gli alias SSH devono essere raggiungibili dal coordinator, che esegue e verifica i comandi sul server.', 'SSH aliases must be reachable from the coordinator, which executes and verifies server commands.'));
+      const toolbar = el('div', undefined, 'wb-panel-toolbar');
+      if (result.canManage) toolbar.append(button(t('Aggiungi server', 'Add server'), () => serverForm()));
+      const tools = [{label:t('Aggiorna elenco','Refresh list'),action:()=>{void renderServers();}}];
+      if (result.canManage) tools.push({label:t('Importa SSH','Import SSH'),action:()=>{void importSsh();}});
+      if (data?.user.role === 'admin') tools.push({label:t('Alias del coordinator','Coordinator aliases'),action:()=>{void importCoordinatorAliases();}});
+      const listMenu = iconButton(t('Opzioni server','Server options'), () => contextMenu(listMenu,tools), 'more');
+      listMenu.setAttribute('aria-haspopup','menu'); toolbar.append(listMenu); panel.append(toolbar);
+      const archived = el('details',undefined,'wb-archived-servers');
+      archived.append(el('summary',t('Server archiviati','Archived servers')));
       for (const server of result.servers) {
-        const card = el('section', undefined, 'wb-server-card'); card.append(el('strong', server.label), el('small', `${server.kind === 'ssh' ? 'SSH' : t('Locale', 'Local')} · ${server.sshAlias ?? server.hostname ?? server.targetId ?? ''}`), el('code', server.rootPath ?? t('Runner da associare', 'Runner not bound')));
-        const state = el('span', ({pending:t('Da collegare', 'Pending'),configured:t('Configurato · da verificare', 'Configured · not verified'),verified:t('Verificato', 'Verified'),unavailable:t('Non disponibile', 'Unavailable'),archived:t('Archiviato', 'Archived')})[server.state], 'wb-server-state'); state.dataset.state = server.state; card.append(state);
-        for (const diagnostic of server.diagnostics) info(card, diagnostic);
-        if (server.observation) info(card, `${t('Verificato', 'Verified')} ${new Date(server.observation.checkedAt).toLocaleString()} · ${server.observation.hostname}`);
+        const card = el('section', undefined, 'wb-server-card');
+        card.append(el('strong', server.label), el('small', server.kind === 'ssh' ? `SSH · ${server.sshAlias ?? server.hostname ?? ''}` : t('Locale','Local')));
+        const state = el('span', ({pending:t('Configurazione da completare', 'Setup needed'),configured:t('Pronto da collegare', 'Ready to connect'),verified:t('Raggiunto', 'Reachable'),unavailable:t('Non raggiungibile', 'Unreachable'),archived:t('Archiviato', 'Archived')})[server.state], 'wb-server-state'); state.dataset.state = server.state; card.append(state);
         const actions = el('div', undefined, 'wb-panel-toolbar');
         if (data?.user.role === 'admin' && server.sshAlias && !server.targetId && server.state !== 'archived') actions.append(button(t('Prepara server', 'Prepare server'), () => provisionServer(server)));
-        if (server.canBrowse) { actions.append(button(t('Sfoglia cartelle', 'Browse folders'), () => { void openFolderPicker({ serverId: server.id, projectId: project?.id }); }, 'folder'), button(t('Verifica collegamento', 'Verify connection'), () => { void verifyServer(server, card); })); }
-        if (server.canManage) actions.append(button(t('Modifica', 'Edit'), () => serverForm(server)), button(t('Condividi server', 'Share server'), () => { void shareServer(server); }), server.state === 'archived' ? button(t('Ripristina collegamento', 'Restore connection'), () => { void restoreServer(server, card); }) : button(t('Archivia', 'Archive'), () => archiveServer(server)));
-        card.append(actions); panel.append(card);
+        if (server.canBrowse && server.state !== 'archived') actions.append(button(server.kind === 'ssh' ? t('Connetti', 'Connect') : t('Apri cartella','Open folder'),
+          () => { void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === 'ssh' }); }, 'folder'));
+        if (server.canManage) {
+          const options = [
+            {label:t('Modifica','Edit'),action:()=>serverForm(server)},
+            {label:t('Condividi server','Share server'),action:()=>{void shareServer(server);}},
+            server.state === 'archived' ? {label:t('Ripristina collegamento','Restore connection'),action:()=>{void restoreServer(server,card);}}
+              : {label:t('Archivia','Archive'),action:()=>archiveServer(server)},
+          ];
+          const menu = iconButton(t(`Opzioni di ${server.label}`,`Options for ${server.label}`),()=>contextMenu(menu,options),'more');
+          menu.setAttribute('aria-haspopup','menu'); actions.append(menu);
+        }
+        card.append(actions);
+        (server.state === 'archived' ? archived : panel).append(card);
       }
+      if (archived.childElementCount > 1) panel.append(archived);
       if (!result.servers.length) info(panel, t('Nessun server accessibile. Importa gli alias o registra un target autorizzato.', 'No accessible servers. Import aliases or register an authorized target.'));
     } catch (reason) { if (valid(captured) && revision === paneRevision) { panel.replaceChildren(); error(panel, reason); panel.append(button(t('Riprova', 'Retry'), () => { void renderServers(); })); } }
   }
-  async function verifyServer(server: WorkbenchServer, parent: HTMLElement) { const captured = epoch; try { await api.request('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/verify`, {}); if (valid(captured)) void renderServers(); } catch (reason) { if (valid(captured)) error(parent, reason); } }
   function serverForm(server?: WorkbenchServer) {
     const { dialog: modal, body } = dialog(server ? t('Modifica server', 'Edit server') : t('Registra server', 'Register server'), t('Associa un runner autorizzato. Chiavi private e comandi SSH non vengono accettati da questo modulo.', 'Bind an authorized runner. Private keys and SSH commands are not accepted in this form.'));
     const form = el('form'), label = el('input'), target = el('select'), path = el('input'); label.value = server?.label ?? ''; label.required = true; path.value = server?.rootPath ?? ''; path.placeholder = t('Radice registrata del runner', 'Registered runner root');
@@ -333,31 +353,56 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   async function openFolderPicker(picker: FolderPickerOptions = {}) {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(t('Apri cartella sul server', 'Open server folder'), t('Esplora il filesystem autorizzato. Il coordinator verifica server e cartella prima di associare il progetto.', 'Browse the authorized filesystem. The coordinator verifies server and folder before binding the project.'));
+    const { dialog: modal, body } = dialog(picker.connect ? t('Connessione SSH','SSH connection') : t('Apri cartella sul server', 'Open server folder'));
     info(body, t('Lettura server…', 'Loading servers…'));
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
       for (const server of available.servers.filter(item => item.canBrowse)) { const option = el('option', `${server.label} · ${server.rootPath ?? ''}`); option.value = server.id; select.append(option); }
-      const initial = available.servers.find(item => item.id === picker.serverId && item.canBrowse) ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
+      const requested = available.servers.find(item => item.id === picker.serverId && item.canBrowse);
+      const initial = picker.connect ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
       if (!initial) { info(body, t('Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.', 'No browsable servers. Configure a runner in Remote explorer.')); body.append(button(t('Apri server remoti', 'Open Remote explorer'), () => { modal.close(); activate('remote'); })); return; }
       select.value = initial.id;
-      let listing: DirectoryListing | undefined, request = 0;
+      let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
       const choose = button(picker.projectId ? t('Usa questa cartella per il progetto', 'Use this folder for project') : t('Seleziona cartella', 'Select folder'), () => { void selectFolder(); }); choose.classList.add('primary'); choose.disabled = true;
       const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
       body.append(select, controls, explorer, feedback, choose);
       path.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void load(path.value); } }); select.addEventListener('change', () => { void load(selectedServer().rootPath); });
       async function load(absolutePath?: string, append = false) {
-        const sequence = ++request; choose.disabled = true; feedback.replaceChildren(); if (!append) explorer.replaceChildren(el('p', t('Lettura cartella…', 'Reading folder…'), 'wb-help'));
-        try { const result = await api.request<DirectoryListing>('GET', `/api/workbench/servers/${encodeURIComponent(select.value)}/tree?${new URLSearchParams({ ...(absolutePath ? { path: absolutePath } : {}), ...(append && listing?.nextCursor ? { cursor: listing.nextCursor } : {}) })}`); if (!valid(captured) || !modal.isConnected || sequence !== request) return;
+        const sequence = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
+        const connecting = picker.connect && server.kind === 'ssh' && connected !== server.id;
+        choose.disabled = true; feedback.replaceChildren();
+        if (!append) explorer.replaceChildren(el('p', connecting ? t('Connessione SSH in corso…','Connecting over SSH…') : t('Lettura cartella…', 'Reading folder…'), 'wb-help'));
+        try {
+          if (connecting) {
+            const proof = await api.request<ServerAttestation>('POST',base + '/verify',{});
+            if (absolutePath === server.rootPath) absolutePath = proof.path;
+          }
+          if (!valid(captured) || !modal.isConnected || sequence !== request) return;
+          const result = await api.request<DirectoryListing>('GET', `${base}/tree?${new URLSearchParams({ ...(absolutePath ? { path: absolutePath } : {}), ...(append && listing?.nextCursor ? { cursor: listing.nextCursor } : {}) })}`);
+          if (!valid(captured) || !modal.isConnected || sequence !== request) return;
+          if (picker.connect && server.kind === 'ssh') { connected = server.id; info(feedback,t(`Connesso via SSH · ${server.label}`,`Connected via SSH · ${server.label}`)); }
           listing = append && listing ? { ...result, entries: [...listing.entries, ...result.entries] } : result; path.value = listing.path; explorer.replaceChildren(); const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('Cartelle del server', 'Server folders'));
           if (listing.parent !== undefined) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
           const current = listing;
-          renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
+          renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if (picker.connect && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
           if (listing.nextCursor) explorer.append(button(t('Carica altri file', 'Load more files'), () => { void load(listing!.path, true); })); choose.disabled = !selectedServer().canBind;
           if (choose.disabled) info(feedback, t('Accesso in lettura: il titolare deve autorizzare l’associazione del progetto.', 'Read-only access: a server owner must authorize project binding.'));
-        } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) { explorer.replaceChildren(); error(explorer, reason); } }
+        } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) {
+          connected = ''; explorer.replaceChildren(); error(explorer, reason);
+          if (picker.connect) explorer.append(button(t('Riconnetti','Reconnect'),()=>{void load(absolutePath);}));
+        } }
+      }
+      async function previewFile(base: string, entry: WorkbenchDirectoryEntry, current: DirectoryListing) {
+        const sequence = ++request; choose.disabled = true;
+        try {
+          const file = await api.request<WorkspaceFile>('GET',base + '/file?path=' + encodeURIComponent(entry.path));
+          if (!valid(captured) || !modal.isConnected || sequence !== request) return;
+          const pre = el('pre',file.content,'wb-code'); pre.tabIndex = 0;
+          explorer.replaceChildren(button(t('Torna alla cartella','Back to folder'),()=>{void load(current.path);}),
+            el('p',file.path,'wb-help'),pre);
+        } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) error(feedback,reason); }
       }
       async function selectFolder() {
         if (!listing) return; choose.disabled = true; feedback.replaceChildren();

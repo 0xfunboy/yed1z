@@ -288,7 +288,7 @@ test('quarantined HTTP account can request one explicit repair probe despite cle
   account.status='error';api.state.models.find(model=>model.accountId===account.id)!.effectiveCapabilities=[];
   const original=api.request.bind(api);
   api.request=async<T>(method:string,path:string,body?:any):Promise<T>=>{if(path.endsWith('/access-review')){api.calls.push({method,path,body});delete account.accessIssue;account.status='ready';return {account} as T;}return original<T>(method,path,body);};
-  const {root,click,buttonText,dom,flush}=await setup(t,api);click('[data-view="connections"]');buttonText('Verifica accesso ripristinato').click();
+  const {root,click,buttonText,dom,flush}=await setup(t,api);click('[data-view="connections"]');buttonText('Ripristina accesso').click();
   const form=root.querySelector<HTMLFormElement>('dialog form')!;
   assert.equal(form.querySelector<HTMLSelectElement>('select')!.value,'remote');
   form.querySelector<HTMLTextAreaElement>('textarea')!.value='Supporto provider ha riabilitato il servizio sullo stesso account.';

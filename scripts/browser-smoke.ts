@@ -352,7 +352,10 @@ try {
         await page.keyboard.press('Escape');
         await check(`readiness-${width}`, async () => {
             await navigate(page, 'connections');
-            await page.locator('.model-tag').first().click();
+            const details = page.locator('.account-connection-details:has(.model-tag)').first();
+            await details.waitFor();
+            if (await details.getAttribute('open') === null) await details.locator('summary').click();
+            await details.locator('.model-tag').first().click();
             await page.locator('.connection-readiness summary').click();
             assert.ok((await page.locator('.connection-readiness').innerText()).includes('Non ancora verificato'));
             const result = await layout(page, `readiness-${width}`);

@@ -65,7 +65,7 @@ test('workbench verified editor binding rejects mismatched machine before confir
 
 test('server sharing separates read access and project binding and preserves hidden existing grants',async t=>{
   const registered={...servers,servers:[{...servers.servers[0],ownerId:'u1',memberIds:['hidden-user']}]};
-  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?registered:path==='/api/workbench/server-members'?{users:[{id:'u1',name:'Funboy',role:'admin'},{id:'u2',name:'Cooper',role:'operator'},{id:'u3',name:'Viewer',role:'viewer'}]}:listing);await tick();f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click();await tick();f.button('Condividi server').click();await tick();
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?registered:path==='/api/workbench/server-members'?{users:[{id:'u1',name:'Funboy',role:'admin'},{id:'u2',name:'Cooper',role:'operator'},{id:'u3',name:'Viewer',role:'viewer'}]}:listing);await tick();f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click();await tick();f.root.querySelector<HTMLButtonElement>('.wb-server-card [aria-haspopup=menu]')!.click(); f.button('Condividi server').click();await tick();
   const rows=[...f.root.querySelectorAll('.wb-share-user')];const cooper=rows.find(row=>row.textContent?.includes('Cooper'))!.querySelector('select')!;cooper.value='develop';cooper.dispatchEvent(new f.dom.window.Event('change'));const viewer=rows.find(row=>row.textContent?.includes('Viewer'))!.querySelector('select')!;assert.equal(viewer.querySelector('[value="develop"]'),null);viewer.value='read';viewer.dispatchEvent(new f.dom.window.Event('change'));f.button('Salva accessi').click();await tick();
   assert.deepEqual(f.calls.find(c=>c.method==='PATCH')?.body,{expectedVersion:1,memberIds:['hidden-user','u3'],developerIds:['u2']});
 });
@@ -82,7 +82,7 @@ test('rebinding the same project clears previous workspace file previews and tab
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'private old workspace',sha256:'a'.repeat(64),bytes:21}:listing);await tick();f.button('README.md').click();await tick();const tabs=f.root.querySelector('#wb-document-tabs')!;f.button('Chat',tabs).click();assert.equal(f.dom.window.document.activeElement?.getAttribute('role'),'tab');f.dom.window.document.activeElement?.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.match(f.dom.window.document.activeElement?.textContent??'',/README/);f.view.update({...f.state,projects:[{...f.state.projects[0],workspace:'different'}]},{...f.state.projects[0],workspace:'different'},'control');assert.equal(f.root.querySelector('#wb-file-editor')?.textContent,'');assert.equal(f.root.querySelector('#wb-document-tabs')?.textContent,'');
 });
 test('SSH aliases needing coordinator review remain selectable as pending metadata without executing SSH',async t=>{
-  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/import/preview')?{aliases:[{alias:'via-bastion',hostname:'server.internal',proxyJump:'bastion',supported:false,diagnostics:['ProxyJump da verificare sul coordinator']}],diagnostics:[]}:listing);await tick();f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click();await tick();f.button('Importa SSH').click();f.root.querySelector<HTMLTextAreaElement>('dialog textarea')!.value='Host via-bastion\n HostName server.internal\n ProxyJump bastion';f.button('Analizza alias').click();await tick();const check=f.root.querySelector<HTMLInputElement>('dialog input[type=checkbox]')!;assert.equal(check.disabled,false);assert.equal(check.checked,false);assert.equal(f.button('Importa alias selezionati').disabled,true);check.checked=true;check.dispatchEvent(new f.dom.window.Event('change'));assert.equal(f.button('Importa alias selezionati').disabled,false);f.button('Importa alias selezionati').click();await tick();assert.deepEqual(f.calls.find(c=>c.path==='/api/workbench/servers/import')?.body.aliases,['via-bastion']);assert.equal(f.calls.some(c=>c.path.includes('/provision')),false);
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/import/preview')?{aliases:[{alias:'via-bastion',hostname:'server.internal',proxyJump:'bastion',supported:false,diagnostics:['ProxyJump da verificare sul coordinator']}],diagnostics:[]}:listing);await tick();f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click();await tick();f.root.querySelector<HTMLButtonElement>('[aria-label="Opzioni server"]')!.click(); f.button('Importa SSH').click();f.root.querySelector<HTMLTextAreaElement>('dialog textarea')!.value='Host via-bastion\n HostName server.internal\n ProxyJump bastion';f.button('Analizza alias').click();await tick();const check=f.root.querySelector<HTMLInputElement>('dialog input[type=checkbox]')!;assert.equal(check.disabled,false);assert.equal(check.checked,false);assert.equal(f.button('Importa alias selezionati').disabled,true);check.checked=true;check.dispatchEvent(new f.dom.window.Event('change'));assert.equal(f.button('Importa alias selezionati').disabled,false);f.button('Importa alias selezionati').click();await tick();assert.deepEqual(f.calls.find(c=>c.path==='/api/workbench/servers/import')?.body.aliases,['via-bastion']);assert.equal(f.calls.some(c=>c.path.includes('/provision')),false);
 });
 
 test('choosing another conversation shows chat while retaining file tabs in the same project',async t=>{
@@ -98,4 +98,24 @@ test('direct server navigation keeps remote explorer through coordinator refresh
   f.view.update({...f.state},f.state.projects[0],'servers');await tick();
   assert.equal(f.root.querySelector('[data-activity="remote"]')?.getAttribute('aria-pressed'),'true');
   assert.equal(f.root.querySelectorAll('.wb-server-card').length,1);
+});
+
+test('Connect opens the exact SSH server through the coordinator and previews its authorized files', async t => {
+  const f=setup(t,(_method,path) => {
+    if (path==='/api/workbench/servers') return servers;
+    if (path.endsWith('/verify')) return {path:'/home/dev/app'};
+    if (path.includes('/file?')) return {path:'/home/dev/app/README.md',content:'remote receipt',sha256:'a'.repeat(64),bytes:14};
+    return listing;
+  });
+  f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click(); await tick();
+  f.button('Connetti').click(); await tick();
+  const dialog=f.root.querySelector('.wb-dialog')!;
+  const requests=f.calls.filter(call=>call.path.startsWith('/api/workbench/servers/srv/'));
+  assert.equal(requests[0]?.method,'POST');
+  assert.equal(requests[0]?.path,'/api/workbench/servers/srv/verify');
+  assert.match(requests[1]?.path ?? '',/\/srv\/tree\?/);
+  assert.match(dialog.textContent ?? '',/Connesso via SSH/);
+  f.button('README.md',dialog).click();await tick();
+  assert.equal(dialog.querySelector('pre')?.textContent,'remote receipt');
+  assert.equal(f.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });

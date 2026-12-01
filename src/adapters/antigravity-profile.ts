@@ -1,4 +1,5 @@
-import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { constants, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { AdapterConnection } from './types.ts';
 
@@ -45,6 +46,27 @@ export function bindAntigravityProfile(connection: AdapterConnection, location: 
     args: [...args, ...managedFlags(directory)],
     env: { ...connection.env, ...managedEnvironment(directory) },
   };
+}
+
+/** Project only a handle from the official isolated profile. No credential
+ * or address is returned to the caller or added to the application state. */
+export async function antigravitySuggestedLabel(connection: AdapterConnection): Promise<string | undefined> {
+  if (!connection.isolatedProfilePath) return;
+  const file = path.join(connection.isolatedProfilePath, 'gemini', 'antigravity-cli', 'antigravity-oauth-token');
+  try {
+    if (await realpath(file) !== file) return;
+    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.uid !== process.getuid?.() || info.mode & 0o077 || info.size > 65536) return;
+      const buffer = Buffer.alloc(65537);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > 65536) return;
+      const email = JSON.parse(buffer.toString('utf8', 0, bytesRead))?.id_token_email;
+      if (typeof email !== 'string') return;
+      return email.trim().match(/^([a-z0-9][a-z0-9._+-]{0,62})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i)?.[1];
+    } finally { await handle.close(); }
+  } catch { return undefined; }
 }
 
 function quote(value: string): string {

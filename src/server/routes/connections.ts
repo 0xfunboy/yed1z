@@ -166,9 +166,17 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         return true;
     }
 
+    if (segments[1] === 'accounts' && segments.length === 3 && ['PATCH','DELETE'].includes(method)) {
+        const account = method === 'PATCH' ? context.connections.editAccount(user,key,await body(req)) : context.connections.removeAccount(user,key);
+        context.catalogChanged(account);
+        json(res,200,method === 'PATCH' ? account : {ok:true});
+        return true;
+    }
+
     if (segments[1]==='accounts' && segments.length===4 && segments[3]==='delegates' && ['GET','PUT'].includes(method)) {
         operator(user);
         const account=context.store.own<Account>(user,'account',key);
+        assert(!account.removedAt,404,'NOT_FOUND','Account rimosso.');
         const provider=context.store.require<Provider>('provider',account.providerId);
         const native=['antigravity','codex'].includes(provider.kind);
         const accessPolicy=effectiveAccessPolicy(provider,account);
@@ -222,6 +230,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         const provider = context.store.require<Provider>('provider', providerId);
         const account = context.store.require<Account>('account', accountId);
         context.store.own<Account>(user, 'account', account.id);
+        assert(!account.removedAt,404,'NOT_FOUND','Account rimosso.');
         const modelName = str(b.model, 'ID modello', 200);
         assert(account.providerId === providerId, 400, 'ACCOUNT', 'Account e provider devono corrispondere.');
         assert(!context.store.all<ModelRoute>('model').some(m => m.accountId === accountId && m.model === modelName), 409, 'MODEL_EXISTS', 'Modello già registrato. Modifica la rotta esistente.');
@@ -267,7 +276,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         operator(user);
         const b = await body(req);
         const m = context.store.require<ModelRoute>('model', key);
-        context.store.own<Account>(user, 'account', m.accountId);
+        assert(!context.store.own<Account>(user, 'account', m.accountId).removedAt,404,'NOT_FOUND','Account rimosso.');
         if (b.label !== undefined)
             m.label = str(b.label, 'Nome', 200);
         if (b.enabled !== undefined) {

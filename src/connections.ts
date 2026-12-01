@@ -74,9 +74,76 @@ export class Connections {
     const accounts = this.catalog.accounts(user), models = this.catalog.models(user);
     return { presets: operator(user) ? structuredClone(PRESETS) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
+  private managedAccount(user: User, id: string) {
+    assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di modifica.');
+    const account = this.catalog.store.own<Account>(user, 'account', id);
+    assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
+    const provider = this.catalog.store.require<Provider>('provider', account.providerId);
+    assert(!NATIVE.has(provider.kind) || operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
+    if (account.label === 'Principale' && provider.ownerId === user.id && this.catalog.config.providers.some(item => item.id === provider.id) &&
+      !this.catalog.store.all<Account>('account').some(item=>item.providerId===provider.id && item.ownerId===user.id && item.configuredDefault))
+      account.configuredDefault = true;
+    return {account, provider};
+  }
+  private requireIdleAccount(account: Account): void {
+    const usage = this.catalog.scheduler.inspect(['account:' + account.id]);
+    assert(!this.logins.get(account.id)?.active && !this.catalog.catalogBusy(account.id) && usage.activeCount === 0 && usage.queueCount === 0,
+      409, 'ACCOUNT_BUSY', 'L’account è in uso. Riprova quando l’attività è terminata.');
+  }
+  editAccount(user: User, id: string, input: Record<string, unknown>): Account {
+    const { account, provider } = this.managedAccount(user, id);
+    assert(Object.keys(input).every(key => ['label','secret','quotaDomain'].includes(key)), 400, 'INVALID', 'Impostazione account non disponibile.');
+    const label = str(input.label, 'Nome account', 120).trim();
+    assert(label.length > 0, 400, 'INVALID', 'Inserisci un nome per l’account.');
+    const store = this.catalog.store;
+    assert(!store.all<Account>('account').some(other => other.id !== id && !other.removedAt && other.ownerId === user.id &&
+      other.providerId === provider.id && other.label.toLowerCase() === label.toLowerCase()), 409, 'ACCOUNT_LABEL', 'Questo nome è già in uso.');
+    // Saving a credential is distinct from renaming or reading a catalogue.
+    const secret = optional(input.secret,'Chiave API',65536);
+    if (secret) {
+      assert(!NATIVE.has(provider.kind), 400, 'NATIVE_AUTH', 'Usa l’accesso ufficiale del provider.');
+      assert(!this.catalog.config.providers.find(item=>item.id===provider.id)?.secretEnv || !account.configuredDefault,
+        409, 'CONFIGURED_PROVIDER', 'La chiave di questo account è impostata sul coordinator.');
+      this.requireIdleAccount(account);
+    }
+    if (label !== account.label) {
+      account.label = label;
+      account.automaticLabel = false;
+    }
+    if (input.quotaDomain !== undefined) {
+      assert(operator(user) && provider.kind !== 'antigravity',403,'FORBIDDEN','Il dominio quota richiede un operatore e una fonte compatibile.');
+      const domain = optional(input.quotaDomain,'Dominio quota',120)?.normalize('NFC') || undefined;
+      assert(!domain || !/[\x00-\x1f\x7f]/.test(domain),400,'INVALID','Dominio quota non valido.');
+      account.quotaDomain = domain;
+    }
+    store.transaction(() => {
+      if (secret) {
+        store.setSecret(id,secret);
+        account.hasSecret = true;
+        if (account.accessIssue?.kind === 'authentication') delete account.accessIssue;
+        account.status = account.accessIssue ? 'error' : 'unknown';
+        delete account.quota; delete account.catalogObservedAt; delete account.catalogAttemptedAt; delete account.catalogProblem;
+        for (const route of store.all<ModelRoute>('model').filter(item=>item.accountId===id)) new ConnectionHealth(this.catalog).clear(route.id);
+      }
+      store.put('account',account);
+    });
+    return this.catalog.accounts(user).find(item=>item.id===id)!;
+  }
+  removeAccount(user: User, id: string): Account {
+    const {account} = this.managedAccount(user, id);
+    this.requireIdleAccount(account);
+    const store = this.catalog.store;
+    store.transaction(() => {
+      store.put<Account>('account',{...account, removedAt:now(),hasSecret:false,status:'unknown',quota:undefined,shared:false,grantedUserIds:[]});
+      store.removeSecret(id);
+      for (const route of store.all<ModelRoute>('model').filter(item=>item.accountId===id))
+        store.put<ModelRoute>('model',{...route,enabled:false,archived:true});
+    });
+    return account;
+  }
   nativeLogin(user: User, accountId: string): NativeLoginSnapshot {
     assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
-    this.catalog.store.own<Account>(user, 'account', accountId);
+    assert(!this.catalog.store.own<Account>(user, 'account', accountId).removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
     return this.logins.get(accountId)?.snapshot ?? { accountId, status: 'idle' };
   }
   startNativeLogin(user: User, accountId: string, signal: AbortSignal, onState: NativeLogin['onState']): NativeLoginSnapshot {
@@ -184,6 +251,7 @@ export class Connections {
     assert(!creating || (!!requestId && !requestedAccount), 400, 'ENROLLMENT', 'Un nuovo account richiede un identificatore di richiesta e un profilo distinto.');
     if (receipt) assert((!requestedProvider || receipt.providerId === requestedProvider) && (!requestedAccount || receipt.accountId === requestedAccount), 409, 'ENROLLMENT', 'La richiesta appartiene a un altro collegamento.');
     let account = requestedAccount || receipt?.accountId ? store.own<Account>(user, 'account', requestedAccount ?? receipt!.accountId) : undefined;
+    assert(!account?.removedAt, 404, 'NOT_FOUND', 'Account rimosso. Aggiungi un nuovo collegamento.');
     const existingId = requestedProvider ?? receipt?.providerId ?? account?.providerId;
     let provider = existingId ? this.visible(user).find(p => p.id === existingId) : undefined;
     if (existingId) assert(provider, 404, 'NOT_FOUND', 'Connessione non disponibile.');
@@ -217,7 +285,7 @@ export class Connections {
       accountLabel = `Account ${number}`;
     }
     accountLabel ??= 'Principale';
-    assert(!creating || account || !ownedAccounts.some(a => a.label.toLowerCase() === accountLabel.toLowerCase()), 409, 'ACCOUNT_LABEL', 'Esiste già un account con questo nome. Scegli un nome diverso oppure apri Verifica account.');
+    assert(!creating || account || !ownedAccounts.some(a => !a.removedAt && a.label.toLowerCase() === accountLabel.toLowerCase()), 409, 'ACCOUNT_LABEL', 'Esiste già un account con questo nome. Scegli un nome diverso.');
     let nodeIds = body.nodeIds === undefined ? provider?.nodeIds ?? [] : textList(body.nodeIds);
     let resourceGroupIds = body.resourceGroupIds === undefined ? provider?.resourceGroupIds ?? [] : textList(body.resourceGroupIds);
     if (!provider && !nodeIds.length && url && ['ollama', 'lmstudio'].includes(selected)) {
@@ -245,7 +313,10 @@ export class Connections {
       assert(store.all<Provider>('provider').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite connessioni raggiunto.');
       provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native ? { command: preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) ? 'local' : 'cloud' };
     }
-    if (!account && !creating) account = ownedAccounts.find(a => a.label === accountLabel);
+    if (!account && !creating) {
+      account = ownedAccounts.find(a => a.label === accountLabel && !a.removedAt);
+      assert(account || !ownedAccounts.some(a=>a.label===accountLabel && a.removedAt), 409, 'ACCOUNT_REMOVED', 'Aggiungi un nuovo account per collegarti ancora.');
+    }
     assert(!account || !this.catalog.catalogBusy(account.id), 409, 'CATALOG_BUSY', 'Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.');
     const reusedAccount = !!account;
     const shared = native ? false : body.shared === undefined ? account?.shared ?? false : body.shared === true;
@@ -253,7 +324,8 @@ export class Connections {
     assert(!shared || operator(user), 403, 'FORBIDDEN', 'La condivisione di account richiede un operatore.');
     if (!account) {
       assert(store.all<Account>('account').filter(a => a.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite account raggiunto.');
-      account = { id: id('acc'), ownerId: user.id, providerId: provider.id, label: accountLabel, shared, hasSecret: !!secret, status: 'unknown', ...(native ? { nativeProfile: 'isolated' as const } : {}) };
+      account = { id: id('acc'), ownerId: user.id, providerId: provider.id, label: accountLabel, shared, hasSecret: !!secret, status: 'unknown', ...(native ? { nativeProfile: 'isolated' as const } : {}),
+        ...(creating && preset.kind === 'antigravity' ? {automaticLabel: !optional(body.accountLabel,'Nome account',120)} : {}) };
     } else {
       account.label = accountLabel;
       account.shared = shared;

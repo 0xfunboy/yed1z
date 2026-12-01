@@ -704,3 +704,51 @@ test('Codex refresh samples quota before the cloud catalogue TTL and preserves t
   assert.deepEqual(f.store.require<ModelRoute>('model',extra.id),extra);
   assert.equal(await f.catalog.refreshDueAccount(signal()),undefined);
 });
+
+test('editing and removing a seeded connection preserves identity, history and the removal across reseeding', async t => {
+  const url = await endpoint(t, (_req,res) => res.end(JSON.stringify(models)));
+  const f = await fixture(t, [{id:'configured',label:'Configured API',kind:'openai-compatible',baseUrl:url,tag:'cloud',nodeIds:[],resourceGroupIds:[],enabled:true}]);
+  const account = f.store.all<Account>('account')[0]!;
+  const checked = await f.catalog.discover(f.owner,account.id,signal());
+  const before = checked.account.catalogObservedAt;
+  const route = checked.models.find(model=>model.model==='fixture-chat')!;
+  const edited = f.connections.editAccount(f.owner,account.id,{label:'Team API'});
+  assert.equal(edited.id,account.id);
+  assert.equal(edited.catalogObservedAt,before);
+  f.catalog.seed(f.owner);
+  assert.equal(f.store.all<Account>('account').length,1);
+  assert.throws(()=>f.connections.removeAccount(f.other,account.id),isError('NOT_FOUND'));
+  const lease = await new RouteRouter(f.catalog).reserve({user:f.owner,preferredRouteId:route.id,purpose:'chat',signal:signal()});
+  try { assert.throws(()=>f.connections.removeAccount(f.owner,account.id),isError('ACCOUNT_BUSY')); }
+  finally { lease.release(); }
+  f.connections.editAccount(f.owner,account.id,{label:'Team API',secret:'PRIVATE_KEY_FOR_REMOVAL_FIXTURE'});
+  f.connections.removeAccount(f.owner,account.id);
+  f.catalog.seed(f.owner);
+  assert.equal(f.catalog.accounts(f.owner).length,0);
+  assert.equal(f.store.secret(account.id),undefined);
+  assert.equal(f.store.require<ModelRoute>('model',route.id).archived,true);
+  await assert.rejects(f.catalog.discover(f.owner,account.id,signal()),isError('NOT_FOUND'));
+});
+
+test('official Antigravity profile suggests a handle after discovery and keeps an edited display name', async t => {
+  const f=await fixture(t,[{id:'agy',label:'Antigravity',kind:'antigravity',command:process.execPath,args:[cliFixture,'profile-file'],nodeIds:[],resourceGroupIds:[],enabled:true}]);
+  const created=await f.connections.connect(f.owner,{preset:'antigravity',providerId:'agy',createAccount:true,requestId:'automatic-name'},signal());
+  const gemini=path.join(f.directory,'accounts',created.account.id,'antigravity','gemini');
+  const {mkdir}=await import('node:fs/promises');
+  await mkdir(path.join(gemini,'antigravity-cli'),{mode:0o700});
+  await writeFile(path.join(gemini,'fixture-signed-in'),'ok',{mode:0o600});
+  await writeFile(path.join(gemini,'antigravity-cli','antigravity-oauth-token'),JSON.stringify({
+    id_token_email:'example-handle@example.test',token:'PRIVATE_OAUTH_FIXTURE'
+  }),{mode:0o600});
+  const result=await f.catalog.discover(f.owner,created.account.id,signal());
+  assert.equal(result.account.label,'example-handle');
+  assert.equal(result.account.suggestedLabel,'example-handle');
+  assert.doesNotMatch(JSON.stringify(result),/example\.test|PRIVATE_OAUTH/);
+  f.connections.editAccount(f.owner,created.account.id,{label:'Studio account'});
+  const old=new Date(Date.now()-16*60_000).toISOString();
+  f.store.put('account',{...f.store.require<Account>('account',created.account.id),catalogAttemptedAt:old});
+  const refreshed=await f.catalog.refreshDueAccount(signal());
+  assert.equal(refreshed?.id,created.account.id);
+  assert.equal(refreshed?.label,'Studio account');
+  assert.equal(refreshed?.suggestedLabel,'example-handle');
+});

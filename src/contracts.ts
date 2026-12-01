@@ -166,11 +166,16 @@ export interface Account {
     providerId: string;
     ownerId: string;
     label: string;
+    automaticLabel?: boolean;
+    suggestedLabel?: string;
+    configuredDefault?: boolean;
+    removedAt?: string;
     shared: boolean;
     status: 'unknown' | 'ready' | 'cooldown' | 'error';
     /** Most recent catalog inspection and last complete, authoritative listing for this account. */
     catalogAttemptedAt?: string;
     catalogObservedAt?: string;
+    catalogProblem?: 'unreachable' | 'incomplete';
     quota?: Quota;
     /** Explicit operator mapping. A label only groups accounts under the same owner. */
     quotaDomain?: string;

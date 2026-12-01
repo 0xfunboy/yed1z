@@ -123,6 +123,7 @@ export class ControlRoom {
   private loginFingerprint?: string;
   private loginFallback?: { command?: string; docsUrl?: string };
   private accountSearch = '';
+  private readonly expandedAccountDetails = new Set<string>();
   private roleEdits = new Map<string, string>();
   private missionLimit = 6;
   private agentRunFilter = 'recent';
@@ -2838,7 +2839,7 @@ export class ControlRoom {
   }
 
   private renderConnections(page: HTMLElement): void {
-    page.append(this.pageIntro(this.t('Account e connessioni'), this.t('Collega un provider, verifica un account e consulta quote e disponibilità.'), this.t('CONNESSIONI'), this.button(this.t('Collega un account'), () => this.connectionDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })));
+    page.append(this.pageIntro(this.t('Account e connessioni'), this.english ? 'Manage accounts and see which providers are available.' : 'Gestisci gli account e vedi quali sorgenti sono disponibili.', this.t('CONNESSIONI'), this.button(this.t('Collega un account'), () => this.connectionDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })));
     const search = this.input('search', this.accountSearch, this.t('Cerca provider, account o modello…')); search.id = 'accounts-search'; search.classList.add('accounts-search'); search.setAttribute('aria-label', this.t('Cerca nelle connessioni'));
     search.addEventListener('input', () => { this.accountSearch = search.value; this.renderPage(); });
     const toolbar = this.el('div', 'row accounts-toolbar'); toolbar.append(search);
@@ -2875,31 +2876,48 @@ export class ControlRoom {
       const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter(account => [account.label, this.labels[account.status], this.data!.user.id === account.ownerId ? this.t('personale') : '', account.shared ? this.t('condiviso') : '', ...this.data!.models.filter(model => model.accountId === account.id).flatMap(route => [route.label, route.model, ...route.capabilities])].join(' ').toLocaleLowerCase().includes(query));
       if (query && !accounts.length && !providerSearch.includes(query)) continue;
       const card = this.el('article', 'card connection-card'); const heading = this.el('div', 'row'); const copy = this.el('div', 'grow'); copy.append(this.el('h3', '', provider.label), this.el('p', 'provider-kind', `${provider.tag === 'gemrouter' ? 'GemRouter · ' : ''}${provider.kind}`)); heading.append(this.el('div', 'provider-logo', initials(provider.label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato'))); card.append(heading);
-      card.append(this.el('p', 'provider-url', provider.baseUrl ?? this.t('CLI ufficiale sul server · configurazione dell’operatore')));
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
         const scope = account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
-        const accountRow = this.el('div', 'account-row'); accountRow.append(this.el('span', '', `${account.label} · ${scope}`), this.pill(account.status)); card.append(accountRow, this.quotaElement(account));
-        if (account.catalogObservedAt) card.append(this.el('p','fine-print',this.english
-          ? `Catalogue checked ${this.relativeTime(account.catalogObservedAt)}` : `Catalogo verificato ${this.relativeTime(account.catalogObservedAt)}`));
-        if (account.quotaDomain && owned) card.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
-        if (native) card.append(this.el('p', 'fine-print', (account.nativeProfile ?? (provider.kind === 'codex' ? 'isolated' : 'service')) === 'isolated' ? this.t('Profilo CLI dedicato sui processi del coordinator.') : this.t('Profilo CLI del servizio.')));
-        const models = this.data!.models.filter(item => item.accountId === account.id); const tags = this.el('div', 'model-tags'); for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') })); card.append(tags);
+        const row = this.el('section','connection-account');
+        const status = account.accessIssue?.kind === 'authentication' || native && account.status === 'unknown'
+          ? (this.english ? 'Sign-in needed' : 'Accesso richiesto')
+          : account.catalogProblem ? (this.english ? 'Catalogue unavailable' : 'Catalogo non raggiungibile') : undefined;
+        const accountRow = this.el('div', 'account-row');
+        accountRow.append(this.el('strong', '', account.label), this.pill(account.catalogProblem ? 'unknown' : account.status,status));
+        row.append(accountRow);
+        const models = this.data!.models.filter(item => item.accountId === account.id);
+        const found = models.filter(model => model.discoveryStatus === 'present').length;
+        row.append(this.el('p','fine-print', [scope, this.english ? `${found} in catalogue` : `${found} a catalogo`,
+          account.catalogObservedAt && (this.english ? `Updated ${this.relativeTime(account.catalogObservedAt)}` : `Aggiornato ${this.relativeTime(account.catalogObservedAt)}`)].filter(Boolean).join(' · ')));
+        if (account.accessIssue) row.append(this.el('p','fine-print',account.accessIssue.message));
+        const details = this.el('details', 'account-connection-details');
+        details.open = this.expandedAccountDetails.has(account.id);
+        details.addEventListener('toggle', () => {
+          if (!details.isConnected) return;
+          if (details.open) this.expandedAccountDetails.add(account.id);
+          else this.expandedAccountDetails.delete(account.id);
+        });
+        details.append(this.el('summary','',this.english ? 'Models and quota' : 'Modelli e quote'), this.quotaElement(account));
+        if (provider.baseUrl) details.append(this.el('p','provider-url',provider.baseUrl));
+        if (account.quotaDomain && owned) details.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
+        const tags = this.el('div', 'model-tags');
+        for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
+        details.append(tags);
         const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
-        if (readiness.length) card.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
-        const accessNote = providerAccessNotice(this.document, provider, account); if (accessNote) card.append(accessNote);
+        if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
+        const accessNote = providerAccessNotice(this.document, provider, account); if (accessNote) details.append(accessNote);
         const actions = this.el('div', 'card-actions');
         actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length }));
         if (owned && this.canWrite && (!native || this.operator)) {
-          if (provider.kind === 'codex') actions.append(this.button(this.english ? 'Refresh models and quota' : 'Aggiorna modelli e quota',
-            () => this.refreshCatalog(account), {className:'button small subtle',icon:'refresh',disabled:this.discovering.has(account.id)}));
-          actions.append(this.button(this.t('Verifica account'), () => this.connectionDialog(provider, account), { className: 'button small subtle', icon: 'settings' }));
-          if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Verify restored access' : 'Verifica accesso ripristinato', () => this.accessReviewDialog(account, models), {className:'button small subtle',icon:'check'}));
-          if (native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
-          if (this.operator && account.accessPolicy?.permissions.delegate !== false) actions.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'button small subtle', icon: 'people' }));
+          actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
+          if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
+          if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Restore access' : 'Ripristina accesso', () => this.accessReviewDialog(account, models), {className:'button small subtle'}));
+          if (this.operator && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'text-button', icon: 'people' }));
         }
-        card.append(actions);
+        row.append(actions,details);
+        card.append(row);
       }
       if (!accounts.length) card.append(this.el('p', 'fine-print', this.t('Nessun account collegato.')));
       card.append(this.button(this.t('Aggiungi account'), () => this.connectionDialog(provider), { className: 'text-button', disabled: !this.canWrite || (['codex', 'antigravity'].includes(provider.kind) && !this.operator) }));
@@ -2908,6 +2926,59 @@ export class ControlRoom {
     if (!grid.childElementCount) grid.append(this.el('p', 'empty', query ? this.t('Nessuna connessione corrisponde alla ricerca.') : this.t('Collega il primo provider.')));
     page.append(grid, this.info(this.t('Le quote sono quelle osservate dal provider, con la data dell’ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni già eseguite.')));
     if (this.data!.user.role === 'admin') { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t('Gestisci utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
+  }
+
+  private editAccountDialog(provider: Provider, account: Account): void {
+    const native = ['codex','antigravity'].includes(provider.kind);
+    const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, provider.label, 'account-edit-dialog');
+    const epoch = this.identityEpoch;
+    const form = this.el('form'), name = this.input('text',account.label), error = this.el('p','form-error');
+    name.required = true; name.maxLength = 120; error.hidden = true; error.setAttribute('role','alert');
+    form.append(this.field(this.english?'Account name':'Nome account',name));
+    if (account.suggestedLabel && account.suggestedLabel !== account.label) form.append(this.button(
+      this.english ? `Use ${account.suggestedLabel}` : `Usa ${account.suggestedLabel}`,
+      () => { name.value = account.suggestedLabel!; name.focus(); }, {className:'text-button'}));
+    const secret = this.input(this.api.native ? 'checkbox' : 'password');
+    secret.autocomplete = 'off';
+    if (!native) {
+      const keyOptions = this.el('details','advanced');
+      keyOptions.append(this.el('summary','',this.english?'Replace API key':'Cambia chiave API'),
+        this.field(this.api.native ? (this.english?'Enter a new key in VS Code':'Inserisci una nuova chiave in VS Code') : 'API key',secret));
+      form.append(keyOptions);
+    }
+    const quotaDomain = this.input('text',account.quotaDomain ?? '');
+    quotaDomain.maxLength = 120;
+    if (this.operator && provider.kind !== 'antigravity') {
+      const options = this.el('details','advanced');
+      options.append(this.el('summary','',this.english?'Quota settings':'Impostazioni quota'), this.field(this.t('Dominio quota condiviso'),quotaDomain));
+      form.append(options);
+    }
+    const save = this.el('button','button primary',this.english?'Save changes':'Salva modifiche'); save.type = 'submit';
+    const endpoint = '/api/accounts/' + encodeURIComponent(account.id);
+    const actions = this.el('div','row actions');
+    actions.append(save, this.button(this.english?'Remove from yed1z':'Rimuovi da yed1z', () => {
+      dialog.close();
+      this.confirm(this.english?`Remove ${account.label}?`:`Rimuovere ${account.label}?`,
+        this.english?'yed1z stops using this account. Conversation history stays available.':'yed1z smette di usare questo account. Lo storico delle conversazioni resta disponibile.', async () => {
+          if (epoch !== this.identityEpoch) return;
+          await this.api.request('DELETE',endpoint);
+          if (epoch === this.identityEpoch) await this.refresh();
+        });
+    }, {className:'button subtle'}));
+    if (native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(
+      this.english?'Sign in again':'Accedi di nuovo', () => {dialog.close(); return this.startAccountLogin(account.id);}, {className:'button subtle'}));
+    form.append(error,actions); body.append(form);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      void this.formAction(save,error,async () => {
+        await this.api.request('PATCH',endpoint,{label:name.value,...(this.operator && provider.kind !== 'antigravity' && quotaDomain.value !== (account.quotaDomain ?? '') ? {quotaDomain:quotaDomain.value} : {}),...(!native && (this.api.native
+          ? (secret.checked ? {requestSecret:true} : {}) : (secret.value ? {secret:secret.value} : {})))});
+        secret.value = '';
+        if (epoch !== this.identityEpoch) return;
+        dialog.close(); await this.refresh();
+      });
+    });
+    name.focus(); name.select();
   }
 
   private accessReviewDialog(account: Account, models: ModelRoute[]): void {
@@ -3077,7 +3148,7 @@ export class ControlRoom {
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
-    this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
+    this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
     this.autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
     this.nextWorkspaceIsolation = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
@@ -3524,18 +3595,20 @@ export class ControlRoom {
         await this.refreshCatalog(scopedAccount);
         if (current()) render();
       }),{className:'button small subtle',icon:'refresh'});
-      footer.append(refresh,this.button(this.t('Verifica account'),()=>{if(current()){dialog.close();this.connectionDialog(scopedProvider,scopedAccount);}},{className:'button small subtle',icon:'settings'}));
+      const details = this.el('details','advanced');
+      details.append(this.el('summary','',this.english?'Account options':'Opzioni account'),refresh,this.button(this.t('Modifica'),()=>{if(current()){dialog.close();this.editAccountDialog(scopedProvider,scopedAccount);}},{className:'button small subtle'}));
+      footer.append(details);
     } else if (!accountId && this.canWrite) footer.append(this.button(this.t('Collega un account'),()=>{dialog.close();this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     render();search.focus();
   }
 
-  private connectionDialog(existing?: Provider, existingAccount?: Account): void {
+  private connectionDialog(existing?: Provider): void {
     if (!this.data || !this.canWrite) return;
-    const title = existingAccount ? this.t`Verifica ${existingAccount.label}` : existing
+    const title = existing
       ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
-    const { dialog, body } = this.modal(title, this.t('Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.'), 'connection-dialog');
-    mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, existingAccount,
+    const { dialog, body } = this.modal(title, undefined, 'connection-dialog');
+    mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing,
       canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes('embedding') && !(model.effectiveCapabilities ?? model.capabilities).includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {
         await this.refresh();

@@ -106,7 +106,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
-    if (accessNote) selected.append(accessNote);
+    if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !existing; urlField.hidden = native || !!existing || ['openai', 'gemini'].includes(choice.value);
     secretField.hidden = native; shared.disabled = native; shared.checked = !native && repairing?.shared === true;
     if (api.native) requestSecret.checked = !repairing;
@@ -116,8 +116,12 @@ export function mountConnectionWizard(options: WizardOptions): void {
     modelIds.closest('label')!.hidden = native; providerLabel.disabled = !!existing;
     providerLabel.value = existing?.label ?? preset?.label ?? '';
     accountLabel.value = repairing?.label ?? '';
+    accountField.querySelector('.fine-print')!.textContent = kind === 'antigravity'
+      ? (english ? 'Leave blank to use the name from your Google sign-in.' : 'Lascia vuoto per usare il nome suggerito dal login Google.')
+      : t('Se lo lasci vuoto viene creato un nome automatico.');
     quotaDomain.value = repairing?.quotaDomain ?? ''; quotaDomain.closest('label')!.hidden = kind === 'antigravity';
     const fixedNative = native && !!options.existing;
+    advanced.hidden = native;
     choices.hidden = !!repairing || fixedNative; existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator; detection.hidden = !!repairing || fixedNative;
     form.querySelector<HTMLElement>('.wizard-step')!.hidden = choices.hidden && existingChoices.hidden;
     if (native && !repairing) {

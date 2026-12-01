@@ -58,7 +58,8 @@ for (const native of [false,true]) test(`account catalogue ${native?'VS Code':'W
 
 test('completed login opens the current catalogue without restoring archived models, and retry targets the same account', async t => {
   const api=new AccountCatalogApi(),ui=await setup(t,api);
-  ui.click('[data-view="connections"]');ui.buttonText('Accedi a Antigravity',connectionCard(ui.root)).click();await ui.flush();
+  ui.click('[data-view="connections"]');ui.buttonText('Modifica',connectionCard(ui.root)).click();
+  ui.buttonText('Accedi di nuovo',ui.root.querySelector('.account-edit-dialog')!).click();await ui.flush();
   api.emit({type:'account.login',data:{accountId:'personal',status:'complete'}});await ui.flush();
   assert.ok(ui.root.querySelector('[data-activate-route-id="agy-0"]'));
   ui.buttonText('Aggiorna catalogo',ui.root.querySelector('.model-choice-dialog')!).click();await ui.flush();
