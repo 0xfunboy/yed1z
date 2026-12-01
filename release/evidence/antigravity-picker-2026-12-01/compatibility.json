@@ -1,0 +1,14 @@
+{
+  "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "previousRuntimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html"
+  ],
+  "serverRunnerBridgeUnchanged": true,
+  "hardwareRuntimeFilesIdentical": 6,
+  "changedVsixFiles": [
+    "extension/web/app.js",
+    "extension/web/index.html"
+  ]
+}

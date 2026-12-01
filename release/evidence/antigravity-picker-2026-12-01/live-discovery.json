@@ -1,0 +1,12 @@
+{
+  "accountStatus": "ready",
+  "catalogObservedAt": "2026-12-01T05:15:00.946Z",
+  "models": [
+    {
+      "model": "gemini-4-hydrogen",
+      "enabled": false,
+      "archived": true,
+      "discoveryStatus": "present"
+    }
+  ]
+}

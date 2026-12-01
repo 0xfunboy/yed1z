@@ -1,0 +1,280 @@
+{
+  "kind": "official-vscode-extension-host-http-sqlite-fixture",
+  "host": "Microsoft VS Code 1.148.0",
+  "checks": [
+    {
+      "name": "native-harness-without-duplicate-ide",
+      "ok": true,
+      "details": {
+        "width": 297,
+        "height": 794
+      }
+    },
+    {
+      "name": "current-catalogue-and-archived-history-visible",
+      "ok": true,
+      "details": {
+        "current": 1,
+        "history": 6
+      }
+    },
+    {
+      "name": "native-narrow-dialog-keyboard-controls-reachable",
+      "ok": true,
+      "details": {
+        "left": 12,
+        "right": 285,
+        "top": 110.65625,
+        "bottom": 683.328125,
+        "width": 297,
+        "height": 794,
+        "documentWidth": 297
+      }
+    },
+    {
+      "name": "refresh-same-account-native-rpc",
+      "ok": true,
+      "details": {
+        "accounts": 1,
+        "automaticallyActivated": 0
+      }
+    },
+    {
+      "name": "explicit-native-activation-one-route-only",
+      "ok": true,
+      "details": {
+        "enabled": [
+          "qa-hydrogen"
+        ],
+        "generation": 0
+      }
+    },
+    {
+      "name": "pinned-selection-persisted-through-native-transport",
+      "ok": true,
+      "details": {
+        "routeId": "qa-hydrogen",
+        "strategy": "pinned"
+      }
+    }
+  ],
+  "inferenceCalls": 0,
+  "productionMutations": 0,
+  "runtime": {
+    "files": [
+      {
+        "name": "chatLanguageModels.json",
+        "bytes": 2717,
+        "sha256": "a9ead5e1d0de285567dafbc0e83d38cc838d869cf02cec142f6707aa7dc94a99"
+      },
+      {
+        "name": "classic/app.js",
+        "bytes": 40813,
+        "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710"
+      },
+      {
+        "name": "classic/assets/strix_halo_die_schematic.jpg",
+        "bytes": 1102845,
+        "sha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772"
+      },
+      {
+        "name": "classic/assets/strix_halo_dual_cluster.jpg",
+        "bytes": 1032919,
+        "sha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6"
+      },
+      {
+        "name": "classic/hud.js",
+        "bytes": 18346,
+        "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea"
+      },
+      {
+        "name": "classic/index.html",
+        "bytes": 38876,
+        "sha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd"
+      },
+      {
+        "name": "classic/style.css",
+        "bytes": 42203,
+        "sha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef"
+      },
+      {
+        "name": "cli.mjs",
+        "bytes": 437875,
+        "sha256": "9674373476930fc7c769f54464d6cf61138d10504a51376d44000bdf9212f330"
+      },
+      {
+        "name": "native-http/legacy_entry.py",
+        "bytes": 648,
+        "sha256": "176e25aa71823faa144d4b9970204c8212f64f31614805ea5523dec003795fc4"
+      },
+      {
+        "name": "native-http/yed1z_native_ingress.py",
+        "bytes": 4972,
+        "sha256": "abcbb1e2f97f03f6f8ba3064f7183142036fdd3a3175a5941a5a23b1a41d123b"
+      },
+      {
+        "name": "node-bridge.mjs",
+        "bytes": 79861,
+        "sha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9"
+      },
+      {
+        "name": "runner.mjs",
+        "bytes": 101526,
+        "sha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca"
+      },
+      {
+        "name": "server.mjs",
+        "bytes": 1092387,
+        "sha256": "8a7e5a31495f166f8d93675af93397710da24572b67a6a59a120358ac2d4d082"
+      },
+      {
+        "name": "typescript-libs/LICENSE.txt",
+        "bytes": 9197,
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "name": "typescript-libs/ThirdPartyNoticeText.txt",
+        "bytes": 37824,
+        "sha256": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c"
+      },
+      {
+        "name": "typescript-libs/lib.es5.d.ts",
+        "bytes": 218439,
+        "sha256": "c430d44666289dae81f30fa7b2edebf186ecc91a2d4c71266ea6ae76388792e1"
+      },
+      {
+        "name": "typescript-worker.cjs",
+        "bytes": 3564417,
+        "sha256": "0de1fc31e6a60f8ea98e1fdbd62b2c80674468b7166a1479f4f219454230256e"
+      },
+      {
+        "name": "vscode-local-models.json",
+        "bytes": 3240,
+        "sha256": "d2714cbce25d3f3f1d8d979dcfd405e34d2361078e94b4b103a3d361897db673"
+      },
+      {
+        "name": "web/app.js",
+        "bytes": 923753,
+        "sha256": "3fb85f3a7a81a26a9a95b1c4f11111677a3524135ae3ff8492b88881f228fb50"
+      },
+      {
+        "name": "web/cockpit.css",
+        "bytes": 3035,
+        "sha256": "f8d1e21f694ff1f15375747d6558e6f939453d532182bf8370abbdc4eb05485f"
+      },
+      {
+        "name": "web/cockpit.html",
+        "bytes": 1326,
+        "sha256": "6206126833296b4574995c448312aff6b2a02164261c203da7f2319511b48a88"
+      },
+      {
+        "name": "web/cockpit.js",
+        "bytes": 10419,
+        "sha256": "1b22195c28e1f7a37bf3cb771b382bf4bc82b8f5bc82b87a754dea7e25a003f3"
+      },
+      {
+        "name": "web/favicon.svg",
+        "bytes": 298,
+        "sha256": "b2a2da205312a64693cd07064ad344105d8d7265da7e97a66ba8f391e4285542"
+      },
+      {
+        "name": "web/guide-agents.webp",
+        "bytes": 42748,
+        "sha256": "7a59aed73b199e6b4767cbd394591af1d9fc70b53326b27c286ff60dfc3d0beb"
+      },
+      {
+        "name": "web/guide-connections.webp",
+        "bytes": 22866,
+        "sha256": "ac5b7f2415adbc04b62778a22bdff44e81142dd432961bd6164187d9cf2e847b"
+      },
+      {
+        "name": "web/guide-journey.webp",
+        "bytes": 19786,
+        "sha256": "59eb503ec76adca1cb99de73f0f8593d8e85a4807423904ae26a294fe3d9524b"
+      },
+      {
+        "name": "web/guide-mission-access-rc6.png",
+        "bytes": 236686,
+        "sha256": "83fcb40422361051ce1dfed1ef5b5a281ad2197340f358c4de8fa25657ae77c2"
+      },
+      {
+        "name": "web/guide-models.webp",
+        "bytes": 27010,
+        "sha256": "3ace1e75480391c5e92c6e5f245a0ab5d786f53710874d882baed2f7104c940f"
+      },
+      {
+        "name": "web/guide-picker.webp",
+        "bytes": 28404,
+        "sha256": "a187c8e3c05f9093fabbfcd710840f51aac35698dcf6640ff065813f616d6a4d"
+      },
+      {
+        "name": "web/guide-project-developers.webp",
+        "bytes": 18264,
+        "sha256": "726938546a09bf23e5a4a88b2184dfc808d69b7cdddd90c612ede21847655056"
+      },
+      {
+        "name": "web/guide-quota.webp",
+        "bytes": 49698,
+        "sha256": "1d6ddc5d3e08a408b2490982f4943baf546cdf1a7785a1973a463f258bb2b37b"
+      },
+      {
+        "name": "web/guide-server-folders-rc6.png",
+        "bytes": 159801,
+        "sha256": "a21844c934426bd6f4f0b65ffd09dec799387e7b113280b752262205a8223638"
+      },
+      {
+        "name": "web/guide-task-discussion-rc6.png",
+        "bytes": 195593,
+        "sha256": "731fd4bc8df60e01057f918db983706121361bcc29bbd5cddc218cbc761cd370"
+      },
+      {
+        "name": "web/guide-task-models.webp",
+        "bytes": 31440,
+        "sha256": "ca964e3a4552edc16f8b849e59068651db1abe39c4e06f50791e9d69b206beb2"
+      },
+      {
+        "name": "web/guide-team-journey.webp",
+        "bytes": 45070,
+        "sha256": "8069e8b4c26b2fe6c205becf78f60601610e069972aab88182aa2ab35446d415"
+      },
+      {
+        "name": "web/guide-team-profile-rc6.png",
+        "bytes": 191214,
+        "sha256": "da80f04c2406a9f64e3257b16391b83a5e37e3d7feee07ff63389da76aa042a8"
+      },
+      {
+        "name": "web/guide-workbench-rc6.png",
+        "bytes": 131356,
+        "sha256": "ba7e68191ea12755d095d1d9ea8685e53a928779e6626b9ee83f5325d15a8c27"
+      },
+      {
+        "name": "web/guide-workspace.webp",
+        "bytes": 25728,
+        "sha256": "38a4ff12a4348730a6e68911aabaf459965e8232029dfa6bd891efc765804b56"
+      },
+      {
+        "name": "web/index.html",
+        "bytes": 711,
+        "sha256": "cbcd87bde22f236a6a099e731e58f402c48336a2888e89786543a6276914c52d"
+      },
+      {
+        "name": "web/style.css",
+        "bytes": 177397,
+        "sha256": "e5b79da1411053794109506c74d58ed9882df274eb43ad9bc6ab0f42d5193354"
+      }
+    ],
+    "artifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+    "version": "1.0.0-rc.6",
+    "node": "v24.18.0",
+    "language": "TypeScript",
+    "entrypoints": [
+      "server.mjs",
+      "cli.mjs",
+      "runner.mjs",
+      "node-bridge.mjs",
+      "typescript-worker.cjs"
+    ]
+  },
+  "vsixSha256": "ed9514252bfff2b4d7d5eea536e5bca801526b3f8d2aaf3d5100edd4cc86e9ea",
+  "ok": true
+}

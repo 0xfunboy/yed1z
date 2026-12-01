@@ -1,6 +1,19 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente: harness nativo VS Code, 30 novembre 2026, 11:20 Europe/Rome.**
+**Aggiornamento corrente: catalogo Antigravity, 1 dicembre 2026, 06:29 Europe/Rome.**
+Corretto il falso «0 modelli» dopo il login: catalogo distinto dall'attivazione,
+storico esplicito, ripristino del singolo modello e retry sulla stessa connessione.
+[Guida, prove, identità e rollback](docs/ANTIGRAVITY-CATALOGO-2026-12-01.md).
+
+- Live su [yed1z.ai/control](https://yed1z.ai/control), runtime **14ec401**, sorgenti **e122553**; CI verde.
+- **751 test**, **51 regressioni Chromium**, **6 casi catalogo Web**, **6 nel VS Code ufficiale**, **12 controlli pubblici**.
+- VSIX aggiornato e installato: **Developer: Reload Window** nelle finestre aperte.
+- Il nuovo login dell'utente espone Hydrogen; gli altri profili rimangono disconnessi.
+  Nessuna generazione live in questo incremento. [Manifest corrente](release/manifest.json).
+
+I resoconti seguenti rimangono storici, compreso lo stato dei login del 30 novembre.
+
+**Aggiornamento precedente: harness nativo VS Code, 30 novembre 2026, 11:20 Europe/Rome.**
 Il Web conserva il workbench completo; il plugin mostra progetto, chat, modelli,
 squadra, Journey e consegne, usando Explorer/Git/Remote Explorer dell’editor.
 [Guida, identità, prove e rollback](docs/NATIVE-HARNESS-2026-11-30.md).

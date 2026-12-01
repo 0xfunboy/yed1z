@@ -1,0 +1,21 @@
+{
+  "source": "official agy models metadata-only; no inference or login",
+  "models": [
+    {
+      "id": "gemini-4-hydrogen-high",
+      "label": "Gemini 4 Hydrogen (High)"
+    },
+    {
+      "id": "gemini-4-hydrogen-xhigh",
+      "label": "Gemini 4 Hydrogen (XHigh)"
+    },
+    {
+      "id": "gemini-4-hydrogen-medium",
+      "label": "Gemini 4 Hydrogen (Medium)"
+    },
+    {
+      "id": "gemini-4-hydrogen-low",
+      "label": "Gemini 4 Hydrogen (Low)"
+    }
+  ]
+}

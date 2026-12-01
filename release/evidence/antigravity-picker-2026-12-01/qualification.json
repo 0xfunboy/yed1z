@@ -1,0 +1,21 @@
+{
+  "sourceRevision": "e12255311eeaa99b028001847ae6174c9f881c45",
+  "runtimeRevision": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+  "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "node": "v24.18.0",
+  "architecture": true,
+  "typecheck": true,
+  "tests": {
+    "total": 751,
+    "passed": 751,
+    "failed": 0,
+    "skipped": 0
+  },
+  "build": true,
+  "smoke": true,
+  "packageVsix": true,
+  "vsixSha256": "ed9514252bfff2b4d7d5eea536e5bca801526b3f8d2aaf3d5100edd4cc86e9ea",
+  "vsixBytes": 1491628,
+  "newRegressionTests": 16,
+  "externalInferenceCalls": 0
+}

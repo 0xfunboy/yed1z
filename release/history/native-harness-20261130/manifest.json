@@ -1,0 +1,166 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "generatedAt": "2026-11-30T10:23:26.832087+00:00",
+  "revision": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+  "qualificationRevision": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+  "sourceRevision": "b1dafea5c99f9647d4352bafd4dacf08629d9e21",
+  "sourceTree": "96dd62b5a7086cfe77c5dc0e5c9cf447cc4b266d",
+  "qualifiedTree": "96dd62b5a7086cfe77c5dc0e5c9cf447cc4b266d",
+  "revisionMeaning": "Exact qualified runtime bytes; subsequent documentation and export commits do not change these bytes.",
+  "buildProvenance": "Application sources built at sourceRevision with Node 24.18.0. Native host and public browser proofs identify the same runtime and VSIX bytes.",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 40,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "e70bcab2739a21c306a7674fd7f1bc705d662b65c256aea49a43004b6f4f242e",
+  "vsixBytes": 1489103,
+  "validation": {
+    "tests": {
+      "total": 735,
+      "passed": 735,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": {
+      "passed": 51,
+      "total": 51,
+      "clientErrors": 0,
+      "networkFailures": 0
+    },
+    "vscode": {
+      "passed": 17,
+      "total": 17,
+      "host": "official Microsoft VS Code 1.146.0 on Linux",
+      "observedPanelWidth": 297,
+      "actualEditorFolderBinding": true,
+      "nativeExplorerAndSourceControl": true,
+      "editorThemeDarkAndLight": true
+    },
+    "compactActions": {
+      "passed": 10,
+      "total": 10,
+      "minimumViewport": [
+        240,
+        450
+      ],
+      "languages": [
+        "it",
+        "en"
+      ]
+    },
+    "publicBrowser": {
+      "passed": 18,
+      "total": 18,
+      "unexpectedMutations": 0,
+      "inferenceCalls": 0
+    },
+    "skills": {
+      "validated": 2,
+      "localReferences": 25,
+      "independentForwardCases": 3
+    },
+    "canonicalRecordsPreserved": 150,
+    "installedVsixFilesCompared": 27,
+    "hardwareRuntimeFilesIdentical": 6,
+    "productionDeployment": true,
+    "migrationRequired": false,
+    "externalGenerationRepeated": false,
+    "physicalClusterTestsRepeated": false,
+    "productionRollbackRepeated": false
+  },
+  "deployment": {
+    "service": "yed1z-control-room.service",
+    "ports": [
+      8081,
+      18561
+    ],
+    "urls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1"
+    ],
+    "runtimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+    "at": "2026-11-30T11:20:31+0100",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/rc6-native-harness-team-20261130T112031",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-11-30-native-harness/runtime/21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+    "configurationChanged": false,
+    "runnerChanged": false,
+    "bridgesChanged": false,
+    "disconnectedAntigravityProfiles": 3,
+    "archivedAntigravityRoutes": 17
+  },
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "884096333d7fa5dc6e140805925767e061941643e019abba1b9779f3e3bd1a16",
+    "head": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "9a1d02ed5da8079cfaea3cedf17cbe5d73004a8a923e5584e2f953795337ca01",
+  "incrementPatch": {
+    "file": "release/changes-from-workbench.patch",
+    "base": "7beb09cc6678bfaa62fd69846f19fe425c7cc94b",
+    "sha256": "c804cb0ed1fda79539458b7461e09f0d2fc0257ed64743229761536f6bf22dd3"
+  },
+  "evidence": [
+    "release/evidence/native-harness-2026-11-30/browser-final.json",
+    "release/evidence/native-harness-2026-11-30/compatibility-assets.json",
+    "release/evidence/native-harness-2026-11-30/deploy-team-21c0b7e59508.json",
+    "release/evidence/native-harness-2026-11-30/installed-vsix.json",
+    "release/evidence/native-harness-2026-11-30/keyboard-proof.json",
+    "release/evidence/native-harness-2026-11-30/native-harness-proof.json",
+    "release/evidence/native-harness-2026-11-30/public-web.json",
+    "release/evidence/native-harness-2026-11-30/qualification.json",
+    "release/evidence/native-harness-2026-11-30/skills-validation.json",
+    "release/evidence/native-harness-2026-11-30/work-nav-proof.json"
+  ],
+  "evidenceDirectory": "release/evidence/native-harness-2026-11-30",
+  "operationalIncrement": "native-harness-2026-11-30",
+  "handoff": "docs/NATIVE-HARNESS-2026-11-30.md",
+  "verification": "docs/NATIVE-HARNESS-2026-11-30.md",
+  "requirements": "docs/PRODUCT-INVARIANTS.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "ci": {
+    "runtimeCommit": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46398956402",
+    "conclusion": "success"
+  },
+  "previousQualification": {
+    "revision": "b9eedd882937ab4fe7b4d12980f2e92c64822b43",
+    "sourceRevision": "fe651e03232945f185478d9d8fd55fff4df99a17",
+    "runtimeArtifactDigest": "d21be109a86f7ad6e4f12231fe243b7362402cf9cc749c4b5c49189f3cc8b194",
+    "manifest": "release/history/workbench-20261130/manifest.json",
+    "historical": true
+  },
+  "limits": [
+    "VS Code uses native IDE views; gateway server and Git identity administration opens the portal.",
+    "No schema or backend binary change; physical cluster generation and rollback were not repeated in this UI increment.",
+    "A native mobile/desktop app and a browser PTY/debugger remain separate increments.",
+    "Signed-out profiles remain disabled; this does not attest logout in a Windows IDE or provider-wide consent revocation."
+  ],
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ]
+}

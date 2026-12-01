@@ -1,0 +1,8 @@
+{
+  "firstCutover": "automaticallyRolledBack",
+  "reason": "QA compared randomized encrypted bytes instead of secret values; application reseeds configured credentials on startup.",
+  "allSecretValuesPreserved": true,
+  "canonicalEntitiesPreserved": true,
+  "rollbackHealthArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+  "stateRestoredFromBackup": false
+}

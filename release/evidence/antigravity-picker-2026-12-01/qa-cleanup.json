@@ -1,0 +1,12 @@
+{
+  "method": "Explicit owned process IDs and their observed descendants; no name-based kill",
+  "roots": [
+    195914,
+    204175,
+    207579,
+    207580
+  ],
+  "signaled": 16,
+  "remainingLive": [],
+  "productionProcessesTouched": false
+}

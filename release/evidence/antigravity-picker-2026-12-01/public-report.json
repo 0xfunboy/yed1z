@@ -1,0 +1,59 @@
+{
+  "at": "2026-12-01T05:30:43.219Z",
+  "artifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "checks": [
+    {
+      "name": "public runtime identity",
+      "ok": true
+    },
+    {
+      "name": "public inference catalogue",
+      "ok": true
+    },
+    {
+      "name": "hardware dashboard retained",
+      "ok": true
+    },
+    {
+      "name": "current Hydrogen visible",
+      "ok": true
+    },
+    {
+      "name": "one model in current catalogue",
+      "ok": true
+    },
+    {
+      "name": "explicit activation available",
+      "ok": true
+    },
+    {
+      "name": "six historical missing models",
+      "ok": true
+    },
+    {
+      "name": "missing models are disabled",
+      "ok": true
+    },
+    {
+      "name": "repair existing connection",
+      "ok": true
+    },
+    {
+      "name": "no duplicate connection action",
+      "ok": true
+    },
+    {
+      "name": "Web workbench retained",
+      "ok": true
+    },
+    {
+      "name": "no attempted account/model mutation",
+      "ok": true
+    }
+  ],
+  "total": 12,
+  "passed": 12,
+  "uiStateWritesIntercepted": 0,
+  "inferenceCalls": 0,
+  "accountModelWrites": 0
+}

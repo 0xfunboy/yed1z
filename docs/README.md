@@ -7,6 +7,8 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Catalogo Antigravity dopo il login: correzione, prove Web/VS Code e rollout](ANTIGRAVITY-CATALOGO-2026-12-01.md)
+
 - [Harness nativo VS Code, Web completo e skill del progetto](NATIVE-HARNESS-2026-11-30.md)
 - [Invarianti e obiettivi del prodotto](PRODUCT-INVARIANTS.md)
 
