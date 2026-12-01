@@ -233,7 +233,8 @@ import { pathToFileURL } from "node:url";
 import path14 from "node:path";
 
 // src/adapters/antigravity-profile.ts
-import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { open, realpath } from "node:fs/promises";
 import path from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];
@@ -273,6 +274,28 @@ function bindAntigravityProfile(connection, location) {
     args: [...args, ...managedFlags(directory)],
     env: { ...connection.env, ...managedEnvironment(directory) }
   };
+}
+async function antigravitySuggestedLabel(connection) {
+  if (!connection.isolatedProfilePath) return;
+  const file = path.join(connection.isolatedProfilePath, "gemini", "antigravity-cli", "antigravity-oauth-token");
+  try {
+    if (await realpath(file) !== file) return;
+    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.uid !== process.getuid?.() || info.mode & 63 || info.size > 65536) return;
+      const buffer = Buffer.alloc(65537);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > 65536) return;
+      const email = JSON.parse(buffer.toString("utf8", 0, bytesRead))?.id_token_email;
+      if (typeof email !== "string") return;
+      return email.trim().match(/^([a-z0-9][a-z0-9._+-]{0,62})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i)?.[1];
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return void 0;
+  }
 }
 
 // src/adapters/inference.ts
@@ -1748,7 +1771,7 @@ async function embeddingResponse(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath2 } from "node:fs/promises";
+import { lstat as lstat2, realpath as realpath3 } from "node:fs/promises";
 import path4 from "node:path";
 
 // src/adapters/antigravity-text.ts
@@ -2246,7 +2269,7 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
 }
 
 // src/adapters/vendor/login.ts
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, realpath as realpath2 } from "node:fs/promises";
 import path2 from "node:path";
 var OFFICIAL_LOGIN_HOSTS = /* @__PURE__ */ new Set(["auth.openai.com", "auth0.openai.com", "chatgpt.com"]);
 function officialUrl(value2) {
@@ -2268,7 +2291,7 @@ async function privateHome(profile2) {
   let home, info;
   try {
     info = await lstat(configured);
-    home = await realpath(configured);
+    home = await realpath2(configured);
   } catch {
     throw new Error("The isolated Codex account directory must exist before login.");
   }
@@ -2594,7 +2617,7 @@ async function accountKey(connection) {
   const configured = connection.kind === "codex" ? connection.env?.CODEX_HOME : connection.isolatedProfilePath;
   if (!configured || !path4.isAbsolute(configured)) throw new Error("Every Codex account requires an isolated absolute CODEX_HOME configured on the server.");
   const info = await lstat2(configured);
-  const real = await realpath2(configured);
+  const real = await realpath3(configured);
   if (!info.isDirectory() || info.isSymbolicLink() || real !== path4.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
@@ -3121,7 +3144,7 @@ var ConnectionHealth = class {
 // src/resource-quarantine.ts
 import path5 from "node:path";
 import os from "node:os";
-import { realpath as realpath3 } from "node:fs/promises";
+import { realpath as realpath4 } from "node:fs/promises";
 var WorkspaceQuarantinedError = class extends Error {
   code = "RESOURCE_QUARANTINED";
   status = 409;
@@ -3137,7 +3160,7 @@ async function canonicalLocal(candidate) {
   let current = candidate;
   for (; ; ) {
     try {
-      return path5.join(await realpath3(current), ...missing.reverse());
+      return path5.join(await realpath4(current), ...missing.reverse());
     } catch (error) {
       if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
       const parent = path5.dirname(current);
@@ -3215,9 +3238,9 @@ var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
 
 // src/execution/workspace.ts
-import { constants } from "node:fs";
+import { constants as constants2 } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, mkdir, open, readdir as readdir2, readlink, realpath as realpath4 } from "node:fs/promises";
+import { lstat as lstat3, mkdir, open as open2, readdir as readdir2, readlink, realpath as realpath5 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -3233,10 +3256,10 @@ function relativePath(value2, label3 = "path") {
 }
 async function workspaceRoot(configuredRoot, workspace = ".") {
   if (!path6.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath4(configuredRoot), target = path6.resolve(root, workspace);
+  const root = await realpath5(configuredRoot), target = path6.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
     if (path6.isAbsolute(workspace) || workspace.includes("\\") || workspace.split("/").includes("..") || !target.startsWith(root + path6.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath4(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+    if (await realpath5(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
     const check = new Workspace(root, new AbortController().signal);
@@ -3255,7 +3278,7 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await realpath4(this.root), target = path6.resolve(root, relative);
+    const root = await realpath5(this.root), target = path6.resolve(root, relative);
     if (target !== root && !target.startsWith(root + path6.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
     for (const part of path6.relative(root, target).split(path6.sep).filter(Boolean)) {
@@ -3276,7 +3299,7 @@ var Workspace = class {
    * different explicit size ceilings. Validate before allocating or decoding. */
   async readBytes(relative, maximum, limit) {
     const target = await this.resolve(relative);
-    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    const handle = await open2(target, constants2.O_RDONLY | constants2.O_NONBLOCK | (constants2.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.nlink !== 1 || stat.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
@@ -3339,8 +3362,8 @@ var Workspace = class {
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
     await mkdir(path6.dirname(target), { recursive: true });
     await this.resolve(relative, true);
-    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
-    const handle = await open(target, flags, 384);
+    const flags = constants2.O_RDWR | (constants2.O_NOFOLLOW ?? 0) | (before === void 0 ? constants2.O_CREAT | constants2.O_EXCL : 0);
+    const handle = await open2(target, flags, 384);
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
@@ -3388,7 +3411,7 @@ async function workspaceDigest(workspace, files) {
       if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
       bytes += info.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const file = await open2(absolute, constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0));
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
@@ -3815,7 +3838,7 @@ async function executeRemoteGit(request) {
 // src/execution/workbench-fs.ts
 import path9 from "node:path";
 import os2 from "node:os";
-import { lstat as lstat5, opendir, readFile as readFile3, realpath as realpath5 } from "node:fs/promises";
+import { lstat as lstat5, opendir, readFile as readFile3, realpath as realpath6 } from "node:fs/promises";
 async function machineFingerprint() {
   const value2 = (await readFile3("/etc/machine-id", "utf8")).trim();
   assert(/^[a-f0-9]{32}$/iu.test(value2), 503, "MACHINE_IDENTITY", "Identit\xE0 fisica del server non disponibile.");
@@ -3848,7 +3871,7 @@ async function readWorkbench(request) {
   const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root configurata contiene dati riservati.");
   const workspace = new Workspace(root, request.signal);
-  const journal = request.target.runnerStateDirectory ? await realpath5(request.target.runnerStateDirectory).catch(() => path9.resolve(request.target.runnerStateDirectory)) : void 0;
+  const journal = request.target.runnerStateDirectory ? await realpath6(request.target.runnerStateDirectory).catch(() => path9.resolve(request.target.runnerStateDirectory)) : void 0;
   const reserved = (absolute) => !!journal && (absolute === journal || absolute.startsWith(journal + path9.sep));
   const relative = ("path" in operation ? operation.path : void 0) || ".";
   assert(!workbenchProtectedPath(relative), 403, "PROTECTED_PATH", "Cartella o file riservato: non esposto nell\u2019explorer.");
@@ -3867,9 +3890,9 @@ async function readWorkbench(request) {
         targetId: request.target.id,
         machineIdentity: await machineFingerprint(),
         hostname: os2.hostname(),
-        rootPath: await realpath5(request.target.workspaceRoot),
-        path: await realpath5(resolved),
-        relativePath: path9.relative(await realpath5(request.target.workspaceRoot), resolved) || ".",
+        rootPath: await realpath6(request.target.workspaceRoot),
+        path: await realpath6(resolved),
+        relativePath: path9.relative(await realpath6(request.target.workspaceRoot), resolved) || ".",
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
         directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
         runnerStateDirectory: journal,
@@ -3926,26 +3949,26 @@ async function readWorkbench(request) {
 
 // src/execution/workspace-scope.ts
 import path10 from "node:path";
-import { realpath as realpath6 } from "node:fs/promises";
+import { realpath as realpath7 } from "node:fs/promises";
 async function assertNarrowWorkspace(target, workspace) {
   if (target.workspaceSubdirectoriesOnly !== true) return;
   const resource = await canonicalWorkspaceResource(target, workspace);
-  const root = target.kind === "local" ? await realpath6(target.workspaceRoot) : path10.posix.normalize(target.workspaceRoot);
+  const root = target.kind === "local" ? await realpath7(target.workspaceRoot) : path10.posix.normalize(target.workspaceRoot);
   assert(resource.path !== root && resource.path.startsWith(root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
   if (target.runnerStateDirectory) {
-    const protectedPath2 = target.kind === "local" ? await realpath6(target.runnerStateDirectory).catch(() => path10.resolve(target.runnerStateDirectory)) : path10.posix.normalize(target.runnerStateDirectory);
+    const protectedPath2 = target.kind === "local" ? await realpath7(target.runnerStateDirectory).catch(() => path10.resolve(target.runnerStateDirectory)) : path10.posix.normalize(target.runnerStateDirectory);
     assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
   }
 }
 
 // src/execution/local.ts
-import { lstat as lstat7, mkdir as mkdir3, realpath as realpath7 } from "node:fs/promises";
+import { lstat as lstat7, mkdir as mkdir3, realpath as realpath8 } from "node:fs/promises";
 import path12 from "node:path";
 
 // src/execution/artifacts.ts
 import { createHash as createHash5 } from "node:crypto";
-import { constants as constants2 } from "node:fs";
-import { chmod, lstat as lstat6, mkdir as mkdir2, mkdtemp as mkdtemp3, open as open2, readdir as readdir4, rm as rm3, writeFile } from "node:fs/promises";
+import { constants as constants3 } from "node:fs";
+import { chmod, lstat as lstat6, mkdir as mkdir2, mkdtemp as mkdtemp3, open as open3, readdir as readdir4, rm as rm3, writeFile } from "node:fs/promises";
 import path11 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -3975,8 +3998,8 @@ async function collect(root, signal, destination) {
       if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
       bytes += before.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
-      const source = await open2(absolute, constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0));
-      const output = copied ? await open2(copied, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY, 384) : void 0;
+      const source = await open3(absolute, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0));
+      const output = copied ? await open3(copied, constants3.O_CREAT | constants3.O_EXCL | constants3.O_WRONLY, 384) : void 0;
       try {
         const opened = await source.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
@@ -4069,7 +4092,7 @@ async function runRecipe(request, workspace, command, artifactEnvironment) {
   if (artifactEnvironment) {
     const relative = command.cwd ?? ".";
     if (path12.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
-    cwd = await realpath7(path12.resolve(workspace.root, relative));
+    cwd = await realpath8(path12.resolve(workspace.root, relative));
     if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path12.sep) || !(await lstat7(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
@@ -4115,7 +4138,7 @@ async function executeLocal(request) {
   }
   if (op.kind === "prepare") {
     if (!path12.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath7(request.target.workspaceRoot);
+    const base = await realpath8(request.target.workspaceRoot);
     if (!(await lstat7(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
     let exists = false;
@@ -6223,14 +6246,16 @@ var Catalog = class {
       this.store.put("provider", p);
       const native = p.kind === "codex" || p.kind === "antigravity";
       const secret = !native && secretEnv ? process.env[secretEnv] : void 0;
-      const a = this.store.all("account").find((a2) => a2.providerId === p.id && a2.ownerId === p.ownerId && a2.label === "Principale") ?? this.addAccount(user, p.id, "Principale", secret, !native && sharedAccount !== false);
-      if (secret) {
+      const accounts = this.store.all("account").filter((a2) => a2.providerId === p.id && a2.ownerId === p.ownerId);
+      const a = accounts.find((a2) => a2.configuredDefault) ?? accounts.find((a2) => a2.label === "Principale") ?? this.addAccount(user, p.id, "Principale", secret, !native && sharedAccount !== false);
+      if (secret && !a.removedAt) {
         this.store.setSecret(a.id, secret);
         a.hasSecret = true;
         this.store.put("account", a);
       }
       for (const route of this.store.all("model").filter((m) => m.providerId === p.id))
         this.store.put("model", { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
+      if (a.removedAt) continue;
       const accountRoutes = this.store.all("model").filter((r) => r.accountId === a.id);
       for (const m of models ?? []) {
         const old = accountRoutes.find((r) => r.model === m.model && this.matchesMayaConfig(r));
@@ -6263,6 +6288,7 @@ var Catalog = class {
     if (account.accessIssue) throw new AppError(isAccessQuarantined(account) ? 403 : 502, isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
   }
   canUseAccount(user, account) {
+    if (account.removedAt) return false;
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
@@ -6271,8 +6297,8 @@ var Catalog = class {
     return accounts.filter((account) => this.canUseAccount(user, account)).map((account) => {
       const quota = this.effectiveQuota(account, accounts);
       const status2 = account.status === "ready" && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now() ? "cooldown" : account.status;
-      const { quotaDomain, grantedUserIds, ...published } = this.accountAccess(account);
-      return { ...published, quota, status: status2, ...account.ownerId === user.id ? { quotaDomain, grantedUserIds } : {} };
+      const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
+      return { ...published, quota, status: status2, ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {} };
     });
   }
   effectiveQuota(account, accounts) {
@@ -6393,7 +6419,9 @@ var Catalog = class {
     this.store.put("account", current);
   }
   async discover(user, accountId, signal) {
-    const account = this.store.own(user, "account", accountId), provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
+    const account = this.store.own(user, "account", accountId);
+    assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
+    const provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const accessPolicy = effectiveAccessPolicy(provider, account);
     assert(accessPolicy.permissions.interactive, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
@@ -6404,6 +6432,10 @@ var Catalog = class {
     try {
       this.store.put("account", { ...account, catalogAttemptedAt: now() });
       return await this.discoverAccount(account, provider, connection, signal);
+    } catch (error) {
+      const current = this.store.require("account", accountId);
+      if (!current.accessIssue) this.store.put("account", { ...current, catalogProblem: "unreachable" });
+      throw error;
     } finally {
       this.inspectingAccounts.delete(accountId);
     }
@@ -6415,14 +6447,19 @@ var Catalog = class {
   async refreshDueAccount(signal) {
     const at = Date.now();
     const dueSince = (value2, interval) => !value2 || !Number.isFinite(Date.parse(value2)) || at - Date.parse(value2) >= interval;
-    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (this.store.get("provider", account.providerId)?.kind === "codex" ? dueSince(account.catalogAttemptedAt, 4 * 6e4) : dueSince(account.catalogObservedAt, 6 * 36e5) && dueSince(account.catalogAttemptedAt, 15 * 6e4))).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    const eligible = this.store.all("account").filter((account) => {
+      const kind = this.store.get("provider", account.providerId)?.kind;
+      const native = kind === "codex" || kind === "antigravity";
+      const connected = account.status === "ready" || account.status === "cooldown" || !native && account.status === "unknown";
+      return connected && !account.removedAt && !account.accessIssue && !this.inspectingAccounts.has(account.id) && dueSince(account.catalogAttemptedAt, (kind === "codex" ? 4 : 15) * 6e4);
+    }).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
     for (const account of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
       if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
       const native = provider.kind === "codex" || provider.kind === "antigravity";
-      if (provider.kind === "antigravity" && !effectiveAccessPolicy(provider, account).permissions.orchestrate) continue;
-      if (!native && provider.tag !== "cloud" && provider.tag !== "gemrouter") continue;
+      if (provider.kind === "antigravity" && !effectiveAccessPolicy(provider, account).permissions.interactive) continue;
+      if (!native && (provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama")) continue;
       const owner = this.store.get("user", account.ownerId);
       if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
       const quota = this.effectiveQuota(account);
@@ -6514,6 +6551,8 @@ var Catalog = class {
     this.quota(account, result2.quota, sampleOrder);
     if (provider.kind === "codex" && (result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false)) {
       const current2 = this.store.require("account", accountId);
+      current2.catalogProblem = "incomplete";
+      this.store.put("account", current2);
       return { models: known, account: current2, warnings: result2.warnings };
     }
     const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
@@ -6541,8 +6580,19 @@ var Catalog = class {
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
     });
+    const suggestion = isAuthenticated && provider.kind === "antigravity" ? await antigravitySuggestedLabel(connection) : void 0;
     const current = this.store.require("account", accountId);
+    delete current.catalogProblem;
     if (isAuthenticated) current.catalogObservedAt = now();
+    if (suggestion) {
+      current.suggestedLabel = suggestion;
+      if (current.automaticLabel) {
+        const used = new Set(this.store.all("account").filter((a) => !a.removedAt && a.id !== current.id && a.ownerId === current.ownerId && a.providerId === current.providerId).map((a) => a.label.toLowerCase()));
+        let label3 = suggestion;
+        for (let n = 2; used.has(label3.toLowerCase()); n++) label3 = `${suggestion} (${n})`;
+        current.label = label3;
+      }
+    }
     if (result2.authenticated === true && current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
@@ -6551,6 +6601,7 @@ var Catalog = class {
   async login(user, accountId, onAuth, signal) {
     assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
     const account = this.store.own(user, "account", accountId);
+    assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account);
@@ -6566,6 +6617,7 @@ var Catalog = class {
     if (current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : "unknown";
     delete current.quota;
+    delete current.suggestedLabel;
     for (const route of this.store.all("model").filter((route2) => route2.accountId === accountId)) this.store.remove("route-health", "route-health_" + route.id);
     this.store.put("account", current);
   }
@@ -7336,13 +7388,13 @@ var Store = class {
     this.transaction(() => {
       const conversation = this.own(user, "conversation", conversationId);
       const scope = [user.id, conversation.projectId, conversationId];
-      const open3 = this.db.prepare(`SELECT 1 FROM entities
+      const open4 = this.db.prepare(`SELECT 1 FROM entities
                 WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
                   AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
                        OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                                   WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
                 LIMIT 1`).get(...scope);
-      assert(!open3, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
+      assert(!open4, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
       this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
       this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft')
@@ -7394,6 +7446,9 @@ var Store = class {
     const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", this.key, iv);
     const encrypted = Buffer.concat([cipher.update(value2, "utf8"), cipher.final()]);
     this.db.prepare("INSERT OR REPLACE INTO secrets VALUES (?,?)").run(key2, Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64"));
+  }
+  removeSecret(key2) {
+    this.db.prepare("DELETE FROM secrets WHERE id=?").run(key2);
   }
   secret(key2) {
     const row = this.db.prepare("SELECT encrypted FROM secrets WHERE id=?").get(key2);

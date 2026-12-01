@@ -1843,7 +1843,7 @@
       }
       selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? t("Scegli un servizio")), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
       const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing);
-      if (accessNote) selected.append(accessNote);
+      if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
       url.value = existing?.baseUrl ?? preset?.url ?? "";
       url.required = !native && !existing;
       urlField.hidden = native || !!existing || ["openai", "gemini"].includes(choice.value);
@@ -1859,9 +1859,11 @@
       providerLabel.disabled = !!existing;
       providerLabel.value = existing?.label ?? preset?.label ?? "";
       accountLabel.value = repairing?.label ?? "";
+      accountField.querySelector(".fine-print").textContent = kind === "antigravity" ? english ? "Leave blank to use the name from your Google sign-in." : "Lascia vuoto per usare il nome suggerito dal login Google." : t("Se lo lasci vuoto viene creato un nome automatico.");
       quotaDomain.value = repairing?.quotaDomain ?? "";
       quotaDomain.closest("label").hidden = kind === "antigravity";
       const fixedNative = native && !!options.existing;
+      advanced.hidden = native;
       choices.hidden = !!repairing || fixedNative;
       existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator;
       detection.hidden = !!repairing || fixedNative;
@@ -2393,7 +2395,7 @@
       keywords: "ssh directory folder path explorer workspace filesystem root copy path editor bind fingerprint cartelle server remoti",
       summary: c("Un workspace \xE8 una cartella su un server di esecuzione autorizzato. Il modello pu\xF2 girare altrove: selezionare una GPU non seleziona il filesystem del progetto.", "A workspace is a folder on an authorized execution server. The model may run elsewhere: selecting a GPU does not select the project filesystem."),
       steps: [
-        c("Apri Server remoti nella barra delle attivit\xE0. Su un server configurato scegli Sfoglia cartelle. Puoi risalire alla root autorizzata, entrare nelle sottocartelle e copiare il percorso dal menu contestuale.", "Open Remote explorer in the activity bar. On a configured server choose Browse folders. You can go up to the authorized root, open subfolders and copy paths from the context menu."),
+        c("Sul Web apri Server remoti e scegli Connetti. Sfoglia le cartelle e apri le anteprime entro la root autorizzata. Usa il menu contestuale per copiare un percorso e Usa questa cartella per associarla al progetto. In VS Code connettiti con Remote Explorer.", "On the web, open Remote explorer and choose Connect. Browse folders and open previews within the authorized root. Use the context menu to copy a path and Use this folder to link it to the project. In VS Code, connect from the native Remote Explorer."),
         c("Seleziona la cartella del progetto e scegli Usa questa cartella per il progetto. Controlla il percorso e l\u2019identit\xE0 della macchina restituiti dal coordinator, quindi Conferma associazione.", "Select the project folder and choose Use this folder for project. Review the path and machine identity returned by the coordinator, then Confirm binding."),
         c("In VS Code, Usa cartella dell\u2019editor chiede all\u2019host il percorso e l\u2019identit\xE0 della macchina. Scegli il server corrispondente: il coordinator deve confermare la corrispondenza prima dell\u2019associazione.", "In VS Code, Use editor folder asks the host for the folder and machine identity. Choose the corresponding server: the coordinator must confirm the match before binding."),
         c("Per condividere un server scegli Condividi server: Leggere file consente ispezione; Leggere e usare nei progetti permette agli operatori di associare le proprie cartelle. La condivisione del progetto e gli account Git restano separati.", "To share a server choose Share server: Read files allows inspection; Read and use in projects lets operators bind their own folders. Project sharing and Git accounts remain separate.")
@@ -4986,6 +4988,7 @@
     conversations: "M3 4h18v13H9l-6 4z M7 8h10 M7 12h7",
     left: "M4 4h16v16H4z M9 4v16",
     right: "M4 4h16v16H4z M15 4v16",
+    more: "M5 12h.2 M12 12h.2 M19 12h.2",
     refresh: "M20 9a8 8 0 1 0 0 6 M20 3v6h-6",
     folder: "M3 5h6l2 2h10v13H3z",
     file: "M5 3h9l5 5v13H5z M14 3v5h5",
@@ -5032,6 +5035,7 @@
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
     let closeContext;
     const layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: "project" };
+    const canOpenExtensions = Boolean(options.openExtensions ?? api.openExtensions);
     let restoredActivity = false;
     try {
       const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? "{}");
@@ -5039,7 +5043,7 @@
       if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
       layout.collapsed = saved.collapsed === true;
       layout.inspectorHidden = saved.inspectorHidden === true;
-      if (typeof saved.activity === "string" && ["explorer", "search", "git", "run", "remote", "extensions", "project", "conversations"].includes(saved.activity)) {
+      if (typeof saved.activity === "string" && ["explorer", "search", "git", "run", "remote", "extensions", "project", "conversations"].includes(saved.activity) && (saved.activity !== "extensions" || canOpenExtensions)) {
         layout.activity = saved.activity;
         restoredActivity = true;
       }
@@ -5115,6 +5119,7 @@
       const bar = q("#wb-activitybar");
       bar.replaceChildren();
       for (const id of ["explorer", "search", "git", "run", "remote", "extensions", "project", "conversations"]) {
+        if (id === "extensions" && !canOpenExtensions) continue;
         const node = iconButton(activityLabel(id), () => activate(id), id);
         node.dataset.activity = id;
         node.setAttribute("aria-pressed", String(layout.activity === id));
@@ -5211,6 +5216,7 @@
     }
     function renderActivity() {
       ++paneRevision;
+      shell.dataset.wbActivity = layout.activity;
       for (const node of q("#wb-activitybar").querySelectorAll("[data-activity]")) node.setAttribute("aria-pressed", String(node.dataset.activity === layout.activity));
       q("#wb-context-title").textContent = activityLabel(layout.activity);
       q("#wb-legacy-nav").hidden = layout.activity !== "project";
@@ -5511,42 +5517,55 @@
         if (!valid(captured) || revision !== paneRevision) return;
         panel.replaceChildren();
         const toolbar = el("div", void 0, "wb-panel-toolbar");
-        toolbar.append(iconButton(t("Aggiorna server", "Refresh servers"), () => {
+        if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => serverForm()));
+        const tools = [{ label: t("Aggiorna elenco", "Refresh list"), action: () => {
           void renderServers();
-        }, "refresh"));
-        if (data?.user.role === "admin") toolbar.append(button(t("Alias del coordinator", "Coordinator aliases"), () => {
-          void importCoordinatorAliases();
-        }));
-        if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => serverForm()), button(t("Importa SSH", "Import SSH"), () => {
+        } }];
+        if (result.canManage) tools.push({ label: t("Importa SSH", "Import SSH"), action: () => {
           void importSsh();
-        }));
+        } });
+        if (data?.user.role === "admin") tools.push({ label: t("Alias del coordinator", "Coordinator aliases"), action: () => {
+          void importCoordinatorAliases();
+        } });
+        const listMenu = iconButton(t("Opzioni server", "Server options"), () => contextMenu(listMenu, tools), "more");
+        listMenu.setAttribute("aria-haspopup", "menu");
+        toolbar.append(listMenu);
         panel.append(toolbar);
-        info(panel, t("Gli alias SSH devono essere raggiungibili dal coordinator, che esegue e verifica i comandi sul server.", "SSH aliases must be reachable from the coordinator, which executes and verifies server commands."));
+        const archived = el("details", void 0, "wb-archived-servers");
+        archived.append(el("summary", t("Server archiviati", "Archived servers")));
         for (const server of result.servers) {
           const card = el("section", void 0, "wb-server-card");
-          card.append(el("strong", server.label), el("small", `${server.kind === "ssh" ? "SSH" : t("Locale", "Local")} \xB7 ${server.sshAlias ?? server.hostname ?? server.targetId ?? ""}`), el("code", server.rootPath ?? t("Runner da associare", "Runner not bound")));
-          const state = el("span", { pending: t("Da collegare", "Pending"), configured: t("Configurato \xB7 da verificare", "Configured \xB7 not verified"), verified: t("Verificato", "Verified"), unavailable: t("Non disponibile", "Unavailable"), archived: t("Archiviato", "Archived") }[server.state], "wb-server-state");
+          card.append(el("strong", server.label), el("small", server.kind === "ssh" ? `SSH \xB7 ${server.sshAlias ?? server.hostname ?? ""}` : t("Locale", "Local")));
+          const state = el("span", { pending: t("Configurazione da completare", "Setup needed"), configured: t("Pronto da collegare", "Ready to connect"), verified: t("Raggiunto", "Reachable"), unavailable: t("Non raggiungibile", "Unreachable"), archived: t("Archiviato", "Archived") }[server.state], "wb-server-state");
           state.dataset.state = server.state;
           card.append(state);
-          for (const diagnostic of server.diagnostics) info(card, diagnostic);
-          if (server.observation) info(card, `${t("Verificato", "Verified")} ${new Date(server.observation.checkedAt).toLocaleString()} \xB7 ${server.observation.hostname}`);
           const actions = el("div", void 0, "wb-panel-toolbar");
           if (data?.user.role === "admin" && server.sshAlias && !server.targetId && server.state !== "archived") actions.append(button(t("Prepara server", "Prepare server"), () => provisionServer(server)));
-          if (server.canBrowse) {
-            actions.append(button(t("Sfoglia cartelle", "Browse folders"), () => {
-              void openFolderPicker({ serverId: server.id, projectId: project?.id });
-            }, "folder"), button(t("Verifica collegamento", "Verify connection"), () => {
-              void verifyServer(server, card);
-            }));
+          if (server.canBrowse && server.state !== "archived") actions.append(button(
+            server.kind === "ssh" ? t("Connetti", "Connect") : t("Apri cartella", "Open folder"),
+            () => {
+              void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === "ssh" });
+            },
+            "folder"
+          ));
+          if (server.canManage) {
+            const options2 = [
+              { label: t("Modifica", "Edit"), action: () => serverForm(server) },
+              { label: t("Condividi server", "Share server"), action: () => {
+                void shareServer(server);
+              } },
+              server.state === "archived" ? { label: t("Ripristina collegamento", "Restore connection"), action: () => {
+                void restoreServer(server, card);
+              } } : { label: t("Archivia", "Archive"), action: () => archiveServer(server) }
+            ];
+            const menu = iconButton(t(`Opzioni di ${server.label}`, `Options for ${server.label}`), () => contextMenu(menu, options2), "more");
+            menu.setAttribute("aria-haspopup", "menu");
+            actions.append(menu);
           }
-          if (server.canManage) actions.append(button(t("Modifica", "Edit"), () => serverForm(server)), button(t("Condividi server", "Share server"), () => {
-            void shareServer(server);
-          }), server.state === "archived" ? button(t("Ripristina collegamento", "Restore connection"), () => {
-            void restoreServer(server, card);
-          }) : button(t("Archivia", "Archive"), () => archiveServer(server)));
           card.append(actions);
-          panel.append(card);
+          (server.state === "archived" ? archived : panel).append(card);
         }
+        if (archived.childElementCount > 1) panel.append(archived);
         if (!result.servers.length) info(panel, t("Nessun server accessibile. Importa gli alias o registra un target autorizzato.", "No accessible servers. Import aliases or register an authorized target."));
       } catch (reason) {
         if (valid(captured) && revision === paneRevision) {
@@ -5556,15 +5575,6 @@
             void renderServers();
           }));
         }
-      }
-    }
-    async function verifyServer(server, parent) {
-      const captured = epoch;
-      try {
-        await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/verify`, {});
-        if (valid(captured)) void renderServers();
-      } catch (reason) {
-        if (valid(captured)) error(parent, reason);
       }
     }
     function serverForm(server) {
@@ -5874,7 +5884,7 @@
     }
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Apri cartella sul server", "Open server folder"), t("Esplora il filesystem autorizzato. Il coordinator verifica server e cartella prima di associare il progetto.", "Browse the authorized filesystem. The coordinator verifies server and folder before binding the project."));
+      const { dialog: modal, body } = dialog(picker.connect ? t("Connessione SSH", "SSH connection") : t("Apri cartella sul server", "Open server folder"));
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const available = await getServers();
@@ -5888,7 +5898,8 @@
           option.value = server.id;
           select.append(option);
         }
-        const initial = available.servers.find((item) => item.id === picker.serverId && item.canBrowse) ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
+        const requested = available.servers.find((item) => item.id === picker.serverId && item.canBrowse);
+        const initial = picker.connect ? requested : requested ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
         if (!initial) {
           info(body, t("Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.", "No browsable servers. Configure a runner in Remote explorer."));
           body.append(button(t("Apri server remoti", "Open Remote explorer"), () => {
@@ -5898,7 +5909,7 @@
           return;
         }
         select.value = initial.id;
-        let listing, request = 0;
+        let listing, request = 0, connected = "";
         const selectedServer = () => available.servers.find((item) => item.id === select.value);
         const choose = button(picker.projectId ? t("Usa questa cartella per il progetto", "Use this folder for project") : t("Seleziona cartella", "Select folder"), () => {
           void selectFolder();
@@ -5922,13 +5933,23 @@
           void load(selectedServer().rootPath);
         });
         async function load(absolutePath, append = false) {
-          const sequence2 = ++request;
+          const sequence2 = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
+          const connecting = picker.connect && server.kind === "ssh" && connected !== server.id;
           choose.disabled = true;
           feedback.replaceChildren();
-          if (!append) explorer.replaceChildren(el("p", t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
+          if (!append) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
           try {
-            const result = await api.request("GET", `/api/workbench/servers/${encodeURIComponent(select.value)}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
+            if (connecting) {
+              const proof = await api.request("POST", base + "/verify", {});
+              if (absolutePath === server.rootPath) absolutePath = proof.path;
+            }
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            const result = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
+            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (picker.connect && server.kind === "ssh") {
+              connected = server.id;
+              info(feedback, t(`Connesso via SSH \xB7 ${server.label}`, `Connected via SSH \xB7 ${server.label}`));
+            }
             listing = append && listing ? { ...result, entries: [...listing.entries, ...result.entries] } : result;
             path.value = listing.path;
             explorer.replaceChildren();
@@ -5941,6 +5962,7 @@
             const current = listing;
             renderTree(tree, current, (entry) => {
               if (entry.kind === "directory") void load(entry.path);
+              else if (picker.connect && entry.kind === "file") void previewFile(base, entry, current);
               else {
                 feedback.replaceChildren();
                 info(feedback, t("Seleziona una cartella, non un file.", "Choose a folder, not a file."));
@@ -5960,9 +5982,32 @@
             if (choose.disabled) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
           } catch (reason) {
             if (valid(captured) && modal.isConnected && sequence2 === request) {
+              connected = "";
               explorer.replaceChildren();
               error(explorer, reason);
+              if (picker.connect) explorer.append(button(t("Riconnetti", "Reconnect"), () => {
+                void load(absolutePath);
+              }));
             }
+          }
+        }
+        async function previewFile(base, entry, current) {
+          const sequence2 = ++request;
+          choose.disabled = true;
+          try {
+            const file = await api.request("GET", base + "/file?path=" + encodeURIComponent(entry.path));
+            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            const pre = el("pre", file.content, "wb-code");
+            pre.tabIndex = 0;
+            explorer.replaceChildren(
+              button(t("Torna alla cartella", "Back to folder"), () => {
+                void load(current.path);
+              }),
+              el("p", file.path, "wb-help"),
+              pre
+            );
+          } catch (reason) {
+            if (valid(captured) && modal.isConnected && sequence2 === request) error(feedback, reason);
           }
         }
         async function selectFolder() {
@@ -7698,6 +7743,7 @@
     loginFingerprint;
     loginFallback;
     accountSearch = "";
+    expandedAccountDetails = /* @__PURE__ */ new Set();
     roleEdits = /* @__PURE__ */ new Map();
     missionLimit = 6;
     agentRunFilter = "recent";
@@ -11409,7 +11455,7 @@
       else if (this.historyCursor) page.append(this.button(this.t("Carica attivit\xE0 precedenti"), () => this.loadHistory(), { disabled: this.historyLoading }));
     }
     renderConnections(page) {
-      page.append(this.pageIntro(this.t("Account e connessioni"), this.t("Collega un provider, verifica un account e consulta quote e disponibilit\xE0."), this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
+      page.append(this.pageIntro(this.t("Account e connessioni"), this.english ? "Manage accounts and see which providers are available." : "Gestisci gli account e vedi quali sorgenti sono disponibili.", this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
       const search = this.input("search", this.accountSearch, this.t("Cerca provider, account o modello\u2026"));
       search.id = "accounts-search";
       search.classList.add("accounts-search");
@@ -11459,39 +11505,50 @@
         copy.append(this.el("h3", "", provider.label), this.el("p", "provider-kind", `${provider.tag === "gemrouter" ? "GemRouter \xB7 " : ""}${provider.kind}`));
         heading.append(this.el("div", "provider-logo", initials2(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
-        card.append(this.el("p", "provider-url", provider.baseUrl ?? this.t("CLI ufficiale sul server \xB7 configurazione dell\u2019operatore")));
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
           const native = provider.kind === "codex" || provider.kind === "antigravity";
           const scope = account.shared ? this.t("condiviso") : !owned || account.grantedUserIds?.length ? this.t("delegato") : this.t("personale");
+          const row = this.el("section", "connection-account");
+          const status = account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
           const accountRow = this.el("div", "account-row");
-          accountRow.append(this.el("span", "", `${account.label} \xB7 ${scope}`), this.pill(account.status));
-          card.append(accountRow, this.quotaElement(account));
-          if (account.catalogObservedAt) card.append(this.el("p", "fine-print", this.english ? `Catalogue checked ${this.relativeTime(account.catalogObservedAt)}` : `Catalogo verificato ${this.relativeTime(account.catalogObservedAt)}`));
-          if (account.quotaDomain && owned) card.append(this.el("p", "fine-print", this.t`Dominio quota · ${account.quotaDomain}`));
-          if (native) card.append(this.el("p", "fine-print", (account.nativeProfile ?? (provider.kind === "codex" ? "isolated" : "service")) === "isolated" ? this.t("Profilo CLI dedicato sui processi del coordinator.") : this.t("Profilo CLI del servizio.")));
+          accountRow.append(this.el("strong", "", account.label), this.pill(account.catalogProblem ? "unknown" : account.status, status));
+          row.append(accountRow);
           const models = this.data.models.filter((item) => item.accountId === account.id);
+          const found = models.filter((model) => model.discoveryStatus === "present").length;
+          row.append(this.el("p", "fine-print", [
+            scope,
+            this.english ? `${found} in catalogue` : `${found} a catalogo`,
+            account.catalogObservedAt && (this.english ? `Updated ${this.relativeTime(account.catalogObservedAt)}` : `Aggiornato ${this.relativeTime(account.catalogObservedAt)}`)
+          ].filter(Boolean).join(" \xB7 ")));
+          if (account.accessIssue) row.append(this.el("p", "fine-print", account.accessIssue.message));
+          const details = this.el("details", "account-connection-details");
+          details.open = this.expandedAccountDetails.has(account.id);
+          details.addEventListener("toggle", () => {
+            if (!details.isConnected) return;
+            if (details.open) this.expandedAccountDetails.add(account.id);
+            else this.expandedAccountDetails.delete(account.id);
+          });
+          details.append(this.el("summary", "", this.english ? "Models and quota" : "Modelli e quote"), this.quotaElement(account));
+          if (provider.baseUrl) details.append(this.el("p", "provider-url", provider.baseUrl));
+          if (account.quotaDomain && owned) details.append(this.el("p", "fine-print", this.t`Dominio quota · ${account.quotaDomain}`));
           const tags = this.el("div", "model-tags");
-          for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", title: this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
-          card.append(tags);
+          for (const model of models.filter((item) => item.discoveryStatus !== "missing")) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", title: this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
+          details.append(tags);
           const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
-          if (readiness.length) card.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
+          if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
           const accessNote = providerAccessNotice(this.document, provider, account);
-          if (accessNote) card.append(accessNote);
+          if (accessNote) details.append(accessNote);
           const actions = this.el("div", "card-actions");
           actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length }));
           if (owned && this.canWrite && (!native || this.operator)) {
-            if (provider.kind === "codex") actions.append(this.button(
-              this.english ? "Refresh models and quota" : "Aggiorna modelli e quota",
-              () => this.refreshCatalog(account),
-              { className: "button small subtle", icon: "refresh", disabled: this.discovering.has(account.id) }
-            ));
-            actions.append(this.button(this.t("Verifica account"), () => this.connectionDialog(provider, account), { className: "button small subtle", icon: "settings" }));
-            if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Verify restored access" : "Verifica accesso ripristinato", () => this.accessReviewDialog(account, models), { className: "button small subtle", icon: "check" }));
-            if (native && (!account.accessIssue || account.accessIssue.kind === "authentication")) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
-            if (this.operator && account.accessPolicy?.permissions.delegate !== false) actions.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "button small subtle", icon: "people" }));
+            actions.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
+            if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
+            if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
+            if (this.operator && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
           }
-          card.append(actions);
+          row.append(actions, details);
+          card.append(row);
         }
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
         card.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
@@ -11506,6 +11563,80 @@
         section.append(heading, this.el("p", "fine-print", this.t("Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.")));
         page.append(section);
       }
+    }
+    editAccountDialog(provider, account) {
+      const native = ["codex", "antigravity"].includes(provider.kind);
+      const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, provider.label, "account-edit-dialog");
+      const epoch = this.identityEpoch;
+      const form = this.el("form"), name = this.input("text", account.label), error = this.el("p", "form-error");
+      name.required = true;
+      name.maxLength = 120;
+      error.hidden = true;
+      error.setAttribute("role", "alert");
+      form.append(this.field(this.english ? "Account name" : "Nome account", name));
+      if (account.suggestedLabel && account.suggestedLabel !== account.label) form.append(this.button(
+        this.english ? `Use ${account.suggestedLabel}` : `Usa ${account.suggestedLabel}`,
+        () => {
+          name.value = account.suggestedLabel;
+          name.focus();
+        },
+        { className: "text-button" }
+      ));
+      const secret = this.input(this.api.native ? "checkbox" : "password");
+      secret.autocomplete = "off";
+      if (!native) {
+        const keyOptions = this.el("details", "advanced");
+        keyOptions.append(
+          this.el("summary", "", this.english ? "Replace API key" : "Cambia chiave API"),
+          this.field(this.api.native ? this.english ? "Enter a new key in VS Code" : "Inserisci una nuova chiave in VS Code" : "API key", secret)
+        );
+        form.append(keyOptions);
+      }
+      const quotaDomain = this.input("text", account.quotaDomain ?? "");
+      quotaDomain.maxLength = 120;
+      if (this.operator && provider.kind !== "antigravity") {
+        const options = this.el("details", "advanced");
+        options.append(this.el("summary", "", this.english ? "Quota settings" : "Impostazioni quota"), this.field(this.t("Dominio quota condiviso"), quotaDomain));
+        form.append(options);
+      }
+      const save = this.el("button", "button primary", this.english ? "Save changes" : "Salva modifiche");
+      save.type = "submit";
+      const endpoint = "/api/accounts/" + encodeURIComponent(account.id);
+      const actions = this.el("div", "row actions");
+      actions.append(save, this.button(this.english ? "Remove from yed1z" : "Rimuovi da yed1z", () => {
+        dialog.close();
+        this.confirm(
+          this.english ? `Remove ${account.label}?` : `Rimuovere ${account.label}?`,
+          this.english ? "yed1z stops using this account. Conversation history stays available." : "yed1z smette di usare questo account. Lo storico delle conversazioni resta disponibile.",
+          async () => {
+            if (epoch !== this.identityEpoch) return;
+            await this.api.request("DELETE", endpoint);
+            if (epoch === this.identityEpoch) await this.refresh();
+          }
+        );
+      }, { className: "button subtle" }));
+      if (native && (!account.accessIssue || account.accessIssue.kind === "authentication")) actions.append(this.button(
+        this.english ? "Sign in again" : "Accedi di nuovo",
+        () => {
+          dialog.close();
+          return this.startAccountLogin(account.id);
+        },
+        { className: "button subtle" }
+      ));
+      form.append(error, actions);
+      body.append(form);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.formAction(save, error, async () => {
+          await this.api.request("PATCH", endpoint, { label: name.value, ...this.operator && provider.kind !== "antigravity" && quotaDomain.value !== (account.quotaDomain ?? "") ? { quotaDomain: quotaDomain.value } : {}, ...!native && (this.api.native ? secret.checked ? { requestSecret: true } : {} : secret.value ? { secret: secret.value } : {}) });
+          secret.value = "";
+          if (epoch !== this.identityEpoch) return;
+          dialog.close();
+          await this.refresh();
+        });
+      });
+      name.focus();
+      name.select();
     }
     accessReviewDialog(account, models) {
       if (!account.accessIssue) return;
@@ -11861,6 +11992,7 @@
       this.searchQuery = "";
       this.journeyQuery = "";
       this.accountSearch = "";
+      this.expandedAccountDetails.clear();
       this.catalogQuery = "";
       this.catalogFamily = "";
       this.workspacePanel = void 0;
@@ -12448,12 +12580,14 @@
           await this.refreshCatalog(scopedAccount);
           if (current()) render();
         }), { className: "button small subtle", icon: "refresh" });
-        footer.append(refresh, this.button(this.t("Verifica account"), () => {
+        const details = this.el("details", "advanced");
+        details.append(this.el("summary", "", this.english ? "Account options" : "Opzioni account"), refresh, this.button(this.t("Modifica"), () => {
           if (current()) {
             dialog.close();
-            this.connectionDialog(scopedProvider, scopedAccount);
+            this.editAccountDialog(scopedProvider, scopedAccount);
           }
-        }, { className: "button small subtle", icon: "settings" }));
+        }, { className: "button small subtle" }));
+        footer.append(details);
       } else if (!accountId && this.canWrite) footer.append(this.button(this.t("Collega un account"), () => {
         dialog.close();
         this.connectionDialog();
@@ -12465,17 +12599,16 @@
       render();
       search.focus();
     }
-    connectionDialog(existing, existingAccount) {
+    connectionDialog(existing) {
       if (!this.data || !this.canWrite) return;
-      const title = existingAccount ? this.t`Verifica ${existingAccount.label}` : existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
-      const { dialog, body } = this.modal(title, this.t("Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione."), "connection-dialog");
+      const title = existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
+      const { dialog, body } = this.modal(title, void 0, "connection-dialog");
       mountConnectionWizard({
         body,
         dialog,
         api: this.api,
         data: this.data,
         existing,
-        existingAccount,
         canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true),
         connected: async (result, routeId) => {
           await this.refresh();

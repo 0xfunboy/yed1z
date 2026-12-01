@@ -10,7 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 // src/adapters/antigravity-profile.ts
-import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 var PROFILE_FLAGS = /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cli_log_file|log-file|login|use_stubby_auth|dangerously-skip-permissions)(?:=|$)/;
 var DEFAULT_ARGS = ["acp", "--sandbox", "--disable-telemetry"];

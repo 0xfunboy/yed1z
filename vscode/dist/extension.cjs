@@ -626,7 +626,7 @@ var CommandView = class {
       const personalPreference = method === "PATCH" && ["/api/me/appearance", "/api/me/position"].includes(endpointPath) || method === "POST" && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
       if (method !== "GET" && !vscode3.workspace.isTrusted && endpointPath !== "/api/logout" && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
-      if (method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
+      if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };
         if (account.requestSecret === true) {
           const secret = await vscode3.window.showInputBox({ title: "yed1z \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });

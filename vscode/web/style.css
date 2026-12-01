@@ -5505,6 +5505,22 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .native-harness .activity-compact { flex-wrap: nowrap; min-width: 0; }
 :root[data-theme] .native-harness .activity-compact-model { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Account actions stay visible. Diagnostics and model settings open on demand. */
+.connection-account { border-top: 1px solid var(--line); margin-block: 10px 0; padding-block: 12px 4px; min-width: 0; }
+.connection-account > .account-row { gap: 8px; padding: 0; }
+.connection-account > .account-row strong { overflow-wrap: anywhere; min-width: 0; }
+.connection-account > .card-actions { margin-top: 8px; gap: 5px; }
+.account-connection-details { margin-top: 8px; }
+.account-connection-details > summary, .wb-archived-servers > summary { cursor: pointer; color: var(--muted); font-size: 11px; padding: 5px 0; }
+.account-edit-dialog { width: min(460px, calc(100vw - 24px)); }
+.account-edit-dialog .row.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.workbench-shell[data-wb-activity="remote"] #project-workspace,
+.workbench-shell[data-wb-activity="remote"] #manage-workspace { display: none; }
+:root[data-theme] .workbench-shell[data-wb-activity="remote"] .sidebar-footer { flex-shrink: 0; position: static; }
+.workbench-shell[data-wb-activity="remote"] .wb-context-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
+.wb-folder-browser .wb-code { white-space: pre; overflow: auto; }
+
 .product-manual { color:var(--text); padding-block:2px 28px; margin-inline:auto; width:100%; max-width:1280px; }
 .guide-header { display:flex; align-items:end; flex-wrap:wrap; justify-content:space-between; gap:16px 24px; border-bottom:1px solid var(--line); padding:0 0 18px; }
 .guide-header h2,.guide-article h3 { margin:0; letter-spacing:-.025em; line-height:1.1; }

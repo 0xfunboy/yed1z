@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 438976,
-      "sha256": "2816808801d8eb8c1a3aa71caf20e321a3c60f915550aa51959d126e727837a8"
+      "bytes": 441710,
+      "sha256": "2e0b0fa8d6905524f08b0f22b45ae90ffb508120402051e5e157f54405a3d9dd"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 1094736,
-      "sha256": "c63378ae39ab7da11dde408fb681bdb257678158115a280e09666f7126f1d196"
+      "bytes": 1102835,
+      "sha256": "b7613f2ee2b6c48e72472d9630fa18ce84e3baf88140d96590ac1fc6abc7bafd"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -87,8 +87,8 @@
     },
     {
       "name": "update-native-runtimes.mjs",
-      "bytes": 28919,
-      "sha256": "c94a9677a1797681b9620cc52b0140e9711282a086436695196aa85854e7b114"
+      "bytes": 28930,
+      "sha256": "c0e9cccdef86748032f147654496c1bb29552309283d10d5712d35419e03f136"
     },
     {
       "name": "vscode-local-models.json",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 928669,
-      "sha256": "5c417499f5aba4c34c3f637e1b81b4ccb54c054b44de9aee1b1bdea3ec03eefb"
+      "bytes": 935896,
+      "sha256": "7bf6c1a706711782d2c4369dba541cb04abcc7a5afc03efb3d9c99f7c6060ef6"
     },
     {
       "name": "web/cockpit.css",
@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "494fa8d8875714a023055e36acbf4f41f514f477bea341670e19b0f6f0d54cd2"
+      "sha256": "bb1c7d3177ec9748af62daf6d4266f3c24d4e55f59814ad04bba5e6b60facdf0"
     },
     {
       "name": "web/style.css",
-      "bytes": 177397,
-      "sha256": "e5b79da1411053794109506c74d58ed9882df274eb43ad9bc6ab0f42d5193354"
+      "bytes": 178737,
+      "sha256": "189867984c3b89b40d1b763502bceee5dfbd8ad969a0c5b41bc89e91af4de268"
     }
   ],
-  "artifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+  "artifactDigest": "a634624ff37680e5cc2b3c66ba8c255a7cc614fa0f50d1aecbd766ab7b69f6ba",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
