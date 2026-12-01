@@ -108,7 +108,7 @@ function physicalTargets(target: ExecutionTarget, config: Config): Set<Execution
 /** Rebinding cannot strand an unresolved writer or Git operation on the old directory. */
 export function assertWorkspaceRebindable(store: Store, projectId: string): void {
     const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
-        (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
+        (kind IN ('git-operation','file-operation') AND json_extract(data,'$.status') IN ('running','uncertain'))
         OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
             WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
     ) LIMIT 1`).get(projectId);

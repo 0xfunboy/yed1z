@@ -20,6 +20,9 @@ export interface DirectoryListing {
     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
 }
 export interface WorkspaceFile { path: string; content: string; sha256: string; bytes: number; }
+export interface WorkbenchScan { rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean; }
+export interface WorkbenchEntryIdentity extends WorkbenchDirectoryEntry { identity: string; }
+export interface WorkbenchTrashResult { path: string; trashPath: string; }
 export interface SshAliasPreview {
     alias: string; hostname?: string; username?: string; port?: number;
     identityConfigured: boolean; proxyJump?: string; supported: boolean; diagnostics: string[];

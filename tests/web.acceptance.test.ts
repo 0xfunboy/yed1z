@@ -44,12 +44,18 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
   click('#manage-workspace'); await flush();
   assert.equal(location.hidden, false);
-  const panel = root.querySelector(native ? '.native-workspace' : '.workspace-execution')!;
-  assert.ok(panel); assert.match(panel.textContent!, /aireward-llm.*192\.168\.178\.47/);
-  assert.ok(panel.textContent!.includes(expectedDirectory));
-  if(native){assert.equal(root.querySelector('.workspace-git'),null);assert.match(panel.textContent!,/File, Git e connessioni remote si gestiscono in VS Code/);assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);}
-  else assert.match(root.querySelector('.workspace-git')!.textContent!, /workspace è su un nodo SSH/);
-  buttonText('Configura workspace', panel).click(); await flush();
+  if(native) {
+    const panel = root.querySelector('.native-workspace')!;
+    assert.ok(panel); assert.match(panel.textContent!, /aireward-llm.*192\.168\.178\.47/);
+    assert.ok(panel.textContent!.includes(expectedDirectory));
+    assert.equal(root.querySelector('.workspace-git'),null);
+    assert.match(panel.textContent!,/File, Git e connessioni remote si gestiscono in VS Code/);
+    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
+    buttonText('Configura workspace', panel).click(); await flush();
+  } else {
+    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
+    assert.ok(root.querySelector('dialog[open]'));
+  }
   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
   const execution = details.find(item => item.querySelector('summary')?.textContent === 'Server e cartella');
   assert.equal(execution?.open, true);

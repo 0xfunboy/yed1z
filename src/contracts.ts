@@ -526,6 +526,7 @@ export interface Run {
     createdAt: string;
     updatedAt: string;
     error?: string;
+    errorCode?: string;
     summary?: string;
     releasedAt?: string;
     verificationPassed?: boolean;

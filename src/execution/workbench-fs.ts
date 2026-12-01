@@ -1,9 +1,9 @@
 import path from 'node:path';
 import os from 'node:os';
-import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
+import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
-import { Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
-import type { DirectoryListing, ServerAttestation, WorkspaceFile } from '../workbench-types.ts';
+import { WORKBENCH_TRASH, Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
+import type { DirectoryListing, ServerAttestation, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
 import { AppError, assert } from '../util.ts';
 
 /** Shared with the extension host. Hostnames and SSH aliases are never identity proof. */
@@ -20,7 +20,86 @@ export function workbenchProtectedPath(value: string): boolean {
         /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) ||
         /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
 }
-export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file'].includes(kind); }
+export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file', 'scan-workbench', 'inspect-workbench-entry'].includes(kind); }
+
+async function entryIdentity(workspace: Workspace, relative: string): Promise<WorkbenchEntryIdentity> {
+    const absolute = await workspace.resolve(relative);
+    assert(absolute !== workspace.root && !workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Seleziona un file o una sottocartella del progetto.');
+    const s = await lstat(absolute);
+    assert(!s.isSymbolicLink() && (s.isFile() || s.isDirectory()), 403, 'PROTECTED_PATH', 'Il percorso non è un file o una directory reale.');
+    return {path:absolute,name:path.basename(absolute),kind:s.isDirectory()?'directory':'file',identity:sha256(JSON.stringify([absolute,s.dev,s.ino,s.ctimeMs,s.mtimeMs,s.size]))};
+}
+
+export async function executeWorkbenchTrash(request: ExecutionRequest): Promise<ExecutionResult> {
+    const {operation:op,operationId,signal}=request;
+    assert(op.kind==='trash-workbench-entry' && operationId && /^trash_[a-f0-9]{32}$/u.test(operationId),400,'RUNNER_REQUEST','Identificativo cestino non valido.');
+    const startedAt=new Date().toISOString();
+    const root=await workspaceRoot(request.target.workspaceRoot,request.workspace);
+    assert(!workbenchProtectedPath(root),403,'PROTECTED_PATH','La root contiene dati riservati.');
+    const workspace=new Workspace(root,signal);
+    const item=await entryIdentity(workspace,op.path);
+    const journal=request.target.runnerStateDirectory;
+    assert(!journal || !(journal===item.path || journal.startsWith(item.path+path.sep) || item.path.startsWith(journal+path.sep)),403,'RUNNER_STATE_PROTECTED','Il journal del nodo è protetto.');
+    const unchanged=()=>({ok:false,output:'Il file è cambiato. Riapri la conferma.',evidence:[]});
+    if(item.identity!==op.identity)return unchanged();
+    const approved=await request.approve({kind:'write',title:'Sposta nel cestino',detail:item.path,targetId:request.target.id,workspace:request.workspace??'.',digest:item.identity});
+    if(!approved)return {ok:false,denied:true,output:'Operazione annullata.',evidence:[]};
+    await request.assertWritable?.();
+    signal.throwIfAborted();
+    if((await entryIdentity(workspace,op.path)).identity!==op.identity)return unchanged();
+    const metadata=path.join(root,'.git');
+    const git=await lstat(metadata).catch(()=>undefined);
+    const trash=path.join(git?.isDirectory() && !git.isSymbolicLink() && await realpath(metadata)===metadata ? metadata : root,WORKBENCH_TRASH);
+    await mkdir(trash,{mode:0o700}).catch(error=>{if(error?.code!=='EEXIST')throw error;});
+    const location=await lstat(trash);
+    assert(location.isDirectory() && !location.isSymbolicLink() && await realpath(trash)===trash,403,'PROTECTED_PATH','Il cestino del progetto deve essere una directory reale.');
+    const slot=path.join(trash,operationId);
+    await mkdir(slot,{mode:0o700});
+    const destination=path.join(slot,item.name);
+    try { signal.throwIfAborted(); await rename(item.path,destination); }
+    catch(error) { await rmdir(slot).catch(()=>{}); throw error; }
+    const data={path:item.path,trashPath:destination};
+    return {ok:true,output:'Spostato nel cestino.',data,evidence:[{kind:op.kind,targetId:request.target.id,workspace:request.workspace??'.',operationId,startedAt,finishedAt:new Date().toISOString()}]};
+}
+
+const scanIgnored = new Set(['node_modules', 'vendor', 'dist', 'build', 'artifacts', 'coverage', '.git', '.next', '.venv', 'venv', '__pycache__']);
+
+async function scan(workspace: Workspace, mode: { repositories: true } | { query: string }, reserved: (absolute: string) => boolean): Promise<WorkbenchScan> {
+    const repositories = 'repositories' in mode && mode.repositories === true;
+    const query = 'query' in mode && typeof mode.query === 'string' ? mode.query.trim().toLocaleLowerCase() : '';
+    assert(repositories || query.length >= 2 && query.length <= 120, 400, 'FILE_QUERY', 'Inserisci almeno due caratteri del nome.');
+    const entries: WorkbenchScan['entries'] = [];
+    const directories = [{ relative: '.', depth: 0 }];
+    let visited = 0, examined = 0, truncated = false;
+    for (const { relative, depth } of directories) {
+        workspace.signal.throwIfAborted();
+        if (++visited > 600 || entries.length >= 100 || examined >= 12_000) { truncated = true; break; }
+        const absolute = await workspace.resolve(relative).catch(() => undefined);
+        if (!absolute || reserved(absolute)) continue;
+        if (repositories) {
+            const marker = await lstat(path.join(absolute, '.git')).catch(() => undefined);
+            if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
+                entries.push({name: path.basename(absolute), path: absolute, kind: 'directory'});
+            }
+        }
+        const stream = await opendir(absolute).catch(() => undefined);
+        if (!stream) { truncated = true; continue; }
+        for await (const entry of stream) {
+            workspace.signal.throwIfAborted();
+            if (++examined > 12_000 || entries.length >= 100) { truncated = true; break; }
+            const item = path.join(relative, entry.name), full = path.join(absolute, entry.name);
+            if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) continue;
+            if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
+                entries.push({name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file'});
+            }
+            if (entry.isDirectory()) {
+                if (depth < 5 && directories.length <= 600) directories.push({relative: item, depth: depth + 1});
+                else truncated = true;
+            }
+        }
+    }
+    return {rootPath: workspace.root, entries: entries.sort((a,b) => a.path.localeCompare(b.path, 'en')), truncated};
+}
 
 export async function executeWorkbenchRead(request: ExecutionRequest): Promise<ExecutionResult> {
     try { return await readWorkbench(request); }
@@ -47,8 +126,12 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
     assert(!workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Cartella o file riservato: non esposto nell’explorer.');
     const resolved = await workspace.resolve(relative);
     assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
-    let data: DirectoryListing | ServerAttestation | WorkspaceFile;
-    if (operation.kind === 'inspect-file') {
+    let data: DirectoryListing | ServerAttestation | WorkspaceFile | WorkbenchScan | WorkbenchEntryIdentity;
+    if (operation.kind === 'scan-workbench') {
+        data = await scan(workspace, operation, reserved);
+    } else if (operation.kind === 'inspect-workbench-entry') {
+        data = await entryIdentity(workspace, relative);
+    } else if (operation.kind === 'inspect-file') {
         const content = await workspace.read(relative);
         data = {path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content)};
     } else {

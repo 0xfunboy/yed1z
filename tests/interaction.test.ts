@@ -374,6 +374,41 @@ test('an explicit pre-output HTTP 429 can switch within the approved account poo
     assert.equal(messages.at(-1)?.text, 'Alternative reply');
 });
 
+test('inline upstream capacity error settles chat, cools that route, and honors authorized pre-output fallback', async t => {
+    const message = 'This model is currently experiencing high demand. Spikes in demand are usually temporary.';
+    const endpoint = await http(t, (req,res) => {
+        let body = '';
+        req.on('data', chunk => { body += String(chunk); });
+        req.on('end', () => {
+            const payload = JSON.parse(body);
+            res.setHeader('content-type','text/event-stream');
+            if (payload.model === 'primary-model') res.end('data: '+JSON.stringify({error:{message}})+'\n\n');
+            else res.end('data: '+JSON.stringify({choices:[{delta:{content:'Alternative reply'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');
+        });
+    });
+    const f=await fixture(t,{complete:request=>completeHttp({...request,connection:{...request.connection,baseUrl:endpoint+'/v1'}})});
+    const route=f.routes['primary-provider'], alternative=f.routes['alternate-provider'], chat=await f.conversation();
+    const request={text:'Domanda di collaudo',mode:'chat',routeId:route.id};
+    const failed=await f.done((await f.send(chat,{...request,routing:{strategy:'pinned'}})).data);
+    assert.equal(failed.errorCode,'MODEL_CAPACITY');
+    const conversation=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.equal(conversation.messages.at(-1)?.status,'error');
+    assert.ok(conversation.updatedAt > conversation.messages.at(-1)!.createdAt);
+    assert.equal(f.app.catalog.isSaturated(route.id),true);
+    assert.notEqual(f.app.store.require<Account>('account',route.accountId).status,'cooldown');
+    const fastFailure=await f.done((await f.send(chat,{...request,routing:{strategy:'pinned'}})).data);
+    assert.equal(fastFailure.errorCode,'MODEL_CAPACITY');
+    assert.equal(fastFailure.budget.callsUsed,0);
+    // Expire only the observed availability so the next run sees overload mid-stream again.
+    const realNow=Date.now;
+    try{Date.now=()=>realNow()+91_000;assert.equal(f.app.catalog.isSaturated(route.id),false);}
+    finally{Date.now=realNow;}
+    const recovered=await f.done((await f.send(chat,{...request,routing:{strategy:'auto',fallbackRouteIds:[alternative.id]}})).data);
+    assert.equal(recovered.status,'succeeded',recovered.error);
+    assert.equal(recovered.budget.callsUsed,2);
+    assert.equal(f.app.store.require<Conversation>('conversation',chat.id).messages.at(-1)?.text,'Alternative reply');
+});
+
 test('pinned HTTP 429 never uses an alternative', async t => {
     const f = await fixture(t, { complete: async () => { throw Object.assign(new Error('Quota reached'), { status: 429 }); } });
     const conversation = await f.conversation();

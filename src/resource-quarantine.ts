@@ -61,10 +61,10 @@ export async function assertWorkspaceNotQuarantined(
   workspace: string | undefined,
   runs: readonly Run[],
   resolveTarget: (id: string) => ExecutionTarget | undefined,
-  gitOperations: readonly import('./git-contracts.ts').GitSyncReceipt[] = [],
+  effects: readonly WorkspaceEffect[] = [],
 ): Promise<void> {
   const requested = await canonicalWorkspaceResource(target, workspace ?? '.');
-  const blockers: QuarantineBlocker[] = gitOperations.filter(op => ['running','uncertain'].includes(op.status) &&
+  const blockers: QuarantineBlocker[] = effects.filter(op => ['running','uncertain'].includes(op.status) &&
     workspaceResourcesOverlap(requested, op.resource)).map(op => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
   for (const run of runs) {
     const uncertain = run.operations?.filter(operation => operation.state === 'uncertain') ?? [];
@@ -88,4 +88,14 @@ export async function assertWorkspaceNotQuarantined(
     }
   }
   if (blockers.length) throw new WorkspaceQuarantinedError(blockers);
+}
+export interface WorkspaceEffect {
+  id: string;
+  projectId: string;
+  resource: WorkspaceResource;
+  status: string;
+}
+
+export function workspaceEffects(store: import('./store.ts').Store): WorkspaceEffect[] {
+  return [...store.all<WorkspaceEffect>('git-operation'), ...store.all<WorkspaceEffect>('file-operation')];
 }

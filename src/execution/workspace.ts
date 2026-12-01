@@ -6,7 +6,8 @@ import { lstat, mkdir, open, readdir, readlink, realpath } from 'node:fs/promise
 
 export const MAX_FILE_BYTES = 500_000;
 export const WORKTREE_DIRECTORY = 'yed1z-worktrees';
-const EXCLUDED = new Set(['.git', 'node_modules', '.venv', 'venv', '.next', 'dist', 'build', '.ssh', '.aws', '.azure', '.gnupg', '.cloudflared', '.codex', WORKTREE_DIRECTORY]);
+export const WORKBENCH_TRASH = '.yed1z-trash';
+const EXCLUDED = new Set(['.git', 'node_modules', '.venv', 'venv', '.next', 'dist', 'build', '.ssh', '.aws', '.azure', '.gnupg', '.cloudflared', '.codex', WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
 export const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 export function protectedPath(relative: string): boolean {
   return relative.split(/[\\/]/).some(part => EXCLUDED.has(part) ||

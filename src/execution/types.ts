@@ -58,6 +58,9 @@ export type Operation =
   | { kind: 'browse-directory'; path?: string; cursor?: string }
   | { kind: 'attest-workspace'; path?: string }
   | { kind: 'inspect-file'; path: string }
+  | { kind: 'inspect-workbench-entry'; path: string }
+  | { kind: 'scan-workbench'; repositories: true } | { kind: 'scan-workbench'; query: string }
+  | { kind: 'trash-workbench-entry'; path: string; identity: string }
   | { kind: 'prepare' }
   | { kind: 'snapshot' }
   | { kind: 'read-output'; path: string; raw?: boolean }
@@ -143,3 +146,7 @@ export interface ExecutionRequest {
 }
 export interface ToolCall { name: string; arguments: string | Record<string, unknown>; }
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
+
+export function isWorkspaceMutation(kind: Operation['kind']): boolean {
+  return ['prepare','write','command','verify','deploy','git-sync','trash-workbench-entry'].includes(kind);
+}

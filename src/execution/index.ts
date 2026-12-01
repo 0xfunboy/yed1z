@@ -1,3 +1,4 @@
+import { isWorkspaceMutation } from './types.ts';
 import { queryTypeScript } from './code-intelligence.ts';
 import { applyTextEdits } from './patch.ts';
 import { executeLocal } from './local.ts';
@@ -13,7 +14,7 @@ export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceN
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
   if(!request.target||!['local','ssh'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
-  if(['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind))await request.assertWritable?.();
+  if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
   return request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
 }
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});

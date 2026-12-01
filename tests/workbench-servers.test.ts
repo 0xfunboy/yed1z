@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Store } from '../src/store.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { Project, Run, User } from '../src/contracts.ts';
-import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation } from '../src/workbench-types.ts';
+import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { WorkbenchServers } from '../src/workbench-servers.ts';
 import { workbenchRoutes } from '../src/server/routes/workbench.ts';
 import { sendHttpError } from '../src/server/http.ts';
@@ -59,6 +59,38 @@ test('HTTP explorer exposes real directories, protects secrets and symlinks, sep
     assert.equal((await f.api(f.other.token,`/api/projects/${project.id}/files`)).status,404);
     assert.equal((await f.api(f.viewer.token,`/api/projects/${project.id}/file?path=../../state/master.key`)).status,403);
     assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
+});
+
+test('repository discovery and name search use real paths; trash needs authorization and the current file identity', async t=>{
+    const f=await fixture(t); await f.grant({memberIds:[f.viewer.user.id]});
+    const repo=path.join(f.root,'repo');
+    await mkdir(path.join(repo,'.git'));
+    await mkdir(path.join(repo,'src'));
+    await writeFile(path.join(repo,'src','reader.ts'),'old');
+    await writeFile(path.join(repo,'src','.env'),'private');
+    await mkdir(path.join(f.root,'.ssh','.git'));
+    const project={...f.project(),targetId:'local',workspace:'repo'};
+    f.store.put('project',project);
+    const base=`/api/projects/${project.id}/files`;
+    const repos=await f.api<WorkbenchScan>(f.owner.token,'/api/workbench/servers/configured%3Alocal/repositories');
+    assert.deepEqual(repos.data.entries.map(entry=>entry.path),[repo]);
+    const search=await f.api<WorkbenchScan>(f.viewer.token,base+'/find?q=reader');
+    assert.equal(search.data.entries[0]?.path,path.join(repo,'src','reader.ts'));
+    assert.deepEqual((await f.api<WorkbenchScan>(f.owner.token,base+'/find?q=.env')).data.entries,[]);
+    const selected='src/reader.ts';
+    const preview=()=>f.api<WorkbenchEntryIdentity>(f.owner.token,base+'/trash?path='+encodeURIComponent(selected));
+    const stale=await preview();
+    assert.equal((await f.api(f.viewer.token,base+'/trash','POST',{path:selected,identity:stale.data.identity})).status,403);
+    await writeFile(path.join(repo,selected),'fresh contents');
+    assert.equal((await f.api(f.owner.token,base+'/trash','POST',{path:selected,identity:stale.data.identity})).status,409);
+    const current=await preview();
+    const moved=await f.api<WorkbenchTrashResult>(f.owner.token,base+'/trash','POST',{path:selected,identity:current.data.identity});
+    assert.equal(moved.status,200,JSON.stringify(moved.data));
+    assert.equal(await readFile(moved.data.trashPath,'utf8'),'fresh contents');
+    await assert.rejects(readFile(path.join(repo,selected)));
+    assert.equal((await f.api(f.owner.token,base+'/trash?path=.')).status,403);
+    const files=await f.api<DirectoryListing>(f.owner.token,base);
+    assert.ok(!files.data.entries.some(entry=>entry.name==='.yed1z-trash'));
 });
 
 test('durable server import repairs the same alias, uses optimistic edits and keeps read and developer sharing distinct',async t=>{

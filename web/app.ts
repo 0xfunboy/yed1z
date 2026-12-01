@@ -259,7 +259,9 @@ export class ControlRoom {
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
     const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
-    for (const [view, icon] of Object.entries(navigation)) { if(this.api.native && view==='servers')continue; this.q(`[data-view="${view}"]`).prepend(this.icon(icon)); }
+    for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
+    this.root.querySelector('#wb-project-setup')?.prepend(this.icon('settings'));
+    this.root.querySelector('#wb-workspace-setup')?.prepend(this.icon('file'));
     this.q('#model-picker').append(this.icon('down'));
     this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
     this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
@@ -308,7 +310,7 @@ export class ControlRoom {
     });
     this.q('#new-project').addEventListener('click', () => this.projectDialog());
     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
-    this.q('#manage-workspace').addEventListener('click', () => this.setView('workspace'));
+    this.q('#manage-workspace').addEventListener('click', () => this.api.native ? this.setView('workspace') : this.projectDialog(this.project, 'execution'));
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
     this.q('#model-picker').addEventListener('click', () => {
       if (this.data?.user.id === 'guest') this.showLogin();
@@ -356,7 +358,9 @@ export class ControlRoom {
     };
     this.q('#mobile-menu').addEventListener('click', () => {
       this.q('#shell').classList.add('sidebar-open'); this.syncNavigation();
-      this.q<HTMLElement>('.sidebar [aria-current="page"]').focus();
+      const current = this.root.querySelector<HTMLElement>('.sidebar [aria-current="page"]');
+      const active = this.root.querySelector<HTMLElement>('#wb-mobile-activities [aria-pressed="true"]');
+      (current && !current.closest('[hidden]') ? current : active ?? this.q('#close-navigation')).focus();
     });
     this.q('#close-navigation').addEventListener('click',closeNavigation);
     this.q('#sidebar-backdrop').addEventListener('click',closeNavigation);
@@ -1144,7 +1148,7 @@ export class ControlRoom {
     copy.title = label + (context?.directory ? ' · ' + context.directory : '');
     copy.append(this.el('strong','',label));
     if (context) copy.append(this.el('code','',context.directory ?? (this.english ? 'No execution directory configured' : 'Cartella di esecuzione non configurata')));
-    strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.setView('workspace'),{icon:'settings'}));
+    strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.api.native ? this.setView('workspace') : this.projectDialog(this.project,'execution'),{icon:'settings'}));
   }
 
   private renderConnection(): void {
@@ -1452,7 +1456,7 @@ export class ControlRoom {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const key = JSON.stringify([message, this.document.documentElement.lang, this.data?.user.name, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label,
-          run?.mode, run?.status, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+          run?.mode, run?.status, run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
           rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
@@ -1566,6 +1570,24 @@ export class ControlRoom {
 
   private messageElement(message: ChatMessage): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+    const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
+    const recover = original && this.canWrite && !this.activeChat ? () => {
+      const input = this.q<HTMLTextAreaElement>('#message-input');
+      const restore = () => {
+        input.value = original.text;
+        this.selectedAttachments = (original.attachmentIds ?? []).flatMap(id => this.data?.artifacts.find(a => a.id === id) ?? []);
+        input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
+        this.renderAttachments();
+        this.modelDialog();
+      };
+      if (input.value.trim() || this.selectedAttachments.length) {
+        const {dialog,body}=this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
+        body.append(this.button(this.t('Mantieni bozza'),()=>dialog.close()),
+          this.button(this.t('Sostituisci bozza'),()=>{dialog.close();restore();},{className:'button primary'}));
+      } else {
+        restore();
+      }
+    } : undefined;
     const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite &&
       this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== 'streaming' && message.role !== 'system'
       ? () => this.shareMessage(project, chat, message) : undefined;
@@ -1574,7 +1596,7 @@ export class ControlRoom {
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
       artifacts: this.data?.artifacts ?? [], run: this.data?.runs.find(item => item.id === message.runId), labels: this.labels,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
-      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share,
+      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover,
     });
   }
 

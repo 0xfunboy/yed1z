@@ -1,3 +1,4 @@
+import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
@@ -23,6 +24,14 @@ import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
 import { AppError,assert,hash,id,now,safeError } from './util.ts';
 export class Catalog {
+    private readonly saturatedRoutes = new Map<string, number>();
+    markSaturated(routeId: string): void { this.saturatedRoutes.set(routeId, Date.now() + 90_000); }
+    isSaturated(routeId: string): boolean {
+        const until = this.saturatedRoutes.get(routeId);
+        if (until === undefined || until > Date.now()) return until !== undefined;
+        this.saturatedRoutes.delete(routeId);
+        return false;
+    }
     readonly credits: QuotaCredits;
     store: Store;
     config: Config;
@@ -547,7 +556,7 @@ export class Catalog {
         let operation: ReturnType<typeof journal.begin> | undefined;
         try {
             if (releaseFence) {
-                await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation'));
+                await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), workspaceEffects(this.store));
             }
             operation = journal.begin({ ownerId: actor?.userId ?? provider.ownerId, providerId, resources, targetId: spec.targetId, recipeId: spec.recipeId, runId: actor?.runId, taskId: actor?.taskId, controlEndpoint: spec.switchUrl, nodeProtocol: spec.nodeProtocol });
             const operationId = operation.id;
@@ -564,7 +573,7 @@ export class Catalog {
                 const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 300_000)]) : signal;
                 onStatus('Attivazione del modello configurato');
                 const result = await execute({ target: target!, operation: { kind: 'command', recipeId: spec.recipeId! }, operationId: operation.id, signal: launch,
-                    assertWritable: async () => { journal.assertAvailable(resources, operationId); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }, approve: async () => true });
+                    assertWritable: async () => { journal.assertAvailable(resources, operationId); await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), workspaceEffects(this.store)); }, approve: async () => true });
                 assert(result.ok, 502, 'ENGINE', 'Avvio motore fallito.');
                 await waitEngineReady(spec, launch, onStatus);
             }

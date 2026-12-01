@@ -14,6 +14,10 @@ export interface GitCheckout {
     /** Locally observed origin tracking ref; never presented as a fresh network observation. */
     trackingHead?: string;
     dirty?: boolean;
+    changedFiles?: number;
+    ahead?: number;
+    behind?: number;
+    recentCommits?: {id:string; subject:string; date:string}[];
     splitPushUrl?: boolean;
     repository?: string;
 }

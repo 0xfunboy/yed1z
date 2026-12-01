@@ -13,6 +13,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   openArtifact(id: string): Promise<void>;
   openRun(run: Run): void;
   share?: () => void;
+  recover?: () => void;
 }
 
 /** Presentation receives already-authorized actions. It cannot choose a project,
@@ -45,7 +46,16 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     details.append(summary, list);
     article.append(details);
   }
-  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
+  const failed = message.role === 'assistant' && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
+  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' && !failed ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
+  if (failed) {
+    const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
+    const notice = ui.el('div', 'chat-failure');
+    notice.append(ui.el('strong', '', capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
+      ui.el('p', '', capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : (ui.run?.error || ui.t('Puoi recuperare la domanda e riprovare.'))));
+    if (ui.recover) notice.append(ui.button(ui.t('Scegli modello e recupera domanda'), ui.recover, {className:'button small',icon:'chip'}));
+    article.append(notice);
+  }
   if (message.attachmentIds?.length) {
     const files = ui.el('div', 'response-metrics');
     for (const id of message.attachmentIds) {

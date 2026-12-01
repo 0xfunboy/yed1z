@@ -1,16 +1,15 @@
 import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Project, Run, User } from './contracts.ts';
-import type { GitSyncReceipt } from './git-contracts.ts';
 import { execute, type ExecutionTarget, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
 import { assertDisjointWorkspace, assertWorkspaceRebindable, describeWorkspace } from './project-workspaces.ts';
-import { assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
+import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import { WorkbenchProvisioner } from './workbench-provision.ts';
-import type { DirectoryListing, ServerAttestation, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+import type { DirectoryListing, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
 interface BindingRecord extends WorkspaceBindingPreview {
@@ -98,6 +97,9 @@ export class WorkbenchServers {
         catch (error) {
             readable();
             if (error instanceof AppError || target.kind !== 'ssh') throw error;
+            if (operation.kind === 'scan-workbench' && error instanceof Error && error.message.includes('Runner capabilities')) {
+                throw new AppError(409,'RUNNER_SCAN_REQUIRED','Aggiorna il runner per cercare file e repository su questo server.');
+            }
             throw new AppError(502,'SERVER_UNREACHABLE','Server SSH non raggiungibile o runner non disponibile. Verifica il collegamento in Server remoti e riprova.');
         }
         readable(); assert(result.ok,502,'SERVER_READ','Il server non ha completato la lettura. Controlla SSH, runner e root autorizzata.');
@@ -197,6 +199,22 @@ export class WorkbenchServers {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
         return this.run(target,scope.workspace,{kind:'inspect-file',path:relative(scope.absolute,proposed)},()=>{const current=this.record(user,serverId);assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');},signal);
     }
+    async repositories(user:User,serverId:string,signal:AbortSignal):Promise<WorkbenchScan> {
+        const record = this.record(user,serverId), target = this.target(record), scope = this.root(record,target);
+        return this.run(target, scope.workspace, {kind:'scan-workbench',repositories:true}, () => {
+            const current = this.record(user,serverId);
+            assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
+        },signal);
+    }
+    async findFiles(user:User,projectId:string,query:string,signal:AbortSignal):Promise<WorkbenchScan> {
+        const project = this.store.projectFor(this.actor(user),projectId);
+        const target = this.config.targets.find(t => t.id===project.targetId);
+        assert(target,409,'WORKSPACE_MISSING','Associa una cartella al progetto.');
+        return this.run(target,project.workspace||'.',{kind:'scan-workbench',query},() => {
+            const current=this.store.projectFor(this.actor(user),projectId);
+            assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
+        },signal);
+    }
     async projectFiles(user:User,projectId:string,relativePath:string|undefined,cursor?:string,file=false,signal?:AbortSignal):Promise<DirectoryListing|WorkspaceFile> {
         const project=this.store.projectFor(this.actor(user),projectId),target=this.config.targets.find(t=>t.id===project.targetId);
         assert(target,409,'WORKSPACE_MISSING','Associa una cartella verificata al progetto.');
@@ -240,7 +258,7 @@ export class WorkbenchServers {
         const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
         await assertNarrowWorkspace(target,candidate.workspace);
         await assertDisjointWorkspace(this.store,this.config,candidate);
-        await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),this.store.all<GitSyncReceipt>('git-operation'));
+        await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
         check();
         if(project.targetId!==target.id) { candidate.verifyRecipeIds=[];delete candidate.deploymentRecipeId;candidate.workspaceIsolation='shared'; }
         if(settings.verifyRecipeIds!==undefined) candidate.verifyRecipeIds=textList(settings.verifyRecipeIds);

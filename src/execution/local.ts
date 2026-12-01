@@ -1,6 +1,7 @@
+import { isWorkspaceMutation } from './types.ts';
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
-import { executeWorkbenchRead, isWorkbenchRead } from './workbench-fs.ts';
+import { executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead } from './workbench-fs.ts';
 import { assertNarrowWorkspace } from './workspace-scope.ts';
 import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
@@ -61,8 +62,9 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace);}};
   }
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
-  if (['prepare', 'write', 'command', 'verify', 'deploy', 'git-sync'].includes(op.kind)) await request.assertWritable?.();
+  if (isWorkspaceMutation(op.kind)) await request.assertWritable?.();
   if (isRemoteGit(op.kind)) return executeRemoteGit(request);
+  if (op.kind === 'trash-workbench-entry') return executeWorkbenchTrash(request);
   if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request);
   if (op.kind === 'telemetry') {
     const { collectLocalTelemetry } = await import('../adapters/local-telemetry.ts');

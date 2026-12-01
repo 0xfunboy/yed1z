@@ -17,6 +17,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   const view = mountWorkbench(root, api, { navigate: path => navigated.push(path), configureProject() {}, refresh() {} });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
   view.update(state,state.projects[0],'control');
+  root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
   t.after(() => { view.dispose(); dom.window.close(); });
   const button = (text:string,parent:ParentNode=root) => { const result=[...parent.querySelectorAll<HTMLButtonElement>('button')].find(item=>item.textContent?.trim()===text); assert.ok(result,`Button: ${text}`); return result; };
   return {dom,root,view,state,api,calls,copied,navigated,button};

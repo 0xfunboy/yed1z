@@ -49,6 +49,8 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 
 **Client condiviso e API condivise non significano shell identiche.** Il bundle può adattare presentazione e comandi al proprio host. La parità richiesta riguarda capacità dell’harness, autorizzazioni e continuità dei dati. Web e VS Code preservano progetto, conversazione, bozza e selezione; non trascinano continuamente la navigazione di un’altra finestra o persona.
 
+Nel Web, chat e lavoro del progetto hanno una voce distinta dalle impostazioni. Explorer include albero e ricerca per nome. Git parte dai checkout rilevati e mostra il loro stato prima di chiedere credenziali per sincronizzare. Gli agenti eseguono e verificano dalla chat. L’associazione della cartella mostra server, percorso e un solo pulsante primario di conferma.
+
 La UX va verificata con browser ed editor reali: tastiera, focus, tooltip, scroll durante streaming, zoom, viewport stretta e reduced motion. I movimenti rappresentano eventi reali; la telemetria mostra fonte, qualità e ultimo dato disponibile. Un test JSDOM o un conteggio di controlli non certifica da solo l’esperienza visiva.
 
 ## Stato operativo da non annullare

@@ -22,6 +22,7 @@ import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, READ_TOOLS, TEAM_TOOLS, WRITE_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
+import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -112,7 +113,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             task.routeId = result.route.id;
             const attempt = task.attempts?.at(-1);
             if (attempt) attempt.routeId = result.route.id;
-            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Account alternativo autorizzato dopo un HTTP 429' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
+            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
             run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
             this.store.put('run', run);
             this.emit(run, 'route.selected', result.reason, { ...task.routing, creditAttemptId:result.creditAttemptId, attemptId:task.attempts?.at(-1)?.id }, task.id);
@@ -366,7 +367,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             catch (error) {
                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
-                if (!startedHttp || observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                const capacity = startedHttp && providerAtCapacity(error);
+                if (capacity) this.catalog.markSaturated(route.id);
+                const failure = capacity ? modelCapacityError() : error;
+                if (!startedHttp || (!capacity && observation?.status !== 429) || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw failure;
                 exhaustedAccounts.add(account.id);
                 const original = this.store.require<ModelRoute>('model', initialRouteId);
                 const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
@@ -375,8 +379,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     return kind !== 'antigravity' && kind !== 'codex';
                 }).map(model => model.id) : [...new Set([initialRouteId, ...(run.routing?.fallbackRouteIds ?? [])])];
                 fallbackRouteIds = permitted.filter(key => available.has(key));
-                if (!fallbackRouteIds.length) throw error;
-                this.emit(run, 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
+                if (!fallbackRouteIds.length) throw failure;
+                this.emit(run, capacity ? 'route.saturated' : 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: capacity ? 503 : 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
             }
             finally {
                 this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - maximum));
@@ -392,7 +396,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 task.context = nextContext.report;
                 messages = [...nextContext.messages];
                 reselections++;
-                this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo limite quota', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
+                this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo indisponibilità del provider', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
                 round--;
                 continue;
             }

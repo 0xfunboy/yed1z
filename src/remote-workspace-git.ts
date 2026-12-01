@@ -8,7 +8,7 @@ import { gitIntent } from './execution/remote-git-types.ts';
 import { executeRemote } from './execution/remote.ts';
 import { acquireWorkspace } from './execution/leases.ts';
 import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
-import { assertWorkspaceNotQuarantined, canonicalWorkspaceResource, workspaceResourcesOverlap, type WorkspaceResource } from './resource-quarantine.ts';
+import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource, workspaceResourcesOverlap, type WorkspaceResource } from './resource-quarantine.ts';
 import { endpoint, sha, validBranch } from './execution/git-workspace.ts';
 import { assert, AppError, hash, id, now, str } from './util.ts';
 
@@ -106,7 +106,7 @@ export async function syncRemoteGit(context: RemoteSyncContext) {
       const profile = validate();
       assert(context.auth(profile,repository) === auth,409,'GIT_ACCOUNT_CHANGED','La credenziale Git è cambiata durante l’attesa.');
       await assertWorkspaceNotQuarantined(target,project.workspace,store.all<Run>('run'),key=>config.targets.find(t=>t.id===key),
-        store.all<GitSyncReceipt>('git-operation').filter(op=>op.id !== receipt?.id));
+        workspaceEffects(store).filter(op=>op.id !== receipt?.id));
       for (const launch of store.all<{id:string;targetId?:string;recipeId?:string;state:string}>('lifecycle-operation')) {
         if (!launch.targetId || !launch.recipeId || !['running','uncertain'].includes(launch.state)) continue;
         const original = config.targets.find(t=>t.id===launch.targetId);

@@ -5520,3 +5520,29 @@ body:has(.native-harness) { padding: 0; }
 .workbench-shell[data-wb-activity="remote"] .wb-context-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
 .wb-folder-browser .wb-code { white-space: pre; overflow: auto; }
+
+.wb-activitybar [data-activity="settings"] { margin-top: auto; }
+.wb-mobile-activities { display: none; }
+.wb-binding-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel); }
+.wb-binding-footer .primary { min-height: 36px; font-size: 13px; padding-inline: 12px; }
+.wb-binding-server { color: var(--muted); margin: 0; }
+.wb-tree-group { padding-inline-start: 13px; margin-inline-start: 8px; border-inline-start: 1px solid var(--line); }
+.wb-tree-row .wb-tree-chevron { order: -1; width: 13px; flex-basis: 13px; }
+.wb-tree-row[aria-expanded="true"] .wb-tree-chevron { transform: rotate(90deg); }
+.wb-search-parent, .wb-repository small { color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-repository { display: grid; padding: 4px 0; gap: 2px; min-width: 0; border-top: 1px solid var(--line); }
+.wb-repository small { padding-inline: 7px; }
+.wb-repositories { margin-top: 8px; }
+.wb-context-panel .wb-panel-toolbar select, .wb-context-panel > input[type="search"] { width: 100%; min-width: 0; font-size: 12px; }
+.wb-explorer-list > input { margin-bottom: 8px; }
+.chat-failure { padding: .8rem 1rem; border-inline-start: 2px solid var(--danger, #ef7e84); background: var(--panel); }
+.chat-failure p { margin: .35rem 0 .65rem; }
+.git-commits ol { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.git-commits li { border-top: 1px solid var(--line); padding: 5px 0; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; }
+.git-commits li time { color: var(--muted); margin-inline-start: auto; }
+@media (max-width: 720px) {
+  .wb-mobile-activities { display: flex; justify-content: space-between; gap: 3px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .wb-mobile-activities .wb-icon-button { min-width: 36px; min-height: 36px; }
+  .wb-mobile-activities button[aria-pressed="true"] { background: var(--hover); border-color: var(--accent); }
+  .wb-binding-footer { padding-inline: 12px; flex-wrap: wrap; }
+}

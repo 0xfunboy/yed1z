@@ -85,6 +85,18 @@ export async function inspect(root: string, origins: string[], signal: AbortSign
     const branch = await git(root,['symbolic-ref','--short','-q','HEAD'],opts);
     const rev = await git(root,['rev-parse','--verify','HEAD'],opts);
     const tracking = branch.code ? undefined : await git(root,['rev-parse','--verify','refs/remotes/origin/'+validBranch(branch.out)],opts);
-    const files = await checked(root,['status','--porcelain=v1','--ignore-submodules=all'],opts);
-    return { state:'repository', repository, ...(tracking && sha.test(tracking.out) ? {trackingHead:tracking.out} : {}), ...(splitPushUrl ? {splitPushUrl:true} : {}), branch:branch.code ? undefined : branch.out, head:sha.test(rev.out) ? rev.out : undefined, dirty:!!files };
+    const trackingHead = tracking && sha.test(tracking.out) ? tracking.out : undefined;
+    const head = sha.test(rev.out) ? rev.out : undefined;
+    const [files, recent, difference] = await Promise.all([
+        checked(root,['status','--porcelain=v1','--ignore-submodules=all'],opts),
+        head ? git(root,['log','-8','--no-decorate','--format=%H%x00%aI%x00%s',head,'--'],opts) : undefined,
+        trackingHead && head ? git(root,['rev-list','--left-right','--count',head+'...'+trackingHead,'--'],opts) : undefined
+    ]);
+    const commits = recent?.code === 0 ? recent.out.split('\n').flatMap(row => {
+        const [id,date,subject]=row.split('\0');
+        return id && date && sha.test(id) && Number.isFinite(Date.parse(date)) ? [{id,date,subject:(subject??'').slice(0,240)}] : [];
+    }) : undefined;
+    const counts = difference?.code === 0 && /^(\d+)\s+(\d+)$/u.exec(difference.out);
+    return { state:'repository', repository, trackingHead, ...(splitPushUrl ? {splitPushUrl:true} : {}), branch:branch.code ? undefined : branch.out, head, dirty:!!files,
+        changedFiles:files ? files.split('\n').length : 0, recentCommits:commits, ...(counts ? {ahead:Number(counts[1]),behind:Number(counts[2])} : {}) };
 }

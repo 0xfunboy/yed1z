@@ -1085,7 +1085,17 @@
   "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all’avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools.",
   "Gestisci server e cartella": "Manage server and directory",
   "Server di esecuzione": "Execution server",
-  "Server e cartella": "Server and directory",
+  "Server e cartella": "Server and folder",
   "Cartella relativa sul server": "Relative directory on server",
-  "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server."
+  "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server.",
+  "Il modello è temporaneamente saturo": "The model is temporarily at capacity",
+  "Puoi attendere qualche minuto o scegliere un altro modello.": "Wait a few minutes or choose another model.",
+  "La risposta si è interrotta": "The response was interrupted",
+  "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
+  "Scegli modello e recupera domanda": "Choose a model and recover the question",
+  "Impostazioni progetto": "Project settings",
+  "Recupera domanda": "Recover question",
+  "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
+  "Mantieni bozza": "Keep draft",
+  "Sostituisci bozza": "Replace draft"
 }

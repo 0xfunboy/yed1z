@@ -14,7 +14,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     const panel=el('section',undefined,'workspace-git');
     const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
-    panel.append(execution,info,accounts,feedback);
+    panel.append(info,feedback,accounts,execution);
     const project=options.project;
     const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
     let state:WorkspaceGitState|undefined, observation:Observation|undefined;
@@ -129,20 +129,26 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value?:string){const box=el('div');box.append(el('dt',label),el('dd',value||'—'));list.append(box);}
         const c=s.checkout;
-        if(c.state==='repository'){metric(t('Ramo','Branch'),c.branch);metric('HEAD',c.head?.slice(0,12));metric(t('Ultimo fetch locale','Last local fetch'),c.trackingHead?.slice(0,12));metric(t('File locali','Local files'),c.dirty?t('Modifiche presenti','Local changes'):t('Puliti','Clean'));}
+        if(c.state==='repository'){
+            metric(t('Ramo','Branch'),c.branch);
+            metric(t('Commit locale','Local commit'),c.head?.slice(0,12));
+            metric(t('Ultimo riferimento origin','Last origin reference'),c.trackingHead?.slice(0,12));
+            metric(t('File locali','Local files'),c.dirty ? (c.changedFiles ? t(`${c.changedFiles} modificati`,`${c.changedFiles} changed`) : t('Modifiche presenti','Local changes')) : t('Puliti','Clean'));
+            if(c.ahead!==undefined && c.behind!==undefined)metric(t('Rispetto all’ultimo fetch','Compared with last fetch'),t(`${c.ahead} avanti · ${c.behind} indietro`,`${c.ahead} ahead · ${c.behind} behind`));
+        }
         info.replaceChildren(heading,list);
         if(c.repository)info.append(message(c.repository));
         accounts.hidden=!s.canSync;accounts.replaceChildren();
         const selected=s.profiles.find(p=>p.id===s.selectedProfileId);
         if(s.canSync){
-            accounts.append(el('h2',t('Account Git personali','Personal Git accounts')));
+            const settings=el('details'); settings.append(el('summary',t('Account per la sincronizzazione','Accounts for Git sync'))); settings.open=false;
             const wrap=el('label'),sel=el('select');const empty=el('option',t('Scegli un profilo','Choose a profile'));empty.value='';sel.append(empty);
             for(const p of s.profiles){const o=el('option',p.label+' · '+p.username+' · '+new URL(p.origin).host);o.value=p.id;sel.append(o);}
             sel.value=selected?.id??'';sel.addEventListener('change',async()=>{sel.disabled=true;
                 try{await api.request('POST',path+'/profile',{profileId:sel.value});observation=undefined;await load();}
                 catch(e){feedback.textContent=e instanceof Error?e.message:t('Errore profilo.','Profile error.');sel.value=selected?.id??'';}finally{sel.disabled=false;}});
             wrap.append(el('span',t('Profilo usato da te in questo progetto','Your profile for this project')),sel);
-            accounts.append(wrap,profileForm());if(selected)accounts.append(profileForm(selected));
+            settings.append(wrap,profileForm());if(selected)settings.append(profileForm(selected));accounts.append(settings);
         }
         if(c.reason){const reason=reasons[c.reason];info.append(message(reason?t(...reason):t('Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.','Git inspection unavailable. Check the server, runner and directory, then refresh status.')));}
         const tools=el('div',undefined,'git-actions');info.append(tools);
@@ -150,9 +156,12 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
             observation=undefined;await load();feedback.textContent=(response.status==='up-to-date'? t('Già aggiornato','Already up to date'):t('Operazione completata','Operation completed'))+(response.head?' · '+response.head.slice(0,12):'');
         };
+        if(c.state!=='repository' && options.onOpenServers) {
+            info.append(message(t('Scegli un repository esistente dall’elenco Git. Puoi cambiare server e associarlo al progetto.','Choose an existing repository from the Git list. You can switch servers and link a repository to the project.')));
+        }
         if(selected && c.state==='empty'){
             const url=field(t('URL HTTPS del repository','Repository HTTPS URL'),'url'),branch=field(t('Ramo esistente','Existing branch'),'text','main');
-            tools.append(url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));
+            const clone=el('details'); clone.append(el('summary',t('Clona un nuovo repository','Clone a new repository')),url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));tools.append(clone);
         } else if(c.state==='repository' && !c.repository) info.append(message(t('Configura un origin HTTPS abilitato nel checkout.','Configure an allowed HTTPS origin in the checkout.')));
         else if(selected && c.state==='repository' && c.repository){
             const check=button(t('Verifica remoto','Check remote'),async()=>{
@@ -172,6 +181,16 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
                 pull.disabled=!!c.dirty||!remoteHead||remoteHead===c.head;push.disabled=!!c.dirty||remoteHead===c.head||!!c.splitPushUrl;tools.append(pull,push);
                 if(c.splitPushUrl)info.append(message(t('La destinazione push configurata è diversa da origin. Per questa configurazione pubblica dall’editor.','Push and fetch destinations differ. Publish this configuration from the editor.')));
             }
+        }
+        if(c.recentCommits?.length){
+            const history=el('section',undefined,'git-commits'),rows=el('ol');
+            history.append(el('h3',t('Commit recenti','Recent commits')),rows);
+            for(const commit of c.recentCommits){
+                const row=el('li');
+                row.append(el('code',commit.id.slice(0,10)),el('span',commit.subject),el('time',new Date(commit.date).toLocaleDateString(options.language)));
+                rows.append(row);
+            }
+            info.append(history);
         }
         if(s.operations.length) {
             const history=el('details'),rows=el('ol');history.append(el('summary',t('Ricevute di sincronizzazione','Sync receipts')),rows);

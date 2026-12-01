@@ -18,7 +18,7 @@ import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
 import { Knowledge } from './knowledge.ts';
-import { assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
+import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
@@ -236,6 +236,7 @@ export class Orchestrator {
             run.status = uncertain ? 'interrupted' : requested === 'cancel' ? 'cancelled' : requested === 'pause' || ['TASK_PAUSED', 'TASK_CANCELLED'].includes(code) ? 'paused' : controller.signal.aborted ? 'interrupted' : 'failed';
             run.phase = uncertain ? (code === 'INFERENCE_INTERRUPTED' ? safeError(error) : 'Esito di esecuzione incerto: verificare il workspace. '+safeError(error)) : requested === 'pause' ? 'In pausa: controlla le evidenze prima di riprendere' : requested === 'cancel' ? 'Annullato' : safeError(error);
             run.error = run.phase;
+            if (code !== 'undefined') run.errorCode = code;
             this.interruptAttempts(run, requested === 'cancel' && !uncertain ? 'cancelled' : 'interrupted', run.phase);
             for (const task of run.tasks)
                 if (task.status === 'running') {
@@ -249,10 +250,18 @@ export class Orchestrator {
             }
             const c = this.store.get<Conversation>('conversation', run.conversationId);
             if (c) {
-                for (const m of c.messages)
-                    if (m.runId === run.id && m.status === 'streaming')
-                        m.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
-                this.store.put('conversation', c);
+                const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
+                for (const message of pending) {
+                    if (run.mode === 'chat') {
+                        message.text = run.tasks[0]?.output || message.text;
+                        message.routeId = run.tasks[0]?.routeId ?? message.routeId;
+                    }
+                    message.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
+                }
+                if (pending.length) {
+                    c.updatedAt = new Date(Math.max(Date.now(), Date.parse(c.updatedAt) + 1)).toISOString();
+                    this.store.put('conversation', c);
+                }
             }
             this.save(run);
         }).finally(() => { this.active.delete(run.id); });
@@ -260,7 +269,7 @@ export class Orchestrator {
     target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
     async assertWorkspaceWritable(project: Project): Promise<void> {
         const runs = this.store.all<Run>('run');
-        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), this.store.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')); }
+        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), workspaceEffects(this.store)); }
         catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
     }
     async captureResource(project: Project, run: Run): Promise<void> {
@@ -355,6 +364,7 @@ export class Orchestrator {
         const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: run.routeId, runId: run.id, source: 'model', status: 'streaming' };
         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
         conversation.messages.push(message);
+        conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
         let lastSave = 0;
         const result = await this.agent(user, project, run, task, true, signal, delta => { message.routeId = task.routeId; const offset = message.text.length; message.text += delta; this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset }, task.id); if (Date.now() - lastSave > 500) {
@@ -373,7 +383,7 @@ export class Orchestrator {
         message.status = 'complete';
         const final = this.store.require<Conversation>('conversation', run.conversationId);
         Object.assign(final.messages.find(m => m.id === message.id)!, message);
-        final.updatedAt = now();
+        final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
         this.store.put('conversation', final);
         run.status = 'succeeded';
         run.phase = 'Risposta completata';

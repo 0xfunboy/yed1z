@@ -1,3 +1,4 @@
+import { isWorkspaceMutation } from './types.ts';
 import { isRemoteGit } from './remote-git-types.ts';
 import { spawn } from 'node:child_process';
 import { MAX_OUTPUT_BYTES } from '../output-file.ts';
@@ -29,14 +30,14 @@ export function sshArguments(target: ExecutionTarget): string[] {
 export async function executeRemote(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
   const gitOperation = isRemoteGit(request.operation.kind);
-  const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : [])];
+  const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
     const pending=new Set<string>();
     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND','WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED']);
-    const uncertain=(error:unknown)=>dispatched&&['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
+    const uncertain=(error:unknown)=>dispatched&&isWorkspaceMutation(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
     const stop=()=>{if(stopping)return;stopping=true;const pid=child.pid;if(pid&&process.platform!=='win32'){try{process.kill(-pid,'SIGTERM');}catch{}const timer=setTimeout(()=>{try{process.kill(-pid,'SIGKILL');}catch{}},500);timer.unref();}else child.kill('SIGKILL');};
     const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();stop();reject(uncertain(error));};
     const onAbort=()=>fail(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
@@ -51,7 +52,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
       if(value.type==='hello'){
         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
-        if(['prepare','write','command','verify','deploy','git-sync'].includes(request.operation.kind))await request.assertWritable?.();
+        if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
         if(settled)return;
         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
       }else if(value.type==='approval'){

@@ -30,6 +30,7 @@ const clientErrors: Array<{ page: string; kind: string; message: string }> = [];
 const networkFailures: Array<{ page: string; url: string; status?: number; error?: string }> = [];
 const expectedOfflineFixture: Array<{page:string;url:string;status:number}> = [];
 const offlineFixturePath = '/api/projects/qa-ssh-workspace-project/files';
+const offlineFixture = (url: string) => [offlineFixturePath, '/api/workbench/servers/configured:qa-ssh/repositories'].includes(decodeURIComponent(new URL(url).pathname));
 const layouts: unknown[] = [];
 const startedAt = now();
 let modelCalls = 0, application: Application | undefined, browser: any, origin = '', closing = false;
@@ -51,11 +52,11 @@ function observe(page: any, label: string) {
     page.on('console', (message: any) => {
         // This fixture deliberately has an unresolvable SSH alias. Its typed
         // unavailable response is recorded separately; other failures still fail QA.
-        if(message.type()==='error' && message.text().includes('502') && message.location().url && new URL(message.location().url).pathname===offlineFixturePath)return;
+        if(message.type()==='error' && message.text().includes('502') && message.location().url && offlineFixture(message.location().url))return;
         if (message.type() === 'error' && !closing) clientErrors.push({ page: label, kind: 'console', message: message.text() });
     });
     page.on('response', (response: any) => {
-        if(response.status()===502 && new URL(response.url()).pathname===offlineFixturePath) {
+        if(response.status()===502 && offlineFixture(response.url())) {
             expectedOfflineFixture.push({page:label,url:response.url().replace(origin,''),status:502});return;
         }
         if (response.status() >= 400 && !closing) networkFailures.push({ page: label, url: response.url().replace(origin, ''), status: response.status() });
@@ -93,15 +94,24 @@ async function layout(page: any, name: string) {
     return result;
 }
 async function navigate(page: any, view: string) {
-    if (!(await page.locator(`[data-view="${view}"]`).isVisible())) {
-        // The new activity bar opens the contextual project navigation. Exercise
-        // that actual user path instead of clicking hidden legacy navigation.
-        if (await page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'))) await page.keyboard.press('Escape');
-        const projectActivity = page.locator('[data-activity="project"]');
-        if (await projectActivity.isVisible()) await projectActivity.click();
-        else await page.locator('#mobile-menu').click();
+    const activity = view === 'workspace' ? 'git' : view === 'servers' ? 'remote'
+        : ['control','agents','knowledge','releases','journey'].includes(view) ? 'conversations' : 'settings';
+    const target = page.locator(`[data-view="${view}"]`);
+    if (!(await target.isVisible())) {
+        const drawer = () => page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'));
+        let tab = page.locator(`[data-activity="${activity}"]:visible`);
+        if (!await tab.count()) {
+            if (!await drawer()) await page.locator('#mobile-menu').click();
+            tab = page.locator(`[data-activity="${activity}"]:visible`);
+        }
+        await tab.click();
+        if (view === 'workspace' || view === 'servers') {
+            if (await drawer()) await page.keyboard.press('Escape');
+            await settled(page);
+            return;
+        }
     }
-    await page.locator(`[data-view="${view}"]`).click();
+    await target.click();
     await settled(page);
 }
 async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'off' = 'off') {
@@ -204,33 +214,20 @@ try {
             await layout(page,`server-workspace-chat-${language}-${width}`);
             const workspaceAction=strip.getByRole('button',{name:language==='en'?'Server and directory':'Server e cartella',exact:true});
             await workspaceAction.focus();await page.keyboard.press('Enter');
-            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
-            assert.ok((await execution.innerText()).includes('unused-fixture'));
-            assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
-            assert.ok((await execution.innerText()).includes(language==='en'?'SSH has not been checked yet':'SSH non ancora verificato'));
-            await page.getByText(language==='en'?
-                'Verify the server machine identity before using remote Git.':
-                'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
-            const recipeDisclosure=execution.locator('details');await recipeDisclosure.locator('summary').click();
-            assert.ok((await recipeDisclosure.innerText()).includes(language==='en'?
-                'No commands or verification recipes are configured for this server.':'Nessun comando o ricetta di verifica configurato per questo server.'));
-            assert.equal(await page.locator('.workspace-git').getByRole('button',{
-                name:/^(Clona nella cartella vuota|Clone into empty directory|Ricevi · fast-forward|Pull · fast-forward|Pubblica commit…|Push commit…)$/u
-            }).count(),0);
-            assert.equal(await page.locator('.workspace-git').getByRole('heading',{
-                name:language==='en'?'Personal Git accounts':'Account Git personali',exact:true
-            }).isVisible(),true);
-            await layout(page,`server-workspace-panel-${language}-${width}`);
-            const configure=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
-            assert.equal(await configure.isEnabled(),true);
-            await configure.focus();await page.keyboard.press('Enter');
             const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
             assert.equal(await dialog.getByLabel(language==='en'?'Execution machine':'Macchina di esecuzione').inputValue(),'qa-ssh');
             assert.equal(await dialog.getByLabel(language==='en'?'Relative directory on server':'Cartella relativa sul server').inputValue(),'team/Eliza/nested-checkout');
             assert.ok((await dialog.innerText()).includes(language==='en'?'No verification recipes configured on this server.':'Nessuna ricetta di verifica configurata su questo server.'));
             await layout(page,`server-workspace-settings-${language}-${width}`);
             await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
-            assert.equal(await configure.evaluate((button:HTMLElement)=>button===document.activeElement),true);
+            assert.equal(await workspaceAction.evaluate((button:HTMLElement)=>button===document.activeElement),true);
+            await navigate(page,'workspace');
+            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+            assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
+            await page.getByText(language==='en'?'Verify the server machine identity before using remote Git.':'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
+            assert.ok(await page.locator('.workspace-git summary').filter({hasText:language==='en'?'Accounts for Git sync':'Account per la sincronizzazione'}).count());
+            assert.equal(await page.locator('.workspace-git button:visible').filter({hasText:/Clona nella cartella|Clone into empty|Ricevi · fast-forward|Pubblica commit/}).count(),0);
+            await layout(page,`server-workspace-panel-${language}-${width}`);
             assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');
             assert.deepEqual(sshContextRequests,[]);
             assert.equal(application!.bootstrap(user).executionContexts?.find(item=>item.projectId===sshProject.id)?.inspection,undefined);assert.equal(modelCalls,0);
@@ -545,7 +542,7 @@ try {
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(controlUrl, {waitUntil:'domcontentloaded'});
-            await ui.locator('[data-activity="conversations"]').click();
+            await ui.locator('[data-activity="conversations"]:visible').click();
             const row=ui.locator(`.history-row:has([data-conversation-id="${conversation.id}"])`);
             await row.locator('.history-item').hover();
             await ui.locator('#history-title-tooltip').waitFor({state:'visible'});
