@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-account-paths/yed1z-control-room-1.0.0-rc.6-account-paths-f02fd12.zip",
+  "sha256": "ea92f040bd9e2b7da09c5d33b26bb18378704ce1e852c3631555cc2d50d3647d",
+  "bytes": 53595226,
+  "checksummedFiles": 843,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "f02fd1299fad40d5eadb257fcf846712ebf0377a",
+  "runtimeRevision": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+  "sourceRevision": "dcd1ac234ef50b1b87af5dc4fde54d69a2fff3a5",
+  "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+  "vsixSha256": "c5c83ca866eeda64c54948d96bd6c72edd73dbd3931a45738f2643263911f370"
+}
