@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-01T07:44:07.418552+01:00",
+  "service": "yed1z-control-room.service",
+  "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+  "previousRuntimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-account-paths/runtime/b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+  "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/account-paths-20261201T074405",
+  "canonicalRecordsPreserved": 134,
+  "authAndSecretValuesPreserved": true,
+  "configPreserved": true,
+  "currentOAuthProfilePreserved": true,
+  "rollbackExecuted": false,
+  "schemaMigration": false,
+  "codexVersion": "0.172.0",
+  "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0"
+}

@@ -1,0 +1,10 @@
+{
+  "checks": [
+    "newly enumerated Codex model selectable in a local project",
+    "Hydrogen shows both production catalogue sources",
+    "SSH model restriction explains target and alternative",
+    "Antigravity opens a dedicated enrollment with official sign-in CTA"
+  ],
+  "mutationsForwarded": 0,
+  "ok": true
+}

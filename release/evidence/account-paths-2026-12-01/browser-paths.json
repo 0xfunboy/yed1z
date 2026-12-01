@@ -1,0 +1,24 @@
+{
+  "kind": "Chromium with isolated HTTP/SQLite",
+  "checks": [
+    {
+      "name": "Hydrogen groups API and one archived personal path",
+      "details": {
+        "api": 1,
+        "personalArchived": 1,
+        "automaticallyActivated": 0
+      }
+    },
+    {
+      "name": "Add account goes directly to a separate official login",
+      "details": {
+        "oldProfileRetained": true,
+        "isolatedAccount": true,
+        "officialLoginChallenge": true,
+        "viewport": 1366
+      }
+    }
+  ],
+  "inferenceCalls": 0,
+  "ok": true
+}

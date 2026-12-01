@@ -2,7 +2,7 @@
 
 La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
 la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-Il [registro operativo corrente](../docs/ANTIGRAVITY-CATALOGO-2026-12-01.md) identifica il runtime pubblico,
+Il [registro operativo corrente](../docs/ACCOUNT-MODELLI-2026-12-01.md) identifica il runtime pubblico,
 il VSIX, i bridge, i backup e i limiti delle prove.
 
 | Percorso | Contenuto |
@@ -13,7 +13,7 @@ il VSIX, i bridge, i backup e i limiti delle prove.
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
-| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `14ec401`; include tutte le correzioni applicative. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `4778c3c`; include tutte le correzioni applicative. |
 | `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
 | `release/evidence/antigravity-picker-2026-12-01/` | Qualifica corrente: 751 test, 51 Chromium generali, 6 Web e 6 VS Code mirati, 12 pubblici, byte e rollout. |
 | `release/evidence/native-harness-2026-11-30/` | Qualifica storica del precedente harness nativo e delle skill. |
@@ -55,3 +55,5 @@ correzioni restano nelle evidenze, separati dalle prove finali riuscite.
 `release/changes-from-workbench.patch` isola l’incremento harness nativo rispetto a `7beb09c`. Il Web mantiene la shell IDE, VS Code usa le viste native. Gli account disconnessi e i loro journal non sono inclusi negli artefatti.
 
 `release/changes-from-native-harness.patch` isola il fix del catalogo rispetto a `5ecf95a`. Le prove live enumerano i modelli; non eseguono generazione o riattivazione degli account.
+
+Le prove correnti sono in `release/evidence/account-paths-2026-12-01/`. L’incremento è in `release/changes-from-antigravity-picker.patch`. Codex è un runtime esterno elencato nel manifest.

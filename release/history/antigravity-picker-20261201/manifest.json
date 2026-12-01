@@ -1,0 +1,161 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "generatedAt": "2026-12-01T05:32:53.841796+00:00",
+  "revision": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+  "qualificationRevision": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+  "sourceRevision": "e12255311eeaa99b028001847ae6174c9f881c45",
+  "sourceTree": "acab8ced2362f8320fcbe3f02e849f2e750a66ad",
+  "revisionMeaning": "Qualified application bytes; documentation and archive metadata commits are distinct.",
+  "buildProvenance": "Built with Node 24.18.0 from sourceRevision; real Web/native QA and public checks attest this runtime.",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 40,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "ed9514252bfff2b4d7d5eea536e5bca801526b3f8d2aaf3d5100edd4cc86e9ea",
+  "vsixBytes": 1491628,
+  "validation": {
+    "tests": {
+      "total": 751,
+      "passed": 751,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromiumRegression": {
+      "passed": 51,
+      "total": 51
+    },
+    "chromiumPicker": {
+      "passed": 6,
+      "total": 6
+    },
+    "vscodePicker": {
+      "passed": 6,
+      "total": 6,
+      "host": "official Microsoft VS Code 1.148.0",
+      "observedPanelWidth": 297
+    },
+    "publicBrowser": {
+      "passed": 12,
+      "total": 12,
+      "inferenceCalls": 0,
+      "accountModelWrites": 0
+    },
+    "installedVsixFilesCompared": 27,
+    "canonicalRecordsPreserved": 134,
+    "productionDeployment": true,
+    "migrationRequired": false,
+    "externalGenerationRepeated": false,
+    "physicalClusterTestsRepeated": false
+  },
+  "deployment": {
+    "at": "2026-12-01T06:29:52.558655+01:00",
+    "service": "yed1z-control-room.service",
+    "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+    "previousRuntimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-antigravity-picker/runtime/76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/antigravity-picker-20261201T062951",
+    "canonicalRecordsPreserved": 134,
+    "authAndSecretValuesPreserved": true,
+    "configPreserved": true,
+    "currentOAuthProfilePreserved": true,
+    "rollbackExecuted": false,
+    "schemaMigration": false,
+    "ports": [
+      8081,
+      18561
+    ],
+    "urls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1"
+    ],
+    "configurationChanged": false,
+    "runnerChanged": false,
+    "bridgesChanged": false,
+    "userReplacementProfilePreserved": true,
+    "previouslyDisconnectedProfilesReconnected": 0
+  },
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "6f39643da666e85437dd2a7ba4c5e772e9d70c6619e6a563bf38f0337b888d1d",
+    "head": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "1eb09e298a55d82e469eb072e3e8d075bfff6dbf8336bbf5156d31b4dbb3bfe8",
+  "incrementPatch": {
+    "file": "release/changes-from-native-harness.patch",
+    "base": "5ecf95a987a48c7cbebe468a29d576d93c940226",
+    "sha256": "e5deda1c22ca10953e576fa7698a187a88a70e023932ae835a692ca059287825"
+  },
+  "evidence": [
+    "release/evidence/antigravity-picker-2026-12-01/qualification.json",
+    "release/evidence/antigravity-picker-2026-12-01/compatibility.json",
+    "release/evidence/antigravity-picker-2026-12-01/live-discovery.json",
+    "release/evidence/antigravity-picker-2026-12-01/antigravity-official-models.json",
+    "release/evidence/antigravity-picker-2026-12-01/browser-regression.json",
+    "release/evidence/antigravity-picker-2026-12-01/browser-picker-report.json",
+    "release/evidence/antigravity-picker-2026-12-01/native-picker-report.json",
+    "release/evidence/antigravity-picker-2026-12-01/geometry-final.json",
+    "release/evidence/antigravity-picker-2026-12-01/public-report.json",
+    "release/evidence/antigravity-picker-2026-12-01/deploy.json",
+    "release/evidence/antigravity-picker-2026-12-01/initial-rollout-guard.json",
+    "release/evidence/antigravity-picker-2026-12-01/installed-vsix.json",
+    "release/evidence/antigravity-picker-2026-12-01/qa-cleanup.json",
+    "release/evidence/antigravity-picker-2026-12-01/check.log",
+    "release/evidence/antigravity-picker-2026-12-01/smoke.log",
+    "release/evidence/antigravity-picker-2026-12-01/vsix.log",
+    "release/evidence/antigravity-picker-2026-12-01/picker-geometry-1366.png",
+    "release/evidence/antigravity-picker-2026-12-01/picker-geometry-320.png",
+    "release/evidence/antigravity-picker-2026-12-01/picker-vscode-native.png"
+  ],
+  "evidenceDirectory": "release/evidence/antigravity-picker-2026-12-01",
+  "operationalIncrement": "antigravity-picker-2026-12-01",
+  "handoff": "docs/ANTIGRAVITY-CATALOGO-2026-12-01.md",
+  "verification": "docs/ANTIGRAVITY-CATALOGO-2026-12-01.md",
+  "requirements": "docs/PRODUCT-INVARIANTS.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "ci": {
+    "runtimeCommit": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46583030464",
+    "conclusion": "success"
+  },
+  "previousQualification": {
+    "revision": "5b4fda09fc049b2c5e6ded5d06637646f731d222",
+    "sourceRevision": "b1dafea5c99f9647d4352bafd4dacf08629d9e21",
+    "runtimeArtifactDigest": "21c0b7e59508bdd0292a525c731792a5a1f3f55c7f381f180bddbfad8fb91b4b",
+    "manifest": "release/history/native-harness-20261130/manifest.json",
+    "historical": true
+  },
+  "limits": [
+    "Live Antigravity verification enumerated metadata only; no generation or tool capability was certified.",
+    "Observed catalogue contains Hydrogen only; historical unavailable models are not revived.",
+    "Production account/model activation remains an explicit user choice; positive activation tests use isolated fixtures.",
+    "First rollout reverted automatically because QA compared ciphertext bytes; semantic comparison confirmed unchanged secret values before final rollout."
+  ],
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ]
+}

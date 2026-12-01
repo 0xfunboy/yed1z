@@ -1,6 +1,13 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente: catalogo Antigravity, 1 dicembre 2026, 06:29 Europe/Rome.**
+**Aggiornamento corrente del 1 dicembre 2026 alle 07:44 Europe/Rome.**
+Codex CLI ufficiale 0.172.0, aggiornamento automatico di catalogo e quote,
+accessi Hydrogen distinti e collegamento Antigravity su profilo separato.
+[Guida e prove](docs/ACCOUNT-MODELLI-2026-12-01.md). Runtime **4778c3c** su
+[yed1z.ai/control](https://yed1z.ai/control).
+Il VSIX è aggiornato. Esegui **Developer: Reload Window**.
+
+**Aggiornamento precedente: catalogo Antigravity, 1 dicembre 2026, 06:29 Europe/Rome.**
 Corretto il falso «0 modelli» dopo il login: catalogo distinto dall'attivazione,
 storico esplicito, ripristino del singolo modello e retry sulla stessa connessione.
 [Guida, prove, identità e rollback](docs/ANTIGRAVITY-CATALOGO-2026-12-01.md).

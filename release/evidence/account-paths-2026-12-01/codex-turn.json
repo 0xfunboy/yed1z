@@ -1,0 +1,6 @@
+{
+  "version": "0.172.0",
+  "model": "gpt-6.2-sol",
+  "expectedReply": true,
+  "quotaWindows": 1
+}

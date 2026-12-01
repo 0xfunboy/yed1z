@@ -1,0 +1,33 @@
+{
+  "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+  "scheduledCodexRefreshObserved": true,
+  "codexVersion": "0.172.0",
+  "codexModels": [
+    "gpt-5.6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-6-astra",
+    "gpt-6-luna",
+    "gpt-6-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol"
+  ],
+  "catalogObservedAt": "2026-12-01T06:45:07.445Z",
+  "quotaObservedAt": "2026-12-01T06:45:07.241Z",
+  "quotaWindows": 1,
+  "publicApiModels": 28,
+  "hydrogenSources": [
+    {
+      "provider": "gemrouter-inference",
+      "present": 1,
+      "enabled": 1
+    },
+    {
+      "provider": "antigravity",
+      "present": 1,
+      "enabled": 0
+    }
+  ]
+}
