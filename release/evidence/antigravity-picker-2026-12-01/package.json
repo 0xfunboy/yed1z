@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-antigravity-picker/yed1z-control-room-1.0.0-rc.6-antigravity-picker-a4bf0ec.zip",
+  "sha256": "119c84ed78d90834ea24691f64d31212187cdab3e1b4e088e7123f2506267ab0",
+  "bytes": 51897517,
+  "checksummedFiles": 824,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "a4bf0ec856d168ad255b4d636aa2bb51d8545994",
+  "runtimeRevision": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+  "sourceRevision": "e12255311eeaa99b028001847ae6174c9f881c45",
+  "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+  "vsixSha256": "ed9514252bfff2b4d7d5eea536e5bca801526b3f8d2aaf3d5100edd4cc86e9ea"
+}

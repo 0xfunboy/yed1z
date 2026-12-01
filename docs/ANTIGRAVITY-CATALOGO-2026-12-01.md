@@ -107,3 +107,12 @@ Per il rollback UI, a servizio drenato ripristinare il drop-in
 e verificare il digest precedente `21c0b7e5…`. Conservare lo stato corrente.
 Ripristinare anche il VSIX precedente se necessario. Dopo l'installazione di
 qualsiasi VSIX eseguire **Developer: Reload Window** nelle finestre aperte.
+
+
+## Archivio completo
+
+`/home/funboy/yed1z-lab/consegne/2026-12-01-antigravity-picker/yed1z-control-room-1.0.0-rc.6-antigravity-picker-a4bf0ec.zip`
+
+SHA-256: `119c84ed78d90834ea24691f64d31212187cdab3e1b4e088e7123f2506267ab0`.
+
+Esportazione `a4bf0ec`, 824 file verificati oltre alla lista dei checksum, VSIX incluso. Le evidenze e i bundle storici della precedente consegna sono conservati. I commit successivi registrano questi metadati senza cambiare il runtime.
