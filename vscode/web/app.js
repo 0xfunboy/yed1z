@@ -1680,6 +1680,7 @@
   function mountConnectionWizard(options) {
     const { body, dialog, api, data } = options, document2 = body.ownerDocument;
     const t = translator(document2);
+    const english = document2.documentElement.lang === "en";
     const presets = [
       { id: "codex", label: "Codex", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
       { id: "antigravity", label: "Antigravity", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
@@ -1775,7 +1776,8 @@
     const shared = input("checkbox");
     const advanced = element("details", "advanced connect-advanced");
     advanced.append(element("summary", "", t("Personalizza nome, modelli e risorse")));
-    advanced.append(field(t("Nome account facoltativo"), accountLabel, t("Se lo lasci vuoto viene creato un nome automatico.")), field(t("Nome connessione"), providerLabel), field(t("ID modelli manuali, facoltativi"), modelIds, t("Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.")));
+    const accountField = field(t("Nome account facoltativo"), accountLabel, t("Se lo lasci vuoto viene creato un nome automatico."));
+    advanced.append(field(t("Nome connessione"), providerLabel), field(t("ID modelli manuali, facoltativi"), modelIds, t("Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.")));
     if (operator) advanced.append(field(t("Dominio quota condiviso"), quotaDomain, t("Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.")));
     const nodeChecks = element("div", "resource-checkboxes");
     const groupChecks = element("div", "resource-checkboxes");
@@ -1801,7 +1803,7 @@
     resultPanel.setAttribute("aria-live", "polite");
     const submit = element("button", "button primary full", t("Continua"));
     submit.type = "submit";
-    form.append(urlField, secretField, advanced, progress, resultPanel, error, submit);
+    form.append(accountField, urlField, secretField, advanced, progress, resultPanel, error, submit);
     let requestId = newId(), accountId, providerId, pending = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
     const current = (attempt) => dialog.isConnected && dialog.open && generation === attempt;
     dialog.addEventListener("close", () => {
@@ -1856,13 +1858,18 @@
       modelIds.closest("label").hidden = native;
       providerLabel.disabled = !!existing;
       providerLabel.value = existing?.label ?? preset?.label ?? "";
-      accountLabel.value = repairing?.label ?? (existing ? `Account ${data.accounts.filter((account) => account.providerId === existing.id).length + 1}` : "");
+      accountLabel.value = repairing?.label ?? "";
       quotaDomain.value = repairing?.quotaDomain ?? "";
       quotaDomain.closest("label").hidden = kind === "antigravity";
-      choices.hidden = !!repairing;
-      existingChoices.hidden = !!repairing || !data.providers.length && operator;
-      detection.hidden = !!repairing;
-      submit.textContent = kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Collega Antigravity") : t("Collega e trova modelli");
+      const fixedNative = native && !!options.existing;
+      choices.hidden = !!repairing || fixedNative;
+      existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator;
+      detection.hidden = !!repairing || fixedNative;
+      form.querySelector(".wizard-step").hidden = choices.hidden && existingChoices.hidden;
+      if (native && !repairing) {
+        selected.querySelector("p").textContent = english ? "A separate local profile will open the official sign-in for this account." : "Un profilo separato avvier\xE0 l\u2019accesso ufficiale per questo account.";
+      }
+      submit.textContent = repairing ? t("Verifica account") : kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Accedi con Google") : t("Collega e trova modelli");
       submit.disabled = !choice.value;
     }
     choice.addEventListener("change", apply);
@@ -2039,6 +2046,7 @@
       const preset = existing ? existing.kind === "openai-responses" ? "openai" : ["openai-compatible", "cluster"].includes(existing.kind) ? existing.tag === "gemrouter" ? "gemrouter" : "custom" : existing.kind : choice.value;
       const native = ["codex", "antigravity"].includes(preset);
       const payload = { preset, requestId, ...providerId ? { providerId } : {}, ...accountId ? { accountId } : {}, label: providerLabel.value.trim(), accountLabel: accountLabel.value.trim(), ...!native ? { baseUrl: url.value.trim(), modelIds: modelIds.value.split(",").map((value) => value.trim()).filter(Boolean) } : {}, shared: operator && !native && shared.checked };
+      if (!accountId) payload.createAccount = true;
       if (operator && !nodeChecks.hidden && nodesChanged) payload.nodeIds = Array.from(nodeChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && !groupChecks.hidden && groupsChanged) payload.resourceGroupIds = Array.from(groupChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && (domainChanged || quotaDomain.value.trim())) payload.quotaDomain = quotaDomain.value.trim();
@@ -3305,6 +3313,14 @@
   }
   var classifications = {
     "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
+    "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
+    "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
+    "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
+    "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
+    "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
+    "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
+    "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
+    "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
     "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
     "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
     "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
@@ -4185,10 +4201,31 @@
   };
 
   // web/model-choices.ts
-  function pickerModelChoices(data, routes, compatible, preferredId) {
+  function pickerModelChoices(data, routes, compatible, preferredId, archivedPersonal = []) {
     const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
     const grouped = /* @__PURE__ */ new Map();
-    for (const choice of modelChoices(data, routes, compatible, preferredId, true)) {
+    const choices = modelChoices(data, routes, compatible, preferredId, true);
+    for (const model of archivedPersonal) {
+      const provider = providers.get(model.providerId);
+      if (!provider) continue;
+      const presentation = modelPresentation(model, provider);
+      choices.push({
+        ...presentation,
+        model,
+        key: model.id,
+        ids: [model.id],
+        keywords: [model.model, provider.label, ...presentation.tags].join(" ").toLowerCase(),
+        eligibleAccounts: 0,
+        observedAvailable: 0,
+        manualAvailable: 0,
+        unreported: 0,
+        busy: false,
+        queue: 0,
+        compatible: compatible(model),
+        archivedCatalogueEntry: true
+      });
+    }
+    for (const choice of choices) {
       const key = modelIdentity(choice.model, providers.get(choice.model.providerId));
       const members = grouped.get(key) ?? [];
       members.push(choice);
@@ -8191,6 +8228,11 @@
       const kind = this.provider(route.providerId)?.kind;
       return !["codex", "antigravity"].includes(kind ?? "") || this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
+    nativeWorkspaceReason() {
+      const target = this.data?.targets.find((item) => item.id === this.project?.targetId);
+      if (target?.kind === "ssh") return this.english ? "This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model." : "Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.";
+      return this.english ? "Choose a project with an authorized local workspace to use the CLI." : "Per usare la CLI scegli un progetto con una cartella locale autorizzata.";
+    }
     get routingKey() {
       return this.projectId + "/" + (this.conversationId || "new");
     }
@@ -9735,7 +9777,7 @@
       if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
         const alternative = this.route(id);
         return !!alternative && this.routeCompatible(alternative);
-      }))) return { text: this.t("Questo modello CLI richiede un workspace locale autorizzato."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
+      }))) return { text: this.nativeWorkspaceReason(), label: this.t("Scegli modello"), action: () => this.modelDialog() };
     }
     renderTeam() {
       const run = this.currentRun;
@@ -11061,10 +11103,11 @@
       const epoch = this.identityEpoch;
       this.discovering.add(account.id);
       try {
-        await this.api.request("POST", "/api/accounts/" + encodeURIComponent(account.id) + "/discover", {});
+        const result = await this.api.request("POST", "/api/accounts/" + encodeURIComponent(account.id) + "/discover", {});
         if (this.identityEpoch !== epoch) return;
         await this.refresh();
-        this.toast(this.t("Catalogo aggiornato per questo account."));
+        if (this.identityEpoch !== epoch) return;
+        this.toast(result?.warnings?.join(" ") || this.t("Catalogo aggiornato per questo account."));
       } finally {
         this.discovering.delete(account.id);
         if (this.identityEpoch === epoch) this.renderPage();
@@ -11424,6 +11467,7 @@
           const accountRow = this.el("div", "account-row");
           accountRow.append(this.el("span", "", `${account.label} \xB7 ${scope}`), this.pill(account.status));
           card.append(accountRow, this.quotaElement(account));
+          if (account.catalogObservedAt) card.append(this.el("p", "fine-print", this.english ? `Catalogue checked ${this.relativeTime(account.catalogObservedAt)}` : `Catalogo verificato ${this.relativeTime(account.catalogObservedAt)}`));
           if (account.quotaDomain && owned) card.append(this.el("p", "fine-print", this.t`Dominio quota · ${account.quotaDomain}`));
           if (native) card.append(this.el("p", "fine-print", (account.nativeProfile ?? (provider.kind === "codex" ? "isolated" : "service")) === "isolated" ? this.t("Profilo CLI dedicato sui processi del coordinator.") : this.t("Profilo CLI del servizio.")));
           const models = this.data.models.filter((item) => item.accountId === account.id);
@@ -11437,6 +11481,11 @@
           const actions = this.el("div", "card-actions");
           actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length }));
           if (owned && this.canWrite && (!native || this.operator)) {
+            if (provider.kind === "codex") actions.append(this.button(
+              this.english ? "Refresh models and quota" : "Aggiorna modelli e quota",
+              () => this.refreshCatalog(account),
+              { className: "button small subtle", icon: "refresh", disabled: this.discovering.has(account.id) }
+            ));
             actions.append(this.button(this.t("Verifica account"), () => this.connectionDialog(provider, account), { className: "button small subtle", icon: "settings" }));
             if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Verify restored access" : "Verifica accesso ripristinato", () => this.accessReviewDialog(account, models), { className: "button small subtle", icon: "check" }));
             if (native && (!account.accessIssue || account.accessIssue.kind === "authentication")) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
@@ -12146,6 +12195,7 @@
           accessDialog?.close();
           dialog.close();
           if (task) await this.refresh();
+          else if (accountId && (this.view === "connections" || this.view === "models")) this.setView("control");
           this.updateComposer();
           this.renderActivity();
         }).finally(() => {
@@ -12154,7 +12204,7 @@
         });
       };
       const compatibilityReason = (model) => {
-        if (!this.routeCompatible(model)) return this.t("La CLI richiede un workspace locale autorizzato.");
+        if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
         if (!task && this.requestIntent().mode === "mission") {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
             return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
@@ -12199,7 +12249,8 @@
         for (const choice of choices) {
           const model = choice.model, personal = this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
           const blocked = compatibilityReason(model);
-          const permitted = choice.compatible && choice.eligibleAccounts > 0 && !blocked;
+          const recover = choice.archivedCatalogueEntry && !accountModelReason(model, true);
+          const permitted = choice.compatible && (choice.eligibleAccounts > 0 || recover) && !blocked;
           const button = this.el("button", "model-option");
           button.type = "button";
           button.dataset.accessRouteId = model.id;
@@ -12207,8 +12258,11 @@
           const text = this.el("span", "model-choice-text");
           const title = personal ? this.account(model.accountId)?.label ?? choice.label : this.english ? "Automatic accounts" : "Account automatici";
           text.append(this.el("strong", "model-choice-name", title));
-          const facts = personal ? [this.provider(model.providerId)?.label, this.english ? "Personal chat only \xB7 fixed account" : "Solo chat personale \xB7 account fisso", ...this.routeId === model.id ? [this.english ? "Current profile" : "Profilo attuale"] : []] : [this.english ? `${choice.eligibleAccounts} authorized accounts for this model` : `${choice.eligibleAccounts} account autorizzati per questo modello`, this.english ? "Same model, automatic accounts. Your authorized alternatives and routing limits are preserved." : "Stesso modello, account automatici. Alternative autorizzate e limiti di routing conservati."];
-          if (blocked) facts.push(blocked);
+          const facts = personal ? [this.provider(model.providerId)?.label, this.english ? "Personal chat only \xB7 fixed account" : "Solo chat personale \xB7 account fisso", ...this.routeId === model.id ? [this.english ? "Current profile" : "Profilo attuale"] : []] : [...new Set(choice.ids.map((id) => this.provider(this.route(id)?.providerId)?.label)), this.english ? `${choice.eligibleAccounts} authorized accounts for this model` : `${choice.eligibleAccounts} account autorizzati per questo modello`];
+          if (choice.unreported) facts.push(this.english ? "Quota not reported for all accounts" : "Quota non comunicata per tutti gli account");
+          if (recover) facts.push(this.english ? "In catalogue \xB7 activate for chat" : "Nel catalogo \xB7 attiva per la chat");
+          else if (blocked) facts.push(blocked);
+          else if (choice.archivedCatalogueEntry) facts.push(accountModelReason(model, true) ?? (this.english ? "Archived" : "Archiviato"));
           else if (!permitted) facts.push(this.availability(model.id, personal)?.reason ?? (this.english ? "Currently unavailable" : "Al momento non disponibile"));
           else if (choice.busy) facts.push(this.t("Occupato"));
           const toolState = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools.state;
@@ -12216,7 +12270,12 @@
           text.append(this.el("small", "model-choice-detail", facts.filter(Boolean).join(" \xB7 ")));
           button.append(text);
           button.addEventListener("click", () => {
-            if (!button.disabled) selectModel(model, button, feedback, opened.dialog, !personal);
+            if (button.disabled) return;
+            if (recover && current()) {
+              opened.dialog.close();
+              dialog.close();
+              this.modelDialog(void 0, model.accountId);
+            } else selectModel(model, button, feedback, opened.dialog, !personal);
           });
           options.append(button);
         }
@@ -12287,7 +12346,11 @@
         }
         const routes = source.filter((route) => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route, taskWrites, !task));
         const selectedId = task?.routeId ?? this.routeId;
-        const choices = (!task && !accountId ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
+        const archivedPersonal = !task && this.operator ? source.filter((route) => {
+          const account = this.account(route.accountId);
+          return route.archived && route.discoveryStatus === "present" && account?.ownerId === this.data?.user.id && account?.status === "ready" && !account.accessIssue && account.accessPolicy?.permissions.rotate === false && this.provider(route.providerId)?.enabled;
+        }) : [];
+        const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
         list.replaceChildren();
         for (const choice of choices) {
@@ -12300,8 +12363,9 @@
           option.type = "button";
           option.dataset.modelKey = choice.key;
           option.dataset.routeId = model.id;
+          const chatAccess = needsAccessChoice && this.requestIntent().mode !== "mission";
           option.setAttribute("aria-pressed", String(selected));
-          option.disabled = !choice.compatible || !choice.eligibleAccounts;
+          option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
           const text = this.el("span", "model-choice-text");
           const title = this.el("strong", "model-choice-name", choice.label);
           const tags = this.el("span", "model-choice-tags");
@@ -12314,11 +12378,13 @@
           head.append(title, tags);
           const detail = this.el("small", "model-choice-detail");
           const facts = [];
-          if (!choice.compatible) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.t("La CLI richiede un workspace locale autorizzato."));
+          if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
           else if (needsAccessChoice) {
             const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
             if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
-            facts.push(this.english ? `${personalChoices.length} personal profiles \xB7 explicit selection` : `${personalChoices.length} profili personali \xB7 scelta esplicita`);
+            const profiles = personalChoices.length === 1 ? this.english ? "1 personal profile" : "1 profilo personale" : this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`;
+            facts.push(profiles);
+            if (personalChoices.some((item) => item.archivedCatalogueEntry)) facts.push(this.english ? "activation required" : "da attivare");
             const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
             if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
             if (choice.busy) facts.push(this.t("Occupato"));
@@ -12350,6 +12416,14 @@
           list.append(option);
         }
         if (!choices.length) list.append(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
+          const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
+          if (this.canConfigureTeam()) hint.append(" ", this.button(this.t("Configura workspace"), () => {
+            dialog.close();
+            this.projectDialog(this.project, "execution");
+          }, { className: "text-button" }));
+          list.append(hint);
+        }
         if (focusedKey) Array.from(list.querySelectorAll("[data-model-key]")).find((element) => element.dataset.modelKey === focusedKey)?.focus({ preventScroll: true });
         list.scrollTop = scroll;
       };
@@ -12393,7 +12467,8 @@
     }
     connectionDialog(existing, existingAccount) {
       if (!this.data || !this.canWrite) return;
-      const { dialog, body } = this.modal(existingAccount ? this.t`Verifica ${existingAccount.label}` : this.t("Collega un modello"), this.t("Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione."), "connection-dialog");
+      const title = existingAccount ? this.t`Verifica ${existingAccount.label}` : existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
+      const { dialog, body } = this.modal(title, this.t("Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione."), "connection-dialog");
       mountConnectionWizard({
         body,
         dialog,

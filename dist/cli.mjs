@@ -2146,6 +2146,8 @@ function quotaSnapshot(value2) {
 async function inspectCodex(profile2, cwd, signal, timeoutMs) {
   const warnings = [];
   const models = [];
+  let catalogComplete = false;
+  let accountChecked = false;
   let account = { label: profile2.name, state: "unknown" };
   let quota = quotaSnapshot({});
   const login_help = "On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.";
@@ -2177,7 +2179,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
         const ids = /* @__PURE__ */ new Set();
         for (let page = 0; page < 20; page++) {
           const result2 = record2(await rpc.request("model/list", { ...cursor ? { cursor } : {}, limit: 100, includeHidden: false }, { signal }));
-          const rows = Array.isArray(result2.data) ? result2.data : Array.isArray(result2.models) ? result2.models : [];
+          const rows = Array.isArray(result2.data) ? result2.data : result2.models;
+          if (!Array.isArray(rows) || rows.length > 100) throw new Error("Invalid model list page.");
           for (const raw of rows.slice(0, 100)) {
             const row = record2(raw), id2 = string2(row.model) || string2(row.id);
             if (!id2 || id2.length > 300 || ids.has(id2)) continue;
@@ -2190,15 +2193,21 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
             });
           }
           cursor = string2(result2.nextCursor);
-          if (!cursor || cursors.has(cursor)) break;
+          if (!cursor) {
+            catalogComplete = true;
+            break;
+          }
+          if (cursors.has(cursor)) throw new Error("Repeated model list cursor.");
           cursors.add(cursor);
         }
+        if (!catalogComplete) throw new Error("Model list did not finish within the page limit.");
       })(),
       (async () => {
         const result2 = record2(await rpc.request("account/read", { refreshToken: false }, { signal }));
         const identity = record2(result2.account);
         const authenticated = identity.type === "chatgpt" || identity.type === "apiKey" || identity.type === "amazonBedrock";
         account = { label: profile2.name, state: authenticated ? "authenticated" : result2.requiresOpenaiAuth === true ? "unauthenticated" : "unknown" };
+        accountChecked = authenticated || result2.requiresOpenaiAuth === true && !result2.account;
       })(),
       (async () => {
         try {
@@ -2225,6 +2234,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
   signal.throwIfAborted();
   return {
     models,
+    catalogComplete,
+    accountChecked,
     quota,
     account,
     ...warnings.length ? { warnings } : {},
@@ -2617,7 +2628,7 @@ async function inspectNative(options) {
       const contextWindow = count2(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
     }).filter((row) => row.id);
-    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities) };
+    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true };
   });
 }
 async function loginNative(options) {
@@ -6402,7 +6413,8 @@ var Catalog = class {
   /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
   async refreshDueAccount(signal) {
     const at = Date.now();
-    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 36e5) && (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 6e4)).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    const dueSince = (value2, interval) => !value2 || !Number.isFinite(Date.parse(value2)) || at - Date.parse(value2) >= interval;
+    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (this.store.get("provider", account.providerId)?.kind === "codex" ? dueSince(account.catalogAttemptedAt, 4 * 6e4) : dueSince(account.catalogObservedAt, 6 * 36e5) && dueSince(account.catalogAttemptedAt, 15 * 6e4))).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
     for (const account of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
@@ -6413,7 +6425,7 @@ var Catalog = class {
       const owner = this.store.get("user", account.ownerId);
       if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
       const quota = this.effectiveQuota(account);
-      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      if (provider.kind !== "codex" && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
       try {
         if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
         return (await this.discover(owner, account.id, signal)).account;
@@ -6499,6 +6511,10 @@ var Catalog = class {
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota, sampleOrder);
+    if (provider.kind === "codex" && (result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false)) {
+      const current2 = this.store.require("account", accountId);
+      return { models: known, account: current2, warnings: result2.warnings };
+    }
     const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
     const reservedNames = /* @__PURE__ */ new Set([...profiles.map((m) => m.model), ...providerRoutes.filter((m) => m.mayaAbliteration).map((m) => m.model)]);
     result2.models = result2.models.filter((m) => !reservedNames.has(m.id)).flatMap((base) => [

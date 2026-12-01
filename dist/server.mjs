@@ -2656,6 +2656,8 @@ function quotaSnapshot(value2) {
 async function inspectCodex(profile2, cwd, signal, timeoutMs) {
   const warnings = [];
   const models = [];
+  let catalogComplete = false;
+  let accountChecked = false;
   let account = { label: profile2.name, state: "unknown" };
   let quota = quotaSnapshot({});
   const login_help = "On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.";
@@ -2687,7 +2689,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
         const ids = /* @__PURE__ */ new Set();
         for (let page = 0; page < 20; page++) {
           const result2 = record2(await rpc.request("model/list", { ...cursor ? { cursor } : {}, limit: 100, includeHidden: false }, { signal }));
-          const rows = Array.isArray(result2.data) ? result2.data : Array.isArray(result2.models) ? result2.models : [];
+          const rows = Array.isArray(result2.data) ? result2.data : result2.models;
+          if (!Array.isArray(rows) || rows.length > 100) throw new Error("Invalid model list page.");
           for (const raw of rows.slice(0, 100)) {
             const row = record2(raw), id2 = string2(row.model) || string2(row.id);
             if (!id2 || id2.length > 300 || ids.has(id2)) continue;
@@ -2700,15 +2703,21 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
             });
           }
           cursor = string2(result2.nextCursor);
-          if (!cursor || cursors.has(cursor)) break;
+          if (!cursor) {
+            catalogComplete = true;
+            break;
+          }
+          if (cursors.has(cursor)) throw new Error("Repeated model list cursor.");
           cursors.add(cursor);
         }
+        if (!catalogComplete) throw new Error("Model list did not finish within the page limit.");
       })(),
       (async () => {
         const result2 = record2(await rpc.request("account/read", { refreshToken: false }, { signal }));
         const identity = record2(result2.account);
         const authenticated = identity.type === "chatgpt" || identity.type === "apiKey" || identity.type === "amazonBedrock";
         account = { label: profile2.name, state: authenticated ? "authenticated" : result2.requiresOpenaiAuth === true ? "unauthenticated" : "unknown" };
+        accountChecked = authenticated || result2.requiresOpenaiAuth === true && !result2.account;
       })(),
       (async () => {
         try {
@@ -2735,6 +2744,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
   signal.throwIfAborted();
   return {
     models,
+    catalogComplete,
+    accountChecked,
     quota,
     account,
     ...warnings.length ? { warnings } : {},
@@ -3640,7 +3651,7 @@ async function inspectNative(options) {
       const contextWindow = count2(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
     }).filter((row) => row.id);
-    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities) };
+    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true };
   });
 }
 async function loginNative(options) {
@@ -7585,7 +7596,8 @@ var Catalog = class {
   /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
   async refreshDueAccount(signal) {
     const at = Date.now();
-    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 36e5) && (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 6e4)).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
+    const dueSince = (value2, interval) => !value2 || !Number.isFinite(Date.parse(value2)) || at - Date.parse(value2) >= interval;
+    const eligible = this.store.all("account").filter((account) => (account.status === "ready" || account.status === "cooldown") && !this.inspectingAccounts.has(account.id) && (this.store.get("provider", account.providerId)?.kind === "codex" ? dueSince(account.catalogAttemptedAt, 4 * 6e4) : dueSince(account.catalogObservedAt, 6 * 36e5) && dueSince(account.catalogAttemptedAt, 15 * 6e4))).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
     for (const account of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
@@ -7596,7 +7608,7 @@ var Catalog = class {
       const owner = this.store.get("user", account.ownerId);
       if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
       const quota = this.effectiveQuota(account);
-      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      if (provider.kind !== "codex" && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
       try {
         if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
         return (await this.discover(owner, account.id, signal)).account;
@@ -7682,6 +7694,10 @@ var Catalog = class {
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota, sampleOrder);
+    if (provider.kind === "codex" && (result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false)) {
+      const current2 = this.store.require("account", accountId);
+      return { models: known, account: current2, warnings: result2.warnings };
+    }
     const profiles = seed?.models?.filter((m) => m.mayaAbliteration) ?? [];
     const reservedNames = /* @__PURE__ */ new Set([...profiles.map((m) => m.model), ...providerRoutes.filter((m) => m.mayaAbliteration).map((m) => m.model)]);
     result2.models = result2.models.filter((m) => !reservedNames.has(m.id)).flatMap((base) => [
@@ -7967,7 +7983,7 @@ var PRESETS = [
 ];
 var SCOPE = "Solo Ollama e LM Studio su loopback del coordinator, pi\xF9 gli endpoint gi\xE0 configurati e visibili. Nessuna scansione della rete.";
 var NATIVE = /* @__PURE__ */ new Set(["codex", "antigravity"]);
-var allowedFields = /* @__PURE__ */ new Set(["preset", "providerId", "accountId", "label", "accountLabel", "baseUrl", "secret", "shared", "quotaDomain", "requestId", "nodeIds", "resourceGroupIds", "modelIds"]);
+var allowedFields = /* @__PURE__ */ new Set(["preset", "providerId", "accountId", "createAccount", "label", "accountLabel", "baseUrl", "secret", "shared", "quotaDomain", "requestId", "nodeIds", "resourceGroupIds", "modelIds"]);
 var optional = (value2, name, max = 200) => value2 === void 0 || value2 === "" ? void 0 : str(value2, name, max).trim();
 var operator = (user) => user.role === "admin" || user.role === "operator";
 var publicProvider = ({ command, args: args2, env, ...provider }) => provider;
@@ -8137,6 +8153,9 @@ var Connections = class {
     const receipt2 = receiptId ? store.get("connection-enrollment", receiptId) : void 0;
     const requestedProvider = optional(body2.providerId, "Connessione");
     const requestedAccount = optional(body2.accountId, "Account");
+    assert(body2.createAccount === void 0 || typeof body2.createAccount === "boolean", 400, "INVALID", "Operazione account non valida.");
+    const creating = body2.createAccount === true;
+    assert(!creating || !!requestId && !requestedAccount, 400, "ENROLLMENT", "Un nuovo account richiede un identificatore di richiesta e un profilo distinto.");
     if (receipt2) assert((!requestedProvider || receipt2.providerId === requestedProvider) && (!requestedAccount || receipt2.accountId === requestedAccount), 409, "ENROLLMENT", "La richiesta appartiene a un altro collegamento.");
     let account = requestedAccount || receipt2?.accountId ? store.own(user, "account", requestedAccount ?? receipt2.accountId) : void 0;
     const existingId = requestedProvider ?? receipt2?.providerId ?? account?.providerId;
@@ -8154,11 +8173,23 @@ var Connections = class {
     const suppliedUrl = optional(body2.baseUrl, "URL", 4e3);
     const url2 = native ? void 0 : provider && (!suppliedUrl || endpoint3(suppliedUrl) === endpoint3(provider.baseUrl)) ? endpoint3(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? "", preset);
     if (provider && url2) assert(endpoint3(provider.baseUrl) === url2, 409, "ENDPOINT_CHANGED", "L\u2019endpoint \xE8 cambiato: avvia una nuova connessione per non modificare gli account gi\xE0 collegati.");
-    if (!provider) provider = this.visible(user).find((p) => p.kind === preset.kind && (native || p.baseUrl === url2) && (native || p.ownerId === user.id || this.catalog.config.providers.some((seed) => seed.id === p.id)));
+    if (!provider) {
+      const candidates2 = this.visible(user).filter((p) => p.kind === preset.kind && (native || p.baseUrl === url2) && (native || p.ownerId === user.id || this.catalog.config.providers.some((seed) => seed.id === p.id)));
+      provider = creating && native ? candidates2.find((p) => p.enabled && this.catalog.config.providers.some((seed) => seed.id === p.id)) ?? candidates2.find((p) => p.enabled) ?? candidates2[0] : candidates2[0];
+    }
     if (provider) assert(provider.enabled, 409, "DISABLED", "Questa connessione \xE8 disabilitata nella configurazione del servizio.");
     const reusedProvider = !!provider;
     const label2 = optional(body2.label, "Nome connessione", 120) ?? preset.label;
-    const accountLabel = optional(body2.accountLabel, "Nome account", 120) ?? account?.label ?? "Principale";
+    const ownedAccounts = store.all("account").filter((a) => a.ownerId === user.id && a.providerId === provider?.id);
+    const previousName = account?.label;
+    let accountLabel = optional(body2.accountLabel, "Nome account", 120) ?? previousName;
+    if (creating && !accountLabel) {
+      let number = ownedAccounts.length + 1;
+      while (ownedAccounts.some((a) => a.label === `Account ${number}`)) number++;
+      accountLabel = `Account ${number}`;
+    }
+    accountLabel ??= "Principale";
+    assert(!creating || account || !ownedAccounts.some((a) => a.label.toLowerCase() === accountLabel.toLowerCase()), 409, "ACCOUNT_LABEL", "Esiste gi\xE0 un account con questo nome. Scegli un nome diverso oppure apri Verifica account.");
     let nodeIds = body2.nodeIds === void 0 ? provider?.nodeIds ?? [] : textList(body2.nodeIds);
     let resourceGroupIds = body2.resourceGroupIds === void 0 ? provider?.resourceGroupIds ?? [] : textList(body2.resourceGroupIds);
     if (!provider && !nodeIds.length && url2 && ["ollama", "lmstudio"].includes(selected)) {
@@ -8186,7 +8217,7 @@ var Connections = class {
       assert(store.all("provider").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite connessioni raggiunto.");
       provider = { id: id("prv"), ownerId: user.id, label: label2, kind: preset.kind, baseUrl: url2, ...native ? { command: preset.kind === "codex" ? "codex" : "agy" } : {}, nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === "gemrouter" ? "gemrouter" : ["ollama", "lmstudio"].includes(selected) ? "local" : "cloud" };
     }
-    if (!account) account = store.all("account").find((a) => a.ownerId === user.id && a.providerId === provider.id && a.label === accountLabel);
+    if (!account && !creating) account = ownedAccounts.find((a) => a.label === accountLabel);
     assert(!account || !this.catalog.catalogBusy(account.id), 409, "CATALOG_BUSY", "Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.");
     const reusedAccount = !!account;
     const shared = native ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
