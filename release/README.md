@@ -58,4 +58,7 @@ correzioni restano nelle evidenze, separati dalle prove finali riuscite.
 
 Le prove correnti sono in `release/evidence/account-paths-2026-12-01/`. L’incremento è in `release/changes-from-antigravity-picker.patch`. Codex è un runtime esterno elencato nel manifest.
 
-Le prove correnti sono in `release/evidence/cli-updater-2026-12-01/`. L’updater e il timer si installano con le istruzioni nell’handoff.
+Le prove dell’updater e del timer sono in `release/evidence/cli-updater-2026-12-01/`.
+
+Le prove correnti sono in `release/evidence/human-ux-2026-12-01/`. Il
+[documento operativo](../docs/CONNESSIONI-UX-2026-12-01.md) descrive i percorsi nel Web e in VS Code.

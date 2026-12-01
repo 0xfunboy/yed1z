@@ -1,0 +1,26 @@
+{
+  "checks": [
+    "public-runtime-identity",
+    "public-hardware-dashboard",
+    "authenticated-public-model-catalogue",
+    "existing-isolated-profile-offers-authenticated-handle",
+    "public-account-edit-and-add-actions",
+    "same-name-servers-display-distinct-roots",
+    "live-ssh-connect-and-browse-selected-node"
+  ],
+  "requests": [
+    {
+      "operation": "runner-attestation",
+      "http": 200
+    },
+    {
+      "operation": "directory-listing",
+      "http": 200,
+      "entries": 3
+    }
+  ],
+  "inferenceCalls": 0,
+  "nodeLabel": "02-EVO-X3",
+  "ok": true,
+  "artifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01"
+}

@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-01T07:01:50.279039+00:00",
-  "revision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
-  "qualificationRevision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
-  "sourceRevision": "20cbe715d4266184ec0e76f605c9928d78296882",
-  "sourceTree": "4fc1c3aa67f06e600b7a20f539f798c1483bd5ff",
+  "generatedAt": "2026-12-01T07:42:06.135600+00:00",
+  "revision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+  "qualificationRevision": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+  "sourceRevision": "675efd216d1e454c363e28600c6f699fff2ba394",
+  "sourceTree": "4d43cdb219e9735f69f5705c13b430124cd4605e",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+  "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "c5c83ca866eeda64c54948d96bd6c72edd73dbd3931a45738f2643263911f370",
-  "vsixBytes": 1492808,
+  "vsixSha256": "b1b8c741b6db475fa7dc712e7a17cf910bfed0274d06edbed7c26e924fe5f3cb",
+  "vsixBytes": 1494641,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -51,8 +51,8 @@
   },
   "validation": {
     "tests": {
-      "total": 755,
-      "passed": 755,
+      "total": 758,
+      "passed": 758,
       "failed": 0,
       "skipped": 0
     },
@@ -61,22 +61,24 @@
     "build": true,
     "smoke": true,
     "vsix": true,
-    "vsixEntriesIdenticalToPrevious": true,
-    "isolatedOfficialRuntimeUpgrades": 2,
-    "guardTestsPassed": true,
-    "canonicalRecordsPreserved": 142,
+    "installedVsixEntries": 26,
+    "chromiumScenarios": 51,
+    "targetedBrowserScenarios": 2,
+    "vscodeScenarios": 2,
+    "publicScenarios": 7,
+    "liveSshNode": "02-EVO-X3",
     "productionDeployment": true,
-    "setupTimerEnabled": true,
     "productionInferenceCalls": 0,
+    "canonicalRecordsPreserved": 142,
     "migrationRequired": false
   },
   "deployment": {
-    "at": "2026-12-01T08:00:10.452004+01:00",
+    "at": "2026-12-01T08:39:28.953707+01:00",
     "service": "yed1z-control-room.service",
-    "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
-    "previousRuntimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-cli-updater/runtime/296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
-    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/cli-updater-20261201T080008",
+    "runtimeArtifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+    "previousRuntimeArtifactDigest": "a634624ff37680e5cc2b3c66ba8c255a7cc614fa0f50d1aecbd766ab7b69f6ba",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-human-ux/runtime/94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/human-ux-20261201T083927",
     "canonicalRecordsPreserved": 142,
     "authAndSecretValuesPreserved": true,
     "configPreserved": true,
@@ -86,63 +88,66 @@
     "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
     "codexVersion": "0.172.0",
     "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+    "preIncrementRuntimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+    "preIncrementBackupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/human-ux-20261201T083535",
     "ports": [
       8081,
       18561
     ],
-    "urls": [
+    "publicUrls": [
       "https://yed1z.ai/",
       "https://yed1z.ai/control",
-      "https://inference.yed1z.ai/v1"
+      "https://inference.yed1z.ai/v1/models"
     ]
   },
   "sourceHistory": {
     "kind": "full-main-history-through-qualified-runtime-commit",
-    "head": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+    "head": "354c2fe8bed58f159f6db19e799c0180a63e3801",
     "bundle": "release/source.bundle",
-    "bundleSha256": "d047a68fd92051e1e26f86c787a569143a16a15a3e8c91b762aac566bbb33587",
+    "bundleSha256": "2a9f9122a5f5b7fe356b250a350363c02459afc8a14e2fc6c2bb0dd06e02ed2c",
     "isRemoteFullHistory": true
   },
   "patch": "release/changes-from-rc5.patch",
   "patchSha256": "af5b5b95289ede41efaa836ad230609854ae820bada446b01348d46aebcde420",
   "incrementPatch": {
-    "file": "release/changes-from-account-paths.patch",
-    "sha256": "27bacc152c8c416a916e0dc4ac9d0efc681423be2ec963defaac37be13e9754e",
-    "base": "b0f69b64df3ae79aa90817d66810ef8eb8a3c584"
+    "file": "release/changes-from-cli-updater.patch",
+    "sha256": "0b5cee90d523882a225dc8b58dcf0c59c086871a87c9fada54f34d4b6d34aac4",
+    "base": "572bd5debf428b65015eb8d48676dcf6051563b1"
   },
   "evidence": [
-    "release/evidence/cli-updater-2026-12-01/check.log",
-    "release/evidence/cli-updater-2026-12-01/smoke-final.log",
-    "release/evidence/cli-updater-2026-12-01/vsix.log",
-    "release/evidence/cli-updater-2026-12-01/compatibility.json",
-    "release/evidence/cli-updater-2026-12-01/upgrade.jsonl",
-    "release/evidence/cli-updater-2026-12-01/codex-upgrade.jsonl",
-    "release/evidence/cli-updater-2026-12-01/guards.json",
-    "release/evidence/cli-updater-2026-12-01/deploy.json",
-    "release/evidence/cli-updater-2026-12-01/live.json"
+    "release/evidence/human-ux-2026-12-01/browser-final.json",
+    "release/evidence/human-ux-2026-12-01/check-final.log",
+    "release/evidence/human-ux-2026-12-01/deploy-first.json",
+    "release/evidence/human-ux-2026-12-01/deploy.json",
+    "release/evidence/human-ux-2026-12-01/installed-final-vsix.json",
+    "release/evidence/human-ux-2026-12-01/native-qa.json",
+    "release/evidence/human-ux-2026-12-01/public-final.json",
+    "release/evidence/human-ux-2026-12-01/smoke-final.log",
+    "release/evidence/human-ux-2026-12-01/vsix-final.log",
+    "release/evidence/human-ux-2026-12-01/web-qa.json"
   ],
-  "evidenceDirectory": "release/evidence/cli-updater-2026-12-01",
-  "operationalIncrement": "cli-updater-2026-12-01",
-  "handoff": "docs/AGGIORNAMENTO-CLI.md",
-  "verification": "docs/AGGIORNAMENTO-CLI.md",
+  "evidenceDirectory": "release/evidence/human-ux-2026-12-01",
+  "operationalIncrement": "human-ux-2026-12-01",
+  "handoff": "docs/CONNESSIONI-UX-2026-12-01.md",
+  "verification": "docs/CONNESSIONI-UX-2026-12-01.md",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
-    "sourceRevision": "dcd1ac234ef50b1b87af5dc4fde54d69a2fff3a5",
-    "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
-    "manifest": "release/history/account-paths-20261201/manifest.json",
+    "revision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+    "sourceRevision": "20cbe715d4266184ec0e76f605c9928d78296882",
+    "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+    "manifest": "release/history/cli-updater-20261201/manifest.json",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46594806406",
+    "runtimeCommit": "354c2fe8bed58f159f6db19e799c0180a63e3801",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46600132800",
     "conclusion": "success"
   },
   "limits": [
-    "Automatic updates manage standard Codex and Antigravity command names on the Linux coordinator.",
-    "Compatibility probes use fresh profiles and protocol handshakes. They do not prove authenticated generation with future releases.",
-    "Production timer was enabled and the initial service check found both current versions. Version replacements were exercised in isolated test directories."
+    "Account changes were exercised on synthetic accounts in the browser and official VS Code.",
+    "Live Antigravity validation read existing profile/catalogue metadata. No OAuth enrollment or inference generation was executed.",
+    "SSH live validation used the authorized runner on 02-EVO-X3 to attest the machine and list a directory. Project bindings were preserved."
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "mode": "native",
+  "checks": [
+    {
+      "name": "suggestion-saves-as-edit-with-same-identity",
+      "width": 297
+    },
+    {
+      "name": "removal-disables-only-selected-account"
+    }
+  ],
+  "ok": true
+}

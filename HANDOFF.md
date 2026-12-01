@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 1 dicembre 2026 alle 08:00 Europe/Rome.**
+**Aggiornamento corrente del 1 dicembre 2026 alle 08:39 Europe/Rome.**
+Runtime **354c2fe**. Stato degli account aggiornato dal coordinator,
+gestione separata da login e catalogo, connessione SSH dal Web con navigazione
+e anteprima file. [Percorsi, prove e rollback](docs/CONNESSIONI-UX-2026-12-01.md).
+
+**Aggiornamento precedente del 1 dicembre 2026 alle 08:00 Europe/Rome.**
 Runtime **eef48ca**. Codex e Antigravity sono gestiti da un timer che verifica
 le release ufficiali ogni quattro ore. Il primo controllo in produzione è riuscito.
 [Installazione, prove e rollback](docs/AGGIORNAMENTO-CLI.md).

@@ -1,0 +1,41 @@
+
+> yed1z-command@1.0.0-rc.6 package:vsix
+> node scripts/package-vsix.ts
+
+ INFO  Files included in the VSIX:
+yed1z-control-room-1.0.0-rc.6.vsix
+├─ [Content_Types].xml 
+├─ extension.vsixmanifest 
+└─ extension/
+   ├─ LICENSE.md [6.28 KB]
+   ├─ package.json [1.77 KB]
+   ├─ readme.md 
+   ├─ dist/
+   │  └─ extension.cjs [41.87 KB]
+   ├─ media/
+   │  └─ icon.svg [0.22 KB]
+   └─ web/
+      ├─ app.js [914.3 KB]
+      ├─ cockpit.css [2.96 KB]
+      ├─ cockpit.html [1.29 KB]
+      ├─ cockpit.js [10.17 KB]
+      ├─ favicon.svg [0.29 KB]
+      ├─ guide-agents.webp [41.75 KB]
+      ├─ guide-connections.webp [22.33 KB]
+      ├─ guide-journey.webp [19.32 KB]
+      ├─ guide-mission-access-rc6.png [231.14 KB]
+      ├─ guide-models.webp [26.38 KB]
+      ├─ guide-picker.webp [27.74 KB]
+      ├─ guide-project-developers.webp [17.84 KB]
+      ├─ guide-quota.webp [48.53 KB]
+      ├─ guide-server-folders-rc6.png [156.06 KB]
+      ├─ guide-task-discussion-rc6.png [191.01 KB]
+      ├─ guide-task-models.webp [30.7 KB]
+      ├─ guide-team-journey.webp [44.01 KB]
+      ├─ guide-team-profile-rc6.png [186.73 KB]
+      ├─ guide-workbench-rc6.png [128.28 KB]
+      ├─ guide-workspace.webp [25.13 KB]
+      ├─ index.html [0.69 KB]
+      └─ style.css [174.55 KB]
+
+ DONE  Packaged: /tmp/yed1z-human-ux.0eX3vzUy/final/artifacts/yed1z-control-room-1.0.0-rc.6.vsix (29 files, 1.43 MB)

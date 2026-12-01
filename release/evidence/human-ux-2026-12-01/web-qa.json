@@ -1,0 +1,13 @@
+{
+  "mode": "web",
+  "checks": [
+    {
+      "name": "suggestion-saves-as-edit-with-same-identity",
+      "width": 390
+    },
+    {
+      "name": "removal-disables-only-selected-account"
+    }
+  ],
+  "ok": true
+}

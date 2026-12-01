@@ -1,0 +1,148 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ],
+  "generatedAt": "2026-12-01T07:01:50.279039+00:00",
+  "revision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+  "qualificationRevision": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+  "sourceRevision": "20cbe715d4266184ec0e76f605c9928d78296882",
+  "sourceTree": "4fc1c3aa67f06e600b7a20f539f798c1483bd5ff",
+  "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 41,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "c5c83ca866eeda64c54948d96bd6c72edd73dbd3931a45738f2643263911f370",
+  "vsixBytes": 1492808,
+  "runtimeTools": {
+    "codex": {
+      "package": "@openai/codex@0.172.0",
+      "version": "0.172.0",
+      "installDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+      "binarySha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "npmIntegrity": "sha512-yHf/6wbw4Zvha2M2ylDhDrU9FgfKLYgV6xSzSjlz3gxQNsiVLkXo+fPGwBqvP0A5geLtZs9wAbq+1v7+ZVWJ0g=="
+    },
+    "agy": {
+      "version": "1.5.20",
+      "managedExecutable": "/home/funboy/.local/share/yed1z-runtime-tools/managed/bin/agy"
+    },
+    "updater": {
+      "unit": "yed1z-cli-updater.service",
+      "timer": "yed1z-cli-updater.timer",
+      "intervalHours": 4,
+      "managedDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed"
+    }
+  },
+  "validation": {
+    "tests": {
+      "total": 755,
+      "passed": 755,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "vsixEntriesIdenticalToPrevious": true,
+    "isolatedOfficialRuntimeUpgrades": 2,
+    "guardTestsPassed": true,
+    "canonicalRecordsPreserved": 142,
+    "productionDeployment": true,
+    "setupTimerEnabled": true,
+    "productionInferenceCalls": 0,
+    "migrationRequired": false
+  },
+  "deployment": {
+    "at": "2026-12-01T08:00:10.452004+01:00",
+    "service": "yed1z-control-room.service",
+    "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+    "previousRuntimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-cli-updater/runtime/296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/cli-updater-20261201T080008",
+    "canonicalRecordsPreserved": 142,
+    "authAndSecretValuesPreserved": true,
+    "configPreserved": true,
+    "currentOAuthProfilePreserved": true,
+    "rollbackExecuted": false,
+    "schemaMigration": false,
+    "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
+    "codexVersion": "0.172.0",
+    "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+    "ports": [
+      8081,
+      18561
+    ],
+    "urls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1"
+    ]
+  },
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "head": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "d047a68fd92051e1e26f86c787a569143a16a15a3e8c91b762aac566bbb33587",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "af5b5b95289ede41efaa836ad230609854ae820bada446b01348d46aebcde420",
+  "incrementPatch": {
+    "file": "release/changes-from-account-paths.patch",
+    "sha256": "27bacc152c8c416a916e0dc4ac9d0efc681423be2ec963defaac37be13e9754e",
+    "base": "b0f69b64df3ae79aa90817d66810ef8eb8a3c584"
+  },
+  "evidence": [
+    "release/evidence/cli-updater-2026-12-01/check.log",
+    "release/evidence/cli-updater-2026-12-01/smoke-final.log",
+    "release/evidence/cli-updater-2026-12-01/vsix.log",
+    "release/evidence/cli-updater-2026-12-01/compatibility.json",
+    "release/evidence/cli-updater-2026-12-01/upgrade.jsonl",
+    "release/evidence/cli-updater-2026-12-01/codex-upgrade.jsonl",
+    "release/evidence/cli-updater-2026-12-01/guards.json",
+    "release/evidence/cli-updater-2026-12-01/deploy.json",
+    "release/evidence/cli-updater-2026-12-01/live.json"
+  ],
+  "evidenceDirectory": "release/evidence/cli-updater-2026-12-01",
+  "operationalIncrement": "cli-updater-2026-12-01",
+  "handoff": "docs/AGGIORNAMENTO-CLI.md",
+  "verification": "docs/AGGIORNAMENTO-CLI.md",
+  "requirements": "docs/PRODUCT-INVARIANTS.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "previousQualification": {
+    "revision": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+    "sourceRevision": "dcd1ac234ef50b1b87af5dc4fde54d69a2fff3a5",
+    "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+    "manifest": "release/history/account-paths-20261201/manifest.json",
+    "historical": true
+  },
+  "ci": {
+    "runtimeCommit": "eef48ca9272ba504de7189e1477ff9482b9e6b26",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46594806406",
+    "conclusion": "success"
+  },
+  "limits": [
+    "Automatic updates manage standard Codex and Antigravity command names on the Linux coordinator.",
+    "Compatibility probes use fresh profiles and protocol handshakes. They do not prove authenticated generation with future releases.",
+    "Production timer was enabled and the initial service check found both current versions. Version replacements were exercised in isolated test directories."
+  ]
+}
