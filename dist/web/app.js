@@ -5533,9 +5533,14 @@
         panel.append(toolbar);
         const archived = el("details", void 0, "wb-archived-servers");
         archived.append(el("summary", t("Server archiviati", "Archived servers")));
+        const activeLabels = /* @__PURE__ */ new Map();
+        for (const server of result.servers) if (server.state !== "archived") {
+          activeLabels.set(server.label, (activeLabels.get(server.label) ?? 0) + 1);
+        }
         for (const server of result.servers) {
           const card = el("section", void 0, "wb-server-card");
           card.append(el("strong", server.label), el("small", server.kind === "ssh" ? `SSH \xB7 ${server.sshAlias ?? server.hostname ?? ""}` : t("Locale", "Local")));
+          if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el("code", server.rootPath));
           const state = el("span", { pending: t("Configurazione da completare", "Setup needed"), configured: t("Pronto da collegare", "Ready to connect"), verified: t("Raggiunto", "Reachable"), unavailable: t("Non raggiungibile", "Unreachable"), archived: t("Archiviato", "Archived") }[server.state], "wb-server-state");
           state.dataset.state = server.state;
           card.append(state);
