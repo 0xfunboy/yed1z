@@ -17579,6 +17579,7 @@ var Application = class {
   shutdown = new AbortController();
   timer;
   loadTimer;
+  engineSwitches = /* @__PURE__ */ new Set();
   sshInspector = new SshInspector();
   catalogTimer;
   catalogRefresh;
@@ -18119,6 +18120,10 @@ var Application = class {
         note: str(input.note, "Evidenza osservata", 4e3),
         executorStopped: input.executorStopped === true
       }, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(3e4)]));
+      const related = this.config.providers.filter((provider) => provider.enabled && provider.loadProbe && lifecycleResources(provider, this.config).some((resource) => result2.resources.includes(resource)));
+      this.catalog.loadMonitor.afterRelease(related.map((provider) => provider.id));
+      await this.catalog.loadMonitor.reconcile(related, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(5e3)])).catch(() => {
+      });
       this.changed(user);
       json(res, 200, result2);
       return;
@@ -18139,14 +18144,22 @@ var Application = class {
       res.once("close", () => controller.abort());
       const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(6e5)]);
       const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: "pinned", maxWaitMs: 1e4, waitForExternal: true });
+      const switching = (async () => {
+        try {
+          if (stopping && stop2) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id });
+          else await this.catalog.activate(route.providerId, signal, void 0, { userId: user.id }, this.shutdown.signal);
+          await this.refreshEngines();
+        } finally {
+          lease.release();
+        }
+      })();
+      this.engineSwitches.add(switching);
       try {
-        if (stopping && stop2) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id });
-        else await this.catalog.activate(route.providerId, signal, void 0, { userId: user.id });
-        await this.refreshEngines();
+        await switching;
       } finally {
-        lease.release();
+        this.engineSwitches.delete(switching);
       }
-      json(res, 200, { ok: true, providerId, model: stopping ? null : route.model, stopped: stopping });
+      if (!res.destroyed) json(res, 200, { ok: true, providerId, model: stopping ? null : route.model, stopped: stopping });
       return;
     }
     if (segments[1] === "projects" && segments[3] === "candidates" && segments.length === 4) {
@@ -18943,6 +18956,7 @@ var Application = class {
     if (this.catalogTimer) clearInterval(this.catalogTimer);
     this.shutdown.abort();
     await this.catalogRefresh;
+    await Promise.allSettled(this.engineSwitches);
     await Promise.allSettled([...this.indexing.values()].map((job) => job.done));
     for (const set of this.streams.values())
       for (const stream of set)
