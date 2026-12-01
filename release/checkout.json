@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "exportedCommit": "451efb0094a897c1f0a615ffb98e1b31400afac6",
-  "qualifiedRuntimeCommit": "354c2fe8bed58f159f6db19e799c0180a63e3801",
-  "sourceRevision": "675efd216d1e454c363e28600c6f699fff2ba394",
+  "exportedCommit": "d24c5f216bcb5fdd72bc0acbbdf58439710411db",
+  "qualifiedRuntimeCommit": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+  "sourceRevision": "4a4444f9faf229514baaf7d1143d8e8f8e2770d7",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
-  "generatedAt": "2026-12-01T07:42:15.948572+00:00",
+  "generatedAt": "2026-12-01T12:00:58.903774+00:00",
   "note": "Git archive of exportedCommit plus ignored delivery sidecars; checkout/checksum metadata committed subsequently without changing runtime."
 }

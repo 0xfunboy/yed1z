@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-workbench-ux/yed1z-control-room-1.0.0-rc.6-workbench-ux-d24c5f2.zip",
+  "sha256": "597677fb41216e1c9057564deec65cdbbf13d10392bb5959b779b0b48633c88d",
+  "bytes": 54918468,
+  "checksummedFiles": 897,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "d24c5f216bcb5fdd72bc0acbbdf58439710411db",
+  "runtimeRevision": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+  "sourceRevision": "4a4444f9faf229514baaf7d1143d8e8f8e2770d7",
+  "runtimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+  "vsixSha256": "d4329bcc3d9b0dfcd1fa3ded265d70dd7b69936630f3aeea5f5cf8d98272e1ea"
+}
