@@ -101,14 +101,18 @@ test('direct server navigation keeps remote explorer through coordinator refresh
 });
 
 test('Connect opens the exact SSH server through the coordinator and previews its authorized files', async t => {
+  const first = servers.servers[0];
+  const other = { ...first, id: 'another-root', rootPath: '/home/dev/another' };
   const f=setup(t,(_method,path) => {
-    if (path==='/api/workbench/servers') return servers;
+    if (path==='/api/workbench/servers') return { ...servers, servers: [first, other] };
     if (path.endsWith('/verify')) return {path:'/home/dev/app'};
     if (path.includes('/file?')) return {path:'/home/dev/app/README.md',content:'remote receipt',sha256:'a'.repeat(64),bytes:14};
     return listing;
   });
   f.root.querySelector<HTMLButtonElement>('[data-activity="remote"]')!.click(); await tick();
-  f.button('Connetti').click(); await tick();
+  const cards = [...f.root.querySelectorAll('.wb-server-card')];
+  assert.deepEqual(cards.map(card=>card.querySelector('code')?.textContent),[first.rootPath,other.rootPath]);
+  f.button('Connetti',cards[0]).click(); await tick();
   const dialog=f.root.querySelector('.wb-dialog')!;
   const requests=f.calls.filter(call=>call.path.startsWith('/api/workbench/servers/srv/'));
   assert.equal(requests[0]?.method,'POST');
