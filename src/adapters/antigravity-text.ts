@@ -105,6 +105,7 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
       }
     }
     const args = ['--die-with-parent', '--unshare-all', '--new-session', '--clearenv',
+      '--setenv', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'true',
       '--setenv', 'HTTPS_PROXY', 'http://127.0.0.1:18189', '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'HOME', inside, '--setenv', 'PATH', '/runtime', '--setenv', 'XDG_CONFIG_HOME', inside + '/.config',
       '--ro-bind', '/usr/lib', '/usr/lib', '--ro-bind', '/usr/lib64', '/usr/lib64', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
       '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',

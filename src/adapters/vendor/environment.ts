@@ -3,6 +3,7 @@ const INHERITED = new Set([
   'PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
   'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
   'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME',
+  'AGY_CLI_DISABLE_AUTO_UPDATE',
 ]);
 const FORBIDDEN = /(?:authorization|api[-_]?key|token|secret|password|cookie|credential|^NODE_OPTIONS$|^NODE_PATH$|^LD_|^DYLD_|^PYTHONPATH$|^BASH_ENV$|^ENV$)/i;
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check and install official yed1z CLI runtime updates
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+Environment=YED1Z_CLI_ROOT=%h/.local/share/yed1z-runtime-tools/managed
+ExecStart=/usr/bin/flock -n %h/.local/share/yed1z-runtime-tools/managed/update.lock /usr/bin/node %h/.local/share/yed1z-runtime-tools/updater/update-native-runtimes.mjs
+TimeoutStartSec=7min
