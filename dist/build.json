@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 441710,
-      "sha256": "2e0b0fa8d6905524f08b0f22b45ae90ffb508120402051e5e157f54405a3d9dd"
+      "bytes": 449677,
+      "sha256": "142709162259ce75e6742f1193fcd97fbbb95aadc7f26e1e7d22884b335fc347"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -57,13 +57,13 @@
     },
     {
       "name": "runner.mjs",
-      "bytes": 101526,
-      "sha256": "0997d027fb156cbec196156d035e957ef2a07091cc62174e93a561bd443accca"
+      "bytes": 108686,
+      "sha256": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35"
     },
     {
       "name": "server.mjs",
-      "bytes": 1102835,
-      "sha256": "b7613f2ee2b6c48e72472d9630fa18ce84e3baf88140d96590ac1fc6abc7bafd"
+      "bytes": 1120953,
+      "sha256": "0d66fa4369334b8a07fce955119a2f66b8a2f57075e450a2b59b2d802ea4f53c"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 936245,
-      "sha256": "eea5b833a79b296227170a18848a625269c8344a897982698f8d70329d8f53e9"
+      "bytes": 950549,
+      "sha256": "bc45b97c3f8a59bbd19b06e51e51e7768fad335ea330dee9e63c4398cf416886"
     },
     {
       "name": "web/cockpit.css",
@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "4ef90bff59a815381d00e3c831db48465c7af43d521eb4c5810d9fab32a8dae4"
+      "sha256": "3c7ec41661a4369465352d934fda18a860766eadc3ec799c7e2f087370ecfbbf"
     },
     {
       "name": "web/style.css",
-      "bytes": 178737,
-      "sha256": "189867984c3b89b40d1b763502bceee5dfbd8ad969a0c5b41bc89e91af4de268"
+      "bytes": 180828,
+      "sha256": "9cffaa05d166c1bb6c0d1a48310cc66a27aa79f1799184ae021360c1b70e2f7e"
     }
   ],
-  "artifactDigest": "94b3ac3f9d47328416d39df20843838badf17127daa7483635905ed8ef58ac01",
+  "artifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

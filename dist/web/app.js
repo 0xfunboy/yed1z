@@ -1100,9 +1100,19 @@
     "Chat e pianificazione Antigravity usano un ambiente testuale isolato, senza accesso al workspace. I prerequisiti sono controllati all\u2019avvio. Lo sviluppo richiede un target locale autorizzato; per la revisione serve una rotta capace di leggere i file con i tool controllati.": "Antigravity chat and planning use an isolated text environment without workspace access. Prerequisites are checked at startup. Development requires an authorized local target; review needs a route that can read files through controlled tools.",
     "Gestisci server e cartella": "Manage server and directory",
     "Server di esecuzione": "Execution server",
-    "Server e cartella": "Server and directory",
+    "Server e cartella": "Server and folder",
     "Cartella relativa sul server": "Relative directory on server",
-    "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server."
+    "Nessuna ricetta di verifica configurata su questo server.": "No verification recipes configured on this server.",
+    "Il modello \xE8 temporaneamente saturo": "The model is temporarily at capacity",
+    "Puoi attendere qualche minuto o scegliere un altro modello.": "Wait a few minutes or choose another model.",
+    "La risposta si \xE8 interrotta": "The response was interrupted",
+    "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
+    "Scegli modello e recupera domanda": "Choose a model and recover the question",
+    "Impostazioni progetto": "Project settings",
+    "Recupera domanda": "Recover question",
+    "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
+    "Mantieni bozza": "Keep draft",
+    "Sostituisci bozza": "Replace draft"
   };
 
   // web/language.ts
@@ -3597,7 +3607,7 @@
     const execution = el("div", void 0, "git-section workspace-execution"), info = el("div", void 0, "git-section"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    panel.append(execution, info, accounts, feedback);
+    panel.append(info, feedback, accounts, execution);
     const project = options.project;
     const path = project ? "/api/projects/" + encodeURIComponent(project.id) + "/git" : "";
     let state, observation;
@@ -3789,9 +3799,10 @@
       const c2 = s.checkout;
       if (c2.state === "repository") {
         metric(t("Ramo", "Branch"), c2.branch);
-        metric("HEAD", c2.head?.slice(0, 12));
-        metric(t("Ultimo fetch locale", "Last local fetch"), c2.trackingHead?.slice(0, 12));
-        metric(t("File locali", "Local files"), c2.dirty ? t("Modifiche presenti", "Local changes") : t("Puliti", "Clean"));
+        metric(t("Commit locale", "Local commit"), c2.head?.slice(0, 12));
+        metric(t("Ultimo riferimento origin", "Last origin reference"), c2.trackingHead?.slice(0, 12));
+        metric(t("File locali", "Local files"), c2.dirty ? c2.changedFiles ? t(`${c2.changedFiles} modificati`, `${c2.changedFiles} changed`) : t("Modifiche presenti", "Local changes") : t("Puliti", "Clean"));
+        if (c2.ahead !== void 0 && c2.behind !== void 0) metric(t("Rispetto all\u2019ultimo fetch", "Compared with last fetch"), t(`${c2.ahead} avanti \xB7 ${c2.behind} indietro`, `${c2.ahead} ahead \xB7 ${c2.behind} behind`));
       }
       info.replaceChildren(heading, list);
       if (c2.repository) info.append(message(c2.repository));
@@ -3799,7 +3810,9 @@
       accounts.replaceChildren();
       const selected = s.profiles.find((p) => p.id === s.selectedProfileId);
       if (s.canSync) {
-        accounts.append(el("h2", t("Account Git personali", "Personal Git accounts")));
+        const settings = el("details");
+        settings.append(el("summary", t("Account per la sincronizzazione", "Accounts for Git sync")));
+        settings.open = false;
         const wrap = el("label"), sel = el("select");
         const empty = el("option", t("Scegli un profilo", "Choose a profile"));
         empty.value = "";
@@ -3824,8 +3837,9 @@
           }
         });
         wrap.append(el("span", t("Profilo usato da te in questo progetto", "Your profile for this project")), sel);
-        accounts.append(wrap, profileForm());
-        if (selected) accounts.append(profileForm(selected));
+        settings.append(wrap, profileForm());
+        if (selected) settings.append(profileForm(selected));
+        accounts.append(settings);
       }
       if (c2.reason) {
         const reason = reasons[c2.reason];
@@ -3839,9 +3853,14 @@
         await load();
         feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
       };
+      if (c2.state !== "repository" && options.onOpenServers) {
+        info.append(message(t("Scegli un repository esistente dall\u2019elenco Git. Puoi cambiare server e associarlo al progetto.", "Choose an existing repository from the Git list. You can switch servers and link a repository to the project.")));
+      }
       if (selected && c2.state === "empty") {
         const url = field(t("URL HTTPS del repository", "Repository HTTPS URL"), "url"), branch = field(t("Ramo esistente", "Existing branch"), "text", "main");
-        tools.append(url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+        const clone = el("details");
+        clone.append(el("summary", t("Clona un nuovo repository", "Clone a new repository")), url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+        tools.append(clone);
       } else if (c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
       else if (selected && c2.state === "repository" && c2.repository) {
         const check = button(t("Verifica remoto", "Check remote"), async () => {
@@ -3867,6 +3886,16 @@
           tools.append(pull, push);
           if (c2.splitPushUrl) info.append(message(t("La destinazione push configurata \xE8 diversa da origin. Per questa configurazione pubblica dall\u2019editor.", "Push and fetch destinations differ. Publish this configuration from the editor.")));
         }
+      }
+      if (c2.recentCommits?.length) {
+        const history = el("section", void 0, "git-commits"), rows = el("ol");
+        history.append(el("h3", t("Commit recenti", "Recent commits")), rows);
+        for (const commit of c2.recentCommits) {
+          const row = el("li");
+          row.append(el("code", commit.id.slice(0, 10)), el("span", commit.subject), el("time", new Date(commit.date).toLocaleDateString(options.language)));
+          rows.append(row);
+        }
+        info.append(history);
       }
       if (s.operations.length) {
         const history = el("details"), rows = el("ol");
@@ -4918,7 +4947,7 @@
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell control-room-shell ${native ? "native-harness" : "workbench-shell"}" id="shell">${native ? "" : '<header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav>'}<aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span></div>
-      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">\u2039</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">${native ? "Progetto ed editor" : "Workspace e Git"}</button>${native ? "" : '<button class="nav-item" data-view="servers">Server SSH</button>'}<button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav></div>
+      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">\u2039</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button>${native ? '<button class="nav-item" data-view="workspace">Progetto ed editor</button>' : '<button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button>'}<button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
       <div id="${native ? "native-history" : "wb-conversations"}" class="${native ? "native-history" : "wb-conversations"}" ${native ? 'role="tabpanel" aria-labelledby="native-tab-conversations"' : ""}><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div>${native ? "" : '<div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div>'}</aside>
@@ -4979,12 +5008,10 @@
   var layoutKey = "yed1z.workbench.layout.v1";
   var icons = {
     explorer: "M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10",
-    search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
-    run: "M4 3v16l12-8z M16 16h5v6h-5z M17 14v2 M20 14v2 M14 18h2 M21 18h2",
     remote: "M3 3h18v13H3z M8 21h8 M12 16v5 M6 7l3 3-3 3 M12 12h5",
-    extensions: "M3 3h7v7H3z M3 14h7v7H3z M14 14h7v7h-7z M17 2l5 5-5 5-5-5z",
-    project: "M3 5h6l2 2h10v14H3z M7 12h10 M7 16h7",
+    settings: "M10 2h4l.5 3 2 1.2 2.8-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.8-1-2 1.2-.5 3h-4l-.5-3-2-1.2-2.8 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.8 1 2-1.2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    chevron: "M9 5l7 7-7 7",
     conversations: "M3 4h18v13H9l-6 4z M7 8h10 M7 12h7",
     left: "M4 4h16v16H4z M9 4v16",
     right: "M4 4h16v16H4z M15 4v16",
@@ -5030,26 +5057,24 @@
     };
     let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, disposed = false;
     let directory;
+    const expandedFolders = /* @__PURE__ */ new Set();
+    const treePages = /* @__PURE__ */ new Map();
     let currentFile, currentConversationId;
     const files = /* @__PURE__ */ new Map();
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
     let closeContext;
-    const layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: "project" };
-    const canOpenExtensions = Boolean(options.openExtensions ?? api.openExtensions);
-    let restoredActivity = false;
+    const layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: "conversations" };
     try {
       const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? "{}");
       if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
       if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
       layout.collapsed = saved.collapsed === true;
       layout.inspectorHidden = saved.inspectorHidden === true;
-      if (typeof saved.activity === "string" && ["explorer", "search", "git", "run", "remote", "extensions", "project", "conversations"].includes(saved.activity) && (saved.activity !== "extensions" || canOpenExtensions)) {
-        layout.activity = saved.activity;
-        restoredActivity = true;
-      }
+      if (["explorer", "git", "remote", "settings", "conversations"].includes(saved.activity)) layout.activity = saved.activity;
+      if (saved.activity === "search") layout.activity = "explorer";
     } catch {
     }
-    let explicitActivity = restoredActivity, lastChromeKey = "";
+    let lastChromeKey = "";
     const chromeKey = () => JSON.stringify([identity, project?.name, data?.version, doc.documentElement.lang]);
     const saveLayout = () => {
       try {
@@ -5098,16 +5123,19 @@
     const valid = (captured) => !disposed && captured === epoch;
     const relativePath = (path, base) => path === base ? "" : path.startsWith(base.replace(/\/$/, "") + "/") ? path.slice(base.replace(/\/$/, "").length + 1) : path;
     const projectPath = () => data?.executionContexts?.find((item) => item.projectId === project?.id)?.directory ?? project?.workspace ?? "";
-    const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), search: t("Cerca file", "Search files"), git: t("Controllo sorgente", "Source control"), run: t("Esegui e verifica", "Run and verify"), remote: t("Server remoti", "Remote explorer"), extensions: t("Estensioni", "Extensions"), project: t("Progetto e impostazioni", "Project and setup"), conversations: t("Conversazioni", "Conversations") })[id];
+    const activities = ["conversations", "explorer", "git", "remote", "settings"];
+    const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", remote: t("Server remoti", "Remote explorer"), settings: t("Impostazioni", "Settings"), conversations: t("Conversazioni", "Conversations") })[id];
     const focusNav = () => {
       if (win.innerWidth <= 720 && !shell.classList.contains("sidebar-open")) q("#mobile-menu").click();
     };
     const activate = (activity) => {
-      explicitActivity = true;
       layout.activity = activity;
       layout.collapsed = false;
       applyLayout();
       saveLayout();
+      if (activity === "git") navigate("workspace");
+      if (activity === "remote") navigate("servers");
+      if (activity === "conversations" && !["control", "agents", "journey", "knowledge", "releases"].includes(currentView)) navigate("control");
       renderActivity();
       focusNav();
     };
@@ -5116,14 +5144,15 @@
       options.navigate(view);
     };
     function renderChrome() {
-      const bar = q("#wb-activitybar");
-      bar.replaceChildren();
-      for (const id of ["explorer", "search", "git", "run", "remote", "extensions", "project", "conversations"]) {
-        if (id === "extensions" && !canOpenExtensions) continue;
-        const node = iconButton(activityLabel(id), () => activate(id), id);
-        node.dataset.activity = id;
-        node.setAttribute("aria-pressed", String(layout.activity === id));
-        bar.append(node);
+      for (const selector of ["#wb-activitybar", "#wb-mobile-activities"]) {
+        const bar = q(selector);
+        bar.replaceChildren();
+        for (const id of activities) {
+          const node = iconButton(activityLabel(id), () => activate(id), id);
+          node.dataset.activity = id;
+          node.setAttribute("aria-pressed", String(layout.activity === id));
+          bar.append(node);
+        }
       }
       const menu = q("#wb-menubar");
       menu.replaceChildren(el("span", "y", "wb-mark"));
@@ -5142,9 +5171,8 @@
           Object.assign(layout, { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false });
           applyLayout();
           saveLayout();
-        }], ...["explorer", "remote", "project"].map((id) => [activityLabel(id), () => activate(id)])]],
+        }], ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id)])]],
         [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control")], [t("Percorso del progetto", "Project Journey"), () => navigate("journey")], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases")]]],
-        [t("Esegui", "Run"), [[t("Ricette e verifiche", "Recipes and checks"), () => activate("run")], [t("Agenti e attivit\xE0", "Agents and activity"), () => navigate("agents")]]],
         [t("Aiuto", "Help"), [[t("Manuale interattivo", "Interactive manual"), () => navigate("manual")], [t("Account e connessioni", "Accounts and connections"), () => navigate("connections")]]]
       ];
       for (const [label, entries] of menus) {
@@ -5217,26 +5245,23 @@
     function renderActivity() {
       ++paneRevision;
       shell.dataset.wbActivity = layout.activity;
-      for (const node of q("#wb-activitybar").querySelectorAll("[data-activity]")) node.setAttribute("aria-pressed", String(node.dataset.activity === layout.activity));
+      for (const node of root.querySelectorAll("[data-activity]")) node.setAttribute("aria-pressed", String(node.dataset.activity === layout.activity));
       q("#wb-context-title").textContent = activityLabel(layout.activity);
-      q("#wb-legacy-nav").hidden = layout.activity !== "project";
-      q("#wb-conversations").hidden = !["project", "conversations"].includes(layout.activity);
-      panel.hidden = ["project", "conversations"].includes(layout.activity);
+      const isNavigation = ["settings", "conversations"].includes(layout.activity);
+      q("#wb-legacy-nav").hidden = !isNavigation;
+      for (const item of q("#wb-legacy-nav").querySelectorAll("[data-nav-area]")) {
+        item.hidden = item.dataset.navArea !== (layout.activity === "settings" ? "settings" : "chat");
+      }
+      q("#wb-conversations").hidden = layout.activity !== "conversations";
+      panel.hidden = isNavigation;
       panel.replaceChildren();
-      if (layout.activity === "project" || layout.activity === "conversations") return;
+      if (isNavigation) return;
       if (!data) {
-        info(panel, t("Accedi per esplorare i file.", "Sign in to browse your files."));
+        info(panel, t("Accedi per continuare.", "Sign in to continue."));
         return;
       }
       if (layout.activity === "remote") {
         void renderServers();
-        return;
-      }
-      if (layout.activity === "extensions") {
-        info(panel, t("Il client Web e il pannello VS Code condividono funzioni, progetto e conversazioni.", "Web and VS Code share features, project and conversations."));
-        if (options.openExtensions || api.openExtensions) panel.append(button(t("Gestisci estensioni in VS Code", "Manage VS Code extensions"), () => (options.openExtensions ?? api.openExtensions)?.(), "extensions"));
-        else info(panel, t("Le estensioni dell\u2019editor si installano in VS Code; non vengono eseguite dal browser.", "Editor extensions are installed in VS Code; they do not run in the browser."));
-        panel.append(button(t("Installazione e collegamento editor", "Editor installation and connection"), () => navigate("manual")));
         return;
       }
       if (!project) {
@@ -5245,22 +5270,7 @@
         return;
       }
       if (layout.activity === "git") {
-        info(panel, `${data.targets.find((item) => item.id === project?.targetId)?.label ?? ""} \xB7 ${projectPath()}`);
-        panel.append(button(t("Apri Git del workspace", "Open workspace Git"), () => navigate("workspace"), "git"));
-        info(panel, t("Stato, diff, branch, account Git e sincronizzazione appartengono alla cartella verificata del progetto.", "Status, diff, branches, Git accounts and synchronization belong to the verified project folder."));
-        return;
-      }
-      if (layout.activity === "run") {
-        const target = data.targets.find((item) => item.id === project?.targetId);
-        info(panel, t("Ricette configurate sul server del progetto", "Recipes configured on the project server"));
-        for (const command of target?.commands ?? []) {
-          const row = el("div", void 0, "wb-recipe");
-          row.append(svg("run"), el("span", command.label));
-          panel.append(row);
-        }
-        if (!target?.commands.length) info(panel, t("Nessuna ricetta disponibile. Configura le verifiche del progetto.", "No recipes available. Configure project checks."));
-        panel.append(button(t("Configura verifiche", "Configure checks"), options.configureProject), button(t("Apri attivit\xE0 e approvazioni", "Open activity and approvals"), () => navigate("agents")));
-        info(panel, t("Le esecuzioni passano dalle missioni e dalle approvazioni del coordinator. Il browser non apre una shell arbitraria.", "Executions use coordinator missions and approvals. The browser does not open an arbitrary shell."));
+        void renderRepositories();
         return;
       }
       if (!project.targetId || !data.executionContexts?.find((item) => item.projectId === project?.id)?.configured && !project.workspace) {
@@ -5273,6 +5283,7 @@
       const toolbar = el("div", void 0, "wb-panel-toolbar");
       toolbar.append(iconButton(t("Aggiorna file", "Refresh files"), () => {
         directory = void 0;
+        treePages.clear();
         void renderProjectFiles();
       }, "refresh"), button(t("Apri cartella\u2026", "Open folder\u2026"), () => {
         void openFolderPicker({ projectId: project?.id });
@@ -5284,82 +5295,285 @@
       void renderProjectFiles();
     }
     async function renderProjectFiles() {
-      const captured = epoch, revision = paneRevision, request = ++fileRequest, selectedProject = project;
-      if (!selectedProject) return;
+      const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
+      if (!selected) return;
+      const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
+      const base = `/api/projects/${encodeURIComponent(selected.id)}/files`;
       const listing = el("div", void 0, "wb-explorer-list");
       panel.querySelector(".wb-explorer-list")?.remove();
       panel.append(listing);
-      info(listing, t("Lettura cartella\u2026", "Reading folder\u2026"));
-      try {
-        const result = await api.request("GET", `/api/projects/${encodeURIComponent(selectedProject.id)}/files?path=${encodeURIComponent(directory ? relativePath(directory.path, directory.rootPath) : "")}`);
-        if (!valid(captured) || revision !== paneRevision || request !== fileRequest) return;
-        directory = result;
-        listing.replaceChildren();
-        const search = layout.activity === "search" ? el("input") : void 0;
-        if (search) {
-          search.type = "search";
-          search.placeholder = t("Filtra questa cartella\u2026", "Filter this folder\u2026");
-          search.setAttribute("aria-label", t("Filtra file nella cartella", "Filter files in folder"));
-          listing.append(search);
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = t("Cerca per nome\u2026", "Find by name\u2026");
+      search.setAttribute("aria-label", t("Cerca file per nome", "Find files by name"));
+      const tree = el("div", void 0, "wb-file-tree");
+      tree.setAttribute("role", "tree");
+      tree.setAttribute("aria-label", t("File del progetto", "Project files"));
+      listing.append(search, tree);
+      const fetchPage = (key = "", cursor) => api.request(
+        "GET",
+        base + "?" + new URLSearchParams({ path: key, ...cursor ? { cursor } : {} })
+      );
+      const actions = (entry) => {
+        const result = [
+          { label: t("Copia percorso", "Copy path"), action: () => {
+            void copy(entry.path);
+          } },
+          { label: t("Copia percorso relativo", "Copy relative path"), action: () => {
+            void copy(relativePath(entry.path, directory.rootPath));
+          } }
+        ];
+        if (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId) {
+          result.push({ label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
+            void trashFile(entry);
+          } });
         }
-        const heading = el("div", result.path.split("/").filter(Boolean).at(-1) || selectedProject.name, "wb-folder-heading");
-        heading.title = result.path;
-        listing.append(heading);
-        const tree = el("div", void 0, "wb-file-tree");
-        tree.setAttribute("role", "tree");
-        tree.setAttribute("aria-label", t("File del progetto", "Project files"));
-        listing.append(tree);
-        const render = () => renderTree(tree, result, async (entry) => {
-          if (entry.kind === "directory") {
-            directory = { ...result, path: entry.path };
-            await renderProjectFiles();
-          } else await openProjectFile(entry);
-        }, (entry) => [{ label: t("Copia percorso", "Copy path"), action: () => {
-          void copy(entry.path.startsWith("/") ? entry.path : `${result.rootPath.replace(/\/$/, "")}/${entry.path}`);
-        } }, { label: t("Copia percorso relativo", "Copy relative path"), action: () => {
-          void copy(relativePath(entry.path, result.rootPath));
-        } }, ...entry.kind === "directory" && data?.user.role !== "viewer" ? [{ label: t("Usa come workspace\u2026", "Use as workspace\u2026"), action: () => {
-          void openFolderPicker({ projectId: selectedProject.id, initialPath: entry.path });
-        } }] : []], search?.value);
-        render();
-        search?.addEventListener("input", render);
-        if (result.parent !== void 0) listing.prepend(button(t("Cartella superiore", "Parent folder"), () => {
-          directory = { ...result, path: result.parent };
-          void renderProjectFiles();
-        }, "folder"));
+        return result;
+      };
+      let searchRevision = 0, timer;
+      const loadBranch = async (container, key, page) => {
+        const resultRevision = searchRevision;
+        if (!validPane() || !container.isConnected) return;
+        if (!page) {
+          container.replaceChildren();
+          info(container, t("Lettura cartella\u2026", "Reading folder\u2026"));
+          try {
+            page = treePages.get(key) ?? await fetchPage(key);
+          } catch (reason) {
+            if (validPane() && container.isConnected && resultRevision === searchRevision) {
+              container.replaceChildren();
+              error(container, reason);
+              container.append(button(t("Riprova", "Retry"), () => {
+                void loadBranch(container, key);
+              }));
+            }
+            return;
+          }
+        }
+        if (!validPane() || !container.isConnected || resultRevision !== searchRevision) return;
+        const result = page;
+        treePages.set(key, result);
+        if (!key) directory = result;
+        renderTree(container, result, (entry) => {
+          if (entry.kind === "file") void openProjectFile(entry);
+        }, actions, void 0, (entry, row) => {
+          const child = el("div", void 0, "wb-tree-group");
+          child.setAttribute("role", "group");
+          const relative = relativePath(entry.path, result.rootPath);
+          child.id = "wb-folder-" + encodeURIComponent(relative);
+          row.setAttribute("aria-controls", child.id);
+          const toggle = (open) => {
+            row.setAttribute("aria-expanded", String(open));
+            child.hidden = !open;
+            if (open) {
+              expandedFolders.add(relative);
+              if (!child.childNodes.length) void loadBranch(child, relative);
+            } else expandedFolders.delete(relative);
+          };
+          row.addEventListener("click", () => toggle(child.hidden));
+          row.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
+              if (event.key === "ArrowRight" && !child.hidden) child.querySelector(".wb-tree-row")?.focus();
+              else if (event.key === "ArrowLeft" && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
+              else toggle(event.key === "ArrowRight");
+            }
+          });
+          row.append(svg("chevron"));
+          row.lastElementChild.classList.add("wb-tree-chevron");
+          child.hidden = !expandedFolders.has(relative);
+          row.setAttribute("aria-expanded", String(!child.hidden));
+          row.after(child);
+          if (!child.hidden) void loadBranch(child, relative);
+        });
+        if (!result.entries.length) info(container, t("Cartella vuota", "Empty folder"));
         if (result.nextCursor) {
           const more = button(t("Carica altri file", "Load more files"), () => {
-            void moreEntries(result, selectedProject.id, listing, tree);
+            more.disabled = true;
+            void fetchPage(key, result.nextCursor).then((next) => {
+              if (validPane() && container.isConnected && resultRevision === searchRevision) void loadBranch(container, key, { ...next, entries: [...result.entries, ...next.entries] });
+            }).catch((reason) => {
+              if (validPane() && container.isConnected && resultRevision === searchRevision) {
+                error(container, reason);
+                more.disabled = false;
+              }
+            });
           });
-          more.classList.add("wb-load-more");
-          listing.append(more);
+          container.append(more);
         }
-      } catch (reason) {
-        if (valid(captured) && revision === paneRevision && request === fileRequest) {
-          listing.replaceChildren();
-          error(listing, reason);
-          listing.append(button(t("Riprova", "Retry"), () => {
-            void renderProjectFiles();
-          }));
+      };
+      search.addEventListener("input", () => {
+        clearTimeout(timer);
+        const query = search.value.trim(), searchId = ++searchRevision;
+        if (query.length < 2) {
+          void loadBranch(tree, "");
+          return;
+        }
+        tree.replaceChildren();
+        info(tree, t("Ricerca dei file\u2026", "Searching files\u2026"));
+        timer = setTimeout(() => {
+          void (async () => {
+            try {
+              const result = await api.request("GET", base + "/find?" + new URLSearchParams({ q: query }));
+              if (!validPane() || searchId !== searchRevision) return;
+              renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
+                if (entry.kind === "file") void openProjectFile(entry);
+                else {
+                  const segments = relativePath(entry.path, result.rootPath).split("/");
+                  for (let count = 1; count <= segments.length; count++) expandedFolders.add(segments.slice(0, count).join("/"));
+                  search.value = "";
+                  search.dispatchEvent(new win.Event("input"));
+                }
+              }, actions);
+              for (const row of tree.querySelectorAll(".wb-tree-row")) {
+                const path = relativePath(row.dataset.path ?? "", result.rootPath);
+                const parent = path.split("/").slice(0, -1).join("/");
+                if (parent) row.append(el("small", parent, "wb-search-parent"));
+              }
+              if (!result.entries.length) info(tree, t("Nessun file trovato", "No files found"));
+              if (result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
+            } catch (reason) {
+              if (validPane() && searchId === searchRevision) {
+                tree.replaceChildren();
+                error(tree, reason);
+              }
+            }
+          })();
+        }, 240);
+      });
+      async function trashFile(entry) {
+        const relative = relativePath(entry.path, directory?.rootPath ?? projectPath());
+        const { dialog: modal, body } = dialog(t("Sposta nel cestino", "Move to trash"), entry.path);
+        info(body, t("Il contenuto rimane recuperabile nel cestino del progetto.", "You can recover the content from the project trash."));
+        const action = button(t("Sposta nel cestino", "Move to trash"), () => {
+          if (!verified) return;
+          action.disabled = true;
+          void api.request("POST", base + "/trash", { path: relative, identity: verified.identity }).then((result) => {
+            if (!validPane() || !modal.isConnected) return;
+            files.delete(entry.path);
+            if (currentFile === entry.path || currentFile?.startsWith(entry.path + "/")) showFile(void 0);
+            treePages.clear();
+            search.value = "";
+            ++searchRevision;
+            void loadBranch(tree, "");
+            body.replaceChildren(
+              el("p", t("Spostato nel cestino", "Moved to trash")),
+              el("code", result.trashPath),
+              button(t("Copia percorso di recupero", "Copy recovery path"), () => {
+                void copy(result.trashPath);
+              })
+            );
+          }).catch((reason) => {
+            if (validPane() && modal.isConnected) {
+              error(body, reason);
+              action.disabled = false;
+            }
+          });
+        });
+        action.classList.add("primary");
+        action.disabled = true;
+        body.append(action);
+        let verified;
+        try {
+          verified = await api.request("GET", base + "/trash?" + new URLSearchParams({ path: relative }));
+          if (validPane() && modal.isConnected) {
+            action.disabled = false;
+            action.focus();
+          }
+        } catch (reason) {
+          if (validPane() && modal.isConnected) error(body, reason);
         }
       }
+      await loadBranch(tree, "");
     }
-    async function moreEntries(result, projectId, listing, tree) {
-      const captured = epoch, revision = paneRevision;
+    async function renderRepositories() {
+      const captured = epoch, revision = paneRevision, selectedProject = project;
+      if (!selectedProject) return;
+      const tree = el("div", void 0, "wb-repositories");
+      const select = el("select");
+      select.setAttribute("aria-label", t("Server dei repository", "Repository server"));
+      const filter = el("input");
+      filter.type = "search";
+      filter.placeholder = t("Cerca repository\u2026", "Find repositories\u2026");
+      filter.setAttribute("aria-label", t("Cerca repository", "Find repositories"));
+      const toolbar = el("div", void 0, "wb-panel-toolbar");
+      toolbar.append(iconButton(t("Aggiorna repository", "Refresh repositories"), () => {
+        void load();
+      }, "refresh"), select);
+      panel.append(toolbar, filter, tree);
+      let list, found, sequence2 = 0;
+      const current = () => valid(captured) && revision === paneRevision;
+      const render = () => {
+        if (!found || !current()) return;
+        tree.replaceChildren();
+        const query = filter.value.trim().toLocaleLowerCase();
+        const results = found.entries.filter((entry) => !query || entry.path.toLocaleLowerCase().includes(query));
+        for (const entry of results) {
+          const row = el("div", void 0, "wb-repository");
+          const active = entry.path === projectPath() && list.servers.find((s) => s.id === select.value)?.targetId === project?.targetId;
+          const open = button(entry.name, () => {
+            if (active) {
+              navigate("workspace");
+              return;
+            }
+            if (!list.servers.find((s) => s.id === select.value)?.canBind) return;
+            void openFolderPicker({ serverId: select.value, initialPath: entry.path, projectId: selectedProject.id, repository: true });
+          }, "git");
+          open.title = entry.path;
+          if (!active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
+          row.append(open, el("small", active ? t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath));
+          tree.append(row);
+        }
+        if (!results.length) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
+        if (found.truncated) info(tree, t("Elenco parziale. Apri una cartella dal server per trovare altri repository.", "Partial listing. Open a folder on the server to find more repositories."));
+      };
+      async function load() {
+        const id = select.value, request = ++sequence2, host = list?.servers.find((s) => s.id === id);
+        found = void 0;
+        tree.replaceChildren();
+        if (!host) return;
+        info(tree, t("Cerco i repository sul server\u2026", "Finding repositories on the server\u2026"));
+        try {
+          const result = await api.request("GET", `/api/workbench/servers/${encodeURIComponent(id)}/repositories`);
+          if (current() && request === sequence2) {
+            found = result;
+            render();
+          }
+        } catch (reason) {
+          if (current() && request === sequence2) {
+            tree.replaceChildren();
+            error(tree, reason);
+          }
+        }
+      }
       try {
-        const more = await api.request("GET", `/api/projects/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(relativePath(result.path, result.rootPath))}&cursor=${encodeURIComponent(result.nextCursor)}`);
-        if (!valid(captured) || revision !== paneRevision) return;
-        result.entries.push(...more.entries);
-        result.nextCursor = more.nextCursor;
-        renderTree(tree, result, (entry) => entry.kind === "file" ? void openProjectFile(entry) : (directory = { ...result, path: entry.path }, void renderProjectFiles()), (entry) => [{ label: t("Copia percorso relativo", "Copy relative path"), action: () => {
-          void copy(relativePath(entry.path, result.rootPath));
-        } }]);
-        if (!more.nextCursor) listing.querySelector(".wb-load-more")?.remove();
+        list = await getServers();
+        if (!current()) return;
+        const servers = list.servers.filter((server) => server.canBrowse);
+        for (const host of servers) {
+          const option = el("option", host.label + (host.rootPath ? " \xB7 " + host.rootPath : ""));
+          option.value = host.id;
+          select.append(option);
+        }
+        if (!servers.length) {
+          info(tree, t("Nessun server accessibile.", "No accessible servers."));
+          return;
+        }
+        const path = projectPath();
+        const target = data?.targets.find((t2) => t2.id === selectedProject.targetId);
+        const targetsOnNode = new Set(data?.targets.filter((t2) => t2.nodeId === target?.nodeId).map((t2) => t2.id));
+        const preferred = servers.filter((s) => s.targetId && targetsOnNode.has(s.targetId)).sort((a, b) => (a.rootPath?.length ?? 0) - (b.rootPath?.length ?? 0)).find((s) => !s.rootPath || path === s.rootPath || path.startsWith(s.rootPath.replace(/\/$/, "") + "/"));
+        if (preferred) select.value = preferred.id;
+        filter.addEventListener("input", render);
+        select.addEventListener("change", () => {
+          void load();
+        });
+        await load();
       } catch (reason) {
-        if (valid(captured) && revision === paneRevision) error(listing, reason);
+        if (current()) error(tree, reason);
       }
     }
-    function renderTree(parent, result, open, actions, filter) {
+    function renderTree(parent, result, open, actions, filter, directoryRow) {
       parent.replaceChildren();
       for (const entry of result.entries.filter((item) => !filter || item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))) {
         const row = button(entry.name, () => open(entry), entry.kind === "directory" ? "folder" : "file");
@@ -5375,7 +5589,8 @@
           context(event.clientX, event.clientY);
         });
         row.addEventListener("keydown", (event) => {
-          const rows = [...parent.querySelectorAll(".wb-tree-row")], at = rows.indexOf(row);
+          const tree = parent.closest('[role="tree"]') ?? parent;
+          const rows = [...tree.querySelectorAll(".wb-tree-row")].filter((item) => !item.closest("[hidden]")), at = rows.indexOf(row);
           let target;
           if (event.key === "ArrowDown") target = rows[Math.min(at + 1, rows.length - 1)];
           if (event.key === "ArrowUp") target = rows[Math.max(at - 1, 0)];
@@ -5387,7 +5602,7 @@
             target.tabIndex = 0;
             target.focus();
           }
-          if (event.key === "ArrowRight" && entry.kind === "directory") {
+          if (event.key === "ArrowRight" && entry.kind === "directory" && !directoryRow) {
             event.preventDefault();
             open(entry);
           }
@@ -5397,6 +5612,7 @@
           }
         });
         parent.append(row);
+        if (directoryRow && entry.kind === "directory") directoryRow(entry, row);
       }
       if (!parent.children.length) info(parent, t("Nessun file in questa cartella.", "No files in this folder."));
       if (result.omitted) info(parent, t(`${result.omitted} voci non accessibili o filtrate.`, `${result.omitted} inaccessible or filtered entries.`));
@@ -5889,7 +6105,7 @@
     }
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(picker.connect ? t("Connessione SSH", "SSH connection") : t("Apri cartella sul server", "Open server folder"));
+      const { dialog: modal, body } = dialog(picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : t("Apri cartella sul server", "Open server folder"));
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const available = await getServers();
@@ -5904,7 +6120,7 @@
           select.append(option);
         }
         const requested = available.servers.find((item) => item.id === picker.serverId && item.canBrowse);
-        const initial = picker.connect ? requested : requested ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
+        const initial = picker.connect || picker.repository ? requested : requested ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
         if (!initial) {
           info(body, t("Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.", "No browsable servers. Configure a runner in Remote explorer."));
           body.append(button(t("Apri server remoti", "Open Remote explorer"), () => {
@@ -5927,7 +6143,10 @@
         }, "folder"), iconButton(t("Copia percorso", "Copy path"), () => {
           if (listing) void copy(listing.path);
         }, "copy"));
-        body.append(select, controls, explorer, feedback, choose);
+        const footer = el("div", void 0, "wb-binding-footer");
+        body.append(select, controls, explorer, feedback);
+        modal.append(footer);
+        footer.append(choose);
         path.addEventListener("keydown", (event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -6017,53 +6236,76 @@
         }
         async function selectFolder() {
           if (!listing) return;
+          const sequence2 = ++request;
           choose.disabled = true;
           feedback.replaceChildren();
-          const selection = { serverId: select.value, targetId: selectedServer().targetId, path: listing.path, relativePath: listing.path.slice(listing.rootPath.length).replace(/^\//, "") };
+          const server = selectedServer();
+          const selection = { serverId: server.id, targetId: server.targetId, path: listing.path, relativePath: relativePath(listing.path, listing.rootPath) };
+          let confirmation = false;
           try {
             if (!picker.projectId) {
               picker.onSelect?.(selection);
               modal.close();
               return;
             }
-            const proof = await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selection.serverId, path: selection.path, ...picker.editor ? { editor: picker.editor } : {} });
-            if (!valid(captured) || !modal.isConnected) return;
+            info(feedback, t("Controllo della cartella\u2026", "Checking the folder\u2026"));
+            const base = `/api/projects/${encodeURIComponent(picker.projectId)}/workspace`;
+            const proof = await api.request("POST", base + "/preview", { serverId: selection.serverId, path: selection.path, ...picker.editor ? { editor: picker.editor } : {} });
+            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.editor && proof.editorMatch !== true) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
-            feedback.append(el("strong", t("Cartella verificata", "Folder verified")), el("code", proof.absolutePath), el("p", `${t("Identit\xE0 macchina", "Machine identity")}: ${proof.machineIdentity}`, "wb-help"));
-            info(feedback, t("I prossimi lavori di questo progetto useranno questa cartella. Chat e prove esistenti restano conservate.", "Future work for this project uses this folder. Existing chats and evidence are retained."));
+            confirmation = true;
+            for (const element of [select, controls, explorer]) element.hidden = true;
+            feedback.replaceChildren(
+              el("strong", t("Cartella verificata", "Folder verified")),
+              el("p", server.label, "wb-binding-server"),
+              el("code", proof.absolutePath)
+            );
+            info(feedback, t("I prossimi lavori di questo progetto useranno questa cartella. Chat e prove restano nel progetto.", "Future work for this project uses this folder. Chats and evidence stay in the project."));
+            const back = button(t("Cambia cartella", "Change folder"), () => {
+              for (const element of [select, controls, explorer]) element.hidden = false;
+              footer.replaceChildren(choose);
+              void load(selection.path);
+            });
             const confirm = button(t("Conferma associazione", "Confirm binding"), () => {
+              confirm.disabled = back.disabled = true;
               void (async () => {
-                confirm.disabled = true;
                 try {
                   if (picker.editor) {
                     const currentEditor = await api.editorFolder?.();
                     if (!valid(captured) || !modal.isConnected) return;
-                    if (!currentEditor || currentEditor.machineIdentity !== picker.editor.machineIdentity || currentEditor.path !== picker.editor.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
+                    if (!currentEditor || currentEditor.machineIdentity !== picker.editor.machineIdentity || currentEditor.path !== picker.editor.path)
+                      throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Riapri l\u2019associazione.", "The editor folder changed. Reopen the binding."));
                   }
-                  await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
-                  if (valid(captured)) {
-                    picker.onSelect?.({ ...selection, relativePath: proof.relativePath });
-                    modal.close();
-                    await options.refresh();
-                    directory = void 0;
-                    renderActivity();
-                  }
+                  await api.request("POST", base + "/bind", { previewId: proof.id });
+                  if (!valid(captured)) return;
+                  picker.onSelect?.({ ...selection, relativePath: proof.relativePath });
+                  modal.close();
+                  await options.refresh();
+                  directory = void 0;
+                  treePages.clear();
+                  renderActivity();
                 } catch (reason) {
-                  if (valid(captured) && modal.isConnected) error(feedback, reason);
-                } finally {
-                  confirm.disabled = false;
+                  if (valid(captured) && modal.isConnected) {
+                    error(feedback, reason);
+                    confirm.disabled = back.disabled = false;
+                  }
                 }
               })();
             });
-            feedback.append(confirm);
-            confirm.focus();
+            confirm.classList.add("primary");
+            footer.replaceChildren(back, confirm);
+            confirm.focus({ preventScroll: true });
           } catch (reason) {
-            if (valid(captured) && modal.isConnected) error(feedback, reason);
+            if (valid(captured) && modal.isConnected && sequence2 === request) {
+              feedback.replaceChildren();
+              error(feedback, reason);
+            }
           } finally {
-            choose.disabled = false;
+            if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = !selectedServer().canBind;
           }
         }
         await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
+        if (picker.repository && listing && !choose.disabled) await selectFolder();
       } catch (reason) {
         if (valid(captured) && modal.isConnected) {
           body.replaceChildren();
@@ -6128,6 +6370,10 @@
     });
     resize(q("#wb-sidebar-sash"), "sidebar", 200);
     resize(q("#wb-inspector-sash"), "inspector", 240);
+    q("#wb-project-setup")?.addEventListener("click", options.configureProject);
+    q("#wb-workspace-setup")?.addEventListener("click", () => {
+      void openFolderPicker({ projectId: project?.id });
+    });
     q("#wb-collapse-sidebar").addEventListener("click", () => {
       if (win.innerWidth <= 720) q("#close-navigation").click();
       else {
@@ -6173,18 +6419,19 @@
         data = next;
         project = selected;
         currentView = view;
-        if (!explicitActivity && next.workbenchFeatures?.serverExplorer) layout.activity = "explorer";
         const openServers = previousView !== view && view === "servers";
         if (openServers) {
-          explicitActivity = true;
           layout.activity = "remote";
           layout.collapsed = false;
           applyLayout();
         }
+        const area = ["models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : view === "control" && layout.activity === "settings" ? "conversations" : void 0;
+        const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
+        if (areaChanged) layout.activity = area;
         if ((currentView !== "control" || currentConversationId !== conversationId) && currentFile) showFile(void 0);
         currentConversationId = conversationId;
         if (lastChromeKey !== chromeKey()) renderChrome();
-        if (changed || openServers || !panel.childNodes.length) {
+        if (changed || openServers || areaChanged || !panel.childNodes.length) {
           directory = void 0;
           renderActivity();
         }
@@ -6201,6 +6448,8 @@
         data = void 0;
         project = void 0;
         directory = void 0;
+        treePages.clear();
+        expandedFolders.clear();
         files.clear();
         identity = "";
         currentConversationId = void 0;
@@ -6617,9 +6866,20 @@
       details.append(summary, list);
       article.append(details);
     }
+    const failed = message.role === "assistant" && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const body = ui.el("div", "message-body");
-    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" ? ui.t("Preparazione della risposta\u2026") : "")));
+    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" && !failed ? ui.t("Preparazione della risposta\u2026") : "")));
     article.append(body);
+    if (failed) {
+      const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
+      const notice = ui.el("div", "chat-failure");
+      notice.append(
+        ui.el("strong", "", capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
+        ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.error || ui.t("Puoi recuperare la domanda e riprovare."))
+      );
+      if (ui.recover) notice.append(ui.button(ui.t("Scegli modello e recupera domanda"), ui.recover, { className: "button small", icon: "chip" }));
+      article.append(notice);
+    }
     if (message.attachmentIds?.length) {
       const files = ui.el("div", "response-metrics");
       for (const id of message.attachmentIds) {
@@ -7983,10 +8243,9 @@
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
       const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "chip", manual: "info" };
-      for (const [view, icon] of Object.entries(navigation)) {
-        if (this.api.native && view === "servers") continue;
-        this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
-      }
+      for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
+      this.root.querySelector("#wb-project-setup")?.prepend(this.icon("settings"));
+      this.root.querySelector("#wb-workspace-setup")?.prepend(this.icon("file"));
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
       this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
@@ -8067,7 +8326,7 @@
       });
       this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
-      this.q("#manage-workspace").addEventListener("click", () => this.setView("workspace"));
+      this.q("#manage-workspace").addEventListener("click", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"));
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
@@ -8153,7 +8412,9 @@
       this.q("#mobile-menu").addEventListener("click", () => {
         this.q("#shell").classList.add("sidebar-open");
         this.syncNavigation();
-        this.q('.sidebar [aria-current="page"]').focus();
+        const current = this.root.querySelector('.sidebar [aria-current="page"]');
+        const active = this.root.querySelector('#wb-mobile-activities [aria-pressed="true"]');
+        (current && !current.closest("[hidden]") ? current : active ?? this.q("#close-navigation")).focus();
       });
       this.q("#close-navigation").addEventListener("click", closeNavigation);
       this.q("#sidebar-backdrop").addEventListener("click", closeNavigation);
@@ -9164,7 +9425,7 @@
       copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
       copy.append(this.el("strong", "", label));
       if (context) copy.append(this.el("code", "", context.directory ?? (this.english ? "No execution directory configured" : "Cartella di esecuzione non configurata")));
-      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.setView("workspace"), { icon: "settings" }));
+      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"), { icon: "settings" }));
     }
     renderConnection() {
       const target = this.q("#connection-state");
@@ -9570,6 +9831,8 @@
             this.account(route?.accountId)?.label,
             run?.mode,
             run?.status,
+            run?.error,
+            run?.error && !!this.activeChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
           let rendered = this.renderedMessages.get(message.id);
@@ -9699,6 +9962,29 @@
     }
     messageElement(message) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+      const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
+      const recover = original && this.canWrite && !this.activeChat ? () => {
+        const input = this.q("#message-input");
+        const restore = () => {
+          input.value = original.text;
+          this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
+          input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
+          this.renderAttachments();
+          this.modelDialog();
+        };
+        if (input.value.trim() || this.selectedAttachments.length) {
+          const { dialog, body } = this.modal(this.t("Recupera domanda"), this.t("Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente."));
+          body.append(
+            this.button(this.t("Mantieni bozza"), () => dialog.close()),
+            this.button(this.t("Sostituisci bozza"), () => {
+              dialog.close();
+              restore();
+            }, { className: "button primary" })
+          );
+        } else {
+          restore();
+        }
+      } : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
@@ -9711,7 +9997,8 @@
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
         openRun: (run) => this.openRun(this.data?.runs.find((item) => item.id === run.id) ?? run, "control"),
-        share
+        share,
+        recover
       });
     }
     updateComposer() {
