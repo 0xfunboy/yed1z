@@ -1,0 +1,161 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ],
+  "generatedAt": "2026-12-01T06:48:40.212255+00:00",
+  "revision": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+  "qualificationRevision": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+  "sourceRevision": "dcd1ac234ef50b1b87af5dc4fde54d69a2fff3a5",
+  "sourceTree": "37bb201a4b3c9cd68ea2eeb5647ac90e44721649",
+  "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 40,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "c5c83ca866eeda64c54948d96bd6c72edd73dbd3931a45738f2643263911f370",
+  "vsixBytes": 1492808,
+  "runtimeTools": {
+    "codex": {
+      "package": "@openai/codex@0.172.0",
+      "version": "0.172.0",
+      "installDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+      "binarySha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "npmIntegrity": "sha512-yHf/6wbw4Zvha2M2ylDhDrU9FgfKLYgV6xSzSjlz3gxQNsiVLkXo+fPGwBqvP0A5geLtZs9wAbq+1v7+ZVWJ0g=="
+    }
+  },
+  "validation": {
+    "tests": {
+      "total": 755,
+      "passed": 755,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromiumRegression": {
+      "passed": 51,
+      "total": 51
+    },
+    "chromiumEnrollment": {
+      "passed": 2,
+      "total": 2
+    },
+    "vscodeEnrollment": {
+      "passed": 2,
+      "total": 2,
+      "host": "official Microsoft VS Code 1.148.0",
+      "observedPanelWidth": 297
+    },
+    "publicBrowser": {
+      "passed": 4,
+      "total": 4,
+      "writesForwarded": 0
+    },
+    "officialCodexGenerationCanary": true,
+    "scheduledMetadataRefreshObserved": true,
+    "newAntigravityLoginFixture": true,
+    "antigravityGenerationRepeated": false,
+    "installedVsixFilesCompared": 27,
+    "canonicalRecordsPreserved": 134,
+    "productionDeployment": true,
+    "migrationRequired": false
+  },
+  "deployment": {
+    "at": "2026-12-01T07:44:07.418552+01:00",
+    "service": "yed1z-control-room.service",
+    "runtimeArtifactDigest": "b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+    "previousRuntimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-account-paths/runtime/b5513927767b79a19515b0d5d1a629d1baa51d67d328c05b24f63ae67f41a7d9",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/account-paths-20261201T074405",
+    "canonicalRecordsPreserved": 134,
+    "authAndSecretValuesPreserved": true,
+    "configPreserved": true,
+    "currentOAuthProfilePreserved": true,
+    "rollbackExecuted": false,
+    "schemaMigration": false,
+    "codexVersion": "0.172.0",
+    "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+    "ports": [
+      8081,
+      18561
+    ],
+    "urls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1"
+    ]
+  },
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "head": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "32e05c894d829e6d5b1e0cd1bb9f8cf05cca1d042326bd8563dc58f7083de364",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "80df0192f7155291decf0e52c0e0ad1d529cc8bf6e11063614275d9585a20441",
+  "incrementPatch": {
+    "file": "release/changes-from-antigravity-picker.patch",
+    "sha256": "f027a42b6d38c81a834560af574d8733dab64fd2306ed3711674a39418678d27",
+    "base": "fb3c45f7f0943311a724c5f62648f8058da2a385"
+  },
+  "evidence": [
+    "release/evidence/account-paths-2026-12-01/check.log",
+    "release/evidence/account-paths-2026-12-01/smoke.log",
+    "release/evidence/account-paths-2026-12-01/vsix.log",
+    "release/evidence/account-paths-2026-12-01/browser.json",
+    "release/evidence/account-paths-2026-12-01/browser-paths.json",
+    "release/evidence/account-paths-2026-12-01/native-paths.json",
+    "release/evidence/account-paths-2026-12-01/public-paths.json",
+    "release/evidence/account-paths-2026-12-01/live.json",
+    "release/evidence/account-paths-2026-12-01/live-codex-upgrade.json",
+    "release/evidence/account-paths-2026-12-01/codex-turn.json",
+    "release/evidence/account-paths-2026-12-01/deploy.json",
+    "release/evidence/account-paths-2026-12-01/installed-vsix.json",
+    "release/evidence/account-paths-2026-12-01/web-login.png",
+    "release/evidence/account-paths-2026-12-01/native-login.png"
+  ],
+  "evidenceDirectory": "release/evidence/account-paths-2026-12-01",
+  "operationalIncrement": "account-paths-2026-12-01",
+  "handoff": "docs/ACCOUNT-MODELLI-2026-12-01.md",
+  "verification": "docs/ACCOUNT-MODELLI-2026-12-01.md",
+  "requirements": "docs/PRODUCT-INVARIANTS.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "previousQualification": {
+    "revision": "14ec4016e55fa8050130854c7677cb7dda4158a0",
+    "sourceRevision": "e12255311eeaa99b028001847ae6174c9f881c45",
+    "runtimeArtifactDigest": "76d97bef9edcf16f7a72f794d957bd92232e758316286fa204ac996a7526206e",
+    "manifest": "release/history/antigravity-picker-20261201/manifest.json",
+    "historical": true
+  },
+  "ci": {
+    "runtimeCommit": "4778c3c9857228f095c19a69bac3f96e18c1ea8e",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46592695931",
+    "conclusion": "success"
+  },
+  "limits": [
+    "Native CLI file execution uses authorized local workspaces on the coordinator.",
+    "Personal Antigravity access is pinned and remains outside shared routing.",
+    "The new Antigravity login was exercised to the official challenge with an ACP fixture. Real OAuth completion requires the account holder."
+  ]
+}

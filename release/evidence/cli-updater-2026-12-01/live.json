@@ -1,0 +1,13 @@
+{
+  "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f",
+  "timerEnabled": true,
+  "timerActive": true,
+  "firstCheckSuccessful": true,
+  "nextTrigger": "Tue 2026-12-01 12:00:48 CET",
+  "effectiveVersions": {
+    "codex": "codex-cli 0.172.0",
+    "agy": "1.5.20"
+  },
+  "productionInferenceCalls": 0,
+  "publicApiCatalogueCount": 29
+}

@@ -1,0 +1,9 @@
+{
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "update-native-runtimes.mjs"
+  ],
+  "vsixEntriesIdentical": true,
+  "runtimeArtifactDigest": "296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f"
+}

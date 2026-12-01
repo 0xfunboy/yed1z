@@ -7,6 +7,8 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Aggiornamento automatico delle CLI](AGGIORNAMENTO-CLI.md)
+
 - [Account, modelli e quote Codex e Antigravity](ACCOUNT-MODELLI-2026-12-01.md)
 
 - [Catalogo Antigravity dopo il login: correzione, prove Web/VS Code e rollout](ANTIGRAVITY-CATALOGO-2026-12-01.md)

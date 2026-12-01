@@ -1,0 +1,8 @@
+{
+  "updateDeferredWhileBusy": true,
+  "rollbackDeniedWhileBusy": true,
+  "rollbackRestoredPriorVersion": true,
+  "rollbackPausesAutomaticUpdate": true,
+  "resumeWorks": true,
+  "profilesUsed": 0
+}

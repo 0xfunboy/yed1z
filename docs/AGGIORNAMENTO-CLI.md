@@ -64,3 +64,19 @@ locale differisce da 8081, imposta `YED1Z_CLI_IDLE_URL` sul servizio updater
 con il suo indirizzo `http://127.0.0.1:PORT/api/dashboard`.
 Ricarica systemd, riavvia il coordinator a lavoro terminato e abilita
 il timer con `systemctl --user enable --now yed1z-cli-updater.timer`.
+
+
+## Verifica e installazione in produzione
+
+Il 1 dicembre alle 08:00 Europe/Rome è stato distribuito il runtime `eef48ca`.
+Il timer è abilitato. Il primo controllo dal servizio ha confermato
+Codex **0.172.0** e Antigravity **1.5.20** correnti. Entrambi sono stati
+scaricati e attivati in una directory isolata nelle prove di upgrade.
+Verificato il rinvio a coordinator occupato, il rollback e la pausa fino a
+`resume`. L'attivazione in produzione ha conservato 142 record canonici,
+configurazione, segreti e profilo OAuth. Health pubblico e catalogo API rispondono.
+Suite **755/755**, build e smoke superati. Il VSIX conserva gli stessi file.
+
+Digest del runtime `296f5b8c78adf92296e10d0090043fa3e3d80ac9c4040261358b26c4249b2d5f`.
+[Manifest](../release/manifest.json) e
+[prove](../release/evidence/cli-updater-2026-12-01/live.json).
