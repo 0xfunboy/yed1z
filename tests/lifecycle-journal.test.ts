@@ -51,6 +51,58 @@ test('a coordinator restart marks previously running lifecycle records uncertain
   assert.throws(()=>replacement.begin({ownerId:'other',providerId:'alias',resources:['group:gpu']}),{code:'LIFECYCLE_UNCERTAIN'});
 });
 
+test('a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt', async t => {
+  const {Application}=await import('../src/server.ts');
+  const {createNodeBridge}=await import('../src/node-bridge.ts');
+  const directory=await mkdtemp(path.join(tmpdir(),'yed1z-dashboard-switch-'));
+  const admin='node-admin-dashboard-test-123456789';
+  const env='YED1Z_TEST_DASHBOARD_SWITCH';
+  process.env[env]=admin;
+  let release!: () => void, entered!: () => void;
+  const seen=new Promise<void>(resolve=>{entered=resolve;});
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  let ready=false, switches=0;
+  const upstream=await listen(t,createServer((req,res)=>{
+    res.setHeader('content-type','application/json');
+    if(req.url!=='/switch') {res.end(JSON.stringify({data:ready?[{id:'qwen'}]:[]}));return;}
+    switches++; entered();
+    void held.then(()=>{ready=true;res.end('{"ok":true}');});
+  }));
+  const bridge=createNodeBridge({upstream,kind:'openai',token:'node-client-dashboard-123456789',adminToken:admin,
+    admission:{statePath:path.join(directory,'node','admission.sqlite')},
+    lifecycleActions:{qwen:{kind:'switch',spec:{switchUrl:upstream+'/switch',modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:4000}}}});
+  const origin=await listen(t,bridge), provider={
+    id:'engine',label:'engine',kind:'openai-compatible' as const,baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,
+    activation:{switchUrl:origin+'/node/v1/lifecycle/qwen',body:{},modelsUrl:upstream+'/v1/models',expectedModel:'qwen',
+      timeoutMs:4000,nodeProtocol:true,switchSecretEnv:env,targetId:'coordinator',recipeId:'qwen'},
+    models:[{model:'qwen',label:'qwen',capabilities:['chat' as const]}]};
+  const app=new Application({directory:path.join(directory,'coordinator'),config:{...defaultConfig(),port:0,
+    targets:[{id:'coordinator',nodeId:'aireward',kind:'local',workspaceRoot:directory,commands:[]}],providers:[provider]}});
+  t.after(async()=>{release();await app.close();delete process.env[env];await rm(directory,{recursive:true,force:true});});
+  const {user,token}=app.store.createUser('Operator','admin');app.catalog.seed(user);
+  const endpoint='http://127.0.0.1:'+await app.listen();
+  const browser=new AbortController();
+  const client=fetch(endpoint+'/api/switch',{method:'POST',signal:browser.signal,body:JSON.stringify({providerId:provider.id}),
+    headers:{authorization:'Bearer '+token,'content-type':'application/json'}}).catch(error=>error);
+  await Promise.race([seen,new Promise((_,reject)=>{const timeout=setTimeout(()=>reject(new Error('Switch was not dispatched')),3000);timeout.unref();})]);
+  const operation=lifecycleJournal(app.store).list()[0]!;
+  browser.abort();
+  assert.equal((await client).name,'AbortError');
+  // Give the destroyed socket time to reach the coordinator and bridge.
+  await new Promise(resolve=>setTimeout(resolve,35));
+  assert.equal(lifecycleJournal(app.store).list()[0]?.state,'running');
+  assert.equal(bridge.admission.get(operation.id)?.status,'running');
+  assert.equal(app.scheduler.snapshot()['cuda3090-memory'],1);
+  release();
+  const timeout=AbortSignal.timeout(3000);
+  while(lifecycleJournal(app.store).list()[0]?.state==='running' || app.scheduler.snapshot()['cuda3090-memory']!==0) {
+    timeout.throwIfAborted();await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(lifecycleJournal(app.store).list()[0]?.state,'completed');
+  assert.equal(bridge.admission.get(operation.id)?.status,'completed');
+  assert.equal(switches,1);
+});
+
 test('one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator',async t=>{
   const {createNodeBridge}=await import('../src/node-bridge.ts');
   const {reconcileLifecycleOperation}=await import('../src/lifecycle-journal.ts');

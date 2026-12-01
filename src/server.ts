@@ -14,7 +14,7 @@ import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
 import { Knowledge } from './knowledge.ts';
-import { lifecycleJournal,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
+import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
 import { developerCandidates,editProjectDevelopers,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
@@ -69,6 +69,7 @@ export class Application {
     shutdown = new AbortController();
     timer?: NodeJS.Timeout;
     loadTimer?: NodeJS.Timeout;
+    private readonly engineSwitches = new Set<Promise<void>>();
     private readonly sshInspector = new SshInspector();
     private catalogTimer?: NodeJS.Timeout;
     private catalogRefresh?: Promise<void>;
@@ -584,6 +585,11 @@ export class Application {
                 outcome: input.outcome as 'completed' | 'not_applied' | 'rolled_back', actorId: user.id,
                 note: str(input.note, 'Evidenza osservata', 4000), executorStopped: input.executorStopped === true
             }, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(30000)]));
+            const related = this.config.providers.filter(provider => provider.enabled && provider.loadProbe &&
+                lifecycleResources(provider, this.config).some(resource => result.resources.includes(resource)));
+            // Replace load observations made before the node receipt cleared.
+            this.catalog.loadMonitor.afterRelease(related.map(provider => provider.id));
+            await this.catalog.loadMonitor.reconcile(related, AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(5000)])).catch(() => {});
             this.changed(user);
             json(res, 200, result);
             return;
@@ -605,12 +611,17 @@ export class Application {
             res.once('close', () => controller.abort());
             const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(600000)]);
             const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs: 10000, waitForExternal: true });
-            try {
-                if (stopping && stop) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id }); else await this.catalog.activate(route.providerId, signal, undefined, { userId: user.id });
-                await this.refreshEngines();
-            }
-            finally { lease.release(); }
-            json(res, 200, { ok: true, providerId, model: stopping ? null : route.model, stopped:stopping });
+            const switching = (async () => {
+                try {
+                    if (stopping && stop) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id });
+                    else await this.catalog.activate(route.providerId, signal, undefined, { userId: user.id }, this.shutdown.signal);
+                    await this.refreshEngines();
+                } finally { lease.release(); }
+            })();
+            this.engineSwitches.add(switching);
+            try { await switching; }
+            finally { this.engineSwitches.delete(switching); }
+            if (!res.destroyed) json(res, 200, { ok: true, providerId, model: stopping ? null : route.model, stopped:stopping });
             return;
         }
 
@@ -1356,6 +1367,7 @@ export class Application {
         if (this.catalogTimer) clearInterval(this.catalogTimer);
         this.shutdown.abort();
         await this.catalogRefresh;
+        await Promise.allSettled(this.engineSwitches);
         await Promise.allSettled([...this.indexing.values()].map(job=>job.done));
         for (const set of this.streams.values())
             for (const stream of set)
