@@ -14,6 +14,7 @@
 
   // web/en.json
   var en_default = {
+    "Progetto ed editor": "Project and editor",
     "In coda": "Queued",
     Pianificazione: "Planning",
     "In esecuzione": "Running",
@@ -1373,6 +1374,9 @@
       copyText: (text) => host.postMessage({ type: "copyText", text }),
       openDiff: (text) => host.postMessage({ type: "openDiff", text }),
       openExtensions: () => host.postMessage({ type: "openExtensions" }),
+      ideSurfaces: () => hostRequest({ type: "ideSurfaces" }),
+      openIdeSurface: (surface) => hostRequest({ type: "openIdeSurface", surface }),
+      openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
       editorFolder: () => hostRequest({ type: "editorFolder" }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
       saveFile(name, content2, mime) {
@@ -2083,12 +2087,14 @@
     } catch {
     }
   }
-  function createAppearance(win, render) {
+  function createAppearance(win, render, native = false) {
     const dark = win.matchMedia?.("(prefers-color-scheme: dark)");
     const reduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
     let preference = localAppearance(win);
     const apply = () => {
-      const theme = preference.theme === "dark" || preference.theme === "light" ? preference.theme : dark?.matches === false ? "light" : "dark";
+      const body = win.document.body, editorKind = body.dataset.vscodeThemeKind;
+      const editorTheme = native ? editorKind === "vscode-light" || editorKind === "vscode-high-contrast-light" || body.classList.contains("vscode-light") || body.classList.contains("vscode-high-contrast-light") ? "light" : editorKind === "vscode-dark" || editorKind === "vscode-high-contrast" || body.classList.contains("vscode-dark") || body.classList.contains("vscode-high-contrast") ? "dark" : void 0 : void 0;
+      const theme = preference.theme === "dark" || preference.theme === "light" ? preference.theme : editorTheme ?? (dark?.matches === false ? "light" : "dark");
       const motion = preference.motion !== "off" && !reduced?.matches;
       const html = win.document.documentElement;
       html.dataset.theme = theme;
@@ -2101,6 +2107,9 @@
         apply();
       }
     };
+    const Observer = win.document.defaultView?.MutationObserver;
+    const editorThemeObserver = native && Observer ? new Observer(apply) : void 0;
+    editorThemeObserver?.observe(win.document.body, { attributes: true, attributeFilter: ["class", "data-vscode-theme-kind"] });
     dark?.addEventListener("change", apply);
     reduced?.addEventListener("change", apply);
     win.addEventListener("storage", storage);
@@ -2118,6 +2127,7 @@
         apply();
       },
       dispose() {
+        editorThemeObserver?.disconnect();
         dark?.removeEventListener("change", apply);
         reduced?.removeEventListener("change", apply);
         win.removeEventListener("storage", storage);
@@ -2355,14 +2365,14 @@
       destination: "control",
       action: c("Apri il workbench", "Open the workbench"),
       keywords: "vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor",
-      summary: c("Quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.", "Four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar."),
+      summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar."),
       steps: [
         c("Nella barra a sinistra scegli Esplora file, Cerca file, Controllo sorgente, Esegui e verifica, Server remoti o Estensioni. In basso trovi Progetto e impostazioni e Conversazioni.", "In the left activity bar choose Explorer, Search files, Source control, Run and verify, Remote explorer or Extensions. Project and setup and Conversations are at the bottom."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
-      caption: c("Workbench Web su filesystem di collaudo reale. Il pannello VS Code utilizza lo stesso client.", "Web workbench on a real test filesystem. The VS Code panel uses the same client."),
+      caption: c("Workbench Web su filesystem di collaudo reale. Il plugin VS Code usa una shell harness dedicata, senza duplicare l\u2019IDE.", "Web workbench on a real test filesystem. The VS Code plugin uses a dedicated harness shell without duplicating the IDE."),
       check: c("Esegui e verifica mostra ricette autorizzate, non un terminale arbitrario. Le estensioni si gestiscono nel vero editor VS Code; non vengono installate nel browser.", "Run and verify shows authorized recipes, not an arbitrary terminal. Extensions are managed in the actual VS Code editor; they are not installed in the browser.")
     },
     {
@@ -2392,7 +2402,7 @@
       keywords: "ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi",
       summary: c("Importare un alias conserva la connessione desiderata; l\u2019esecuzione richiede un runner e una root autorizzati sul coordinator.", "Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator."),
       steps: [
-        c("In Server remoti scegli Importa SSH, carica il file config di OpenSSH o incolla il testo. In VS Code puoi usare Scegli config dall\u2019editor. Non caricare file di chiavi private.", "In Remote explorer choose Import SSH, load your OpenSSH config file or paste its text. In VS Code you can use Choose config in editor. Do not upload private key files."),
+        c("In Server remoti scegli Importa SSH, carica il file config di OpenSSH o incolla il testo. Da VS Code apri Progetto ed editor e Gestisci server nel portale; carica l\xEC la configurazione SSH. Non caricare file di chiavi private.", "In Remote explorer choose Import SSH, load your OpenSSH config file or paste its text. From VS Code open Project and editor, then Manage servers in the portal; load the SSH configuration there. Do not upload private key files."),
         c("Scegli Analizza alias. Controlla host, utente, porta e diagnostica. Include, wildcard e opzioni non supportate sono indicate. Importa solo gli alias che intendi usare.", "Choose Preview aliases. Review host, user, port and diagnostics. Include directives, wildcards and unsupported options are indicated. Import only the aliases you intend to use."),
         c("Un alias senza runner rimane in attesa. Se l\u2019alias \xE8 gi\xE0 disponibile al coordinator, l\u2019amministratore sceglie Prepara server, verifica l\u2019anteprima con identit\xE0, cartella e journal, quindi conferma Installa runner e registra server. Se mancano credenziali SSH o Node.js compatibile, il collegamento resta in attesa con un errore esplicito.", "An alias without a runner stays pending. If the alias is already available to the coordinator, the administrator chooses Prepare server, reviews the identity, folder and journal preview, then confirms Install runner and register server. If SSH credentials or compatible Node.js are missing, the connection stays pending with an explicit error."),
         c("Con Modifica aggiorni il nome e, se autorizzato, il target. Condividi server assegna permessi individuali; Archivia rimuove il collegamento operativo senza cancellare file remoti.", "Edit updates the name and, if authorized, the target. Share server grants individual permissions; Archive removes the operational connection without deleting remote files.")
@@ -2830,12 +2840,12 @@
     {
       id: "context",
       group: "admin",
-      title: c("Checkpoint, bozze e passaggio a VS Code", "Checkpoints, drafts and VS Code handoff"),
+      title: c("Harness in VS Code, bozze e contesto", "VS Code harness, drafts and context"),
       destination: "control",
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context.")],
+      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Il pannello mostra progetto, conversazione, modello e composer. Il tema Sistema segue il tema di VS Code; una scelta esplicita chiaro/scuro continua a prevalere. Conversazioni apre lo storico; il menu Strumenti contiene agenti, Journey, conoscenza e consegne. Squadra apre il dettaglio dei task senza sottrarre una colonna permanente alla chat.", "The panel shows the project, conversation, model and composer. System theme follows VS Code; an explicit light/dark preference still takes priority. Conversations opens history; Harness tools contains agents, Journey, knowledge and deliveries. Team opens task details without taking a permanent column from chat."), c("File, Git, terminale, diff ed estensioni appartengono a VS Code. In Workspace puoi aprire Explorer, Source Control e Remote Explorer della finestra corrente. Le viste non disponibili restano disabilitate; Aggiorna viste dell\u2019editor ripete il controllo.", "Files, Git, terminal, diffs and extensions belong to VS Code. In Workspace you can open Explorer, Source Control and Remote Explorer for the current window. Unavailable views stay disabled; Refresh editor views checks them again."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Il cambio non \xE8 automatico. Per importare server o gestire le identit\xE0 Git del gateway apri il portale dal pannello: le credenziali native dell\u2019editor restano separate.", "Bind editor folder compares the machine and directory with the project server. The change is never automatic. To import servers or manage gateway Git identities open the portal from the panel: native editor credentials remain separate.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -4860,22 +4870,25 @@
   }
 
   // web/ui/shell.ts
-  function controlRoomShell(messageLimit) {
+  function controlRoomShell(messageLimit, native = false) {
+    const projectPicker = `<label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select>`;
+    const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
+    const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
+    const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
+    const nativeToolbar = `<header class="topbar native-toolbar"><div class="native-project-strip"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button>${projectPicker}${newProject}<details class="native-actions" id="native-actions"><summary aria-label="Azioni progetto" title="Azioni progetto">\u22EF</summary><div class="native-actions-menu"><div id="native-workspace-actions"></div><div class="native-settings-actions">${workflows}<button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button></div><div class="native-appearance-actions">${appearance}</div></div></details></div><div class="native-thread-strip"><button type="button" id="native-conversations" class="native-thread-button" aria-controls="navigation-sidebar"><span id="native-conversation-title">Conversazioni</span><span aria-hidden="true">\u2304</span></button><button type="button" id="native-new-conversation" class="icon-button" aria-label="Nuova conversazione" title="Nuova conversazione">+</button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div><div class="native-page-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div><small id="project-workspace" class="project-workspace sr-only"></small><details class="native-context" id="native-context"><summary id="native-context-label">Contesto di esecuzione</summary><div class="native-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details></header>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" aria-label="Progetti e conversazioni">
+      <div class="shell control-room-shell ${native ? "native-harness" : "workbench-shell"}" id="shell">${native ? "" : '<header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav>'}<aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span></div>
-      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">\u2039</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span><button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button></div>
-      <label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select><small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
-      <section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav"><nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">Workspace e Git</button><button class="nav-item" data-view="servers">Server SSH</button><button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav></div>
-      <div id="wb-conversations" class="wb-conversations"><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
+      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">\u2039</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group">PROGETTO</span><button class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-view="agents">Agenti</button><button class="nav-item" data-view="journey">Percorso del progetto</button><button class="nav-item" data-view="knowledge">Conoscenza</button><button class="nav-item" data-view="releases">Consegne e rilasci</button><span class="nav-group">CONFIGURAZIONE</span><button class="nav-item" data-view="models">Catalogo modelli</button><button class="nav-item" data-view="connections">Account e connessioni</button><button class="nav-item" data-view="workspace">${native ? "Progetto ed editor" : "Workspace e Git"}</button>${native ? "" : '<button class="nav-item" data-view="servers">Server SSH</button>'}<button class="nav-item" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-view="manual">Manuale interattivo</button></nav></div>
+      <div id="${native ? "native-history" : "wb-conversations"}" class="${native ? "native-history" : "wb-conversations"}" ${native ? 'role="tabpanel" aria-labelledby="native-tab-conversations"' : ""}><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
-      <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
+      <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div>${native ? "" : '<div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div>'}</aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
-      <div id="preview-location" class="preview-location" hidden></div><p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
-      <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section><header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      <div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+      <main class="workspace">${native ? nativeToolbar : `<header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>`}
+      <div id="preview-location" class="preview-location" hidden></div>${native ? "" : `<p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section>`}<div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
+      <div class="content" id="content"><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione">${native ? "" : '<div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>'}<header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
+      ${native ? "" : '<div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>'}<div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti">${native ? "" : '<div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div>'}<header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main>${native ? "" : '<footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer>'}</div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
   // web/ui/dialog.ts
@@ -6121,6 +6134,370 @@
     };
   }
 
+  // web/native-harness.ts
+  function mountNativeHarness(root, api, options) {
+    const doc = root.ownerDocument, win = doc.defaultView;
+    const q = (selector) => root.querySelector(selector);
+    const t = (it, en) => doc.documentElement.lang === "en" ? en : it;
+    const el = (tag, text, className) => {
+      const node = doc.createElement(tag);
+      if (text !== void 0) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    };
+    const button = (label, action, className = "button") => {
+      const node = el("button", label, className);
+      node.type = "button";
+      node.addEventListener("click", action);
+      return node;
+    };
+    const listen = (node, type, action) => {
+      node.addEventListener(type, action);
+      cleanups.push(() => node.removeEventListener(type, action));
+    };
+    let data, project, conversationId;
+    let identity = "", epoch = 0, disposed = false, drawer = "conversations", actionsKey = "";
+    const cleanups = [], dialogs = /* @__PURE__ */ new Set();
+    const menu = q("#native-actions");
+    const valid = (captured, modal) => !disposed && captured === epoch && (!modal || modal.isConnected && modal.open);
+    const showError = (parent, error) => {
+      const node = el("p", error instanceof Error ? error.message : String(error), "form-error");
+      node.setAttribute("role", "alert");
+      parent.append(node);
+    };
+    const dialog = (title, description) => {
+      const result = openDialog(root, { title, description, closeLabel: t("Chiudi", "Close"), className: "native-binding-dialog" });
+      const close = result.dialog.querySelector(".dialog-header button");
+      close.textContent = "\xD7";
+      dialogs.add(result.dialog);
+      result.dialog.addEventListener("close", () => dialogs.delete(result.dialog), { once: true });
+      return result;
+    };
+    function selectDrawer(next, focus = false) {
+      drawer = next;
+      for (const name of ["conversations", "sections"]) {
+        const selected = name === drawer, tab = q(`#native-tab-${name}`);
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        q(name === "conversations" ? "#native-history" : "#native-sections").hidden = !selected;
+      }
+      if (focus) q(drawer === "conversations" ? "#history-search" : '#native-sections [aria-current="page"]')?.focus();
+    }
+    function openDrawer(next) {
+      q("#mobile-menu").click();
+      selectDrawer(next, true);
+    }
+    function render() {
+      const title = data?.conversations.find((item) => item.id === conversationId && item.projectId === project?.id)?.title ?? t("Nuova conversazione", "New conversation");
+      q("#native-conversation-title").textContent = title;
+      q("#native-conversations").title = title;
+      q("#native-conversations").setAttribute("aria-label", `${t("Conversazioni", "Conversations")}: ${title}`);
+      q("#native-tab-conversations").textContent = t("Conversazioni", "Conversations");
+      q("#native-tab-sections").textContent = t("Strumenti", "Harness tools");
+      q("#native-navigation-title").textContent = t("Il tuo harness", "Your harness");
+      q("#native-context-label").textContent = t("Contesto di esecuzione", "Execution context");
+      q("#native-new-conversation").title = t("Nuova conversazione", "New conversation");
+      q("#native-new-conversation").setAttribute("aria-label", t("Nuova conversazione", "New conversation"));
+      q("#native-actions summary").title = t("Azioni progetto", "Project actions");
+      q("#native-actions summary").setAttribute("aria-label", t("Azioni progetto", "Project actions"));
+      const manage = !!project && !!data && data.user.role !== "viewer" && (data.user.role === "admin" || project.ownerId === data.user.id);
+      const nextActionsKey = JSON.stringify([doc.documentElement.lang, identity, manage]);
+      selectDrawer(drawer);
+      if (actionsKey === nextActionsKey) return;
+      actionsKey = nextActionsKey;
+      const actions = q("#native-workspace-actions");
+      actions.replaceChildren();
+      if (api.editorFolder) {
+        const bind = button(t("Associa cartella dell\u2019editor\u2026", "Bind editor folder\u2026"), () => {
+          menu.open = false;
+          void bindEditor();
+        });
+        bind.disabled = !manage;
+        actions.append(bind);
+      }
+    }
+    async function openFolderPicker(picker = {}) {
+      const captured = epoch;
+      const { dialog: modal, body } = dialog(t("Associa cartella dell\u2019editor", "Bind editor folder"), t("Scegli la cartella in VS Code. Il coordinator verifica che il runner veda la stessa macchina e la stessa cartella prima di usarla per il progetto.", "Choose the folder in VS Code. The coordinator verifies that the runner sees the same machine and folder before using it for the project."));
+      body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
+      try {
+        const editor = picker.editor ?? await api.editorFolder?.();
+        if (!valid(captured, modal)) return;
+        if (!editor) {
+          body.replaceChildren(el("p", t("Apri una cartella in VS Code e ripeti l\u2019associazione. Nessun progetto \xE8 stato modificato.", "Open a folder in VS Code and repeat binding. No project has been changed."), "fine-print"));
+          return;
+        }
+        const available = await api.request("GET", "/api/workbench/servers");
+        if (!valid(captured, modal)) return;
+        body.replaceChildren();
+        const path = el("code", editor.path, "native-binding-path");
+        const select = el("select");
+        select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
+        const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && server.targetId);
+        for (const server of eligible) {
+          const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
+          item.value = server.id;
+          select.append(item);
+        }
+        const initial = eligible.find((server) => server.id === picker.serverId) ?? eligible.find((server) => server.targetId === project?.targetId) ?? eligible[0];
+        body.append(el("strong", t("Cartella aperta in VS Code", "Folder open in VS Code")), path);
+        if (!initial) {
+          body.append(el("p", t("Nessun server \xE8 autorizzato ad associare progetti per questo account. Chiedi al titolare del server l\u2019accesso developer.", "No server authorizes project binding for this account. Ask the server owner for developer access."), "fine-print"));
+          body.append(button(t("Configurazione esecuzione", "Execution configuration"), () => {
+            modal.close();
+            options.navigate("servers");
+          }));
+          return;
+        }
+        select.value = initial.id;
+        const field = el("label", t("Server del runner", "Runner server"), "native-binding-field");
+        field.append(select);
+        body.append(field);
+        const feedback = el("div", void 0, "native-binding-feedback");
+        let request = 0;
+        const choose = button(t("Verifica associazione", "Verify binding"), () => {
+          void preview();
+        });
+        choose.classList.add("primary");
+        body.append(choose, feedback);
+        select.addEventListener("change", () => {
+          ++request;
+          feedback.replaceChildren();
+          choose.disabled = false;
+        });
+        async function currentEditor() {
+          const current = await api.editorFolder?.();
+          if (!current || current.machineIdentity !== editor.machineIdentity || current.path !== editor.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
+        }
+        async function preview() {
+          const sequence2 = ++request, selected = eligible.find((server) => server.id === select.value);
+          choose.disabled = true;
+          feedback.replaceChildren();
+          try {
+            await currentEditor();
+            if (!valid(captured, modal) || sequence2 !== request) return;
+            const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor.path, editor }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor.path });
+            if (!valid(captured, modal) || sequence2 !== request) return;
+            const absolutePath = "absolutePath" in proof ? proof.absolutePath : proof.path;
+            if (proof.machineIdentity !== editor.machineIdentity || absolutePath !== editor.path || picker.projectId && (!("editorMatch" in proof) || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
+            feedback.append(el("strong", t("Macchina e cartella corrispondono", "Machine and folder match")), el("code", absolutePath), el("p", proof.machineIdentity, "fine-print"));
+            feedback.append(el("p", picker.projectId ? t("I prossimi lavori useranno questa cartella. Conversazioni e prove esistenti restano conservate.", "Future work uses this folder. Existing conversations and evidence are retained.") : t("La cartella sar\xE0 proposta nel progetto. Il salvataggio eseguir\xE0 di nuovo la verifica prima dell\u2019associazione.", "The folder will be proposed for the project. Saving verifies it again before binding."), "fine-print"));
+            const confirm = button(picker.projectId ? t("Conferma associazione", "Confirm binding") : t("Usa questa cartella", "Use this folder"), () => {
+              void confirmBinding();
+            });
+            feedback.append(confirm);
+            confirm.focus();
+            async function confirmBinding() {
+              confirm.disabled = true;
+              try {
+                await currentEditor();
+                if (!valid(captured, modal) || sequence2 !== request) return;
+                if ("id" in proof) await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
+                if (!valid(captured, modal) || sequence2 !== request) return;
+                const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor };
+                picker.onSelect?.(selection);
+                modal.close();
+                if (picker.projectId) await options.refresh();
+              } catch (error) {
+                if (valid(captured, modal) && sequence2 === request) showError(feedback, error);
+              } finally {
+                if (valid(captured, modal) && sequence2 === request) confirm.disabled = false;
+              }
+            }
+          } catch (error) {
+            if (valid(captured, modal) && sequence2 === request) showError(feedback, error);
+          } finally {
+            if (valid(captured, modal) && sequence2 === request) choose.disabled = false;
+          }
+        }
+      } catch (error) {
+        if (valid(captured, modal)) {
+          body.replaceChildren();
+          showError(body, error);
+        }
+      }
+    }
+    async function bindEditor() {
+      if (project) await openFolderPicker({ projectId: project.id });
+    }
+    listen(q("#mobile-menu"), "click", () => selectDrawer("sections", true));
+    listen(q("#native-conversations"), "click", () => openDrawer("conversations"));
+    listen(q("#native-new-conversation"), "click", () => q("#new-conversation").click());
+    for (const name of ["conversations", "sections"]) {
+      const tab = q(`#native-tab-${name}`);
+      listen(tab, "click", () => selectDrawer(name));
+      listen(tab, "keydown", (raw) => {
+        const event = raw;
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          const next = event.key === "Home" ? "conversations" : event.key === "End" ? "sections" : name === "conversations" ? "sections" : "conversations";
+          selectDrawer(next);
+          q(`#native-tab-${next}`).focus();
+        }
+      });
+    }
+    listen(menu, "keydown", (raw) => {
+      const event = raw;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        menu.open = false;
+        q("#native-actions summary").focus();
+      }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        menu.open = true;
+        const controls = [...menu.querySelectorAll("button:not(:disabled)")].filter((node) => !node.closest("[hidden]"));
+        const index = controls.indexOf(doc.activeElement);
+        controls[event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 : (index + (event.key === "ArrowDown" ? 1 : controls.length - 1)) % controls.length]?.focus();
+      }
+    });
+    listen(doc, "pointerdown", (event) => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    listen(root, "keydown", (raw) => {
+      const event = raw;
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "h" && !root.querySelector("dialog[open]")) {
+        event.preventDefault();
+        openDrawer("conversations");
+      }
+    });
+    const language = new win.MutationObserver(render);
+    language.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    render();
+    return {
+      update(next, selected, view, thread) {
+        const key = JSON.stringify([next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace]);
+        if (identity && identity !== key) this.clear();
+        identity = key;
+        data = next;
+        project = selected;
+        conversationId = thread;
+        q("#shell").dataset.harnessView = view;
+        render();
+      },
+      clear() {
+        ++epoch;
+        identity = "";
+        actionsKey = "";
+        data = void 0;
+        project = void 0;
+        conversationId = void 0;
+        menu.open = false;
+        for (const modal of dialogs) {
+          modal.close();
+          modal.remove();
+        }
+        dialogs.clear();
+        render();
+      },
+      dispose() {
+        this.clear();
+        disposed = true;
+        language.disconnect();
+        for (const cleanup of cleanups) cleanup();
+      },
+      openFolderPicker,
+      bindEditor
+    };
+  }
+
+  // web/native-workspace.ts
+  function nativeWorkspacePanel(doc, api, options) {
+    const t = (it, en) => options.english ? en : it;
+    const el = (tag, text, className) => {
+      const node = doc.createElement(tag);
+      if (text !== void 0) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    };
+    const panel = el("section", void 0, "native-workspace"), feedback = el("p", "", "fine-print");
+    feedback.setAttribute("role", "status");
+    feedback.setAttribute("aria-live", "polite");
+    const action = (label, run, disabled = false) => {
+      const button = el("button", label, "button subtle");
+      button.type = "button";
+      button.disabled = disabled;
+      button.addEventListener("click", async () => {
+        if (button.disabled || !options.current()) return;
+        button.disabled = true;
+        feedback.textContent = "";
+        try {
+          await run();
+        } catch (error) {
+          if (options.current()) feedback.textContent = error instanceof Error ? error.message : t("Azione non disponibile.", "Action unavailable.");
+        } finally {
+          if (options.current()) button.disabled = disabled;
+        }
+      });
+      return button;
+    };
+    panel.append(el("h2", t("Progetto ed editor", "Project and editor")), el("p", t("File, Git e connessioni remote si gestiscono in VS Code. Qui scegli dove lavora la squadra.", "Manage files, Git and remote connections in VS Code. Choose where the team works here."), "fine-print"));
+    const facts = el("dl", void 0, "git-details");
+    const fact = (label, value) => {
+      const row = el("div"), valueNode = el("dd", value);
+      valueNode.title = value;
+      row.append(el("dt", label), valueNode);
+      facts.append(row);
+    };
+    const execution = options.execution, target = execution?.target;
+    fact(t("Progetto harness", "Harness project"), options.project?.name ?? t("Nessun progetto selezionato", "No project selected"));
+    fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
+    fact(t("Cartella del progetto", "Project directory"), execution?.directory ?? options.project?.workspace ?? t("Non configurata", "Not configured"));
+    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
+    panel.append(facts, el("p", t("La cartella aperta nell\u2019editor pu\xF2 essere diversa da quella degli agenti. L\u2019associazione controlla macchina e percorso sul coordinator prima di salvarli.", "The folder open in the editor can differ from the agents\u2019 folder. Binding checks the machine and directory with the coordinator before saving."), "fine-print"));
+    const binding = el("div", void 0, "row");
+    if (options.canConfigure) binding.append(action(t("Configura workspace", "Configure workspace"), options.configure));
+    if (options.project && options.canConfigure) binding.append(action(t("Associa la cartella di VS Code\u2026", "Bind the VS Code folder\u2026"), options.bindEditor, !api.editorFolder));
+    panel.append(binding);
+    if (execution) {
+      const recipes = el("details");
+      recipes.append(el("summary", t("Comandi autorizzati agli agenti", "Commands authorized for agents") + " \xB7 " + execution.commands.length));
+      if (execution.commands.length) {
+        const list = el("ul");
+        for (const command of execution.commands) list.append(el("li", command.label));
+        recipes.append(list);
+      } else recipes.append(el("p", t("Nessun comando o ricetta di verifica configurato per questo server.", "No commands or verification recipes are configured for this server."), "fine-print"));
+      panel.append(recipes);
+    }
+    const ide = el("div", void 0, "native-workspace-actions");
+    ide.append(el("h3", t("Nella finestra VS Code corrente", "In the current VS Code window")));
+    const surfaceButtons = /* @__PURE__ */ new Map();
+    for (const [surface, label] of [
+      ["explorer", t("Apri Explorer di VS Code", "Open VS Code Explorer")],
+      ["sourceControl", t("Apri Source Control di VS Code", "Open VS Code Source Control")],
+      ["remoteExplorer", t("Apri Remote Explorer di VS Code", "Open VS Code Remote Explorer")]
+    ]) {
+      const button = action(label, () => api.openIdeSurface?.(surface), !api.openIdeSurface);
+      surfaceButtons.set(surface, button);
+      ide.append(button);
+    }
+    if (api.ideSurfaces) {
+      const refresh = async () => {
+        for (const button of surfaceButtons.values()) button.disabled = true;
+        const surfaces = await api.ideSurfaces();
+        if (!options.current()) return;
+        for (const [surface, button] of surfaceButtons) {
+          const state = surfaces.find((item) => item.surface === surface);
+          button.disabled = !api.openIdeSurface || !state?.available;
+          button.title = state?.available ? "" : t("Vista non disponibile in questo editor. Verifica che l\u2019estensione corrispondente sia attiva.", "View unavailable in this editor. Check that its extension is active.");
+        }
+      };
+      ide.append(action(t("Aggiorna viste dell\u2019editor", "Refresh editor views"), refresh));
+      void refresh().catch(() => {
+        if (options.current()) feedback.textContent = t("Viste dell\u2019editor non verificate. Usa Aggiorna viste dell\u2019editor per riprovare.", "Editor views were not checked. Use Refresh editor views to retry.");
+      });
+    }
+    panel.append(ide);
+    const portal = el("div", void 0, "native-workspace-actions");
+    portal.append(el("h3", t("Gestione nel gateway", "Gateway management")));
+    portal.append(el("p", t("Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.", "The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials."), "fine-print"));
+    for (const [view, label] of [["servers", t("Gestisci server nel portale", "Manage servers in the portal")], ["workspace", t("Gestisci Git remoto nel portale", "Manage remote Git in the portal")]])
+      portal.append(action(label, () => api.openControlRoom?.({ view, projectId: options.project?.id }), !api.openControlRoom || view === "workspace" && !options.project));
+    panel.append(portal, feedback);
+    return panel;
+  }
+
   // web/chat/message-view.ts
   function renderMessage(message, ui) {
     const article = ui.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
@@ -7343,7 +7720,7 @@
         },
         invalid: () => this.english ? "Invalid history cursor" : "Cursore storico non valido"
       });
-      root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
+      root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS, api.native);
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
         const c2 = findConversation(id);
@@ -7354,7 +7731,7 @@
       });
       this.installIcons();
       this.bind();
-      this.workbench = mountWorkbench(root, api, {
+      this.workbench = (api.native ? mountNativeHarness : mountWorkbench)(root, api, {
         navigate: (view) => {
           if (views.includes(view)) this.setView(view);
         },
@@ -7367,7 +7744,7 @@
       this.updateShellLanguage = bindShellLanguage(root, this.t);
       this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
       this.syncNavigation();
-      this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled));
+      this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
         void this.uploadText(selection.name, selection.content, true);
@@ -7375,6 +7752,7 @@
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         this.host = host;
         this.renderHost();
+        if (this.api.native && ["workspace", "servers"].includes(this.view)) this.renderPage();
       }));
       if (api.onConfigured) this.disposers.push(api.onConfigured(() => {
         this.clearPrivateView();
@@ -7517,7 +7895,10 @@
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
       const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "chip", manual: "info" };
-      for (const [view, icon] of Object.entries(navigation)) this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
+      for (const [view, icon] of Object.entries(navigation)) {
+        if (this.api.native && view === "servers") continue;
+        this.q(`[data-view="${view}"]`).prepend(this.icon(icon));
+      }
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
       this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
@@ -7727,7 +8108,7 @@
     }
     syncNavigation() {
       const shell = this.q("#shell"), sidebar = this.q(".sidebar"), team = this.q(".team-panel");
-      const compact = this.win.innerWidth <= 720, hasTeamDrawer = this.win.innerWidth <= 1020;
+      const compact = this.api.native || this.win.innerWidth <= 720, hasTeamDrawer = this.api.native || this.win.innerWidth <= 1020;
       if (!compact) shell.classList.remove("sidebar-open");
       if (!hasTeamDrawer || this.view !== "control") shell.classList.remove("team-open");
       const navOpen = compact && shell.classList.contains("sidebar-open");
@@ -7753,7 +8134,7 @@
       this.q("#show-team").setAttribute("aria-expanded", String(teamOpen));
     }
     setTeamDrawer(open) {
-      if (this.win.innerWidth > 1020) return;
+      if (!this.api.native && this.win.innerWidth > 1020) return;
       this.q("#shell").classList.toggle("team-open", open);
       this.syncNavigation();
       this.q(open ? "#close-team" : "#show-team").focus();
@@ -9533,10 +9914,10 @@
       if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
     }
     syncView() {
-      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo") };
+      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.api.native ? this.t("Progetto ed editor") : this.t("Workspace e Git"), servers: this.api.native ? this.t("Progetto ed editor") : this.t("Server SSH"), manual: this.t("Manuale interattivo") };
       this.q("#page-title").textContent = titles[this.view];
       for (const item of this.root.querySelectorAll("[data-view]")) {
-        const selected = item.dataset.view === this.view;
+        const selected = item.dataset.view === (this.api.native && this.view === "servers" ? "workspace" : this.view);
         item.classList.toggle("active", selected);
         if (selected) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
@@ -9765,6 +10146,27 @@
       this.manualKey = "";
       if (this.view === "journey" && this.project && this.data.workbenchFeatures?.projectJourney && !this.teamRun) {
         this.renderProjectJourney(page, this.project);
+        return;
+      }
+      if (this.api.native && (this.view === "workspace" || this.view === "servers")) {
+        const project = this.project, execution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
+        const key = JSON.stringify(["native", this.identityEpoch, this.data.user.id, this.data.user.role, project?.id, project?.updatedAt, execution, this.host, language, this.view]);
+        if (this.workspacePanel?.key !== key) {
+          const epoch = this.identityEpoch, projectId = project?.id, view = this.view;
+          const element = nativeWorkspacePanel(this.document, this.api, {
+            project,
+            execution,
+            host: this.host,
+            english: this.english,
+            canConfigure: !!project && this.canConfigureTeam(),
+            configure: () => this.projectDialog(this.project, "execution"),
+            bindEditor: () => this.workbench.bindEditor(),
+            current: () => !this.disposed && epoch === this.identityEpoch && this.project?.id === projectId && this.view === view
+          });
+          if (project && this.data.workbenchFeatures?.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
+          this.workspacePanel = { key, element };
+        }
+        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
         return;
       }
       if (this.view === "servers") {
@@ -11033,7 +11435,7 @@
           const accessNote = providerAccessNotice(this.document, provider, account);
           if (accessNote) card.append(accessNote);
           const actions = this.el("div", "card-actions");
-          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !models.some((model) => this.usableRoute(model)) }));
+          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length }));
           if (owned && this.canWrite && (!native || this.operator)) {
             actions.append(this.button(this.t("Verifica account"), () => this.connectionDialog(provider, account), { className: "button small subtle", icon: "settings" }));
             if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Verify restored access" : "Verifica accesso ripristinato", () => this.accessReviewDialog(account, models), { className: "button small subtle", icon: "check" }));
@@ -11460,6 +11862,7 @@
     projectDialog(project, focus, suggestedTarget) {
       if (!this.data || !this.canWrite) return;
       const { dialog, body } = this.modal(project ? this.t("Impostazioni del progetto") : this.t("Un posto per il tuo prossimo risultato."), project ? this.t("Obiettivo, squadra e destinazione restano legati al progetto.") : this.t("Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare."));
+      const dialogEpoch = this.identityEpoch, dialogProjectId = this.projectId;
       const form = this.el("form");
       const name = this.input("text", project?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
       name.required = true;
@@ -11501,7 +11904,7 @@
       let savedProject;
       const pickedPath = this.el("p", "fine-print");
       if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
-        const browse = this.button(this.english ? "Browse server folders\u2026" : "Sfoglia cartelle del server\u2026", () => this.workbench.openFolderPicker({
+        const browse = this.button(this.api.native ? this.english ? "Use a folder open in VS Code\u2026" : "Usa una cartella aperta in VS Code\u2026" : this.english ? "Browse server folders\u2026" : "Sfoglia cartelle del server\u2026", () => this.workbench.openFolderPicker({
           serverId: target.value ? "configured:" + target.value : void 0,
           onSelect: (selection) => {
             pickedWorkspace = selection;
@@ -11590,6 +11993,20 @@
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
+          const selection = pickedWorkspace, selectedTarget = target.value, selectedWorkspace = workspace.value;
+          const guard = () => {
+            if (this.disposed || this.identityEpoch !== dialogEpoch || this.projectId !== dialogProjectId || !dialog.isConnected || !dialog.open || selection !== pickedWorkspace || target.value !== selectedTarget || workspace.value !== selectedWorkspace)
+              throw new Error(this.english ? "The project, editor or session changed. Reopen the project settings." : "Il progetto, l\u2019editor o la sessione sono cambiati. Riapri le impostazioni del progetto.");
+          };
+          const verifyEditorSelection = async () => {
+            guard();
+            if (!selection?.editor) return;
+            const current = await this.api.editorFolder?.();
+            guard();
+            if (!current || current.path !== selection.editor.path || current.machineIdentity !== selection.editor.machineIdentity)
+              throw new Error(this.english ? "The editor folder changed. Select and verify it again before saving." : "La cartella dell\u2019editor \xE8 cambiata. Selezionala e verificala di nuovo prima di salvare.");
+          };
+          guard();
           const routes = { primary: primary.value };
           for (const [role, input] of Object.entries(roleInputs)) routes[role] = input.value;
           const value = { name: name.value.trim(), description: description.value.trim(), routes, routing };
@@ -11614,11 +12031,15 @@
             value.deploymentRecipeId = existing?.deploymentRecipeId ?? "";
             value.workspaceIsolation = existing?.workspaceIsolation ?? "shared";
           }
+          await verifyEditorSelection();
           let saved = await this.api.request(existing ? "PATCH" : "POST", existing ? `/api/projects/${encodeURIComponent(existing.id)}` : "/api/projects", value);
+          guard();
           savedProject = saved;
-          if (pickedWorkspace) {
-            const preview = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, { serverId: pickedWorkspace.serverId, path: pickedWorkspace.path });
+          if (selection) {
+            const preview = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, { serverId: selection.serverId, path: selection.path, ...selection.editor ? { editor: selection.editor } : {} });
+            await verifyEditorSelection();
             saved = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/bind`, { previewId: preview.id, ...bindingSettings });
+            guard();
             savedProject = saved;
           }
           if (saved.id === this.projectId) {
@@ -11634,6 +12055,7 @@
             this.runId = "";
           }
           await this.refresh();
+          if (this.disposed || this.identityEpoch !== dialogEpoch || !dialog.isConnected || !dialog.open) return;
           dialog.close();
           if (changed) this.restoreDraft();
           this.setView("control");
@@ -11643,6 +12065,7 @@
       (focus === "execution" && this.operator ? target : name).focus();
     }
     modelDialog(task, accountId, providerFilter) {
+      const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
       const { dialog, body } = this.modal(
         task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
         accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : task ? this.t("Il coordinator sceglie un account autorizzato per il modello selezionato.") : this.t("Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive."),
@@ -11681,10 +12104,30 @@
       summary.setAttribute("role", "status");
       searchWrap.append(summary);
       body.append(searchWrap, list, footer, error);
-      const selectModel = (model, button, feedback = error, accessDialog, automatic = false) => {
+      const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
+      let selectionPending = false;
+      const selectModel = (model, button, feedback = error, accessDialog, automatic = false, activate = false) => {
+        if (!current() || selectionPending) return;
         if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
         const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
+        selectionPending = true;
         void this.formAction(button, feedback, async () => {
+          if (accountId && !activate) {
+            const route = this.route(model.id);
+            if (!route || route.accountId !== accountId || !route.enabled || route.archived || accountModelReason(route)) throw new Error(this.english ? "This model is no longer available for this chat." : "Questo modello non \xE8 pi\xF9 disponibile per questa chat.");
+          }
+          if (activate) {
+            const route = this.route(model.id);
+            if (!route || route.accountId !== accountId || accountModelReason(route, true)) throw new Error(this.english ? "This model can no longer be activated. Refresh this account\u2019s catalogue." : "Questo modello non pu\xF2 pi\xF9 essere attivato. Aggiorna il catalogo di questo account.");
+            await this.api.request("PATCH", `/api/models/${encodeURIComponent(route.id)}`, { enabled: true });
+            if (!current()) return;
+            await this.refresh();
+            if (!current()) return;
+            const updated = this.route(route.id);
+            if (!updated || accountModelReason(updated) || !this.usableRoute(updated, false, true)) throw new Error(this.english ? "Model updated. Its availability changed before selection; review the account." : "Modello aggiornato. La disponibilit\xE0 \xE8 cambiata prima della selezione: verifica l\u2019account.");
+            model = updated;
+          }
+          if (!current()) return;
           const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
           const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
@@ -11705,6 +12148,9 @@
           if (task) await this.refresh();
           this.updateComposer();
           this.renderActivity();
+        }).finally(() => {
+          selectionPending = false;
+          if (current()) render();
         });
       };
       const compatibilityReason = (model) => {
@@ -11716,6 +12162,30 @@
           if (!["codex", "antigravity"].includes(this.provider(model.providerId)?.kind ?? "") && (!(model.effectiveCapabilities ?? model.capabilities).includes("tools") || tools?.state === "failed" || tools?.state === "unavailable"))
             return this.english ? "Tools unavailable for this mission. Check the connection or select another model." : "Strumenti non disponibili per questa missione. Verifica la connessione o scegli un altro modello.";
         }
+      };
+      const accountModelReason = (model, activating = false) => {
+        const account = this.account(model.accountId), provider = this.provider(model.providerId);
+        if (!account || !provider?.enabled) return this.english ? "Connection unavailable." : "Connessione non disponibile.";
+        if (account.accessIssue) return account.accessIssue.message;
+        if (account.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
+        if (account.accessPolicy?.permissions.delegate === false && account.ownerId !== this.data?.user.id) return this.english ? "Personal profile: only its owner can use it." : "Profilo personale: utilizzabile soltanto dal titolare.";
+        if (model.discoveryStatus === "missing") return this.english ? "Absent from the latest catalogue; retained in history." : "Non presente nell\u2019ultimo catalogo; conservato nello storico.";
+        if (account.status === "error" || account.status === "unknown" && ["codex", "antigravity"].includes(provider.kind)) return this.english ? "Account access has not been verified. Check this account." : "Accesso dell\u2019account non verificato. Verifica questo account.";
+        if (activating) {
+          if (!this.operator || account.ownerId !== this.data?.user.id) return this.english ? "Only the account owner with an operator role can activate it." : "Pu\xF2 attivarlo soltanto il titolare dell\u2019account con ruolo operatore.";
+          if (account.status !== "ready" || !account.catalogObservedAt || !Number.isFinite(Date.parse(account.catalogObservedAt)) || model.discoveryStatus !== "present") return this.english ? "Refresh this account\u2019s catalogue before activating this model." : "Aggiorna il catalogo di questo account prima di attivare il modello.";
+        }
+        if (task && account.accessPolicy?.permissions.orchestrate === false) return this.english ? "Personal chat only; not available for missions." : "Solo chat personale; non disponibile per missioni.";
+        if (["codex", "antigravity"].includes(provider.kind) && !this.operator) return this.english ? "This runtime requires an operator role." : "Questo runtime richiede il ruolo operatore.";
+        const writes = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
+        if (provider.kind === "antigravity" && !writes && (task || this.data?.workbenchFeatures?.isolatedAntigravityText !== true)) return this.english ? "Read-only isolation is unavailable for this runtime." : "Isolamento in sola lettura non disponibile per questo runtime.";
+        const capabilities = model.effectiveCapabilities ?? model.capabilities;
+        if (capabilities.includes("embedding") && !capabilities.includes("chat")) return this.english ? "Embedding model: unavailable for chat." : "Modello embedding: non disponibile per la chat.";
+        if (!activating && model.enabled && !model.archived) {
+          const availability = this.availability(model.id, !task);
+          if (availability?.status === "disabled" || availability?.status === "unavailable") return availability.reason;
+        }
+        return compatibilityReason(model);
       };
       const chooseAccess = (label, choices, ownerButton) => {
         const opened = this.modal(
@@ -11756,12 +12226,65 @@
         }, { once: true });
       };
       const render = () => {
-        if (!this.data) return;
+        if (!this.data || !current()) return;
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = list.scrollTop;
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
         const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
         const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
+        if (accountId) {
+          const account = this.account(accountId), provider = this.provider(account?.providerId);
+          const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
+          const catalogue = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [item.label, item.model.model, ...item.tags].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
+          const selectable = (model) => !accountModelReason(model) && this.usableRoute(model, taskWrites, !task);
+          const present = catalogue.filter((item) => item.model.discoveryStatus === "present");
+          const historical = catalogue.filter((item) => item.model.discoveryStatus === "missing");
+          const registered = catalogue.filter((item) => item.model.discoveryStatus !== "missing");
+          const usable = registered.filter((item) => selectable(item.model)).length;
+          summary.textContent = account?.catalogObservedAt ? this.english ? `${present.length} models in the catalogue \xB7 ${usable} selectable` : `${present.length} modelli nel catalogo \xB7 ${usable} selezionabili` : this.english ? `${registered.length} registered models \xB7 ${usable} selectable \xB7 catalogue unverified` : `${registered.length} modelli registrati \xB7 ${usable} selezionabili \xB7 catalogo non verificato`;
+          list.replaceChildren();
+          if (registered.some((item) => item.model.archived || !item.model.enabled)) list.append(this.el("p", "fine-print", this.english ? "Signing in preserves disabled models. Activate only the model you want to use; other accounts remain unchanged." : "L\u2019accesso conserva i modelli disattivati. Attiva solo il modello che vuoi usare; gli altri account restano invariati."));
+          const row = (item) => {
+            const model = item.model, inactive = !!model.archived || !model.enabled;
+            const reason = accountModelReason(model, inactive);
+            const canActivate = inactive && !task && !reason;
+            const selected = model.id === (task?.routeId ?? this.routeId);
+            const option = this.el("button", "model-option" + (selected ? " selected" : ""));
+            option.type = "button";
+            option.dataset.modelKey = model.id;
+            option.dataset.routeId = model.id;
+            option.disabled = selectionPending || !(canActivate || selectable(model));
+            option.setAttribute("aria-pressed", String(selected));
+            if (canActivate) option.dataset.activateRouteId = model.id;
+            const text = this.el("span", "model-choice-text"), head = this.el("span", "model-choice-head"), tags = this.el("span", "model-choice-tags");
+            for (const tag of item.tags) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
+            head.append(this.el("strong", "model-choice-name", item.label), tags);
+            text.append(head);
+            const facts = [reason || (inactive ? this.english ? "Disabled in yed1z \xB7 reported by the provider" : "Disattivato in yed1z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
+            const availability = this.availability(model.id, !task);
+            if (!inactive && !reason && (availability?.status === "busy" || availability?.status === "cooldown")) facts.push(availability.reason);
+            text.append(this.el("small", "model-choice-detail", facts.join(" \xB7 ")));
+            if (canActivate) text.append(this.el("span", "text-button", this.english ? "Activate and use in chat" : "Attiva e usa in chat"));
+            option.append(text);
+            option.addEventListener("click", () => {
+              if (!option.disabled) selectModel(model, option, error, void 0, false, canActivate);
+            });
+            return option;
+          };
+          for (const item of registered) list.append(row(item));
+          if (historical.length) {
+            const history = this.el("details", "account-catalog-history");
+            history.open = historyOpen || !!words.length;
+            history.append(this.el("summary", "fine-print", this.english ? `${historical.length} models absent from the latest catalogue` : `${historical.length} modelli non presenti nell\u2019ultimo catalogo`));
+            for (const item of historical) history.append(row(item));
+            list.append(history);
+          }
+          if (!registered.length) list.prepend(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.english ? "No current models reported for this account. Refresh its catalogue or check its access; historical entries are retained." : "Nessun modello corrente rilevato per questo account. Aggiorna il suo catalogo o verifica l\u2019accesso; lo storico resta conservato."));
+          if (focusedKey) Array.from(list.querySelectorAll("[data-model-key]")).find((element) => element.dataset.modelKey === focusedKey)?.focus({ preventScroll: true });
+          list.scrollTop = scroll;
+          return;
+        }
         const routes = source.filter((route) => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route, taskWrites, !task));
         const selectedId = task?.routeId ?? this.routeId;
         const choices = (!task && !accountId ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
@@ -11796,8 +12319,8 @@
             const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
             if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
             facts.push(this.english ? `${personalChoices.length} personal profiles \xB7 explicit selection` : `${personalChoices.length} profili personali \xB7 scelta esplicita`);
-            const current = personalChoices.find((item) => item.ids.includes(this.routeId));
-            if (current) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current.model.accountId)?.label);
+            const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
+            if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
             if (choice.busy) facts.push(this.t("Occupato"));
           } else {
             if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
@@ -11844,7 +12367,20 @@
         this.updateComposer();
         this.toast(this.t("Regole attive per i prossimi messaggi di questa conversazione."));
       }, { className: "button small subtle", disabled: !this.route(this.routeId) }));
-      if (this.canWrite) footer.append(this.button(this.t("Collega un account"), () => {
+      const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
+      if (scopedAccount && scopedProvider && this.canWrite && scopedAccount.ownerId === this.data?.user.id && (!["codex", "antigravity"].includes(scopedProvider.kind) || this.operator)) {
+        const refresh = this.button(this.t("Aggiorna catalogo"), () => this.formAction(refresh, error, async () => {
+          if (!current() || this.account(scopedAccount.id)?.ownerId !== this.data?.user.id) return;
+          await this.refreshCatalog(scopedAccount);
+          if (current()) render();
+        }), { className: "button small subtle", icon: "refresh" });
+        footer.append(refresh, this.button(this.t("Verifica account"), () => {
+          if (current()) {
+            dialog.close();
+            this.connectionDialog(scopedProvider, scopedAccount);
+          }
+        }, { className: "button small subtle", icon: "settings" }));
+      } else if (!accountId && this.canWrite) footer.append(this.button(this.t("Collega un account"), () => {
         dialog.close();
         this.connectionDialog();
       }, { className: "button small subtle", icon: "plug" }));
@@ -12652,8 +13188,9 @@
         if (this.loginTimer) clearTimeout(this.loginTimer);
         if (data.status === "complete") {
           this.toast(this.t("Accesso completato. Scegli il modello dell\u2019account."));
+          const epoch = this.identityEpoch, scope = this.routingKey;
           void this.refresh().then(() => {
-            if (accountId && this.data?.models.some((model) => model.accountId === accountId)) this.modelDialog(void 0, accountId);
+            if (!this.disposed && epoch === this.identityEpoch && scope === this.routingKey && accountId && this.account(accountId)) this.modelDialog(void 0, accountId);
           });
         }
         return;
