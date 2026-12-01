@@ -1782,7 +1782,8 @@ var INHERITED = /* @__PURE__ */ new Set([
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
   "XDG_CACHE_HOME",
-  "XDG_STATE_HOME"
+  "XDG_STATE_HOME",
+  "AGY_CLI_DISABLE_AUTO_UPDATE"
 ]);
 var FORBIDDEN = /(?:authorization|api[-_]?key|token|secret|password|cookie|credential|^NODE_OPTIONS$|^NODE_PATH$|^LD_|^DYLD_|^PYTHONPATH$|^BASH_ENV$|^ENV$)/i;
 function runtimeEnvironment(overrides) {
