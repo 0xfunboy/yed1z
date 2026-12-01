@@ -67,12 +67,55 @@ test('completed login opens the current catalogue without restoring archived mod
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
 });
 
+test('the chat picker exposes Hydrogen via API and archived personal access without counting the latter as an active account', async t => {
+  const api = new AccountCatalogApi();
+  Object.assign(api.state.models.find(model=>model.id==='remote')!,{model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen'});
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const grouped = Array.from(ui.root.querySelectorAll<HTMLButtonElement>('.model-option')).find(option=>option.textContent?.includes('Gemini 4 Hydrogen'))!;
+  assert.match(grouped.textContent!,/1 account automatici.*1 profilo personale.*da attivare/);
+  grouped.click();
+  ui.click('[data-access-route-id="agy-0"]');
+  await ui.flush();
+  assert.ok(ui.root.querySelector('[data-activate-route-id="agy-0"]'));
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
+});
+
+test('Add account on an Antigravity provider opens the dedicated enrollment and login for the new profile', async t => {
+  const api = new AccountCatalogApi();
+  const request = api.request.bind(api);
+  api.request = async <T>(method: string, path: string, body?: any) => {
+    if (path === '/api/connections') {
+      api.calls.push({method,path,body});
+      return { status:'login-required',provider:api.state.providers.at(-1),account:{id:'new-profile'},models:[],nextAction:{kind:'login',accountId:'new-profile'} } as T;
+    }
+    if (path === '/api/accounts/new-profile/login') {
+      api.calls.push({method,path,body}); return {status:method==='GET'?'idle':'starting',accountId:'new-profile'} as T;
+    }
+    return request<T>(method,path,body);
+  };
+  const ui = await setup(t, api);
+  ui.click('[data-view="connections"]');
+  ui.buttonText('Aggiungi account',connectionCard(ui.root)).click();
+  const dialog = ui.root.querySelector<HTMLDialogElement>('.connection-dialog')!;
+  assert.equal(dialog.querySelector('h2')!.textContent,'Aggiungi account · Antigravity fixture');
+  assert.equal(dialog.querySelector<HTMLElement>('.provider-tiles')!.hidden,true);
+  assert.equal(dialog.querySelector<HTMLInputElement>('input[placeholder^="Personale"]')!.value,'');
+  dialog.querySelector('form')!.dispatchEvent(new ui.dom.window.Event('submit',{cancelable:true}));
+  await ui.flush();
+  const enrollment = api.calls.find(call=>call.path==='/api/connections')!;
+  assert.equal(enrollment.body.createAccount,true);
+  assert.equal(enrollment.body.providerId,'agy');
+  assert.equal(enrollment.body.accountId,undefined);
+  assert.ok(api.calls.some(call=>call.path==='/api/accounts/new-profile/login'&&call.method==='POST'));
+});
+
 test('signed-out account, unknown catalogue, revoked access, remote workspace and missing isolation retain catalogue explanations without activation',async t=>{
   const cases: Array<[string,(api:AccountCatalogApi)=>void,RegExp]> = [
     ['signed out',api=>{api.state.accounts.find(account=>account.id==='personal')!.status='unknown';},/Accesso dell’account non verificato/],
     ['unknown catalogue',api=>{api.state.models.find(model=>model.id==='agy-0')!.discoveryStatus='unverified';},/Aggiorna il catalogo/],
     ['revoked access',api=>{api.state.accounts.find(account=>account.id==='personal')!.accessIssue={kind:'service-disabled',code:'FIXTURE_REVOKED',message:'Accesso ritirato dalla fixture',observedAt:now};},/Accesso ritirato/],
-    ['remote workspace',api=>{api.state.targets[0]!.kind='ssh';},/workspace locale autorizzato/],
+    ['remote workspace',api=>{api.state.targets[0]!.kind='ssh';},/Questo progetto usa SSH/],
     ['missing isolation',api=>{api.state.workbenchFeatures!.isolatedAntigravityText=false;},/Isolamento in sola lettura non disponibile/],
     ['non-owner',api=>{api.state.accounts.find(account=>account.id==='personal')!.ownerId='u2';},/soltanto dal titolare/],
   ];

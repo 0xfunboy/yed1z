@@ -42,6 +42,8 @@ export function quotaSnapshot(value: unknown): Data {
 export async function inspectCodex(profile: Profile, cwd: string, signal: AbortSignal, timeoutMs: number): Promise<Data> {
   const warnings: string[] = [];
   const models: ObservedModel[] = [];
+  let catalogComplete = false;
+  let accountChecked = false;
   let account: Data = { label: profile.name, state: 'unknown' };
   let quota: Data = quotaSnapshot({});
   const login_help = 'On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.';
@@ -67,7 +69,8 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
         const ids = new Set<string>();
         for (let page = 0; page < 20; page++) {
           const result = record(await rpc.request('model/list', { ...(cursor ? { cursor } : {}), limit: 100, includeHidden: false }, { signal }));
-          const rows = Array.isArray(result.data) ? result.data : Array.isArray(result.models) ? result.models : [];
+          const rows = Array.isArray(result.data) ? result.data : result.models;
+          if (!Array.isArray(rows) || rows.length > 100) throw new Error('Invalid model list page.');
           for (const raw of rows.slice(0, 100)) {
             const row = record(raw), id = string(row.model) || string(row.id);
             if (!id || id.length > 300 || ids.has(id)) continue;
@@ -77,15 +80,18 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
               ...(Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {}) });
           }
           cursor = string(result.nextCursor);
-          if (!cursor || cursors.has(cursor)) break;
+          if (!cursor) { catalogComplete = true; break; }
+          if (cursors.has(cursor)) throw new Error('Repeated model list cursor.');
           cursors.add(cursor);
         }
+        if (!catalogComplete) throw new Error('Model list did not finish within the page limit.');
       })(),
       (async () => {
         const result = record(await rpc.request('account/read', { refreshToken: false }, { signal }));
         const identity = record(result.account);
         const authenticated = identity.type === 'chatgpt' || identity.type === 'apiKey' || identity.type === 'amazonBedrock';
         account = { label: profile.name, state: authenticated ? 'authenticated' : result.requiresOpenaiAuth === true ? 'unauthenticated' : 'unknown' };
+        accountChecked = authenticated || result.requiresOpenaiAuth === true && !result.account;
       })(),
       (async () => {
         try { quota = quotaSnapshot(await rpc.request('account/rateLimits/read', {}, { signal })); }
@@ -102,7 +108,7 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
     warnings.push('Unable to inspect the official Codex runtime. Check its executable, version and local login.');
   } finally { rpc.dispose(); }
   signal.throwIfAborted();
-  return { models, quota, account, ...(warnings.length ? { warnings } : {}),
+  return { models, catalogComplete, accountChecked, quota, account, ...(warnings.length ? { warnings } : {}),
     ...(account.state !== 'authenticated' ? { login_help } : {}),
     capabilities: { modes: ['chat', 'agent', 'plan'], inspect: true, login: Boolean(profile.env?.CODEX_HOME), live_streaming: true, approval_boundary: 'official-runtime' } };
 }

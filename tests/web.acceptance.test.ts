@@ -590,7 +590,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   dom.window.localStorage.setItem('yed1z_lang', 'en');
   dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: 'yed1z_lang', newValue: 'en' }));
   click('#quick-connect');
-  assert.equal(root.querySelector('dialog')?.getAttribute('aria-label'), 'Connect a model');
+  assert.equal(root.querySelector('dialog')?.getAttribute('aria-label'), 'Connect an account');
   assert.equal(root.querySelector('dialog [data-preset=codex] small')?.textContent, 'Sign in with your account');
   assert.equal(root.querySelector('dialog button[type=submit]')?.textContent, 'Sign in with Codex');
   assert.equal(root.querySelector('dialog .provider-select')?.getAttribute('aria-label'), 'Service to connect');

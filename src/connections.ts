@@ -22,7 +22,7 @@ const PRESETS: ConnectionPreset[] = [
 ];
 const SCOPE = 'Solo Ollama e LM Studio su loopback del coordinator, più gli endpoint già configurati e visibili. Nessuna scansione della rete.';
 const NATIVE = new Set(['codex', 'antigravity']);
-const allowedFields = new Set(['preset', 'providerId', 'accountId', 'label', 'accountLabel', 'baseUrl', 'secret', 'shared', 'quotaDomain', 'requestId', 'nodeIds', 'resourceGroupIds', 'modelIds']);
+const allowedFields = new Set(['preset', 'providerId', 'accountId', 'createAccount', 'label', 'accountLabel', 'baseUrl', 'secret', 'shared', 'quotaDomain', 'requestId', 'nodeIds', 'resourceGroupIds', 'modelIds']);
 interface Enrollment { id: string; ownerId: string; providerId: string; accountId: string; createdAt: string; }
 interface NativeLogin {
   snapshot: Exclude<NativeLoginSnapshot, { status: 'idle' }>;
@@ -179,6 +179,9 @@ export class Connections {
     const receipt = receiptId ? store.get<Enrollment>('connection-enrollment', receiptId) : undefined;
     const requestedProvider = optional(body.providerId, 'Connessione');
     const requestedAccount = optional(body.accountId, 'Account');
+    assert(body.createAccount === undefined || typeof body.createAccount === 'boolean', 400, 'INVALID', 'Operazione account non valida.');
+    const creating = body.createAccount === true;
+    assert(!creating || (!!requestId && !requestedAccount), 400, 'ENROLLMENT', 'Un nuovo account richiede un identificatore di richiesta e un profilo distinto.');
     if (receipt) assert((!requestedProvider || receipt.providerId === requestedProvider) && (!requestedAccount || receipt.accountId === requestedAccount), 409, 'ENROLLMENT', 'La richiesta appartiene a un altro collegamento.');
     let account = requestedAccount || receipt?.accountId ? store.own<Account>(user, 'account', requestedAccount ?? receipt!.accountId) : undefined;
     const existingId = requestedProvider ?? receipt?.providerId ?? account?.providerId;
@@ -196,11 +199,25 @@ export class Connections {
     const suppliedUrl = optional(body.baseUrl, 'URL', 4000);
     const url = native ? undefined : provider && (!suppliedUrl || endpoint(suppliedUrl) === endpoint(provider.baseUrl)) ? endpoint(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? '', preset);
     if (provider && url) assert(endpoint(provider.baseUrl) === url, 409, 'ENDPOINT_CHANGED', 'L’endpoint è cambiato: avvia una nuova connessione per non modificare gli account già collegati.');
-    if (!provider) provider = this.visible(user).find(p => p.kind === preset.kind && (native || p.baseUrl === url) && (native || p.ownerId === user.id || this.catalog.config.providers.some(seed => seed.id === p.id)));
+    if (!provider) {
+      const candidates = this.visible(user).filter(p => p.kind === preset.kind && (native || p.baseUrl === url) && (native || p.ownerId === user.id || this.catalog.config.providers.some(seed => seed.id === p.id)));
+      provider = creating && native
+        ? candidates.find(p => p.enabled && this.catalog.config.providers.some(seed => seed.id === p.id)) ?? candidates.find(p => p.enabled) ?? candidates[0]
+        : candidates[0];
+    }
     if (provider) assert(provider.enabled, 409, 'DISABLED', 'Questa connessione è disabilitata nella configurazione del servizio.');
     const reusedProvider = !!provider;
     const label = optional(body.label, 'Nome connessione', 120) ?? preset.label;
-    const accountLabel = optional(body.accountLabel, 'Nome account', 120) ?? account?.label ?? 'Principale';
+    const ownedAccounts = store.all<Account>('account').filter(a => a.ownerId === user.id && a.providerId === provider?.id);
+    const previousName = account?.label;
+    let accountLabel = optional(body.accountLabel, 'Nome account', 120) ?? previousName;
+    if (creating && !accountLabel) {
+      let number = ownedAccounts.length + 1;
+      while (ownedAccounts.some(a => a.label === `Account ${number}`)) number++;
+      accountLabel = `Account ${number}`;
+    }
+    accountLabel ??= 'Principale';
+    assert(!creating || account || !ownedAccounts.some(a => a.label.toLowerCase() === accountLabel.toLowerCase()), 409, 'ACCOUNT_LABEL', 'Esiste già un account con questo nome. Scegli un nome diverso oppure apri Verifica account.');
     let nodeIds = body.nodeIds === undefined ? provider?.nodeIds ?? [] : textList(body.nodeIds);
     let resourceGroupIds = body.resourceGroupIds === undefined ? provider?.resourceGroupIds ?? [] : textList(body.resourceGroupIds);
     if (!provider && !nodeIds.length && url && ['ollama', 'lmstudio'].includes(selected)) {
@@ -228,7 +245,7 @@ export class Connections {
       assert(store.all<Provider>('provider').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite connessioni raggiunto.');
       provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native ? { command: preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) ? 'local' : 'cloud' };
     }
-    if (!account) account = store.all<Account>('account').find(a => a.ownerId === user.id && a.providerId === provider!.id && a.label === accountLabel);
+    if (!account && !creating) account = ownedAccounts.find(a => a.label === accountLabel);
     assert(!account || !this.catalog.catalogBusy(account.id), 409, 'CATALOG_BUSY', 'Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.');
     const reusedAccount = !!account;
     const shared = native ? false : body.shared === undefined ? account?.shared ?? false : body.shared === true;

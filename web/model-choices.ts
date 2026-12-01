@@ -17,6 +17,7 @@ export interface ModelChoice {
     busy: boolean;
     queue: number;
     compatible: boolean;
+    archivedCatalogueEntry?: boolean;
 }
 
 export interface PickerModelChoice extends ModelChoice {
@@ -25,10 +26,18 @@ export interface PickerModelChoice extends ModelChoice {
     accessChoices: ModelChoice[];
 }
 
-export function pickerModelChoices(data: Bootstrap, routes: ModelRoute[], compatible: (route: ModelRoute) => boolean, preferredId?: string): PickerModelChoice[] {
+export function pickerModelChoices(data: Bootstrap, routes: ModelRoute[], compatible: (route: ModelRoute) => boolean, preferredId?: string, archivedPersonal: ModelRoute[] = []): PickerModelChoice[] {
     const providers = new Map(data.providers.map(provider => [provider.id, provider]));
     const grouped = new Map<string, ModelChoice[]>();
-    for (const choice of modelChoices(data, routes, compatible, preferredId, true)) {
+    const choices = modelChoices(data, routes, compatible, preferredId, true);
+    for (const model of archivedPersonal) {
+        const provider = providers.get(model.providerId);
+        if (!provider) continue;
+        const presentation = modelPresentation(model, provider);
+        choices.push({ ...presentation, model, key: model.id, ids: [model.id], keywords: [model.model, provider.label, ...presentation.tags].join(' ').toLowerCase(),
+            eligibleAccounts: 0, observedAvailable: 0, manualAvailable: 0, unreported: 0, busy: false, queue: 0, compatible: compatible(model), archivedCatalogueEntry: true });
+    }
+    for (const choice of choices) {
         const key = modelIdentity(choice.model, providers.get(choice.model.providerId)!);
         const members = grouped.get(key) ?? []; members.push(choice); grouped.set(key, members);
     }

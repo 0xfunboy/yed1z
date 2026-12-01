@@ -18,6 +18,7 @@ interface WizardOptions {
 export function mountConnectionWizard(options: WizardOptions): void {
   const { body, dialog, api, data } = options, document = body.ownerDocument;
   const t = translator(document);
+  const english = document.documentElement.lang === 'en';
   const presets = [
     { id: 'codex', label: 'Codex', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
     { id: 'antigravity', label: 'Antigravity', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
@@ -73,7 +74,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const modelIds = input('text', t('modello-a, modello-b'));
   const shared = input('checkbox');
   const advanced = element('details', 'advanced connect-advanced'); advanced.append(element('summary', '', t('Personalizza nome, modelli e risorse')));
-  advanced.append(field(t('Nome account facoltativo'), accountLabel, t('Se lo lasci vuoto viene creato un nome automatico.')), field(t('Nome connessione'), providerLabel), field(t('ID modelli manuali, facoltativi'), modelIds, t('Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.')));
+  const accountField = field(t('Nome account facoltativo'), accountLabel, t('Se lo lasci vuoto viene creato un nome automatico.'));
+  advanced.append(field(t('Nome connessione'), providerLabel), field(t('ID modelli manuali, facoltativi'), modelIds, t('Solo per servizi senza discovery. Gli ID restano dichiarati e non verificati.')));
   if (operator) advanced.append(field(t('Dominio quota condiviso'), quotaDomain, t('Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.')));
   const nodeChecks = element('div', 'resource-checkboxes');
   const groupChecks = element('div', 'resource-checkboxes');
@@ -84,7 +86,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const progress = element('div', 'connection-progress'); progress.hidden = true; progress.setAttribute('role', 'status');
   const resultPanel = element('section', 'connection-result'); resultPanel.hidden = true; resultPanel.setAttribute('aria-live', 'polite');
   const submit = element('button', 'button primary full', t('Continua')); submit.type = 'submit';
-  form.append(urlField, secretField, advanced, progress, resultPanel, error, submit);
+  form.append(accountField, urlField, secretField, advanced, progress, resultPanel, error, submit);
   let requestId = newId(), accountId: string | undefined, providerId: string | undefined, pending = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
   const current = (attempt: number) => dialog.isConnected && dialog.open && generation === attempt;
   dialog.addEventListener('close', () => { generation++; });
@@ -113,10 +115,15 @@ export function mountConnectionWizard(options: WizardOptions): void {
     for (const check of groupChecks.querySelectorAll<HTMLInputElement>('input')) check.checked = existing?.resourceGroupIds.includes(check.value) ?? false;
     modelIds.closest('label')!.hidden = native; providerLabel.disabled = !!existing;
     providerLabel.value = existing?.label ?? preset?.label ?? '';
-    accountLabel.value = repairing?.label ?? (existing ? `Account ${data.accounts.filter(account => account.providerId === existing.id).length + 1}` : '');
+    accountLabel.value = repairing?.label ?? '';
     quotaDomain.value = repairing?.quotaDomain ?? ''; quotaDomain.closest('label')!.hidden = kind === 'antigravity';
-    choices.hidden = !!repairing; existingChoices.hidden = !!repairing || !data.providers.length && operator; detection.hidden = !!repairing;
-    submit.textContent = kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Collega Antigravity') : t('Collega e trova modelli');
+    const fixedNative = native && !!options.existing;
+    choices.hidden = !!repairing || fixedNative; existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator; detection.hidden = !!repairing || fixedNative;
+    form.querySelector<HTMLElement>('.wizard-step')!.hidden = choices.hidden && existingChoices.hidden;
+    if (native && !repairing) {
+      selected.querySelector('p')!.textContent = english ? 'A separate local profile will open the official sign-in for this account.' : 'Un profilo separato avvierà l’accesso ufficiale per questo account.';
+    }
+    submit.textContent = repairing ? t('Verifica account') : kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Accedi con Google') : t('Collega e trova modelli');
     submit.disabled = !choice.value;
   }
   choice.addEventListener('change', apply); apply();
@@ -211,6 +218,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const preset = existing ? existing.kind === 'openai-responses' ? 'openai' : ['openai-compatible', 'cluster'].includes(existing.kind) ? existing.tag === 'gemrouter' ? 'gemrouter' : 'custom' : existing.kind : choice.value;
     const native = ['codex', 'antigravity'].includes(preset);
     const payload: Record<string, unknown> = { preset, requestId, ...(providerId ? { providerId } : {}), ...(accountId ? { accountId } : {}), label: providerLabel.value.trim(), accountLabel: accountLabel.value.trim(), ...(!native ? { baseUrl: url.value.trim(), modelIds: modelIds.value.split(',').map(value => value.trim()).filter(Boolean) } : {}), shared: operator && !native && shared.checked };
+    if (!accountId) payload.createAccount = true;
     if (operator && !nodeChecks.hidden && nodesChanged) payload.nodeIds = Array.from(nodeChecks.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value);
     if (operator && !groupChecks.hidden && groupsChanged) payload.resourceGroupIds = Array.from(groupChecks.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value);
     if (operator && (domainChanged || quotaDomain.value.trim())) payload.quotaDomain = quotaDomain.value.trim();

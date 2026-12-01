@@ -35,7 +35,11 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'config/read') return void reply(message.id, { config: { cli_auth_credentials_store: mode === 'wrong-store' ? 'keyring' : 'file', forced_login_method: 'chatgpt',
     features: { apps: !process.argv.includes('features.apps=false'), plugins: !process.argv.includes('features.plugins=false') },
     ...(mode === 'workspace-external-mcp' ? { mcp_servers: { outside: { enabled: true } } } : {}) } });
-  if (message.method === 'model/list') return void reply(message.id, { data: [{ model: 'fixture-model', displayName: 'Fixture', contextWindow: 16384, accessToken: 'PRIVATE_MODEL_TOKEN' }] });
+  if (message.method === 'model/list') {
+    if (mode === 'catalog-partial' && p.cursor) return void send({ id: message.id, error: { code: -32603, message: 'Catalogue unavailable' } });
+    return void reply(message.id, { data: [{ model: 'fixture-model', displayName: 'Fixture', contextWindow: 16384, accessToken: 'PRIVATE_MODEL_TOKEN' }],
+      ...(mode === 'catalog-partial' ? {nextCursor:'page-2'} : {}) });
+  }
   if (message.method === 'account/read') return void reply(message.id, { account: { type: 'chatgpt', email: 'PRIVATE_EMAIL', accessToken: 'PRIVATE_TOKEN' } });
   if (message.method === 'account/rateLimits/read') return void reply(message.id, { rateLimitsByLimitId: { codex: { limitId: 'codex', primary: { usedPercent: 25, windowDurationMins: 300 }, secondary: { usedPercent: 90, windowDurationMins: 10080 } } }, accessToken: 'PRIVATE_QUOTA_TOKEN' });
   if (message.method === 'account/login/start') {

@@ -447,6 +447,13 @@ export class ControlRoom {
     const kind = this.provider(route.providerId)?.kind;
     return !['codex','antigravity'].includes(kind ?? '') || this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true;
   }
+  private nativeWorkspaceReason(): string {
+    const target = this.data?.targets.find(item => item.id === this.project?.targetId);
+    if (target?.kind === 'ssh') return this.english
+      ? 'This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model.'
+      : 'Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.';
+    return this.english ? 'Choose a project with an authorized local workspace to use the CLI.' : 'Per usare la CLI scegli un progetto con una cartella locale autorizzata.';
+  }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
   private get routing(): RoutingDraft {
     const explicit = this.routingOverrides.get(this.routingKey);
@@ -1669,7 +1676,7 @@ export class ControlRoom {
       const provider = this.provider(other.providerId);
       return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && modelIdentity(route,currentProvider) === modelIdentity(other,provider);
     });
-    if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === 'pinned' || !this.routing.fallbackRouteIds.some(id => { const alternative = this.route(id); return !!alternative && this.routeCompatible(alternative); }))) return { text: this.t('Questo modello CLI richiede un workspace locale autorizzato.'), label: this.t('Scegli modello'), action: () => this.modelDialog() };
+    if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === 'pinned' || !this.routing.fallbackRouteIds.some(id => { const alternative = this.route(id); return !!alternative && this.routeCompatible(alternative); }))) return { text: this.nativeWorkspaceReason(), label: this.t('Scegli modello'), action: () => this.modelDialog() };
   }
 
   private renderTeam(): void {
@@ -2602,9 +2609,11 @@ export class ControlRoom {
     const epoch = this.identityEpoch;
     this.discovering.add(account.id);
     try {
-      await this.api.request('POST', '/api/accounts/' + encodeURIComponent(account.id) + '/discover', {});
+      const result = await this.api.request<{ account: Account; warnings: string[] }>('POST', '/api/accounts/' + encodeURIComponent(account.id) + '/discover', {});
       if (this.identityEpoch !== epoch) return;
-      await this.refresh(); this.toast(this.t('Catalogo aggiornato per questo account.'));
+      await this.refresh();
+      if (this.identityEpoch !== epoch) return;
+      this.toast(result?.warnings?.join(' ') || this.t('Catalogo aggiornato per questo account.'));
     } finally { this.discovering.delete(account.id); if (this.identityEpoch === epoch) this.renderPage(); }
   }
 
@@ -2872,6 +2881,8 @@ export class ControlRoom {
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
         const scope = account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
         const accountRow = this.el('div', 'account-row'); accountRow.append(this.el('span', '', `${account.label} · ${scope}`), this.pill(account.status)); card.append(accountRow, this.quotaElement(account));
+        if (account.catalogObservedAt) card.append(this.el('p','fine-print',this.english
+          ? `Catalogue checked ${this.relativeTime(account.catalogObservedAt)}` : `Catalogo verificato ${this.relativeTime(account.catalogObservedAt)}`));
         if (account.quotaDomain && owned) card.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
         if (native) card.append(this.el('p', 'fine-print', (account.nativeProfile ?? (provider.kind === 'codex' ? 'isolated' : 'service')) === 'isolated' ? this.t('Profilo CLI dedicato sui processi del coordinator.') : this.t('Profilo CLI del servizio.')));
         const models = this.data!.models.filter(item => item.accountId === account.id); const tags = this.el('div', 'model-tags'); for (const model of models) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') })); card.append(tags);
@@ -2881,6 +2892,8 @@ export class ControlRoom {
         const actions = this.el('div', 'card-actions');
         actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length }));
         if (owned && this.canWrite && (!native || this.operator)) {
+          if (provider.kind === 'codex') actions.append(this.button(this.english ? 'Refresh models and quota' : 'Aggiorna modelli e quota',
+            () => this.refreshCatalog(account), {className:'button small subtle',icon:'refresh',disabled:this.discovering.has(account.id)}));
           actions.append(this.button(this.t('Verifica account'), () => this.connectionDialog(provider, account), { className: 'button small subtle', icon: 'settings' }));
           if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Verify restored access' : 'Verifica accesso ripristinato', () => this.accessReviewDialog(account, models), {className:'button small subtle',icon:'check'}));
           if (native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
@@ -3284,11 +3297,12 @@ export class ControlRoom {
         }
         accessDialog?.close(); dialog.close();
         if (task) await this.refresh();
+        else if (accountId && (this.view === 'connections' || this.view === 'models')) this.setView('control');
         this.updateComposer(); this.renderActivity();
       }).finally(() => { selectionPending = false; if (current()) render(); });
     };
     const compatibilityReason = (model: ModelRoute): string | undefined => {
-      if (!this.routeCompatible(model)) return this.t('La CLI richiede un workspace locale autorizzato.');
+      if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
       if (!task && this.requestIntent().mode === 'mission') {
         if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
           return this.english ? 'Personal chat only; not available for missions' : 'Solo chat personale; non disponibile per missioni';
@@ -3331,21 +3345,30 @@ export class ControlRoom {
       for (const choice of choices) {
         const model=choice.model, personal=this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
         const blocked = compatibilityReason(model);
-        const permitted=choice.compatible && choice.eligibleAccounts>0 && !blocked;
+        const recover = choice.archivedCatalogueEntry && !accountModelReason(model, true);
+        const permitted=choice.compatible && (choice.eligibleAccounts>0 || recover) && !blocked;
         const button=this.el('button','model-option'); button.type='button';button.dataset.accessRouteId=model.id;button.disabled=!permitted;
         const text=this.el('span','model-choice-text');
         const title=personal ? this.account(model.accountId)?.label ?? choice.label : this.english?'Automatic accounts':'Account automatici';
         text.append(this.el('strong','model-choice-name',title));
         const facts=personal
           ? [this.provider(model.providerId)?.label, this.english?'Personal chat only · fixed account':'Solo chat personale · account fisso', ...(this.routeId===model.id?[this.english?'Current profile':'Profilo attuale']:[])]
-          : [this.english?`${choice.eligibleAccounts} authorized accounts for this model`:`${choice.eligibleAccounts} account autorizzati per questo modello`, this.english?'Same model, automatic accounts. Your authorized alternatives and routing limits are preserved.':'Stesso modello, account automatici. Alternative autorizzate e limiti di routing conservati.'];
-        if(blocked)facts.push(blocked);
+          : [...new Set(choice.ids.map(id=>this.provider(this.route(id)?.providerId)?.label)), this.english?`${choice.eligibleAccounts} authorized accounts for this model`:`${choice.eligibleAccounts} account autorizzati per questo modello`];
+        if (choice.unreported) facts.push(this.english ? 'Quota not reported for all accounts' : 'Quota non comunicata per tutti gli account');
+        if (recover) facts.push(this.english ? 'In catalogue · activate for chat' : 'Nel catalogo · attiva per la chat');
+        else if(blocked)facts.push(blocked);
+        else if(choice.archivedCatalogueEntry)facts.push(accountModelReason(model, true) ?? (this.english?'Archived':'Archiviato'));
         else if(!permitted)facts.push(this.availability(model.id,personal)?.reason ?? (this.english?'Currently unavailable':'Al momento non disponibile'));
         else if(choice.busy)facts.push(this.t('Occupato'));
         const toolState=this.data?.connectionHealth?.find(value=>value.routeId===model.id)?.checks.tools.state;
         if(toolState)facts.push((this.english?'Tools: ':'Strumenti: ')+((this.english?{verified:'verified',failed:'unavailable',unavailable:'unavailable',unknown:'unverified',declared:'declared'}:{verified:'verificati',failed:'non disponibili',unavailable:'non disponibili',unknown:'non verificati',declared:'dichiarati'}) as Record<string,string>)[toolState]);
         text.append(this.el('small','model-choice-detail',facts.filter(Boolean).join(' · ')));button.append(text);
-        button.addEventListener('click',()=>{if(!button.disabled)selectModel(model,button,feedback,opened.dialog,!personal);});options.append(button);
+        button.addEventListener('click',()=>{
+          if (button.disabled) return;
+          if (recover && current()) {
+            opened.dialog.close(); dialog.close(); this.modelDialog(undefined, model.accountId);
+          } else selectModel(model,button,feedback,opened.dialog,!personal);
+        });options.append(button);
       }
       opened.body.append(options,feedback,this.button(this.english?'Back to models':'Torna ai modelli',()=>opened.dialog.close(),{className:'button subtle'}));
       opened.dialog.addEventListener('close',()=>{if(dialog.open && ownerButton.isConnected && [this.document.body,this.document.documentElement].includes(this.document.activeElement as HTMLElement))ownerButton.focus();},{once:true});
@@ -3411,7 +3434,13 @@ export class ControlRoom {
       }
       const routes = source.filter(route => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route,taskWrites,!task));
       const selectedId = task?.routeId ?? this.routeId;
-      const choices = (!task && !accountId ? pickerModelChoices(this.data,routes,route => !compatibilityReason(route),selectedId)
+      const archivedPersonal = !task && this.operator ? source.filter(route => {
+        const account = this.account(route.accountId);
+        return route.archived && route.discoveryStatus === 'present' && account?.ownerId === this.data?.user.id
+          && account?.status === 'ready' && !account.accessIssue && account.accessPolicy?.permissions.rotate === false
+          && this.provider(route.providerId)?.enabled;
+      }) : [];
+      const choices = (!task ? pickerModelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,archivedPersonal)
         : modelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,!task).map(choice=>({...choice,accessChoices:[choice]})))
         .filter(choice => words.every(word => (choice.label.toLowerCase()+' '+choice.keywords).includes(word)));
       summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
@@ -3424,7 +3453,8 @@ export class ControlRoom {
         const selected = Boolean(selectedId && choice.ids.includes(selectedId));
         const option = this.el('button','model-option' + (selected ? ' selected' : ''));
         option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
-        option.setAttribute('aria-pressed',String(selected)); option.disabled = !choice.compatible || !choice.eligibleAccounts;
+        const chatAccess = needsAccessChoice && this.requestIntent().mode !== 'mission';
+        option.setAttribute('aria-pressed',String(selected)); option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
         const text = this.el('span','model-choice-text');
         const title = this.el('strong','model-choice-name',choice.label);
         const tags = this.el('span','model-choice-tags');
@@ -3436,11 +3466,13 @@ export class ControlRoom {
         const head = this.el('span','model-choice-head');head.append(title,tags);
         const detail = this.el('small','model-choice-detail');
         const facts: string[] = [];
-        if (!choice.compatible) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.t('La CLI richiede un workspace locale autorizzato.'));
+        if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
         else if(needsAccessChoice) {
           const automaticAccounts=automaticChoices.reduce((sum,item)=>sum+item.eligibleAccounts,0);
           if(automaticAccounts)facts.push(this.english?`${automaticAccounts} automatic accounts`:`${automaticAccounts} account automatici`);
-          facts.push(this.english?`${personalChoices.length} personal profiles · explicit selection`:`${personalChoices.length} profili personali · scelta esplicita`);
+          const profiles = personalChoices.length === 1 ? (this.english ? '1 personal profile' : '1 profilo personale') : (this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`);
+          facts.push(profiles);
+          if (personalChoices.some(item=>item.archivedCatalogueEntry)) facts.push(this.english?'activation required':'da attivare');
           const current=personalChoices.find(item=>item.ids.includes(this.routeId));
           if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
           if(choice.busy)facts.push(this.t('Occupato'));
@@ -3467,6 +3499,11 @@ export class ControlRoom {
         list.append(option);
       }
       if (!choices.length) list.append(this.el('p','empty',words.length ? this.t('Nessun modello corrisponde alla ricerca.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
+        const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
+        if (this.canConfigureTeam()) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
+        list.append(hint);
+      }
       if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element => element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});
       list.scrollTop=scroll;
     };
@@ -3495,7 +3532,9 @@ export class ControlRoom {
 
   private connectionDialog(existing?: Provider, existingAccount?: Account): void {
     if (!this.data || !this.canWrite) return;
-    const { dialog, body } = this.modal(existingAccount ? this.t`Verifica ${existingAccount.label}` : this.t('Collega un modello'), this.t('Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.'), 'connection-dialog');
+    const title = existingAccount ? this.t`Verifica ${existingAccount.label}` : existing
+      ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
+    const { dialog, body } = this.modal(title, this.t('Il coordinator verifica accesso e catalogo. La scelta del modello resta nella conversazione.'), 'connection-dialog');
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, existingAccount,
       canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes('embedding') && !(model.effectiveCapabilities ?? model.capabilities).includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {

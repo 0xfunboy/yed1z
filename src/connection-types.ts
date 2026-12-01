@@ -24,6 +24,8 @@ export interface ConnectionInput {
   preset?: ConnectionPresetId | 'openai-compatible' | 'openai-responses';
   providerId?: string;
   accountId?: string;
+  /** Create a distinct profile. A repeated requestId resumes that enrollment. */
+  createAccount?: boolean;
   label?: string;
   accountLabel?: string;
   baseUrl?: string;

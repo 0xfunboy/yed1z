@@ -312,10 +312,12 @@ export class Catalog {
     /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
     async refreshDueAccount(signal: AbortSignal): Promise<Account | undefined> {
         const at = Date.now();
+        const dueSince = (value: string | undefined, interval: number) => !value || !Number.isFinite(Date.parse(value)) || at - Date.parse(value) >= interval;
         const eligible = this.store.all<Account>('account').filter(account =>
             (account.status === 'ready' || account.status === 'cooldown') && !this.inspectingAccounts.has(account.id) &&
-            (!account.catalogObservedAt || at - Date.parse(account.catalogObservedAt) >= 6 * 3_600_000) &&
-            (!account.catalogAttemptedAt || at - Date.parse(account.catalogAttemptedAt) >= 15 * 60_000))
+            (this.store.get<Provider>('provider', account.providerId)?.kind === 'codex'
+                ? dueSince(account.catalogAttemptedAt, 4 * 60_000)
+                : dueSince(account.catalogObservedAt, 6 * 3_600_000) && dueSince(account.catalogAttemptedAt, 15 * 60_000)))
             .sort((a, b) => (a.catalogAttemptedAt ?? '').localeCompare(b.catalogAttemptedAt ?? ''));
         for (const account of eligible) {
             signal.throwIfAborted();
@@ -327,7 +329,7 @@ export class Catalog {
             const owner = this.store.get<User>('user', account.ownerId);
             if (!owner || owner.role === 'viewer' || (native && !['admin', 'operator'].includes(owner.role))) continue;
             const quota = this.effectiveQuota(account);
-            if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+            if (provider.kind !== 'codex' && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
             try {
                 if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
                 return (await this.discover(owner, account.id, signal)).account;
@@ -346,7 +348,7 @@ export class Catalog {
         const accountId = account.id;
         const sampleOrder=this.credits.sampling();
         const seed = this.config.providers.find(p => p.id === provider.id);
-        let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean }) | undefined;
+        let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean; catalogComplete?: boolean; accountChecked?: boolean }) | undefined;
         try {
             discovered = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
         }
@@ -419,6 +421,10 @@ export class Catalog {
         const result = discovered;
         if (peers.length) result.models = result.models.filter(m => !siblingIds.has(m.id));
         this.quota(account, result.quota,sampleOrder);
+        if (provider.kind === 'codex' && (result.accountChecked === false || result.authenticated && result.catalogComplete === false)) {
+            const current = this.store.require<Account>('account', accountId);
+            return { models: known, account: current, warnings: result.warnings };
+        }
         const profiles = seed?.models?.filter(m => m.mayaAbliteration) ?? [];
         // Upstream can advertise physical models only. A stored virtual name cannot
         // turn into a raw model merely because a later catalog lists that name.

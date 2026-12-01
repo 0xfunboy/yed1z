@@ -672,3 +672,35 @@ test('metadata refresh picks a connected stale cloud account, retains the last c
   assert(f.catalog.models(f.owner).some(route => route.accountId === linked.account.id && route.model === 'newly-reported-model'));
   assert.equal(reads, 3);
 });
+
+test('adding a native account creates an isolated enrollment; retry and duplicate labels cannot reuse the legacy profile', async t => {
+  const f = await fixture(t, [{id:'agy',label:'Antigravity',kind:'antigravity',command:process.execPath,args:[cliFixture,'unauthenticated'],nodeIds:[],resourceGroupIds:[],enabled:true}]);
+  const principal = f.store.all<Account>('account')[0]!;
+  const input = {preset:'antigravity',providerId:'agy',createAccount:true,requestId:'new-profile'} as const;
+  const first = await f.connections.connect(f.owner,input,signal());
+  assert.equal(first.status,'login-required');
+  assert.notEqual(first.account.id,principal.id);
+  assert.equal(first.account.nativeProfile,'isolated');
+  assert.equal(first.nextAction?.accountId,first.account.id);
+  assert.equal((await f.connections.connect(f.owner,input,signal())).account.id,first.account.id);
+  await assert.rejects(f.connections.connect(f.owner,{...input,requestId:'different',accountLabel:principal.label},signal()),isError('ACCOUNT_LABEL'));
+  assert.deepEqual(f.store.require<Account>('account',principal.id),principal);
+  assert.equal(f.store.all<Account>('account').length,2);
+});
+
+test('Codex refresh samples quota before the cloud catalogue TTL and preserves the last complete listing after a partial RPC read', async t => {
+  const f = await fixture(t, [{id:'codex',label:'Codex',kind:'codex',command:process.execPath,args:[codexFixture],nodeIds:[],resourceGroupIds:[],enabled:true}]);
+  const initial = await f.connections.connect(f.owner,{preset:'codex',providerId:'codex'},signal());
+  const old = new Date(Date.now() - 5 * 60_000).toISOString();
+  f.store.put('account',{...f.store.require<Account>('account',initial.account.id),catalogAttemptedAt:old});
+  const extra = {...initial.models[0]!,id:'retained-model',model:'another-model'};
+  f.store.put('model',extra);
+  const provider = f.store.require<Provider>('provider','codex');
+  f.store.put('provider',{...provider,args:[codexFixture,'catalog-partial']});
+  const observed = await f.catalog.refreshDueAccount(signal());
+  assert.equal(observed?.id,initial.account.id);
+  assert.equal(observed?.catalogObservedAt,initial.account.catalogObservedAt);
+  assert.ok(observed?.quota && observed.quota.observedAt > initial.account.quota!.observedAt);
+  assert.deepEqual(f.store.require<ModelRoute>('model',extra.id),extra);
+  assert.equal(await f.catalog.refreshDueAccount(signal()),undefined);
+});

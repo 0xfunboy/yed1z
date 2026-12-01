@@ -83,7 +83,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
     return { ...result, quota };
   });
 }
-export async function inspectNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; timeoutMs?: number }): Promise<DiscoveryResult & { authenticated: boolean; capabilities: Record<string, unknown> }> {
+export async function inspectNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; timeoutMs?: number }): Promise<DiscoveryResult & { authenticated: boolean; capabilities: Record<string, unknown>; catalogComplete?: boolean; accountChecked?: boolean }> {
   const key = await accountKey(options.connection);
   if (options.connection.kind === 'antigravity') return exclusive(key, options.signal, () => inspectAntigravity(options));
   return exclusive(key, options.signal, async () => {
@@ -92,7 +92,7 @@ export async function inspectNative(options: { connection: AdapterConnection; cw
       const row = record(value); const contextWindow = count(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...(contextWindow ? { contextWindow } : {}), capabilities: ['chat', 'tools'] as Array<'chat' | 'tools'>, capabilitySource: 'provider' as const };
     }).filter(row => row.id);
-    return { models, quota: normalizeNativeQuota(result.quota), warnings: Array.isArray(result.warnings) ? result.warnings.filter(v => typeof v === 'string') as string[] : [], authenticated: record(result.account).state === 'authenticated', capabilities: record(result.capabilities) };
+    return { models, quota: normalizeNativeQuota(result.quota), warnings: Array.isArray(result.warnings) ? result.warnings.filter(v => typeof v === 'string') as string[] : [], authenticated: record(result.account).state === 'authenticated', capabilities: record(result.capabilities), catalogComplete: result.catalogComplete === true, accountChecked: result.accountChecked === true };
   });
 }
 export async function loginNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; onAuth: (event: LoginPrompt & { loginId?: string }) => void; timeoutMs?: number }): Promise<{ authenticated: boolean; invalidateSessions: boolean }> {
