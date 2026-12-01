@@ -399,6 +399,36 @@ test('Antigravity discovery uses an actual ACP handshake and only advertised mod
   assert.equal(result.account.shared, false);
 });
 
+test('Antigravity rediscovery separates one present archived model from six missing historical models without restoring them', async t => {
+  const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity fixture', kind: 'antigravity', command: process.execPath, args: [cliFixture], nodeIds: [], resourceGroupIds: [], enabled: true }]);
+  const initial = await f.connections.connect(f.owner, { preset: 'antigravity', providerId: 'agy-profile' }, signal());
+  const current = initial.models[0];
+  const previous = [
+    { ...current, enabled: false, archived: true },
+    ...Array.from({ length: 6 }, (_, index) => ({ ...current, id: 'historical-' + index, model: 'historical-model-' + index, enabled: false, archived: index < 4 }))
+  ];
+  for (const route of previous) f.store.put<ModelRoute>('model', route);
+  const other = f.catalog.addAccount(f.owner, initial.provider.id, 'Unrelated signed-out profile');
+  const unrelated = { ...current, id: 'unrelated-model', accountId: other.id, enabled: false, archived: true, discoveryStatus: 'unverified' as const };
+  f.store.put<ModelRoute>('model', unrelated);
+  const otherBefore = f.store.require<Account>('account', other.id);
+
+  // An explicit retry uses the same profile; catalog presence does not undo an archive decision.
+  const result = await f.connections.connect(f.owner, { accountId: initial.account.id }, signal());
+  assert.equal(result.status, 'ready');
+  assert.equal(result.account.id, initial.account.id);
+  assert.ok(result.account.catalogObservedAt);
+  assert.equal(result.models.length, 7);
+  assert.deepEqual(result.models.filter(route => route.discoveryStatus === 'present').map(route => route.id), [current.id]);
+  assert.equal(result.models.filter(route => route.discoveryStatus === 'missing').length, 6);
+  for (const route of result.models) {
+    assert.equal(route.enabled, false);
+    assert.equal(route.archived, previous.find(old => old.id === route.id)!.archived);
+  }
+  assert.deepEqual(f.store.require<Account>('account', other.id), otherBefore);
+  assert.deepEqual(f.store.require<ModelRoute>('model', unrelated.id), unrelated);
+});
+
 test('Antigravity auth-required disables stale routes and offers verified terminal instructions without claiming login success', async t => {
   const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity fixture', kind: 'antigravity', command: process.execPath, args: [cliFixture, 'unauthenticated'], nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: 'old-unverified-model', label: 'Old model' }] }]);
   const result = await f.connections.connect(f.owner, { preset: 'antigravity', providerId: 'agy-profile' }, signal());

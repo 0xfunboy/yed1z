@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ModelRoute } from '../src/contracts.ts';
+import { FixtureApi, now, setup } from './fixtures/control-room.ts';
+
+class AccountCatalogApi extends FixtureApi {
+  activationGate?: Promise<void>;
+  constructor(native = false) {
+    super(); this.native = native;
+    this.state.workbenchFeatures = {workspaceGit:false,catalogRefresh:true,isolatedAntigravityText:true};
+    this.state.providers.push({id:'agy',ownerId:'u1',label:'Antigravity fixture',kind:'antigravity',enabled:true,nodeIds:[],resourceGroupIds:[],createdAt:now});
+    this.state.accounts.push({id:'personal',providerId:'agy',ownerId:'u1',label:'Replacement profile',status:'ready',shared:false,hasSecret:false,catalogObservedAt:now,
+      accessPolicy:{version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,delegate:false,rotate:false},reason:'Solo chat personale.'}});
+    this.state.accounts.push({...this.state.accounts.at(-1)!,id:'signed-out',label:'Disconnected profile',status:'unknown',catalogObservedAt:undefined});
+    const models = ['gemini-4-hydrogen','claude-opus-4-6-thinking','claude-sonnet-4-6','gemini-3.8-flash','gpt-oss-120b-medium','gemini-2.5-pro','gemini-2.5-flash'];
+    this.state.models.push(...models.map((model,i): ModelRoute => ({id:'agy-'+i,accountId:'personal',providerId:'agy',model,label:model,nodeIds:[],resourceGroupIds:[],capabilities:['chat'],enabled:false,archived:i<5,discoveryStatus:i===0?'present':'missing'})));
+    this.state.models.push({...this.state.models.at(-7)!,id:'protected',accountId:'signed-out',archived:true,discoveryStatus:'missing'});
+  }
+  override async request<T>(method: string, path: string, body?: any): Promise<T> {
+    if (method === 'PATCH' && path.startsWith('/api/models/')) {
+      this.calls.push({method,path,body}); await this.activationGate;
+      const model=this.state.models.find(model=>model.id===path.split('/').at(-1))!;
+      Object.assign(model,{enabled:body.enabled,archived:!body.enabled}); return structuredClone(model) as T;
+    }
+    if (path === '/api/accounts/personal/login') { this.calls.push({method,path,body}); return {accountId:'personal',status:'pending'} as T; }
+    return super.request<T>(method,path,body);
+  }
+}
+
+function connectionCard(root: HTMLElement): HTMLElement {
+  return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
+}
+function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {
+  ui.click('[data-view="connections"]');
+  const buttons=Array.from(connectionCard(ui.root).querySelectorAll<HTMLButtonElement>('button')).filter(button=>button.textContent?.trim()==='Scegli modello');
+  assert.equal(buttons[index]!.disabled,false); buttons[index]!.click();
+}
+
+for (const native of [false,true]) test(`account catalogue ${native?'VS Code':'Web'} retains archived choices and restores only the explicitly selected current model`, async t => {
+  const api=new AccountCatalogApi(native),ui=await setup(t,api); selectAccount(ui);
+  const dialog=ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  assert.match(dialog.querySelector('.model-choice-count')!.textContent!,/1 modelli nel catalogo · 0 selezionabili/);
+  assert.match(dialog.textContent!,/Gemini 4 Hydrogen/);
+  assert.match(dialog.querySelector('.account-catalog-history summary')!.textContent!,/6 modelli non presenti/);
+  assert.equal(dialog.querySelector<HTMLDetailsElement>('.account-catalog-history')!.open,false);
+  assert.equal(dialog.querySelectorAll('[data-activate-route-id]').length,1);
+  assert.equal(dialog.querySelector<HTMLButtonElement>('[data-route-id="agy-1"]')!.disabled,true);
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false,'Opening the catalogue must not restore any profile');
+  ui.click('[data-activate-route-id="agy-0"]'); await ui.flush();
+  assert.deepEqual(api.calls.filter(call=>call.path.startsWith('/api/models/')), [{method:'PATCH',path:'/api/models/agy-0',body:{enabled:true}}]);
+  assert.equal(ui.root.querySelector('.model-choice-dialog'),null);
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/hydrogen/i);
+  assert.equal(api.state.models.filter(model=>model.providerId==='agy'&&model.enabled).length,1);
+  assert.equal(api.state.models.find(model=>model.id==='protected')!.archived,true);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/messages')),false,'Activation is not inference');
+  ui.click('#model-picker'); assert.match(ui.root.querySelector('.model-policy-summary')!.textContent!,/Modello e account fissi/);
+});
+
+test('completed login opens the current catalogue without restoring archived models, and retry targets the same account', async t => {
+  const api=new AccountCatalogApi(),ui=await setup(t,api);
+  ui.click('[data-view="connections"]');ui.buttonText('Accedi a Antigravity',connectionCard(ui.root)).click();await ui.flush();
+  api.emit({type:'account.login',data:{accountId:'personal',status:'complete'}});await ui.flush();
+  assert.ok(ui.root.querySelector('[data-activate-route-id="agy-0"]'));
+  ui.buttonText('Aggiorna catalogo',ui.root.querySelector('.model-choice-dialog')!).click();await ui.flush();
+  assert.equal(api.calls.filter(call=>call.method==='POST'&&call.path==='/api/accounts/personal/discover').length,1);
+  assert.equal(api.calls.some(call=>call.path==='/api/connections'),false,'Retry cannot create a duplicate connection');
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
+});
+
+test('signed-out account, unknown catalogue, revoked access, remote workspace and missing isolation retain catalogue explanations without activation',async t=>{
+  const cases: Array<[string,(api:AccountCatalogApi)=>void,RegExp]> = [
+    ['signed out',api=>{api.state.accounts.find(account=>account.id==='personal')!.status='unknown';},/Accesso dell’account non verificato/],
+    ['unknown catalogue',api=>{api.state.models.find(model=>model.id==='agy-0')!.discoveryStatus='unverified';},/Aggiorna il catalogo/],
+    ['revoked access',api=>{api.state.accounts.find(account=>account.id==='personal')!.accessIssue={kind:'service-disabled',code:'FIXTURE_REVOKED',message:'Accesso ritirato dalla fixture',observedAt:now};},/Accesso ritirato/],
+    ['remote workspace',api=>{api.state.targets[0]!.kind='ssh';},/workspace locale autorizzato/],
+    ['missing isolation',api=>{api.state.workbenchFeatures!.isolatedAntigravityText=false;},/Isolamento in sola lettura non disponibile/],
+    ['non-owner',api=>{api.state.accounts.find(account=>account.id==='personal')!.ownerId='u2';},/soltanto dal titolare/],
+  ];
+  for (const [label,change,reason] of cases) await t.test(label,async t=>{
+    const api=new AccountCatalogApi(); change(api); const ui=await setup(t,api);selectAccount(ui);
+    const dialog=ui.root.querySelector('.model-choice-dialog')!;
+    assert.match(dialog.querySelector('[data-route-id="agy-0"]')!.textContent!,reason);
+    assert.equal(dialog.querySelectorAll('[data-activate-route-id]').length,0);
+    assert.equal(dialog.querySelector<HTMLButtonElement>('[data-route-id="agy-0"]')!.disabled,true);
+    assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
+  });
+});
+
+test('account catalogue uses coordinator availability and does not promote a missing model',async t=>{
+  const api=new AccountCatalogApi();Object.assign(api.state.models.find(model=>model.id==='agy-0')!,{enabled:true,archived:false});
+  api.state.interactiveRouteAvailability=[{routeId:'agy-0',status:'unavailable',reason:'Risorsa in quarantena dalla fixture',queueCount:0,observedAt:now}];
+  const ui=await setup(t,api);selectAccount(ui);
+  assert.equal(ui.root.querySelector<HTMLButtonElement>('[data-route-id="agy-0"]')!.disabled,true);
+  assert.match(ui.root.querySelector('[data-route-id="agy-0"]')!.textContent!,/Risorsa in quarantena/);
+  assert.equal(ui.root.querySelectorAll('[data-activate-route-id]').length,0);
+});
+
+test('a manually configured HTTP model without an enumerable catalogue remains selectable without activation',async t=>{
+  const api=new FixtureApi();api.state.accounts[0]!.status='unknown';api.state.models[0]!.discoveryStatus='unverified';
+  const ui=await setup(t,api);ui.click('[data-view="connections"]');ui.buttonText('Scegli modello').click();
+  assert.match(ui.root.querySelector('.model-choice-count')!.textContent!,/catalogo non verificato/);
+  assert.equal(ui.root.querySelector<HTMLButtonElement>('[data-route-id="qwen"]')!.disabled,false);
+  ui.click('[data-route-id="qwen"]');await ui.flush();
+  assert.equal(ui.root.querySelector('.model-choice-dialog'),null);
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
+});
+
+test('activation response cannot change selection after project or identity changes',async t=>{
+  for (const change of ['project','identity'] as const) await t.test(change,async t=>{
+    const api=new AccountCatalogApi();let release!:()=>void;api.activationGate=new Promise<void>(resolve=>{release=resolve;});
+    const ui=await setup(t,api);selectAccount(ui);ui.click('[data-activate-route-id="agy-0"]');
+    if(change==='identity') api.state.user={...api.state.user,id:'u2',name:'Other operator'};
+    else {api.state.projects=[{...api.state.projects[0]!,id:'p2',name:'Other project'}];api.state.conversations=[{...api.state.conversations[0]!,id:'c2',projectId:'p2'}];}
+    await ui.app.refresh();release();await ui.flush();
+    assert.doesNotMatch(ui.root.querySelector('#model-label')!.textContent!,/hydrogen/i);
+    assert.equal(api.calls.filter(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')).length,1);
+    assert.equal(api.calls.some(call=>call.path.startsWith('/api/projects/')&&call.method==='PATCH'),false);
+  });
+});

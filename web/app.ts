@@ -2879,7 +2879,7 @@ export class ControlRoom {
         if (readiness.length) card.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account); if (accessNote) card.append(accessNote);
         const actions = this.el('div', 'card-actions');
-        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !models.some(model => this.usableRoute(model)) }));
+        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length }));
         if (owned && this.canWrite && (!native || this.operator)) {
           actions.append(this.button(this.t('Verifica account'), () => this.connectionDialog(provider, account), { className: 'button small subtle', icon: 'settings' }));
           if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Verify restored access' : 'Verifica accesso ripristinato', () => this.accessReviewDialog(account, models), {className:'button small subtle',icon:'check'}));
@@ -3213,6 +3213,7 @@ export class ControlRoom {
   }
 
   private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string): void {
+    const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
     const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
       accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : task ? this.t('Il coordinator sceglie un account autorizzato per il modello selezionato.') : this.t('Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.'), 'model-choice-dialog');
     const searchWrap = this.el('div', 'model-search');
@@ -3243,10 +3244,30 @@ export class ControlRoom {
     const summary = this.el('p','fine-print model-choice-count'); summary.setAttribute('role','status');
     searchWrap.append(summary);
     body.append(searchWrap,list,footer,error);
-    const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false) => {
+    const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
+    let selectionPending = false;
+    const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false, activate = false) => {
+      if (!current() || selectionPending) return;
       if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
       const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
+      selectionPending = true;
       void this.formAction(button,feedback,async () => {
+        if (accountId && !activate) {
+          const route = this.route(model.id);
+          if (!route || route.accountId !== accountId || !route.enabled || route.archived || accountModelReason(route)) throw new Error(this.english ? 'This model is no longer available for this chat.' : 'Questo modello non è più disponibile per questa chat.');
+        }
+        if (activate) {
+          const route = this.route(model.id);
+          if (!route || route.accountId !== accountId || accountModelReason(route, true)) throw new Error(this.english ? 'This model can no longer be activated. Refresh this account’s catalogue.' : 'Questo modello non può più essere attivato. Aggiorna il catalogo di questo account.');
+          await this.api.request('PATCH', `/api/models/${encodeURIComponent(route.id)}`, {enabled:true});
+          if (!current()) return;
+          await this.refresh();
+          if (!current()) return;
+          const updated = this.route(route.id);
+          if (!updated || accountModelReason(updated) || !this.usableRoute(updated, false, true)) throw new Error(this.english ? 'Model updated. Its availability changed before selection; review the account.' : 'Modello aggiornato. La disponibilità è cambiata prima della selezione: verifica l’account.');
+          model = updated;
+        }
+        if (!current()) return;
         const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
         const policy: RoutingDraft = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : automatic
           ? {...pendingPolicy,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
@@ -3264,7 +3285,7 @@ export class ControlRoom {
         accessDialog?.close(); dialog.close();
         if (task) await this.refresh();
         this.updateComposer(); this.renderActivity();
-      });
+      }).finally(() => { selectionPending = false; if (current()) render(); });
     };
     const compatibilityReason = (model: ModelRoute): string | undefined => {
       if (!this.routeCompatible(model)) return this.t('La CLI richiede un workspace locale autorizzato.');
@@ -3276,6 +3297,32 @@ export class ControlRoom {
           (!(model.effectiveCapabilities ?? model.capabilities).includes('tools') || tools?.state === 'failed' || tools?.state === 'unavailable'))
           return this.english ? 'Tools unavailable for this mission. Check the connection or select another model.' : 'Strumenti non disponibili per questa missione. Verifica la connessione o scegli un altro modello.';
       }
+    };
+    // A provider catalogue and the models usable in this chat are different facts.
+    // In particular, signing in again must not silently unarchive an old profile.
+    const accountModelReason = (model: ModelRoute, activating = false): string | undefined => {
+      const account = this.account(model.accountId), provider = this.provider(model.providerId);
+      if (!account || !provider?.enabled) return this.english ? 'Connection unavailable.' : 'Connessione non disponibile.';
+      if (account.accessIssue) return account.accessIssue.message;
+      if (account.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
+      if (account.accessPolicy?.permissions.delegate === false && account.ownerId !== this.data?.user.id) return this.english ? 'Personal profile: only its owner can use it.' : 'Profilo personale: utilizzabile soltanto dal titolare.';
+      if (model.discoveryStatus === 'missing') return this.english ? 'Absent from the latest catalogue; retained in history.' : 'Non presente nell’ultimo catalogo; conservato nello storico.';
+      if (account.status === 'error' || account.status === 'unknown' && ['codex','antigravity'].includes(provider.kind)) return this.english ? 'Account access has not been verified. Check this account.' : 'Accesso dell’account non verificato. Verifica questo account.';
+      if (activating) {
+        if (!this.operator || account.ownerId !== this.data?.user.id) return this.english ? 'Only the account owner with an operator role can activate it.' : 'Può attivarlo soltanto il titolare dell’account con ruolo operatore.';
+        if (account.status !== 'ready' || !account.catalogObservedAt || !Number.isFinite(Date.parse(account.catalogObservedAt)) || model.discoveryStatus !== 'present') return this.english ? 'Refresh this account’s catalogue before activating this model.' : 'Aggiorna il catalogo di questo account prima di attivare il modello.';
+      }
+      if (task && account.accessPolicy?.permissions.orchestrate === false) return this.english ? 'Personal chat only; not available for missions.' : 'Solo chat personale; non disponibile per missioni.';
+      if (['codex','antigravity'].includes(provider.kind) && !this.operator) return this.english ? 'This runtime requires an operator role.' : 'Questo runtime richiede il ruolo operatore.';
+      const writes = task?.roleDefinition ? task.roleDefinition.authority === 'write' : task?.role === 'coder';
+      if (provider.kind === 'antigravity' && !writes && (task || this.data?.workbenchFeatures?.isolatedAntigravityText !== true)) return this.english ? 'Read-only isolation is unavailable for this runtime.' : 'Isolamento in sola lettura non disponibile per questo runtime.';
+      const capabilities = model.effectiveCapabilities ?? model.capabilities;
+      if (capabilities.includes('embedding') && !capabilities.includes('chat')) return this.english ? 'Embedding model: unavailable for chat.' : 'Modello embedding: non disponibile per la chat.';
+      if (!activating && model.enabled && !model.archived) {
+        const availability = this.availability(model.id,!task);
+        if (availability?.status === 'disabled' || availability?.status === 'unavailable') return availability.reason;
+      }
+      return compatibilityReason(model);
     };
     const chooseAccess = (label: string, choices: ModelChoice[], ownerButton: HTMLButtonElement) => {
       const opened = this.modal(this.english ? `Access to ${label}` : `Accesso a ${label}`,
@@ -3304,12 +3351,64 @@ export class ControlRoom {
       opened.dialog.addEventListener('close',()=>{if(dialog.open && ownerButton.isConnected && [this.document.body,this.document.documentElement].includes(this.document.activeElement as HTMLElement))ownerButton.focus();},{once:true});
     };
     const render = () => {
-      if (!this.data) return;
+      if (!this.data || !current()) return;
       const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
       const scroll = list.scrollTop;
       const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
       const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
       const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === 'write' : task?.role === 'coder';
+      if (accountId) {
+        const account = this.account(accountId), provider = this.provider(account?.providerId);
+        const historyOpen = list.querySelector<HTMLDetailsElement>('.account-catalog-history')?.open ?? false;
+        const catalogue = source.filter(route => route.accountId === accountId).map(model => ({ model, ...modelPresentation(model, provider ?? {id:model.providerId,kind:'openai-compatible'}) }))
+          .filter(item => words.every(word => [item.label,item.model.model,...item.tags].join(' ').toLocaleLowerCase().includes(word)))
+          .sort((a,b) => b.tier-a.tier || a.label.localeCompare(b.label));
+        const selectable = (model: ModelRoute) => !accountModelReason(model) && this.usableRoute(model,taskWrites,!task);
+        const present = catalogue.filter(item => item.model.discoveryStatus === 'present');
+        const historical = catalogue.filter(item => item.model.discoveryStatus === 'missing');
+        const registered = catalogue.filter(item => item.model.discoveryStatus !== 'missing');
+        const usable = registered.filter(item => selectable(item.model)).length;
+        summary.textContent = account?.catalogObservedAt
+          ? (this.english ? `${present.length} models in the catalogue · ${usable} selectable` : `${present.length} modelli nel catalogo · ${usable} selezionabili`)
+          : (this.english ? `${registered.length} registered models · ${usable} selectable · catalogue unverified` : `${registered.length} modelli registrati · ${usable} selezionabili · catalogo non verificato`);
+        list.replaceChildren();
+        if (registered.some(item => item.model.archived || !item.model.enabled)) list.append(this.el('p','fine-print',this.english
+          ? 'Signing in preserves disabled models. Activate only the model you want to use; other accounts remain unchanged.'
+          : 'L’accesso conserva i modelli disattivati. Attiva solo il modello che vuoi usare; gli altri account restano invariati.'));
+        const row = (item: typeof catalogue[number]) => {
+          const model = item.model, inactive = !!model.archived || !model.enabled;
+          const reason = accountModelReason(model, inactive);
+          const canActivate = inactive && !task && !reason;
+          const selected = model.id === (task?.routeId ?? this.routeId);
+          const option = this.el('button','model-option' + (selected ? ' selected' : ''));
+          option.type='button'; option.dataset.modelKey=model.id; option.dataset.routeId=model.id;
+          option.disabled=selectionPending || !(canActivate || selectable(model)); option.setAttribute('aria-pressed',String(selected));
+          if (canActivate) option.dataset.activateRouteId=model.id;
+          const text=this.el('span','model-choice-text'), head=this.el('span','model-choice-head'), tags=this.el('span','model-choice-tags');
+          for (const tag of item.tags) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
+          head.append(this.el('strong','model-choice-name',item.label),tags); text.append(head);
+          const facts = [reason || (inactive ? (this.english?'Disabled in yed1z · reported by the provider':'Disattivato in yed1z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
+          if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english?'Personal chat · fixed account':'Chat personale · account fisso');
+          const availability = this.availability(model.id,!task);
+          if (!inactive && !reason && (availability?.status === 'busy' || availability?.status === 'cooldown')) facts.push(availability.reason);
+          text.append(this.el('small','model-choice-detail',facts.join(' · ')));
+          if (canActivate) text.append(this.el('span','text-button',this.english?'Activate and use in chat':'Attiva e usa in chat'));
+          option.append(text); option.addEventListener('click',()=>{if(!option.disabled)selectModel(model,option,error,undefined,false,canActivate);});
+          return option;
+        };
+        for (const item of registered) list.append(row(item));
+        if (historical.length) {
+          const history=this.el('details','account-catalog-history'); history.open=historyOpen || !!words.length;
+          history.append(this.el('summary','fine-print',this.english?`${historical.length} models absent from the latest catalogue`:`${historical.length} modelli non presenti nell’ultimo catalogo`));
+          for (const item of historical) history.append(row(item)); list.append(history);
+        }
+        if (!registered.length) list.prepend(this.el('p','empty',words.length ? this.t('Nessun modello corrisponde alla ricerca.') : this.english
+          ? 'No current models reported for this account. Refresh its catalogue or check its access; historical entries are retained.'
+          : 'Nessun modello corrente rilevato per questo account. Aggiorna il suo catalogo o verifica l’accesso; lo storico resta conservato.'));
+        if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element=>element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});
+        list.scrollTop=scroll;
+        return;
+      }
       const routes = source.filter(route => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (!accountId || route.accountId === accountId) && this.usableRoute(route,taskWrites,!task));
       const selectedId = task?.routeId ?? this.routeId;
       const choices = (!task && !accountId ? pickerModelChoices(this.data,routes,route => !compatibilityReason(route),selectedId)
@@ -3381,7 +3480,15 @@ export class ControlRoom {
       this.saveDraft(); dialog.close(); this.updateComposer();
       this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
     }, {className:'button small subtle',disabled:!this.route(this.routeId)}));
-    if (this.canWrite) footer.append(this.button(this.t('Collega un account'),()=>{dialog.close();this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
+    const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
+    if (scopedAccount && scopedProvider && this.canWrite && scopedAccount.ownerId === this.data?.user.id && (!['codex','antigravity'].includes(scopedProvider.kind) || this.operator)) {
+      const refresh = this.button(this.t('Aggiorna catalogo'), () => this.formAction(refresh,error,async () => {
+        if (!current() || this.account(scopedAccount.id)?.ownerId !== this.data?.user.id) return;
+        await this.refreshCatalog(scopedAccount);
+        if (current()) render();
+      }),{className:'button small subtle',icon:'refresh'});
+      footer.append(refresh,this.button(this.t('Verifica account'),()=>{if(current()){dialog.close();this.connectionDialog(scopedProvider,scopedAccount);}},{className:'button small subtle',icon:'settings'}));
+    } else if (!accountId && this.canWrite) footer.append(this.button(this.t('Collega un account'),()=>{dialog.close();this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     render();search.focus();
   }
@@ -3833,7 +3940,10 @@ export class ControlRoom {
       if (this.loginTimer) clearTimeout(this.loginTimer);
       if (data.status === 'complete') {
         this.toast(this.t('Accesso completato. Scegli il modello dell’account.'));
-        void this.refresh().then(() => { if (accountId && this.data?.models.some(model => model.accountId === accountId)) this.modelDialog(undefined, accountId); });
+        const epoch = this.identityEpoch, scope = this.routingKey;
+        void this.refresh().then(() => {
+          if (!this.disposed && epoch === this.identityEpoch && scope === this.routingKey && accountId && this.account(accountId)) this.modelDialog(undefined, accountId);
+        });
       }
       return;
     }
