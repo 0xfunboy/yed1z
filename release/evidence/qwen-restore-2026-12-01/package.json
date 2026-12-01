@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-01-qwen-restore/yed1z-control-room-1.0.0-rc.6-qwen-restore-cdaaf51.zip",
+  "sha256": "d34ab8a0e5cc44bf7a18590f339c69332818024ddc48623552becd9720ced714",
+  "bytes": 55065797,
+  "checksummedFiles": 914,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "cdaaf516913c27563ce4cf0a100979c2d114c8d9",
+  "runtimeRevision": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
+  "sourceRevision": "3b8a0d3d56b6ebd11396e1d75768646016240f4f",
+  "runtimeArtifactDigest": "42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+  "vsixSha256": "d4329bcc3d9b0dfcd1fa3ded265d70dd7b69936630f3aeea5f5cf8d98272e1ea"
+}
