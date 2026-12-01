@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 1 dicembre 2026 alle 12:55 Europe/Rome.**
+**Aggiornamento corrente del 1 dicembre 2026 alle 17:57 Europe/Rome.**
+Runtime **09dd38d**. Qwen ripristinato dopo la riconciliazione della
+commutazione DeepSeek, con prove pubbliche JSON e streaming. Uno switch
+ammesso dal nodo prosegue se si chiude la pagina.
+[Incidente, ripristino e verifica](docs/RIPRISTINO-QWEN-2026-12-01.md).
+
+**Aggiornamento precedente del 1 dicembre 2026 alle 12:55 Europe/Rome.**
 Runtime **702417b**. Recupero della domanda dopo un errore, navigazione
 separata, Explorer con albero e ricerca, inventario Git via SSH e conferma
 cartella in evidenza. Runner aggiornati sui due nodi SSH.

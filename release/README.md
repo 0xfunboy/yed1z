@@ -62,6 +62,9 @@ Le prove dell’updater e del timer sono in `release/evidence/cli-updater-2026-1
 
 Le prove di gestione account sono in `release/evidence/human-ux-2026-12-01/`.
 
-Le prove correnti sono in `release/evidence/workbench-ux-2026-12-01/`. Il
+Le prove del workbench sono in `release/evidence/workbench-ux-2026-12-01/`. Il
 [documento operativo](../docs/WORKBENCH-USO-2026-12-01.md) include uso, collaudo
 e ripristino del coordinator e dei runner.
+
+Le prove correnti sono in `release/evidence/qwen-restore-2026-12-01/`.
+[Ripristino Qwen](../docs/RIPRISTINO-QWEN-2026-12-01.md).

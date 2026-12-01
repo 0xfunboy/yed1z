@@ -1,0 +1,14 @@
+{
+  "health": {
+    "ok": true,
+    "status": "healthy",
+    "version": "1.0.0-rc.6",
+    "active_model": "Qwen · Dual Strix",
+    "artifactDigest": "42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e"
+  },
+  "originalSwitch": "not_applied",
+  "restoredSwitch": "completed",
+  "restoredOperation": "life_5826f41a551c4e4f82e3229b9a64d44e",
+  "uncertainSwitches": 0,
+  "qwenProcessRetained": true
+}

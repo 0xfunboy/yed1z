@@ -1,0 +1,7 @@
+{
+  "httpStatus": 200,
+  "providerId": "strix-qwen",
+  "ok": true,
+  "model": "qwen38-uncensored-gufo",
+  "code": null
+}

@@ -1,0 +1,26 @@
+{
+  "at": "2026-12-01T16:57:23.216Z",
+  "origin": "https://inference.yed1z.ai",
+  "model": "qwen38-uncensored-gufo",
+  "checks": [
+    {
+      "kind": "catalogue",
+      "http": 200
+    },
+    {
+      "kind": "json",
+      "http": 200,
+      "terminal": true,
+      "outputPresent": true,
+      "elapsedMs": 153
+    },
+    {
+      "kind": "streaming",
+      "http": 200,
+      "terminal": true,
+      "outputPresent": true,
+      "elapsedMs": 155
+    }
+  ],
+  "ok": true
+}

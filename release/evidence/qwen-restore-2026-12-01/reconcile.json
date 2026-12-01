@@ -1,0 +1,9 @@
+{
+  "at": "2026-12-01T17:52:37.749361+01:00",
+  "operation": "life_5f844c302897488aa787544ad20989da",
+  "coordinatorOutcome": "not_applied",
+  "bridgeGeneration": 6,
+  "uncertainOnNodeAfter": 0,
+  "dualHostTerminationObserved": true,
+  "originalSwitchRetried": false
+}

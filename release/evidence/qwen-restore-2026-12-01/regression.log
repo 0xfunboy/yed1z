@@ -1,0 +1,30 @@
+✔ engine activation switches once then waits for the exact configured model on the direct engine (45.908202ms)
+✔ a node-agent static available catalog does not establish engine readiness (2.339139ms)
+✔ Maya reports residency in status.value; OpenAI can report just the resident ID (19.209185ms)
+✔ Maya activation switches an advertised unloaded ID once, then waits for its loaded observation (25.204422ms)
+✔ readiness authentication failure does not trigger engine mutation (1.791042ms)
+✔ readiness timeout and cancellation never report ready (101.190289ms)
+✔ operator stop waits for a separately observed idle Strata engine (2.683779ms)
+✔ lifecycle credentials reach mutation endpoints only; optional env binding fails closed (2.291798ms)
+✔ lifecycle uncertainty blocks another model on the same node, survives restart, and does not block disjoint hardware (15.30278ms)
+✔ interrupted HTTP activation is persisted and cannot be blindly dispatched again (119.519968ms)
+✔ a coordinator restart marks previously running lifecycle records uncertain before any new dispatch (3.117532ms)
+✔ a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt (145.74981ms)
+✔ one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator (118.946629ms)
+✔ stop uses the same durable ID on the node and records a completed central receipt only after idle is confirmed (8.745587ms)
+✔ active CUDA config keeps its lifecycle credential private during journaled switch and stop (8.212732ms)
+✔ a protected remote node exposes discovery, streaming inference and provider quota via the same connector used by GemRouter (40.199883ms)
+✔ node bridge preserves independent quota counters and reset headers for the coordinator (7.853261ms)
+✔ a protocol DONE receipt survives the real adapter cancelling before transport EOF (8.761538ms)
+✔ disconnect without stream DONE retains quarantine (choice finish null) (38.350479ms)
+✔ disconnect without stream DONE retains quarantine (choice finish stop) (40.482102ms)
+✔ named engine mounts retain separate authorized catalogs and one admission journal across incompatible engines (23.565334ms)
+✔ a registered local recipe admits exactly the configured work and waits for its real model before returning a job receipt (34.827945ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 570.924264

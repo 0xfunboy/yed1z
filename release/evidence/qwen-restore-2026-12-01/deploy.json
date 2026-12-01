@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-01T17:57:07.026180+01:00",
+  "service": "yed1z-control-room.service",
+  "runtimeArtifactDigest": "42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+  "previousRuntimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-qwen-restore/runtime/42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+  "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/qwen-restore-20261201T175704",
+  "canonicalRecordsPreserved": 161,
+  "authAndSecretValuesPreserved": true,
+  "configPreserved": true,
+  "currentOAuthProfilePreserved": true,
+  "rollbackExecuted": false,
+  "schemaMigration": false,
+  "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
+  "codexVersion": "0.172.0",
+  "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0"
+}

@@ -7,6 +7,8 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Ripristino Qwen e switch in caso di disconnessione](RIPRISTINO-QWEN-2026-12-01.md)
+
 - [Chat, Explorer, Git e associazione SSH](WORKBENCH-USO-2026-12-01.md)
 
 - [Gestire gli account e connettersi ai server dal Web](CONNESSIONI-UX-2026-12-01.md)

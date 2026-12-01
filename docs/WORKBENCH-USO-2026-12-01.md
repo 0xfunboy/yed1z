@@ -68,6 +68,8 @@ Il rollout ha conservato 158 record operativi e modificato nel config
 soltanto i quattro puntatori ai runner SSH. La quarantena della precedente
 commutazione DeepSeek su Dual Strix è conservata. Nessun comando di switch
 fa parte di questa consegna.
+La quarantena è stata successivamente risolta nell’intervento di
+[ripristino Qwen](RIPRISTINO-QWEN-2026-12-01.md).
 
 Per ripristinare, attendere il drain, conservare le ricevute e recuperare
 dal backup privato i puntatori precedenti dei runner e il drop-in systemd.
