@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "exportedCommit": "cdaaf516913c27563ce4cf0a100979c2d114c8d9",
-  "qualifiedRuntimeCommit": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
-  "sourceRevision": "3b8a0d3d56b6ebd11396e1d75768646016240f4f",
+  "exportedCommit": "8843aca18d5bd27dff8677379aba52abe83c59f3",
+  "qualifiedRuntimeCommit": "07df2e25a700ef8028b42be4f701dcf239ca0cae",
+  "sourceRevision": "66f7a738cfe0e574879a39d9d6d53dd00bb86838",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
-  "generatedAt": "2026-12-01T16:59:26.644268+00:00",
-  "note": "Git archive of exportedCommit plus ignored delivery sidecars; checkout/checksum metadata committed subsequently without changing runtime."
+  "generatedAt": "2026-12-02T03:56:29.894932+00:00",
+  "note": "Program provenance and rollout use the qualified runtime revision. This export adds handoff and evidence."
 }

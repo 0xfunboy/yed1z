@@ -1,0 +1,12 @@
+{
+  "archive": "/home/funboy/yed1z-lab/consegne/2026-12-02-editor/yed1z-control-room-1.0.0-rc.6-editor-8843aca.zip",
+  "sha256": "a43d718e6ef921550a69ddc148cef80b40d712e7d6da62ff21ecdc5978a32d05",
+  "bytes": 54502306,
+  "checksummedFiles": 926,
+  "zipCrcAndContentVerified": true,
+  "exportedCommit": "8843aca18d5bd27dff8677379aba52abe83c59f3",
+  "runtimeRevision": "07df2e25a700ef8028b42be4f701dcf239ca0cae",
+  "sourceRevision": "66f7a738cfe0e574879a39d9d6d53dd00bb86838",
+  "runtimeArtifactDigest": "231cca7145388dbfd0fd0b91735ae4c5904dff988e225a7a3ba212ff195f302d",
+  "vsixSha256": "0b81617a3033626afd1f84713da5ff00f618d29b639047afe67642f47768e145"
+}
