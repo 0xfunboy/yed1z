@@ -49,6 +49,7 @@ export interface HostContext {
   machine?: string;
   remoteName?: string;
   activeFolder?: string;
+  trusted?: boolean;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
 
@@ -60,6 +61,7 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.machine, 256)) result.machine = value.machine;
   if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
   if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
+  if (typeof value.trusted === 'boolean') result.trusted = value.trusted;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
     result.folders = value.folders.flatMap(folder => {
       if (!folder || typeof folder !== 'object' || Array.isArray(folder)) return [];

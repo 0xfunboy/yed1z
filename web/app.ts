@@ -1137,11 +1137,12 @@ export class ControlRoom {
 
   private syncEditorWorkspace(): void {
     if (!this.editorWorkspaceEnabled || !this.data || this.data.user.id === 'guest') return;
-    const key = JSON.stringify([this.host?.machine, this.host?.folders, this.host?.activeFolder,
+    const key = JSON.stringify([this.host?.machine, this.host?.folders, this.host?.activeFolder, this.host?.trusted,
       this.data.executionContexts?.map(context => [context.projectId, context.target?.id, context.directory])]);
     if (key === this.editorLookup?.key) return;
     const lookup: NonNullable<typeof this.editorLookup> = { key, pending: true };
     this.editorLookup = lookup;
+    if (this.host?.trusted === false) { lookup.pending = false; this.updateComposer(); return; }
     void this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null }).then(result => {
       if (this.disposed || this.editorLookup !== lookup) return;
       lookup.projectId = result.projectId;
@@ -1235,7 +1236,9 @@ export class ControlRoom {
         const summary = this.q('#native-context-label');
         summary.textContent = label;
         summary.title = label;
-        context.textContent = this.editorProjectMatch ? (this.english ? 'Project linked to this editor folder.' : 'Progetto associato alla cartella di questo editor.')
+        context.textContent = this.host.trusted === false
+          ? (this.english ? 'Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work.' : 'Modalità con restrizioni. Usa Gestisci attendibilità area di lavoro in VS Code per abilitare il lavoro.')
+          : this.editorProjectMatch ? (this.english ? 'Project linked to this editor folder.' : 'Progetto associato alla cartella di questo editor.')
           : this.editorLookup?.pending ? (this.english ? 'Looking for the project on this host…' : 'Ricerca del progetto su questo host…')
           : (this.english ? 'Chat is available. To run the team here, use the open folder.' : 'Puoi usare la chat. Per far lavorare la squadra qui, usa la cartella aperta.');
       } else context.textContent = `VS Code · Editor: ${this.host.machine || this.host.host}${folders ? ' · ' + folders : ''} · Gateway ${this.host.endpoint}. ` +
@@ -1791,6 +1794,10 @@ export class ControlRoom {
       }
     }
     if (intent.kind === 'service' || guide) return;
+    if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
+      text: this.english ? 'VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages.' : 'VS Code è in modalità con restrizioni. Apri Gestisci attendibilità area di lavoro per inviare messaggi.',
+      label: ''
+    };
     if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.editorProjectMatch) {
       return this.editorLookup?.pending
         ? { text: this.english ? 'Finding the project for the open editor folder…' : 'Ricerca del progetto per la cartella aperta…', label: '' }

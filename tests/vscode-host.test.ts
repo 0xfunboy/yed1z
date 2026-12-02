@@ -55,7 +55,7 @@ test('editor context reports the actual extension host and all opened folders wi
   await h.wait(()=>h.posts.some(p=>p.type==='host-context'));
   assert.deepEqual(h.posts.at(-1),{
     type:'host-context',endpoint,host:'Host remoto (ssh-remote)',workspace:'Gateway, Gateway, Virtual',scope:'editor',
-    machine:os.hostname(),remoteName:'ssh-remote',folders:[
+    machine:os.hostname(),remoteName:'ssh-remote',trusted:true,folders:[
       {name:'Gateway',path:'/home/funboy/Gateway',scheme:'file'},
       {name:'Gateway',path:'/srv/team/Gateway',scheme:'file'},
       {name:'Virtual',path:'/repo/project',scheme:'github'},

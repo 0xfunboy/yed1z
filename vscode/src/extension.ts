@@ -22,6 +22,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     this.hostSubscription=vscode.workspace.onDidChangeWorkspaceFolders(()=>{void this.postHost();});
     const activeEditor = vscode.window.onDidChangeActiveTextEditor?.(() => { void this.postHost(); });
     if (activeEditor) context.subscriptions.push(activeEditor);
+    const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { void this.postHost(); });
+    if (trust) context.subscriptions.push(trust);
   }
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
@@ -38,7 +40,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
     const uri = vscode.window.activeTextEditor?.document.uri;
     const activeFolder = uri && vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
-    const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,
+    const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,
       ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
     return this.post({type:'host-context',...context});
