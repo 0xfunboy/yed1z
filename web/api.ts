@@ -91,6 +91,7 @@ export function createBrowserApi(win: Window): ClientApi {
     async request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
       const response = await win.fetch(path, { method, credentials: 'same-origin', redirect: 'error',
+        ...(method === 'PATCH' && path === '/api/me/position' ? { keepalive: true } : {}),
         headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       const data = await response.json() as Record<string, unknown>;

@@ -45,6 +45,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   async resolveWebviewView(view:vscode.WebviewView){
     this.view=view;const assets=vscode.Uri.joinPath(this.context.extensionUri,'web');
+    const subscription=view.webview.onDidReceiveMessage(raw=>{void this.message(raw);});
+    view.onDidDispose(()=>{subscription.dispose();if(this.view===view){this.abortAll();this.view=undefined;}});
     view.webview.options={enableScripts:true,localResourceRoots:[assets]};
     const raw=Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(assets,'index.html'))).toString('utf8');
     const nonce=randomBytes(18).toString('base64');
@@ -52,8 +54,6 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     view.webview.html=raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi,'').replace(/<head(?:\s[^>]*)?>/i,match=>match+csp)
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
-    const subscription=view.webview.onDidReceiveMessage(raw=>{void this.message(raw);});
-    view.onDidDispose(()=>{subscription.dispose();this.abortAll();if(this.view===view)this.view=undefined;});
   }
   private abortAll(){for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new Error('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}

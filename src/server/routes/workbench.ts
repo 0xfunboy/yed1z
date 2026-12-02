@@ -39,7 +39,10 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts[1]!=='workbench') return false;
     if(parts.length===3 && parts[2]==='editor' && method==='POST') {
         const input=await body(req);
-        json(res,200,input.editor===null ? {} : await context.workbench.editorContext(user,editorProposal(input.editor),input.discover===true,signal));
+        if (input.editor === null) { json(res,200,{}); return true; }
+        const editor = editorProposal(input.editor), discover = input.discover === true;
+        const result = await context.workbench.editorContext(user,editor,discover,signal);
+        json(res,200,discover ? {...result,editor} : result);
         return true;
     }
     if(parts.join('/')==='api/workbench/ssh/aliases' && method==='GET') {json(res,200,await context.workbench.provisioner.aliases(user));return true;}

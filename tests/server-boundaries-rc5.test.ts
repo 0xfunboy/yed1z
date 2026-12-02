@@ -88,7 +88,7 @@ test('editor turns cannot start work on another host, and text chat retains the 
     const observed = await (await post('/api/workbench/editor',{editor})).json();
     assert.equal(observed.projectId,f.project.id);
     const wrong = {...editor,machineIdentity:'machine-sha256:'+'1'.repeat(64)};
-    assert.deepEqual(await (await post('/api/workbench/editor',{editor:wrong,discover:true})).json(),{});
+    assert.deepEqual(await (await post('/api/workbench/editor',{editor:wrong,discover:true})).json(),{editor:wrong});
     const reject = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:wrong});
     assert.equal(reject.status,409);
     assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_MISMATCH');

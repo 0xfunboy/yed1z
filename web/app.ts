@@ -1136,8 +1136,8 @@ export class ControlRoom {
   }
 
   private syncEditorWorkspace(): void {
-    if (!this.editorWorkspaceEnabled || !this.host || !this.data || this.data.user.id === 'guest') return;
-    const key = JSON.stringify([this.host.machine, this.host.folders, this.host.activeFolder,
+    if (!this.editorWorkspaceEnabled || !this.data || this.data.user.id === 'guest') return;
+    const key = JSON.stringify([this.host?.machine, this.host?.folders, this.host?.activeFolder,
       this.data.executionContexts?.map(context => [context.projectId, context.target?.id, context.directory])]);
     if (key === this.editorLookup?.key) return;
     const lookup: NonNullable<typeof this.editorLookup> = { key, pending: true };
@@ -1147,8 +1147,7 @@ export class ControlRoom {
       lookup.projectId = result.projectId;
       if (!this.followedEditor && !this.sending && !this.q<HTMLTextAreaElement>('#message-input').value.trim()) {
         this.followedEditor = true;
-        const hash = new URLSearchParams(this.win.location.hash.slice(1));
-        if (result.projectId && !['project', 'conversation', 'run', 'provider'].some(key => hash.has(key))) this.useEditorProject(result.projectId);
+        if (result.projectId) this.useEditorProject(result.projectId);
       }
     }).catch(() => {}).finally(() => {
       if (this.disposed || this.editorLookup !== lookup) return;
@@ -1177,15 +1176,15 @@ export class ControlRoom {
     const waiting = this.el('p', 'fine-print', this.english ? 'Finding project…' : 'Ricerca del progetto…');
     waiting.setAttribute('role', 'status'); body.append(waiting);
     try {
-      const observed = await this.api.editorFolder?.(false).catch(() => undefined);
-      const found = observed && await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: observed, discover: true });
+      const found = await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null, discover: true });
+      const observed = found.editor;
       if (!current()) return;
-      if (found && found.projectId) {
+      if (found.projectId) {
         this.useEditorProject(found.projectId); dialog.close(); this.setView('control'); return;
       }
       body.replaceChildren();
       if (observed) body.append(this.el('code', 'native-binding-path', observed.path));
-      const binding = found && found.binding;
+      const binding = found.binding;
       if (!binding || !observed || !this.operator) {
         body.append(this.info(this.english
           ? 'Open the project folder in VS Code. For a new host, an operator needs to authorize its runner in the Control Room.'

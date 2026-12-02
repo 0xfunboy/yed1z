@@ -30,6 +30,7 @@ export interface SshAliasPreview {
 export interface SshImportPreview { aliases: SshAliasPreview[]; diagnostics: string[]; }
 export interface WorkspaceEditorProposal { machineIdentity: string; path: string; }
 export interface EditorWorkspaceContext {
+    editor?: WorkspaceEditorProposal;
     projectId?: string;
     binding?: { serverId: string; targetId: string; path: string; relativePath: string };
 }

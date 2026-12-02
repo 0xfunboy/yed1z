@@ -52,7 +52,7 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
     q('#native-tab-conversations').textContent = t('Conversazioni', 'Conversations');
     q('#native-tab-sections').textContent = t('Strumenti', 'Harness tools');
     q('#native-navigation-title').textContent = t('Il tuo harness', 'Your harness');
-    q('#native-context-label').textContent = t('Contesto di esecuzione', 'Execution context');
+    if (!data?.workbenchFeatures?.editorWorkspace) q('#native-context-label').textContent = t('Contesto di esecuzione', 'Execution context');
     q('#native-new-conversation').title = t('Nuova conversazione', 'New conversation');
     q('#native-new-conversation').setAttribute('aria-label', t('Nuova conversazione', 'New conversation'));
     q('#native-actions summary').title = t('Azioni progetto', 'Project actions');
