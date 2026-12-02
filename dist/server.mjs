@@ -11063,6 +11063,8 @@ function classifyRequest(text, options = {}) {
   const output2 = requestedOutput(value2);
   if (output2 === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
   if (output2 === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
+  const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
+  if (configChange.test(value2.replace(requestPrefix, ""))) return { mode: "mission", kind: "work", reason: "Richiesta di modificare un file o una configurazione." };
   const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
   const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
   if (directive.test(value2) || desiredWork.test(value2)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
@@ -12128,8 +12130,937 @@ function publishModule(store, user, projectId, input) {
   return { promotion: promoted, impacted };
 }
 
-// src/orchestrator.ts
+// src/workbench-servers.ts
+import path25 from "node:path";
+
+// src/project-workspaces.ts
+import path22 from "node:path";
+
+// src/host-identity.ts
+import { hostname as hostname2, networkInterfaces as networkInterfaces2 } from "node:os";
+function normalizeHost(value2) {
+  return value2.toLowerCase().split("@").at(-1).replace(/^\[(.*)\]$/u, "$1");
+}
+function localHostIdentity(probe = networkInterfaces2) {
+  const name = hostname2().toLowerCase();
+  const names = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "::1", name, name.split(".")[0]]);
+  try {
+    for (const entries of Object.values(probe())) for (const entry of entries ?? []) names.add(normalizeHost(entry.address));
+    return { names, interfacesObserved: true };
+  } catch {
+    return { names, interfacesObserved: false };
+  }
+}
+function isKnownLocalHost(identity, host2) {
+  const normalized2 = normalizeHost(host2);
+  return identity.names.has(normalized2) || /^127\./u.test(normalized2);
+}
+
+// src/project-workspaces.ts
+var personalRoot = "yed1z-lab/workspaces";
+function personalArea(ownerId) {
+  return personalRoot + "/" + ownerId;
+}
+function describeWorkspace(project) {
+  const targetId = project.targetId, relative2 = path22.posix.normalize(project.workspace || ".");
+  const personal = !targetId || relative2.startsWith(personalArea(project.ownerId) + "/");
+  const folder = targetId ? personal ? personalArea(project.ownerId) : relative2 : void 0;
+  return {
+    id: "ws_" + hash(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
+    ownerId: project.ownerId,
+    kind: personal ? "personal" : "existing",
+    targetId,
+    path: folder
+  };
+}
+function visibleWorkspaces(projects, store) {
+  const result2 = /* @__PURE__ */ new Map();
+  for (const project of projects) {
+    const area = describeWorkspace(project);
+    const group = result2.get(area.id);
+    if (group) group.projectIds.push(project.id);
+    else result2.set(area.id, { ...area, ownerName: store.get("user", area.ownerId)?.name ?? area.ownerId, projectIds: [project.id] });
+  }
+  return [...result2.values()];
+}
+function safeProjectDirectory(project) {
+  const slug = project.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "").slice(0, 50) || "project";
+  return personalArea(project.ownerId) + "/" + slug + "-" + project.id;
+}
+function bindProjectWorkspace(user, project, input, previous) {
+  if (!project.targetId) {
+    delete project.workspace;
+    project.workspaceId = describeWorkspace(project).id;
+    return Boolean(previous?.targetId);
+  }
+  const sameTarget = previous?.targetId === project.targetId;
+  const specified = typeof input.workspace === "string" ? input.workspace.trim() : void 0;
+  if (sameTarget && (specified === void 0 || !specified && previous && describeWorkspace(previous).kind === "personal")) {
+    project.workspace = previous?.workspace;
+  } else if (!specified) {
+    project.workspace = safeProjectDirectory(project);
+  }
+  const normalized2 = (value2) => path22.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const relative2 = normalized2(project.workspace);
+  const unchanged = sameTarget && relative2 === normalized2(previous?.workspace);
+  if (!unchanged) {
+    try {
+      relativePath(relative2, "workspace");
+    } catch {
+      assert(false, 400, "WORKSPACE", "Percorso del workspace non valido.");
+    }
+    const ownArea = personalArea(project.ownerId);
+    const within = relative2.startsWith(ownArea + "/");
+    const reserved = relative2 === personalRoot || relative2.startsWith(personalRoot + "/");
+    assert(!reserved || within, 403, "WORKSPACE_OWNER", "Questa area personale appartiene a un altro utente o contiene pi\xF9 progetti.");
+    assert(within || user.role === "admin", 403, "WORKSPACE_IMPORT", "Per un workspace personale lascia vuoto il percorso. Un amministratore pu\xF2 associare un checkout esistente.");
+    project.workspace = relative2;
+  }
+  project.workspaceId = describeWorkspace(project).id;
+  return !unchanged;
+}
+function physicalTargets(target, config2) {
+  const identity = localHostIdentity();
+  for (const local of config2.targets.filter((item) => item.kind === "local")) {
+    const host2 = config2.nodes.find((node) => node.id === local.nodeId)?.host;
+    if (host2) identity.names.add(normalizeHost(host2));
+  }
+  const unresolved = config2.targets.some((item) => item.kind === "ssh" && !item.resourceMachineId && ![item.sshHost, config2.nodes.find((node) => node.id === item.nodeId)?.host].some((host2) => host2 && isKnownLocalHost(identity, host2)));
+  assert(
+    identity.interfacesObserved || !config2.targets.some((item) => item.kind === "local") || !unresolved,
+    503,
+    "TOPOLOGY_UNVERIFIED",
+    "Interfacce di rete non osservabili: configura resourceMachineId sugli alias SSH prima di assegnare un workspace."
+  );
+  function identities(item) {
+    const keys = ["node:" + item.nodeId];
+    if (item.resourceMachineId) keys.push("machine:" + item.resourceMachineId);
+    const hosts = [item.sshHost?.split("@").at(-1), config2.nodes.find((node) => node.id === item.nodeId)?.host].filter((host2) => !!host2).map(normalizeHost);
+    keys.push(...hosts.map((host2) => "host:" + host2));
+    if (item.kind === "local" || hosts.some((host2) => isKnownLocalHost(identity, host2))) keys.push("local");
+    return keys;
+  }
+  const family = /* @__PURE__ */ new Set([target]), known = new Set(identities(target));
+  for (let previous = 0; previous !== family.size; ) {
+    previous = family.size;
+    for (const other of config2.targets) {
+      if (family.has(other)) continue;
+      const keys = identities(other);
+      if (keys.some((key2) => known.has(key2))) {
+        family.add(other);
+        for (const key2 of keys) known.add(key2);
+      }
+    }
+  }
+  return family;
+}
+function assertWorkspaceRebindable(store, projectId) {
+  const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
+        (kind IN ('git-operation','file-operation') AND json_extract(data,'$.status') IN ('running','uncertain'))
+        OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
+            WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
+    ) LIMIT 1`).get(projectId);
+  assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni sul workspace attuale prima di cambiarlo.");
+}
+async function assertDisjointWorkspace(store, config2, project) {
+  const target = config2.targets.find((target2) => target2.id === project.targetId);
+  assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
+  const family = physicalTargets(target, config2);
+  const local = [...family].some((alias) => alias.kind === "local");
+  const resource = (bound, relative2) => canonicalWorkspaceResource(local ? { ...bound, kind: "local" } : bound, relative2);
+  const requested = await resource(target, project.workspace);
+  for (const other of store.all("project")) {
+    if (other.id === project.id || !other.targetId) continue;
+    const bound = config2.targets.find((item) => item.id === other.targetId);
+    if (!bound || !family.has(bound)) continue;
+    const existing = await resource(bound, other.workspace);
+    assert(
+      !workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId }),
+      409,
+      "WORKSPACE_OVERLAP",
+      "Questa directory coincide con il workspace di un progetto o ne contiene una parte. Scegli una cartella disgiunta sul server."
+    );
+  }
+}
+
+// src/workbench-server-import.ts
+var identifier = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u;
+var host = /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,249}$/u;
+function previewSshImport(text) {
+  assert(typeof text === "string" && Buffer.byteLength(text) <= 128e3 && !text.includes("\0"), 400, "SSH_IMPORT", "Configurazione SSH testuale fino a 128 KB richiesta.");
+  assert(!text.includes("PRIVATE KEY-----"), 400, "SSH_IMPORT_KEY", "Importa soltanto il file config SSH, senza chiavi private.");
+  const result2 = { aliases: [], diagnostics: [] };
+  const blocks = [];
+  let current = { patterns: ["*"], values: /* @__PURE__ */ new Map(), diagnostics: [] };
+  blocks.push(current);
+  for (const raw of text.split(/\r?\n/u)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = /^(\S+?)(?:\s*=\s*|\s+)(.*?)\s*$/u.exec(line);
+    if (!match) {
+      result2.diagnostics.push("Una riga non \xE8 interpretabile; verifica il file originale.");
+      continue;
+    }
+    const keyword = match[1].toLowerCase(), value2 = match[2].replace(/\s+#.*$/u, "").trim();
+    if (keyword === "host") {
+      const patterns = value2.split(/\s+/u);
+      current = { patterns, values: /* @__PURE__ */ new Map(), diagnostics: [] };
+      blocks.push(current);
+    } else if (keyword === "match") {
+      result2.diagnostics.push("Match non importato: le condizioni devono essere configurate dall\u2019operatore sul coordinator.");
+      current = { patterns: [], values: /* @__PURE__ */ new Map(), diagnostics: [] };
+      blocks.push(current);
+    } else if (keyword === "include") {
+      result2.diagnostics.push("Include non espanso: importa separatamente il file incluso.");
+    } else if (keyword === "proxycommand" || keyword === "localcommand" || keyword === "remotecommand") {
+      current.diagnostics.push(keyword + " non importato n\xE9 eseguito; richiede configurazione fidata sul coordinator.");
+    } else if (["hostname", "user", "port", "identityfile", "proxyjump"].includes(keyword)) {
+      if (!current.values.has(keyword)) current.values.set(keyword, value2.replace(/^"(.*)"$/u, "$1"));
+    }
+  }
+  const aliases = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
+  assert(aliases.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
+  function applies(pattern, alias) {
+    if (!/^[a-zA-Z0-9_.*?!-]+$/u.test(pattern)) return false;
+    return new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/gu, "\\$&").replace(/\*/gu, ".*").replace(/\?/gu, ".") + "$", "iu").test(alias);
+  }
+  for (const alias of aliases) {
+    const values = /* @__PURE__ */ new Map(), diagnostics = [];
+    for (const block of blocks) {
+      if (block.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
+      for (const [key2, value2] of block.values) if (!values.has(key2)) values.set(key2, value2);
+      diagnostics.push(...block.diagnostics);
+    }
+    const hostname4 = values.get("hostname") || alias, username = values.get("user"), rawPort = values.get("port"), proxyJump = values.get("proxyjump");
+    const valid = host.test(hostname4) && (!username || identifier.test(username)) && (!rawPort || /^\d{1,5}$/u.test(rawPort) && Number(rawPort) > 0 && Number(rawPort) <= 65535);
+    if (!valid) diagnostics.push("Host, utente o porta richiedono verifica manuale; nessuna espansione di variabili \xE8 eseguita.");
+    if (proxyJump) diagnostics.push("ProxyJump richiede un alias gi\xE0 configurato e verificato sul coordinator.");
+    const item = {
+      alias,
+      hostname: host.test(hostname4) ? hostname4 : void 0,
+      username: username && identifier.test(username) ? username : void 0,
+      port: rawPort && /^\d{1,5}$/u.test(rawPort) ? Number(rawPort) : void 0,
+      identityConfigured: values.has("identityfile"),
+      supported: valid && diagnostics.length === 0,
+      diagnostics
+    };
+    if (proxyJump && /^[a-zA-Z0-9_.@,:-]{1,250}$/u.test(proxyJump)) item.proxyJump = proxyJump;
+    result2.aliases.push(item);
+  }
+  result2.diagnostics = [...new Set(result2.diagnostics)];
+  return result2;
+}
+
+// src/workbench-provision.ts
+import path23 from "node:path";
+import os4 from "node:os";
+import { constants as constants6 } from "node:fs";
+import { open as open4, readFile as readFile5 } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
+// src/workbench-provision-programs.ts
+var SERVER_PROBE_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');const input=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(machine))throw Error('MACHINE_IDENTITY');let candidates=[process.execPath,'/usr/bin/node','/usr/local/bin/node',...(input.knownNodePaths||[]).filter(q=>typeof q==='string'&&p.isAbsolute(q))];try{for(const n of fs.readdirSync(p.join(home,'.local')))if(/^node-v24[.][0-9.]+-linux-[a-z0-9_]+$/.test(n))candidates.push(p.join(home,'.local',n,'bin/node'));}catch{}let node;for(const candidate of [...new Set(candidates)]){try{const v=cp.execFileSync(candidate,['--version'],{encoding:'utf8',timeout:3000}).trim();const m=/^v24[.]([0-9]+)[.]/.exec(v);if(m&&Number(m[1])>=15){node={path:fs.realpathSync(candidate),version:v};break;}}catch{}}if(!node)throw Error('NODE24_REQUIRED');const requested=input.rootPath||home;if(!p.isAbsolute(requested)||requested.split('/').includes('..')||requested.includes(String.fromCharCode(92)))throw Error('ROOT_INVALID');const root=fs.realpathSync(requested);if(root!==home&&!root.startsWith(home+'/'))throw Error('ROOT_OUTSIDE_HOME');if(!fs.statSync(root).isDirectory())throw Error('ROOT_INVALID');const base=p.join(home,'.local/share/yed1z-runner');let journals=[];function scan(d,depth){if(depth>3)return;try{for(const entry of fs.readdirSync(d,{withFileTypes:true})){if(journals.length>20)throw Error('JOURNAL_AMBIGUOUS');const q=p.join(d,entry.name);if(entry.isSymbolicLink())continue;if(entry.isFile()&&entry.name==='receipts.sqlite')journals.push(fs.realpathSync(p.dirname(q)));else if(entry.isDirectory())scan(q,depth+1);}}catch(e){if(e.code!=='ENOENT')throw e;}}scan(base,0);for(const dir of input.journalDirectories||[]){if(typeof dir!=='string'||!p.isAbsolute(dir))throw Error('JOURNAL_PATH');try{if(fs.lstatSync(p.join(dir,'receipts.sqlite')).isFile())journals.push(fs.realpathSync(dir));}catch(e){if(e.code!=='ENOENT')throw e;}}journals=[...new Set(journals)];const journalIdentities=Object.fromEntries(journals.map(j=>{const s=fs.lstatSync(p.join(j,'receipts.sqlite'));return[j,[s.dev,s.ino,s.birthtimeMs].join(':')];}));console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({home,rootPath:root,nodePath:node.path,nodeVersion:node.version,hostname:os.hostname(),machineIdentity:'machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex'),journals,journalIdentities}));`;
+var SERVER_INSTALL_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),crypto=require('node:crypto');const i=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase(),fingerprint='machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex');if(fingerprint!==i.machineIdentity||home!==i.home)throw Error('MACHINE_CHANGED');if(!/^v24[.]/.test(process.version)||Number(process.versions.node.split('.')[1])<15)throw Error('NODE24_REQUIRED');const root=fs.realpathSync(i.rootPath);if(root!==i.rootPath||(root!==home&&!root.startsWith(home+'/')))throw Error('ROOT_CHANGED');const bytes=Buffer.from(i.bundle,'base64');if(bytes.length>16000000||crypto.createHash('sha256').update(bytes).digest('hex')!==i.runnerDigest)throw Error('BUNDLE_CHANGED');const base=p.join(home,'.local/share/yed1z-runner'),runner=p.join(base,'installs',i.runnerDigest,'runner.mjs');if(runner!==i.runnerPath||!/^[a-f0-9]{64}$/.test(i.runnerDigest)||!/^[a-f0-9]{64}$/.test(i.configDigest))throw Error('INSTALL_PATH');const configPath=p.join(base,'targets',i.target.id,i.configDigest+'.json');if(configPath!==i.configPath||!/^ssh_[a-f0-9]{24}$/.test(i.target.id))throw Error('INSTALL_PATH');const configBytes=Buffer.from(JSON.stringify({stateDirectory:i.journalDirectory,targets:[i.target]})+String.fromCharCode(10));if(crypto.createHash('sha256').update(configBytes).digest('hex')!==i.configDigest)throw Error('CONFIG_CHANGED');function directory(dir){let cursor='/';for(const part of dir.split('/').filter(Boolean)){cursor=p.join(cursor,part);try{if(!fs.lstatSync(cursor).isDirectory()||fs.lstatSync(cursor).isSymbolicLink())throw Error('SYMLINK_DIRECTORY');}catch(e){if(e.code!=='ENOENT')throw e;fs.mkdirSync(cursor,{mode:448});}}}directory(base);if(!p.isAbsolute(i.journalDirectory))throw Error('JOURNAL_PATH');directory(i.journalDirectory);const dbfile=p.join(i.journalDirectory,'receipts.sqlite');if(fs.existsSync(dbfile)){const s=fs.lstatSync(dbfile);if(!i.existingJournal&&!i.reusesExistingJournal)throw Error('JOURNAL_APPEARED');if(i.journalIdentity&&i.journalIdentity!==[s.dev,s.ino,s.birthtimeMs].join(':'))throw Error('JOURNAL_REPLACED');const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(dbfile,{readOnly:true});try{const generation=db.prepare('SELECT generation FROM controller WHERE id=1').get()?.generation;if(generation!==undefined&&generation!==i.target.runnerGeneration)throw Error('JOURNAL_GENERATION');}finally{db.close();}}else if(i.existingJournal)throw Error('JOURNAL_DISAPPEARED');function immutable(file,content){directory(p.dirname(file));try{const s=fs.lstatSync(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||!fs.readFileSync(file).equals(content))throw Error('IMMUTABLE_CONFLICT');return;}catch(e){if(e.code!=='ENOENT')throw e;}const temporary=file+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';const fd=fs.openSync(temporary,'wx',384);try{fs.writeFileSync(fd,content);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}try{fs.linkSync(temporary,file);}catch(e){if(e.code!=='EEXIST'||!fs.readFileSync(file).equals(content))throw e;}finally{fs.unlinkSync(temporary);}}immutable(runner,bytes);immutable(configPath,configBytes);console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({machineIdentity:fingerprint,rootPath:root,runnerPath:runner,configPath,runnerDigest:i.runnerDigest,configDigest:i.configDigest}));`;
+
+// src/workbench-provision.ts
+var recordKind = "workbench-provision";
+var targetKind = "workbench-target";
+async function sshProvisionTransport(alias, nodePath, program, input, signal, sshPort) {
+  assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
+  const command = [nodePath, "-e", program].map(quoteRemote).join(" ");
+  assert(sshPort === void 0 || Number.isInteger(sshPort) && sshPort > 0 && sshPort <= 65535, 400, "SSH_PORT", "Porta SSH configurata non valida.");
+  const result2 = await runProcess(["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2", ...sshPort ? ["-p", String(sshPort)] : [], "--", alias, command], { signal, timeoutMs: 6e4, input: JSON.stringify(input) });
+  if (!result2.ok) {
+    if (/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result2.output)) throw new AppError(409, "NODE24_REQUIRED", "Installa Node.js 24.15+ sul server (PATH o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.");
+    if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/u.test(result2.output)) throw new AppError(409, "SSH_HOST_KEY", "Host SSH non verificato. Verifica la fingerprint nel known_hosts del coordinator prima della preparazione.");
+    if (/Permission denied|Authentication failed/u.test(result2.output)) throw new AppError(409, "SSH_AUTH", "Autenticazione SSH non disponibile al coordinator. Configura una chiave o un agent autorizzato per questo alias; nessuna chiave privata viene importata dal browser.");
+    if (/JOURNAL_GENERATION|JOURNAL_DISAPPEARED|JOURNAL_APPEARED|JOURNAL_REPLACED|IMMUTABLE_CONFLICT|MACHINE_CHANGED|ROOT_CHANGED|SYMLINK_DIRECTORY/u.test(result2.output)) throw new AppError(409, "PROVISION_CHANGED", "Identit\xE0, journal, generazione o file di installazione non coincidono con l\u2019anteprima. Verifica il nodo senza cancellare ricevute o abbassare generazioni.");
+    throw new AppError(502, "SSH_PROVISION", "Preparazione SSH non completata. Controlla raggiungibilit\xE0, Node 24, permessi della root e stato del journal. L\u2019installazione non viene attivata senza verifica.");
+  }
+  const line = result2.output.split("\n").findLast((line2) => line2.startsWith("YED1Z_PROVISION_JSON:"));
+  assert(line, 502, "SSH_PROVISION", "Il server non ha restituito una ricevuta verificabile.");
+  return JSON.parse(line.slice("YED1Z_PROVISION_JSON:".length));
+}
+var WorkbenchProvisioner = class {
+  store;
+  config;
+  transport;
+  sshConfig;
+  bundlePath;
+  attest;
+  constructor(store, config2, options = {}) {
+    this.store = store;
+    this.config = config2;
+    this.transport = options.transport || sshProvisionTransport;
+    this.sshConfig = options.sshConfig || path23.join(os4.homedir(), ".ssh", "config");
+    this.bundlePath = options.bundlePath;
+    this.attest = options.attest || execute;
+    for (const record3 of store.all(targetKind)) {
+      assert(record3.schema === 1 && /^ssh_[a-f0-9]{24}$/u.test(record3.target.id) && record3.target.kind === "ssh" && record3.target.workspaceSubdirectoriesOnly === true && !!record3.target.resourceMachineId && !!record3.target.runnerStateDirectory, 500, "PROVISION_STATE", "Target persistente non valido.");
+      this.activate(record3);
+    }
+  }
+  admin(user) {
+    assert(this.store.require("user", user.id).role === "admin", 403, "ADMIN_REQUIRED", "Preparazione server riservata all\u2019amministratore.");
+  }
+  async aliases(user) {
+    this.admin(user);
+    return previewSshImport(await this.source());
+  }
+  async source() {
+    let handle;
+    try {
+      handle = await open4(this.sshConfig, constants6.O_RDONLY | constants6.O_NOFOLLOW);
+      const stat2 = await handle.stat();
+      assert(stat2.isFile() && stat2.size <= 128e3, 413, "SSH_IMPORT", "Il config SSH del coordinator supera 128 KB.");
+      return await handle.readFile("utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") throw new AppError(409, "SSH_CONFIG_MISSING", "Configura gli alias SSH in ~/.ssh/config del coordinator. Il config del PC non viene usato automaticamente.");
+      throw error;
+    } finally {
+      await handle?.close();
+    }
+  }
+  async bundle() {
+    for (const candidate of this.bundlePath ? [this.bundlePath] : [fileURLToPath(new URL("./runner.mjs", import.meta.url)), fileURLToPath(new URL("../dist/runner.mjs", import.meta.url))]) {
+      try {
+        const bytes = await readFile5(candidate);
+        assert(bytes.length <= 16e6, 413, "RUNNER_BUNDLE", "Bundle runner troppo grande.");
+        return bytes;
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    throw new AppError(409, "RUNNER_BUILD", "Compila il gateway: dist/runner.mjs deve essere disponibile prima della preparazione.");
+  }
+  activate(record3) {
+    const existing = this.config.targets.find((t) => t.id === record3.target.id);
+    assert(!existing || hash(JSON.stringify(existing)) === hash(JSON.stringify(record3.target)), 409, "TARGET_CONFLICT", "Un target esistente usa una configurazione diversa.");
+    assert(existing || this.config.targets.length < 200, 413, "TARGET_LIMIT", "Limite di 200 target registrati raggiunto.");
+    if (!existing) this.config.targets.push(structuredClone(record3.target));
+    if (!this.config.nodes.some((n) => n.id === record3.node.id)) this.config.nodes.push(structuredClone(record3.node));
+  }
+  async preview(user, server, rootPath, signal = AbortSignal.timeout(9e4)) {
+    this.admin(user);
+    const aliases = await this.aliases(user), alias = server.sshAlias;
+    assert(alias && aliases.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
+    const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
+    const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
+    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path23.isAbsolute(probe.home) && path23.isAbsolute(probe.rootPath) && path23.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
+    assert(!workbenchProtectedPath(probe.rootPath), 403, "PROTECTED_PATH", "Scegli la home o una cartella di progetto, senza credenziali.");
+    const local = await machineFingerprint();
+    assert(probe.machineIdentity !== local, 409, "LOCAL_ALIAS", "L\u2019alias punta al coordinator: usa il server locale registrato, senza installare un secondo runner.");
+    const observations = await Promise.all(this.config.targets.filter((t) => t.kind === "ssh").map(async (target2) => {
+      try {
+        const observed = await this.attest({ target: target2, workspace: ".", operation: { kind: "attest-workspace" }, signal, approve: async () => false });
+        assert(observed.ok, 503, "TOPOLOGY_UNVERIFIED", "Target non verificato.");
+        return { target: target2, observed: observed.data, identity: observed.data.machineIdentity };
+      } catch {
+        throw new AppError(409, "TOPOLOGY_UNVERIFIED", "Non tutti i runner registrati sono raggiungibili e aggiornati. Verifica prima le identit\xE0 fisiche: un nuovo alias non deve creare un journal parallelo.");
+      }
+    }));
+    this.admin(user);
+    const sameMachine = observations.filter((o) => o.identity === probe.machineIdentity);
+    for (const { target: target2, observed } of sameMachine) assert(!!observed.runnerStateDirectory && observed.runnerStateDirectory === target2.runnerStateDirectory && observed.resourceMachineId === (target2.resourceMachineId || "node:" + target2.nodeId) && observed.runnerGeneration === (target2.runnerGeneration || 1), 409, "TOPOLOGY_UNVERIFIED", "Allinea resourceMachineId, runnerStateDirectory e generazione fra coordinator e nodo prima di aggiungere alias.");
+    const matches = sameMachine.map((o) => o.target);
+    const identities = new Set(matches.map((t) => t.resourceMachineId || "node:" + t.nodeId));
+    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path23.posix.join(probe.home, ".local/share/yed1z-runner")));
+    const generations = new Set(matches.map((t) => t.runnerGeneration || 1));
+    assert(identities.size <= 1 && journals.size <= 1 && generations.size <= 1, 409, "TOPOLOGY_AMBIGUOUS", "Gli alias della stessa macchina non condividono identit\xE0, journal e generazione. Allineali prima della preparazione.");
+    const journalDirectory = [...journals][0] || path23.posix.join(probe.home, ".local/share/yed1z-runner");
+    assert(matches.length > 0 || probe.journals.length === 0, 409, "JOURNAL_UNREGISTERED", "Trovato un journal non associato ai target registrati. Importa la configurazione del controller esistente; non verr\xE0 creato un dominio parallelo.");
+    assert(probe.journals.every((j) => j === journalDirectory), 409, "JOURNAL_AMBIGUOUS", "Trovati journal differenti sul nodo: verifica il dominio di esecuzione prima della preparazione.");
+    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path23.posix.join(probe.home, ".local/share/yed1z-runner");
+    const target = {
+      id: targetId,
+      nodeId,
+      kind: "ssh",
+      workspaceRoot: probe.rootPath,
+      workspaceSubdirectoriesOnly: true,
+      sshHost: alias,
+      remoteNode: probe.nodePath,
+      remoteRunner: path23.posix.join(base, "installs", runnerDigest, "runner.mjs"),
+      resourceMachineId: [...identities][0] || probe.machineIdentity,
+      runnerStateDirectory: journalDirectory,
+      runnerGeneration: [...generations][0] || 1,
+      commands: [],
+      ...known?.sshPort ? { sshPort: known.sshPort } : {}
+    };
+    const nodeTarget = { ...target, kind: "local" };
+    delete nodeTarget.remoteNode;
+    delete nodeTarget.remoteRunner;
+    delete nodeTarget.sshHost;
+    delete nodeTarget.sshPort;
+    const configBytes = JSON.stringify({ stateDirectory: journalDirectory, targets: [nodeTarget] }) + "\n", configDigest = hash(configBytes);
+    target.remoteConfig = path23.posix.join(base, "targets", targetId, configDigest + ".json");
+    const record3 = {
+      id: id("provision"),
+      ownerId: user.id,
+      serverId: server.id,
+      serverVersion: server.version,
+      sshAlias: alias,
+      rootPath: probe.rootPath,
+      nodeVersion: probe.nodeVersion,
+      machineIdentity: probe.machineIdentity,
+      nodeId,
+      journalDirectory,
+      runnerDigest,
+      reusesExistingJournal: matches.length > 0,
+      expiresAt: new Date(Date.now() + 3e5).toISOString(),
+      diagnostics: ["Installazione del runner senza sudo; nessuna modifica alle configurazioni o alle ricevute esistenti.", "Le ricette di comando si configurano separatamente; nessuna shell arbitraria viene abilitata."],
+      home: probe.home,
+      target,
+      node: this.config.nodes.find((n) => n.id === nodeId) || { id: nodeId, label: alias, kind: "server", host: alias, capabilities: ["execution", "ssh"] },
+      configDigest,
+      configSnapshot: hash(JSON.stringify(this.config.targets)),
+      existingJournal: probe.journals.includes(journalDirectory),
+      journalIdentity: probe.journalIdentities?.[journalDirectory],
+      status: "preview"
+    };
+    for (const old of this.store.all(recordKind).filter((p) => p.ownerId === user.id && p.status === "preview" && (p.serverId === server.id || Date.parse(p.expiresAt) < Date.now()))) this.store.remove(recordKind, old.id);
+    this.store.put(recordKind, record3);
+    return this.public(record3);
+  }
+  public(record3) {
+    const { id: id2, serverId, sshAlias, rootPath, nodeVersion, machineIdentity, nodeId, journalDirectory, runnerDigest, reusesExistingJournal, expiresAt, diagnostics } = record3;
+    return { id: id2, serverId, sshAlias, rootPath, nodeVersion, machineIdentity, nodeId, journalDirectory, runnerDigest, reusesExistingJournal, expiresAt, diagnostics };
+  }
+  async install(user, server, previewId, signal = AbortSignal.timeout(9e4), assertCurrent = () => {
+  }) {
+    this.admin(user);
+    const record3 = this.store.require(recordKind, previewId);
+    assertCurrent();
+    if (record3.status === "installed" && record3.ownerId === user.id && record3.serverId === server.id && (server.targetId === record3.target.id || server.version === record3.serverVersion)) return record3.target;
+    assert(record3.ownerId === user.id && record3.serverId === server.id && record3.serverVersion === server.version && Date.parse(record3.expiresAt) > Date.now(), 409, "PROVISION_EXPIRED", "Anteprima scaduta o server modificato: ripeti la verifica.");
+    assert(hash(JSON.stringify(this.config.targets)) === record3.configSnapshot, 409, "TOPOLOGY_CHANGED", "La topologia \xE8 cambiata dopo l\u2019anteprima.");
+    assert((await this.aliases(user)).aliases.some((a) => a.alias === record3.sshAlias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Alias SSH non pi\xF9 configurato.");
+    const bundle = await this.bundle();
+    assert(hash(bundle) === record3.runnerDigest, 409, "RUNNER_CHANGED", "Il bundle runner \xE8 cambiato: ripeti l\u2019anteprima.");
+    const target = { ...record3.target, kind: "local" };
+    delete target.remoteNode;
+    delete target.remoteRunner;
+    delete target.remoteConfig;
+    delete target.sshHost;
+    delete target.sshPort;
+    this.admin(user);
+    assertCurrent();
+    record3.status = "installing";
+    this.store.put(recordKind, record3);
+    try {
+      const receipt2 = await this.transport(record3.sshAlias, record3.target.remoteNode, SERVER_INSTALL_PROGRAM, { home: record3.home, machineIdentity: record3.machineIdentity, rootPath: record3.rootPath, bundle: bundle.toString("base64"), runnerDigest: record3.runnerDigest, runnerPath: record3.target.remoteRunner, configPath: record3.target.remoteConfig, configDigest: record3.configDigest, journalDirectory: record3.journalDirectory, target, existingJournal: record3.existingJournal, journalIdentity: record3.journalIdentity, reusesExistingJournal: record3.reusesExistingJournal }, signal, record3.target.sshPort);
+      this.admin(user);
+      assertCurrent();
+      assert(receipt2.runnerDigest === record3.runnerDigest && receipt2.configDigest === record3.configDigest && receipt2.machineIdentity === record3.machineIdentity, 502, "PROVISION_RECEIPT", "La ricevuta di installazione non coincide con i byte approvati.");
+      const check = await this.attest({ target: record3.target, workspace: ".", operation: { kind: "attest-workspace" }, signal, approve: async () => false });
+      assert(check.ok && check.data.machineIdentity === record3.machineIdentity && check.data.path === record3.rootPath, 502, "RUNNER_ATTESTATION", "Il nuovo runner non ha attestato macchina e root: il target non \xE8 attivato.");
+      this.admin(user);
+      assertCurrent();
+      assert(hash(JSON.stringify(this.config.targets)) === record3.configSnapshot, 409, "TOPOLOGY_CHANGED", "La topologia \xE8 cambiata durante l\u2019installazione. I file restano inattivi.");
+      const previous = this.store.get(targetKind, "target:" + record3.target.id);
+      const durable = { id: "target:" + record3.target.id, schema: 1, target: record3.target, node: record3.node, nodeCreated: previous?.nodeCreated ?? !this.config.nodes.some((node) => node.id === record3.node.id), runnerDigest: record3.runnerDigest, createdAt: now() };
+      const existing = this.config.targets.find((t) => t.id === record3.target.id);
+      assert(existing || this.config.targets.length < 200, 413, "TARGET_LIMIT", "Limite di 200 target registrati raggiunto.");
+      assert(!existing || hash(JSON.stringify(existing)) === hash(JSON.stringify(record3.target)), 409, "TARGET_CONFLICT", "Il target registrato ha una configurazione diversa.");
+      this.store.transaction(() => {
+        this.store.put(targetKind, durable);
+        record3.status = "installed";
+        this.store.put(recordKind, record3);
+      });
+      this.activate(durable);
+      return record3.target;
+    } catch (error) {
+      record3.status = "failed";
+      this.store.put(recordKind, record3);
+      throw error;
+    }
+  }
+};
+
+// src/project-execution-context.ts
+import path24 from "node:path";
+function projectExecutionContext(config2, project, inspection) {
+  const context = { projectId: project.id, configured: false, commands: [], deployments: [] };
+  const target = config2.targets.find((item) => item.id === project.targetId);
+  if (!target) return context;
+  const node = config2.nodes.find((item) => item.id === target.nodeId);
+  context.target = {
+    id: target.id,
+    nodeId: target.nodeId,
+    label: node?.label ?? target.id,
+    kind: target.kind,
+    host: target.kind === "ssh" ? target.sshHost : node?.host
+  };
+  const paths = target.kind === "ssh" ? path24.posix : path24;
+  const relative2 = project.workspace || ".";
+  if (!paths.isAbsolute(target.workspaceRoot) || paths.isAbsolute(relative2) || relative2.includes("\0")) return context;
+  const directory = paths.resolve(target.workspaceRoot, relative2), within = paths.relative(target.workspaceRoot, directory);
+  if (within === ".." || within.startsWith(".." + paths.sep)) return context;
+  context.configured = true;
+  context.directory = directory;
+  context.relativeDirectory = relative2;
+  context.commands = agentCommandRecipes(target).map((command) => ({ id: command.id, label: command.label, verification: command.verification === true }));
+  context.deployments = (target.deployments ?? []).map((recipe2) => ({ id: recipe2.id, label: recipe2.label }));
+  if (target.kind === "ssh" && inspection?.targetId === target.id) context.inspection = inspection;
+  return context;
+}
+
+// src/workbench-servers.ts
 var terminal = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+var serverKind = "workbench-server";
+var previewKind = "workbench-binding";
+function operator2(user) {
+  assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
+}
+function relative(root, proposed) {
+  assert(path25.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
+  const normalized2 = path25.posix.normalize(proposed), base = path25.posix.normalize(root), value2 = path25.posix.relative(base, normalized2);
+  assert(!value2.startsWith("../") && value2 !== ".." && !path25.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
+  return value2 || ".";
+}
+function editorProposal(input) {
+  const value2 = object2(input), machineIdentity = str(value2.machineIdentity, "Identit\xE0 editor", 100);
+  assert(/^machine-sha256:[a-f0-9]{64}$/u.test(machineIdentity), 400, "EDITOR_IDENTITY", "Identit\xE0 editor non valida.");
+  const directory = str(value2.path, "Cartella editor", 4096);
+  return { machineIdentity, path: path25.posix.resolve("/", relative("/", directory)) };
+}
+var WorkbenchServers = class {
+  store;
+  config;
+  provisioner;
+  constructor(store, config2) {
+    this.store = store;
+    this.config = config2;
+    this.provisioner = new WorkbenchProvisioner(store, config2);
+  }
+  actor(user) {
+    return this.store.require("user", user.id);
+  }
+  configured(target) {
+    return {
+      id: "configured:" + target.id,
+      label: this.config.nodes.find((n) => n.id === target.nodeId)?.label || target.id,
+      targetId: target.id,
+      kind: target.kind,
+      source: "configured",
+      memberIds: [],
+      sshAlias: target.sshHost,
+      rootPath: target.workspaceRoot,
+      state: "configured",
+      version: 1,
+      diagnostics: []
+    };
+  }
+  records() {
+    const saved = this.store.all(serverKind), known = new Set(saved.map((s) => s.id));
+    return [...this.config.targets.filter((t) => !known.has("configured:" + t.id)).map((t) => this.configured(t)), ...saved];
+  }
+  visible(user, record3) {
+    return user.role === "admin" || record3.ownerId === user.id || record3.memberIds.includes(user.id) || !!record3.developerIds?.includes(user.id);
+  }
+  manageable(user, record3) {
+    return user.role === "admin" || user.role === "operator" && record3.ownerId === user.id;
+  }
+  usable(user, record3) {
+    return this.manageable(user, record3) || user.role === "operator" && !!record3.developerIds?.includes(user.id);
+  }
+  record(user, serverId, manage = false) {
+    const actor = this.actor(user), record3 = this.records().find((s) => s.id === serverId);
+    assert(record3 && this.visible(actor, record3), 404, "SERVER_NOT_FOUND", "Server non trovato.");
+    if (manage) assert(this.manageable(actor, record3), 403, "SERVER_OWNER", "Modifica riservata al proprietario del server.");
+    return record3;
+  }
+  view(user, record3) {
+    const target = this.config.targets.find((t) => t.id === record3.targetId);
+    return {
+      ...record3,
+      canManage: this.manageable(user, record3),
+      canBrowse: !!target && record3.state !== "archived",
+      canBind: this.usable(user, record3),
+      diagnostics: target || !record3.targetId ? record3.diagnostics : [...record3.diagnostics, "Target non pi\xF9 configurato nel coordinator."]
+    };
+  }
+  list(user) {
+    const actor = this.actor(user);
+    return { servers: this.records().filter((s) => this.visible(actor, s)).map((s) => this.view(actor, s)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
+  }
+  /** Only newly provisioned targets acquire private server grants. Existing
+   * configured target policy stays compatible; a shared project authorizes
+   * its own folder, never a fresh project elsewhere on the private server. */
+  canUseTarget(user, targetId) {
+    if (!targetId || !this.store.all("workbench-target").some((record3) => record3.target.id === targetId)) return true;
+    if (user.id === "guest") return false;
+    const actor = this.actor(user);
+    if (actor.role === "admin") return true;
+    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.usable(actor, record3));
+  }
+  assertCanUseTarget(user, targetId) {
+    assert(this.canUseTarget(user, targetId), 403, "SERVER_USE", "Questo server privato richiede una delega developer per assegnare nuovi progetti.");
+  }
+  canBrowseTarget(user, targetId) {
+    if (this.canUseTarget(user, targetId)) return true;
+    if (user.id === "guest") return false;
+    const actor = this.actor(user);
+    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.visible(actor, record3)) || this.store.all("project").some((p) => p.targetId === targetId && (p.ownerId === actor.id || p.memberIds.includes(actor.id)));
+  }
+  canBrowseNode(user, nodeId) {
+    const privateNode = this.store.all("workbench-target").some((record3) => record3.node.id === nodeId && record3.nodeCreated === true);
+    return !privateNode || this.config.targets.some((target) => target.nodeId === nodeId && this.canBrowseTarget(user, target.id));
+  }
+  target(record3) {
+    assert(record3.state !== "archived", 409, "SERVER_ARCHIVED", "Server archiviato: ripristinalo prima di usarlo.");
+    const target = this.config.targets.find((t) => t.id === record3.targetId);
+    assert(target, 409, "SERVER_PENDING", "Configura SSH e installa il runner sul server, poi associa un target registrato. Le chiavi del PC non sono automaticamente disponibili al coordinator.");
+    return target;
+  }
+  root(record3, target) {
+    const base = record3.observation?.rootPath || target.workspaceRoot, absolute = record3.rootPath || base;
+    return { absolute, workspace: relative(base, absolute) };
+  }
+  async run(target, workspace, operation, readable, signal) {
+    readable();
+    let result2;
+    try {
+      result2 = await execute({ target, workspace, operation, signal: signal || AbortSignal.timeout(3e4), approve: async () => false, assertReadable: readable });
+    } catch (error) {
+      readable();
+      if (error instanceof AppError || target.kind !== "ssh") throw error;
+      if (operation.kind === "scan-workbench" && error instanceof Error && error.message.includes("Runner capabilities")) {
+        throw new AppError(409, "RUNNER_SCAN_REQUIRED", "Aggiorna il runner per cercare file e repository su questo server.");
+      }
+      throw new AppError(502, "SERVER_UNREACHABLE", "Server SSH non raggiungibile o runner non disponibile. Verifica il collegamento in Server remoti e riprova.");
+    }
+    readable();
+    assert(result2.ok, 502, "SERVER_READ", "Il server non ha completato la lettura. Controlla SSH, runner e root autorizzata.");
+    return result2.data;
+  }
+  async create(user, input) {
+    const actor = this.actor(user);
+    operator2(actor);
+    assert(this.store.all(serverKind).filter((s) => s.ownerId === actor.id).length < 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
+    const record3 = { id: id("srv"), label: str(input.label, "Nome server", 120), ownerId: actor.id, memberIds: [], kind: "ssh", source: "manual", state: "pending", version: 1, diagnostics: [] };
+    await this.apply(actor, record3, input);
+    this.store.put(serverKind, record3);
+    return this.view(actor, record3);
+  }
+  async apply(user, record3, input) {
+    const allowed = /* @__PURE__ */ new Set(["label", "ownerId", "memberIds", "developerIds", "targetId", "rootPath", "sshAlias", "expectedVersion", "archived"]);
+    assert(Object.keys(input).every((k) => allowed.has(k)), 400, "SERVER_INPUT", "Campo server non riconosciuto. Host, comandi e chiavi non vengono importati dal browser.");
+    if (input.label !== void 0) record3.label = str(input.label, "Nome server", 120);
+    if (input.ownerId !== void 0) {
+      assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Solo un amministratore assegna il proprietario.");
+      record3.ownerId = this.store.require("user", str(input.ownerId, "Utente")).id;
+    }
+    if (input.memberIds !== void 0) {
+      record3.memberIds = textList(input.memberIds);
+      for (const member of record3.memberIds) this.store.require("user", member);
+    }
+    if (input.developerIds !== void 0) {
+      record3.developerIds = textList(input.developerIds);
+      for (const member of record3.developerIds) this.store.require("user", member);
+    }
+    if (input.sshAlias !== void 0) {
+      const alias = str(input.sshAlias, "Alias SSH", 250);
+      assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
+      record3.sshAlias = alias;
+    }
+    const changingTarget = input.targetId !== void 0 && input.targetId !== record3.targetId || input.rootPath !== void 0 && input.rootPath !== record3.rootPath;
+    if (changingTarget) {
+      assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Un amministratore deve concedere target e root del server.");
+      const target = this.config.targets.find((t) => t.id === input.targetId || input.targetId === void 0 && t.id === record3.targetId);
+      assert(target, 400, "TARGET", "Seleziona un target registrato nel coordinator.");
+      const desired = input.rootPath === void 0 ? target.workspaceRoot : str(input.rootPath, "Root", 4096);
+      const attestation = await this.run(target, relative(target.workspaceRoot, desired), { kind: "attest-workspace" }, () => {
+        assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
+      });
+      record3.targetId = target.id;
+      record3.kind = target.kind;
+      record3.sshAlias = target.sshHost;
+      record3.rootPath = attestation.path;
+      record3.observation = attestation;
+      record3.state = "verified";
+      record3.diagnostics = [];
+    }
+    if (input.archived !== void 0) {
+      assert(typeof input.archived === "boolean", 400, "SERVER_INPUT", "archived deve essere booleano.");
+      record3.state = input.archived ? "archived" : record3.targetId ? "configured" : "pending";
+    }
+    if (!record3.targetId) record3.diagnostics = ["Alias personale salvato. Il coordinator deve disporre dell\u2019alias SSH, dell\u2019host verificato e del runner con una root autorizzata. Associa il target da Gestione server."];
+  }
+  async update(user, serverId, input) {
+    const original = this.record(user, serverId, true), record3 = structuredClone(original);
+    assert(input.expectedVersion === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di salvarlo.");
+    await this.apply(this.actor(user), record3, input);
+    const current = this.record(user, serverId, true);
+    assert(current.version === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la verifica.");
+    record3.version++;
+    this.store.put(serverKind, record3);
+    return this.view(this.actor(user), record3);
+  }
+  archive(user, serverId, expectedVersion) {
+    const record3 = this.record(user, serverId, true);
+    assert(expectedVersion === record3.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di archiviarlo.");
+    record3.state = "archived";
+    record3.version++;
+    this.store.put(serverKind, record3);
+    return this.view(this.actor(user), record3);
+  }
+  import(user, input) {
+    const actor = this.actor(user);
+    operator2(actor);
+    const preview2 = previewSshImport(input.text), selected = textList(input.aliases, 256);
+    assert(selected.length && selected.every((a) => preview2.aliases.some((p) => p.alias === a)), 400, "SSH_IMPORT", "Seleziona alias presenti nell\u2019anteprima.");
+    this.store.transaction(() => {
+      const owned = this.store.all(serverKind).filter((s) => s.ownerId === actor.id), existing = new Set(owned.filter((s) => s.source === "ssh-import").map((s) => s.sshAlias));
+      assert(owned.length + selected.filter((alias) => !existing.has(alias)).length <= 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
+      for (const alias of preview2.aliases.filter((p) => selected.includes(p.alias))) {
+        const previous = this.store.all(serverKind).find((s) => s.ownerId === actor.id && s.source === "ssh-import" && s.sshAlias === alias.alias);
+        if (previous) continue;
+        const target = actor.role === "admin" ? this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias.alias) : void 0;
+        this.store.put(serverKind, {
+          id: id("srv"),
+          label: alias.alias,
+          ownerId: actor.id,
+          memberIds: [],
+          source: "ssh-import",
+          kind: "ssh",
+          sshAlias: alias.alias,
+          hostname: alias.hostname,
+          username: alias.username,
+          port: alias.port,
+          targetId: target?.id,
+          rootPath: target?.workspaceRoot,
+          state: target ? "configured" : "pending",
+          version: 1,
+          diagnostics: [...preview2.diagnostics, ...alias.diagnostics, ...target ? [] : ["Configura questo alias sul coordinator con host verificato e runner installato; poi associa il target registrato. Nessuna chiave privata \xE8 stata importata."]]
+        });
+      }
+    });
+    return this.list(actor);
+  }
+  async importCoordinator(user, aliases) {
+    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Import del coordinator riservato all\u2019amministratore.");
+    const text = await this.provisioner.source();
+    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
+    return this.import(user, { text, aliases });
+  }
+  async provisionPreview(user, serverId, rootPath, signal) {
+    const record3 = this.record(user, serverId, true);
+    assert(record3.kind === "ssh" && record3.state !== "archived", 409, "SERVER_STATE", "Seleziona un server SSH attivo.");
+    return this.provisioner.preview(user, record3, rootPath, signal);
+  }
+  async provision(user, serverId, previewId, signal) {
+    const original = this.record(user, serverId, true);
+    assert(original.state !== "archived", 409, "SERVER_ARCHIVED", "Ripristina il server prima della preparazione.");
+    const check = () => {
+      const current = this.record(user, serverId, true);
+      assert(current.version === original.version && current.state !== "archived", 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la preparazione.");
+    };
+    const target = await this.provisioner.install(user, original, previewId, signal, check);
+    check();
+    if (original.targetId === target.id) return this.view(this.actor(user), original);
+    const updated = { ...original, targetId: target.id, rootPath: target.workspaceRoot, kind: "ssh", state: "configured", version: original.version + 1, diagnostics: [] };
+    delete updated.observation;
+    this.store.put(serverKind, updated);
+    return this.view(this.actor(user), updated);
+  }
+  async verify(user, serverId, proposed, signal) {
+    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
+    const selected = proposed || scope.absolute;
+    relative(scope.absolute, selected);
+    const attestation = await this.run(target, relative(record3.observation?.rootPath || target.workspaceRoot, selected), { kind: "attest-workspace" }, () => {
+      this.record(user, serverId);
+    }, signal);
+    const current = this.record(user, serverId);
+    assert(current.version === record3.version, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
+    if (!proposed || selected === scope.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
+    return attestation;
+  }
+  async tree(user, serverId, proposed, cursor, signal) {
+    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target), requested = relative(scope.absolute, proposed || scope.absolute);
+    const data = await this.run(target, scope.workspace, { kind: "browse-directory", path: requested, cursor }, () => {
+      const current = this.record(user, serverId);
+      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
+    }, signal);
+    return { ...data, serverId };
+  }
+  async file(user, serverId, proposed, signal) {
+    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
+    return this.run(target, scope.workspace, { kind: "inspect-file", path: relative(scope.absolute, proposed) }, () => {
+      const current = this.record(user, serverId);
+      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
+    }, signal);
+  }
+  async repositories(user, serverId, signal) {
+    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
+    return this.run(target, scope.workspace, { kind: "scan-workbench", repositories: true }, () => {
+      const current = this.record(user, serverId);
+      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
+    }, signal);
+  }
+  async findFiles(user, projectId, query, signal) {
+    const project = this.store.projectFor(this.actor(user), projectId);
+    const target = this.config.targets.find((t) => t.id === project.targetId);
+    assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella al progetto.");
+    return this.run(target, project.workspace || ".", { kind: "scan-workbench", query }, () => {
+      const current = this.store.projectFor(this.actor(user), projectId);
+      assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
+    }, signal);
+  }
+  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal) {
+    const project = this.store.projectFor(this.actor(user), projectId), target = this.config.targets.find((t) => t.id === project.targetId);
+    assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella verificata al progetto.");
+    const check = () => {
+      const current = this.store.projectFor(this.actor(user), projectId);
+      assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
+    };
+    return this.run(target, project.workspace || ".", file ? { kind: "inspect-file", path: relativePath2 || "." } : { kind: "browse-directory", path: relativePath2, cursor }, check, signal);
+  }
+  async attestEditorProject(user, project, editor, signal) {
+    const target = this.config.targets.find((item) => item.id === project.targetId);
+    assert(
+      target && projectExecutionContext(this.config, project).directory === editor.path,
+      409,
+      "EDITOR_WORKSPACE_MISMATCH",
+      "Apri in VS Code la cartella di questo progetto o scegli il progetto della cartella aperta."
+    );
+    const check = () => {
+      const current = this.store.projectFor(this.actor(user), project.id);
+      assert(
+        current.targetId === project.targetId && current.workspace === project.workspace && this.config.targets.includes(target),
+        409,
+        "WORKSPACE_CHANGED",
+        "La destinazione del progetto \xE8 cambiata."
+      );
+    };
+    const attestation = await this.run(target, project.workspace || ".", { kind: "attest-workspace" }, check, signal);
+    assert(
+      attestation.machineIdentity === editor.machineIdentity && attestation.path === editor.path,
+      409,
+      "EDITOR_WORKSPACE_MISMATCH",
+      "Il runner del progetto raggiunge una macchina o una cartella diversa dall\u2019editor."
+    );
+    return attestation;
+  }
+  async editorContext(user, editor, discover, signal) {
+    const actor = this.actor(user);
+    const projects = this.store.all("project").filter((project) => (actor.role === "admin" || project.ownerId === actor.id || project.memberIds.includes(actor.id)) && projectExecutionContext(this.config, project).directory === editor.path);
+    for (const project of projects) {
+      const probe = AbortSignal.any([signal, AbortSignal.timeout(4e3)]);
+      const attestation = await this.attestEditorProject(actor, project, editor, probe).catch(() => void 0);
+      if (attestation) return { projectId: project.id };
+    }
+    if (!discover || actor.role === "viewer") return {};
+    const candidates2 = this.records().filter((record3) => this.visible(actor, record3) && this.usable(actor, record3) && record3.state !== "archived" && this.config.targets.some((target) => target.id === record3.targetId));
+    candidates2.sort((a, b) => Number(b.observation?.machineIdentity === editor.machineIdentity) - Number(a.observation?.machineIdentity === editor.machineIdentity) || (b.rootPath?.length ?? 0) - (a.rootPath?.length ?? 0));
+    for (const record3 of candidates2) {
+      signal.throwIfAborted();
+      const target = this.target(record3), root = this.root(record3, target).absolute;
+      if (editor.path === root || !editor.path.startsWith(root === "/" ? "/" : root + "/")) continue;
+      const probe = AbortSignal.any([signal, AbortSignal.timeout(4e3)]);
+      const proof = await this.verify(actor, record3.id, editor.path, probe).catch(() => void 0);
+      if (proof?.machineIdentity !== editor.machineIdentity || proof.path !== editor.path) continue;
+      await assertNarrowWorkspace(target, proof.relativePath);
+      const current = this.record(actor, record3.id);
+      assert(this.usable(this.actor(actor), current), 403, "SERVER_USE", "L\u2019accesso developer al server \xE8 stato ritirato.");
+      return { binding: { serverId: record3.id, targetId: target.id, path: proof.path, relativePath: proof.relativePath } };
+    }
+    return {};
+  }
+  projectOwner(user, projectId) {
+    const actor = this.actor(user);
+    operator2(actor);
+    const project = this.store.projectFor(actor, projectId);
+    assert(project.ownerId === actor.id || actor.role === "admin", 403, "PROJECT_OWNER", "Associazione riservata al responsabile del progetto.");
+    return project;
+  }
+  async previewBinding(user, projectId, input, signal) {
+    const project = this.projectOwner(user, projectId), record3 = this.record(user, str(input.serverId, "Server")), target = this.target(record3);
+    assert(this.usable(this.actor(user), record3), 403, "SERVER_USE", "Questo server \xE8 condiviso in sola lettura. Serve una delega developer per associarvi nuovi progetti.");
+    const requested = str(input.path, "Cartella", 4096), attestation = await this.verify(user, record3.id, requested, signal);
+    await assertNarrowWorkspace(target, attestation.relativePath);
+    let editor;
+    if (input.editor !== void 0) {
+      const proposal = object2(input.editor);
+      editor = { machineIdentity: str(proposal.machineIdentity, "Identit\xE0 editor", 100), path: str(proposal.path, "Cartella editor", 4096) };
+      assert(editor.machineIdentity === attestation.machineIdentity && path25.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
+    }
+    const value2 = {
+      id: id("binding"),
+      ownerId: user.id,
+      projectId,
+      serverId: record3.id,
+      targetId: target.id,
+      absolutePath: attestation.path,
+      relativePath: attestation.relativePath,
+      machineIdentity: attestation.machineIdentity,
+      editorMatch: editor ? true : void 0,
+      expiresAt: new Date(Date.now() + 3e5).toISOString(),
+      currentProjectUpdatedAt: project.updatedAt,
+      projectDigest: hash(JSON.stringify(project)),
+      serverVersion: record3.version,
+      targetDigest: hash(JSON.stringify(target)),
+      directoryIdentity: attestation.directoryIdentity,
+      editor
+    };
+    for (const old of this.store.all(previewKind).filter((p) => Date.parse(p.expiresAt) < Date.now() || p.ownerId === user.id && p.projectId === projectId)) this.store.remove(previewKind, old.id);
+    this.store.put(previewKind, value2);
+    return this.publicPreview(value2);
+  }
+  publicPreview(value2) {
+    const { ownerId: _owner, projectDigest: _project, serverVersion: _version, targetDigest: _target, directoryIdentity: _directory, editor: _editor, ...publicValue } = value2;
+    return publicValue;
+  }
+  async bind(user, projectId, previewId, signal, settings = {}) {
+    assert(Object.keys(settings).every((key2) => ["verifyRecipeIds", "deploymentRecipeId", "workspaceIsolation"].includes(key2)), 400, "BINDING_SETTINGS", "Impostazione di associazione non riconosciuta.");
+    const preview2 = this.store.require(previewKind, previewId);
+    assert(preview2.ownerId === user.id && preview2.projectId === projectId && Date.parse(preview2.expiresAt) > Date.now(), 409, "BINDING_EXPIRED", "Anteprima scaduta o appartenente a un altro progetto.");
+    const project = this.projectOwner(user, projectId), record3 = this.record(user, preview2.serverId), target = this.target(record3);
+    const check = () => {
+      assert(Date.parse(preview2.expiresAt) > Date.now(), 409, "BINDING_EXPIRED", "Anteprima scaduta: ripeti la selezione.");
+      const current = this.projectOwner(user, projectId), server = this.record(user, record3.id);
+      assert(this.usable(this.actor(user), server), 403, "SERVER_USE", "Delega developer sul server ritirata.");
+      assert(hash(JSON.stringify(current)) === preview2.projectDigest && server.version === preview2.serverVersion && hash(JSON.stringify(this.target(server))) === preview2.targetDigest, 409, "BINDING_CHANGED", "Progetto o server modificato dopo l\u2019anteprima. Ripeti la selezione.");
+      assertWorkspaceRebindable(this.store, projectId);
+      assert(!this.store.all("run").some((r) => r.projectId === projectId && !terminal.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare workspace.");
+    };
+    check();
+    const attestation = await this.verify(user, record3.id, preview2.absolutePath, signal);
+    check();
+    assert(attestation.machineIdentity === preview2.machineIdentity && attestation.path === preview2.absolutePath && attestation.directoryIdentity === preview2.directoryIdentity, 409, "BINDING_CHANGED", "Macchina o directory cambiata dopo l\u2019anteprima.");
+    const candidate = { ...project, targetId: target.id, workspace: attestation.relativePath };
+    await assertNarrowWorkspace(target, candidate.workspace);
+    await assertDisjointWorkspace(this.store, this.config, candidate);
+    await assertWorkspaceNotQuarantined(target, candidate.workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
+    check();
+    if (project.targetId !== target.id) {
+      candidate.verifyRecipeIds = [];
+      delete candidate.deploymentRecipeId;
+      candidate.workspaceIsolation = "shared";
+    }
+    if (settings.verifyRecipeIds !== void 0) candidate.verifyRecipeIds = textList(settings.verifyRecipeIds);
+    assert(candidate.verifyRecipeIds.every((key2) => target.commands.some((command) => command.id === key2 && command.verification === true)), 400, "VERIFY", "Ricetta di verifica non valida per il server selezionato.");
+    if (settings.deploymentRecipeId !== void 0) candidate.deploymentRecipeId = settings.deploymentRecipeId ? str(settings.deploymentRecipeId, "Rilascio") : void 0;
+    assert(!candidate.deploymentRecipeId || target.deployments?.some((recipe2) => recipe2.id === candidate.deploymentRecipeId), 400, "DEPLOY", "Ricetta di rilascio non valida per il server selezionato.");
+    if (settings.workspaceIsolation !== void 0) {
+      assert(settings.workspaceIsolation === "shared" || settings.workspaceIsolation === "git-worktree", 400, "INVALID", "Modalit\xE0 workspace non valida.");
+      candidate.workspaceIsolation = settings.workspaceIsolation;
+    }
+    assert(candidate.workspaceIsolation !== "git-worktree" || target.kind === "local", 400, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
+    assert(!candidate.releaseProfile || candidate.workspaceIsolation === "git-worktree" && candidate.verifyRecipeIds.length > 0, 400, "RC_PROFILE", "Una RC richiede un worktree Git e almeno una verifica sul candidato.");
+    candidate.workspaceId = describeWorkspace(candidate).id;
+    candidate.updatedAt = now();
+    this.store.transaction(() => {
+      check();
+      this.store.put("project", candidate);
+      this.store.remove(previewKind, preview2.id);
+      this.store.emit({ ownerId: project.ownerId, projectId, type: "workspace.bound", data: { actorId: user.id, targetId: target.id, path: attestation.path, machineIdentity: attestation.machineIdentity, editorMatch: preview2.editorMatch === true } });
+    });
+    return candidate;
+  }
+};
+
+// src/orchestrator.ts
+var terminal2 = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var Orchestrator = class {
   store;
   knowledge;
@@ -12200,7 +13131,23 @@ var Orchestrator = class {
       defaultRouting = conversation.accountSelection === "pinned" ? { strategy: "pinned", fallbackRouteIds: [] } : { ...storedProject.routing, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
     }
     const resolvedRouting = routingPreferences(user, this.catalog, input.routing, defaultRouting);
-    const project = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
+    const selectedProject = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
+    const editor = input.editorScope;
+    if (editor?.proof) assert(
+      storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
+      409,
+      "WORKSPACE_CHANGED",
+      "La destinazione del progetto \xE8 cambiata."
+    );
+    const project = editor && !editor.proof ? {
+      ...selectedProject,
+      targetId: void 0,
+      workspace: void 0,
+      workspaceIsolation: void 0,
+      verifyRecipeIds: [],
+      deploymentRecipeId: void 0,
+      releaseProfile: void 0
+    } : selectedProject;
     const familyRequested = resolvedRouting.accountSelection === "same-model";
     const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
     const routeId = input.routeId || savedRouteId || project.routes.primary || "";
@@ -12216,7 +13163,7 @@ var Orchestrator = class {
     const routing = intent.service ? void 0 : resolvedRouting;
     if (!intent.service) {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
-      assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
+      assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
       assert(route, 404, "NOT_FOUND", "Modello non disponibile.");
       if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
@@ -12253,7 +13200,11 @@ var Orchestrator = class {
       goal: text,
       sourceMessageId,
       parentRunId: parentRun?.id,
-      spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation },
+      spec: {
+        ...this.runSpec(project),
+        workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation,
+        ...editor?.proof ? { editorWorkspace: editor.proof } : {}
+      },
       mode: intent.mode,
       requestedMode: input.mode ?? "auto",
       intent: intent.kind,
@@ -12316,7 +13267,7 @@ var Orchestrator = class {
 
 Altri ${models.length - 24} modelli sono nel selettore.` : "");
     }
-    const runs = this.store.all("run").filter((r) => r.ownerId === user.id && r.projectId === project.id && !terminal.has(r.status));
+    const runs = this.store.all("run").filter((r) => r.ownerId === user.id && r.projectId === project.id && !terminal2.has(r.status));
     if (!runs.length) return `Nessuna missione aperta per te in **${project.name}**. Il progetto \xE8 pronto per una domanda o un nuovo obiettivo.`;
     return `In **${project.name}** hai ${runs.length} attivit\xE0 aperte:
 
@@ -12454,6 +13405,18 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
       };
     }
     try {
+      const editor = run.spec?.editorWorkspace;
+      const confirmEditorWorkspace = async () => {
+        if (!editor) return;
+        const proof = await new WorkbenchServers(this.store, this.config).attestEditorProject(user, project, editor, signal);
+        assert(
+          proof.directoryIdentity === editor.directoryIdentity,
+          409,
+          "WORKSPACE_CHANGED",
+          "La cartella del progetto \xE8 stata sostituita dopo l\u2019invio."
+        );
+      };
+      await confirmEditorWorkspace();
       if (run.mode === "mission") {
         run.phase = "Attesa workspace esclusivo";
         this.save(run);
@@ -12461,6 +13424,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
         if (project.workspaceIsolation === "git-worktree") await this.prepareWorktree(run, project, signal);
         const execution = this.executionProject(project, run);
         releaseWorkspace = await acquireWorkspace(this.target(execution), execution.workspace ?? ".", signal);
+        if (!run.worktree) await confirmEditorWorkspace();
         await this.assertExecutionWritable(execution, run);
         await this.captureResource(execution, run);
         await this.mission(user, execution, run, signal);
@@ -13225,7 +14189,7 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
     const active5 = this.active.get(key2);
     const run = active5?.run ?? stored;
     if (steer) {
-      assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
+      assert(!terminal2.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di modificare il piano.");
       assert(run.goal.length + steer.length < 128e3, 413, "CONTEXT", "Obiettivo troppo lungo.");
       run.goal += `
@@ -13276,7 +14240,7 @@ ${steer}`;
       active5.controller.abort(new Error(action));
       this.save(run);
     } else {
-      assert(!terminal.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
+      assert(!terminal2.has(run.status), 409, "STATE", "Task gi\xE0 concluso.");
       assert(!run.operations?.some((op) => op.state === "uncertain"), 409, "RECONCILIATION_REQUIRED", "Riconcilia le operazioni incerte prima di chiudere la missione.");
       run.status = action === "cancel" ? "cancelled" : "paused";
       run.phase = action === "cancel" ? "Annullato" : "In pausa";
@@ -13409,7 +14373,7 @@ ${steer}`;
       assert(["succeeded", "awaiting_release"].includes(run.status) && run.verificationPassed && ["verified", "promoted"].includes(worktree.state), 409, "STATE", "La promozione richiede una consegna verificata.");
       assert(verificationDigest === receipt2.digest, 409, "VERIFICATION_CHANGED", "Seleziona il digest della consegna verificata.");
     } else {
-      assert(terminal.has(run.status) && ["promoted", "removed"].includes(worktree.state), 409, "STATE", "Puoi pulire un worktree promosso quando il lavoro \xE8 concluso.");
+      assert(terminal2.has(run.status) && ["promoted", "removed"].includes(worktree.state), 409, "STATE", "Puoi pulire un worktree promosso quando il lavoro \xE8 concluso.");
       if (worktree.state === "removed") return run;
     }
     const project = this.effectiveProject(user, run);
@@ -13736,184 +14700,6 @@ function editProjectDevelopers(store, user, projectId, input) {
   return projectDevelopers(store, user, projectId);
 }
 
-// src/project-execution-context.ts
-import path22 from "node:path";
-function projectExecutionContext(config2, project, inspection) {
-  const context = { projectId: project.id, configured: false, commands: [], deployments: [] };
-  const target = config2.targets.find((item) => item.id === project.targetId);
-  if (!target) return context;
-  const node = config2.nodes.find((item) => item.id === target.nodeId);
-  context.target = {
-    id: target.id,
-    nodeId: target.nodeId,
-    label: node?.label ?? target.id,
-    kind: target.kind,
-    host: target.kind === "ssh" ? target.sshHost : node?.host
-  };
-  const paths = target.kind === "ssh" ? path22.posix : path22;
-  const relative2 = project.workspace || ".";
-  if (!paths.isAbsolute(target.workspaceRoot) || paths.isAbsolute(relative2) || relative2.includes("\0")) return context;
-  const directory = paths.resolve(target.workspaceRoot, relative2), within = paths.relative(target.workspaceRoot, directory);
-  if (within === ".." || within.startsWith(".." + paths.sep)) return context;
-  context.configured = true;
-  context.directory = directory;
-  context.relativeDirectory = relative2;
-  context.commands = agentCommandRecipes(target).map((command) => ({ id: command.id, label: command.label, verification: command.verification === true }));
-  context.deployments = (target.deployments ?? []).map((recipe2) => ({ id: recipe2.id, label: recipe2.label }));
-  if (target.kind === "ssh" && inspection?.targetId === target.id) context.inspection = inspection;
-  return context;
-}
-
-// src/project-workspaces.ts
-import path23 from "node:path";
-
-// src/host-identity.ts
-import { hostname as hostname2, networkInterfaces as networkInterfaces2 } from "node:os";
-function normalizeHost(value2) {
-  return value2.toLowerCase().split("@").at(-1).replace(/^\[(.*)\]$/u, "$1");
-}
-function localHostIdentity(probe = networkInterfaces2) {
-  const name = hostname2().toLowerCase();
-  const names = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "::1", name, name.split(".")[0]]);
-  try {
-    for (const entries of Object.values(probe())) for (const entry of entries ?? []) names.add(normalizeHost(entry.address));
-    return { names, interfacesObserved: true };
-  } catch {
-    return { names, interfacesObserved: false };
-  }
-}
-function isKnownLocalHost(identity, host2) {
-  const normalized2 = normalizeHost(host2);
-  return identity.names.has(normalized2) || /^127\./u.test(normalized2);
-}
-
-// src/project-workspaces.ts
-var personalRoot = "yed1z-lab/workspaces";
-function personalArea(ownerId) {
-  return personalRoot + "/" + ownerId;
-}
-function describeWorkspace(project) {
-  const targetId = project.targetId, relative2 = path23.posix.normalize(project.workspace || ".");
-  const personal = !targetId || relative2.startsWith(personalArea(project.ownerId) + "/");
-  const folder = targetId ? personal ? personalArea(project.ownerId) : relative2 : void 0;
-  return {
-    id: "ws_" + hash(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
-    ownerId: project.ownerId,
-    kind: personal ? "personal" : "existing",
-    targetId,
-    path: folder
-  };
-}
-function visibleWorkspaces(projects, store) {
-  const result2 = /* @__PURE__ */ new Map();
-  for (const project of projects) {
-    const area = describeWorkspace(project);
-    const group = result2.get(area.id);
-    if (group) group.projectIds.push(project.id);
-    else result2.set(area.id, { ...area, ownerName: store.get("user", area.ownerId)?.name ?? area.ownerId, projectIds: [project.id] });
-  }
-  return [...result2.values()];
-}
-function safeProjectDirectory(project) {
-  const slug = project.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "").slice(0, 50) || "project";
-  return personalArea(project.ownerId) + "/" + slug + "-" + project.id;
-}
-function bindProjectWorkspace(user, project, input, previous) {
-  if (!project.targetId) {
-    delete project.workspace;
-    project.workspaceId = describeWorkspace(project).id;
-    return Boolean(previous?.targetId);
-  }
-  const sameTarget = previous?.targetId === project.targetId;
-  const specified = typeof input.workspace === "string" ? input.workspace.trim() : void 0;
-  if (sameTarget && (specified === void 0 || !specified && previous && describeWorkspace(previous).kind === "personal")) {
-    project.workspace = previous?.workspace;
-  } else if (!specified) {
-    project.workspace = safeProjectDirectory(project);
-  }
-  const normalized2 = (value2) => path23.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
-  const relative2 = normalized2(project.workspace);
-  const unchanged = sameTarget && relative2 === normalized2(previous?.workspace);
-  if (!unchanged) {
-    try {
-      relativePath(relative2, "workspace");
-    } catch {
-      assert(false, 400, "WORKSPACE", "Percorso del workspace non valido.");
-    }
-    const ownArea = personalArea(project.ownerId);
-    const within = relative2.startsWith(ownArea + "/");
-    const reserved = relative2 === personalRoot || relative2.startsWith(personalRoot + "/");
-    assert(!reserved || within, 403, "WORKSPACE_OWNER", "Questa area personale appartiene a un altro utente o contiene pi\xF9 progetti.");
-    assert(within || user.role === "admin", 403, "WORKSPACE_IMPORT", "Per un workspace personale lascia vuoto il percorso. Un amministratore pu\xF2 associare un checkout esistente.");
-    project.workspace = relative2;
-  }
-  project.workspaceId = describeWorkspace(project).id;
-  return !unchanged;
-}
-function physicalTargets(target, config2) {
-  const identity = localHostIdentity();
-  for (const local of config2.targets.filter((item) => item.kind === "local")) {
-    const host2 = config2.nodes.find((node) => node.id === local.nodeId)?.host;
-    if (host2) identity.names.add(normalizeHost(host2));
-  }
-  const unresolved = config2.targets.some((item) => item.kind === "ssh" && !item.resourceMachineId && ![item.sshHost, config2.nodes.find((node) => node.id === item.nodeId)?.host].some((host2) => host2 && isKnownLocalHost(identity, host2)));
-  assert(
-    identity.interfacesObserved || !config2.targets.some((item) => item.kind === "local") || !unresolved,
-    503,
-    "TOPOLOGY_UNVERIFIED",
-    "Interfacce di rete non osservabili: configura resourceMachineId sugli alias SSH prima di assegnare un workspace."
-  );
-  function identities(item) {
-    const keys = ["node:" + item.nodeId];
-    if (item.resourceMachineId) keys.push("machine:" + item.resourceMachineId);
-    const hosts = [item.sshHost?.split("@").at(-1), config2.nodes.find((node) => node.id === item.nodeId)?.host].filter((host2) => !!host2).map(normalizeHost);
-    keys.push(...hosts.map((host2) => "host:" + host2));
-    if (item.kind === "local" || hosts.some((host2) => isKnownLocalHost(identity, host2))) keys.push("local");
-    return keys;
-  }
-  const family = /* @__PURE__ */ new Set([target]), known = new Set(identities(target));
-  for (let previous = 0; previous !== family.size; ) {
-    previous = family.size;
-    for (const other of config2.targets) {
-      if (family.has(other)) continue;
-      const keys = identities(other);
-      if (keys.some((key2) => known.has(key2))) {
-        family.add(other);
-        for (const key2 of keys) known.add(key2);
-      }
-    }
-  }
-  return family;
-}
-function assertWorkspaceRebindable(store, projectId) {
-  const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
-        (kind IN ('git-operation','file-operation') AND json_extract(data,'$.status') IN ('running','uncertain'))
-        OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
-            WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
-    ) LIMIT 1`).get(projectId);
-  assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni sul workspace attuale prima di cambiarlo.");
-}
-async function assertDisjointWorkspace(store, config2, project) {
-  const target = config2.targets.find((target2) => target2.id === project.targetId);
-  assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
-  const family = physicalTargets(target, config2);
-  const local = [...family].some((alias) => alias.kind === "local");
-  const resource = (bound, relative2) => canonicalWorkspaceResource(local ? { ...bound, kind: "local" } : bound, relative2);
-  const requested = await resource(target, project.workspace);
-  for (const other of store.all("project")) {
-    if (other.id === project.id || !other.targetId) continue;
-    const bound = config2.targets.find((item) => item.id === other.targetId);
-    if (!bound || !family.has(bound)) continue;
-    const existing = await resource(bound, other.workspace);
-    assert(
-      !workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId }),
-      409,
-      "WORKSPACE_OVERLAP",
-      "Questa directory coincide con il workspace di un progetto o ne contiene una parte. Scegli una cartella disgiunta sul server."
-    );
-  }
-}
-
 // src/public-dashboard.ts
 var guestUser = { id: "guest", name: "Ospite", role: "viewer", createdAt: "2026-01-01T00:00:00.000Z" };
 function publicTelemetry(values) {
@@ -13977,20 +14763,20 @@ function publicBootstrap(version, config2, catalog, store) {
 // src/runtime-identity.ts
 import { createHash as createHash7 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import path24 from "node:path";
+import path26 from "node:path";
 var hash2 = (value2) => createHash7("sha256").update(value2).digest("hex");
 function runtimeIdentity(root) {
   const files = [];
   function visit(relative2) {
-    for (const entry of readdirSync(path24.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
-      const name = path24.posix.join(relative2, entry.name);
+    for (const entry of readdirSync(path26.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+      const name = path26.posix.join(relative2, entry.name);
       if (name === "build.json") continue;
       if (entry.isDirectory()) {
         visit(name);
         continue;
       }
       if (!entry.isFile()) throw new Error("Invalid runtime entry: " + name);
-      const bytes = readFileSync3(path24.join(root, name));
+      const bytes = readFileSync3(path26.join(root, name));
       files.push({ name, bytes: bytes.length, sha256: hash2(bytes) });
     }
   }
@@ -13998,7 +14784,7 @@ function runtimeIdentity(root) {
   return { files, artifactDigest: hash2(JSON.stringify(files)) };
 }
 function verifyRuntime(root, version, expected2) {
-  const manifest = JSON.parse(readFileSync3(path24.join(root, "build.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync3(path26.join(root, "build.json"), "utf8"));
   const observed = runtimeIdentity(root);
   if (manifest.version !== version || manifest.artifactDigest !== observed.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed.files) || expected2 && expected2 !== observed.artifactDigest)
     throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
@@ -14016,7 +14802,7 @@ function inferenceKey(req) {
 function rejectCredentialQuery(url2) {
   assert(![...url2.searchParams.keys()].some((k) => /key|token|password|secret/i.test(k)), 400, "AUTH", "Credenziali nella query non ammesse.");
 }
-function operator2(user) {
+function operator3(user) {
   assert(["admin", "operator"].includes(user.role), 403, "FORBIDDEN", "Operazione riservata agli operatori.");
 }
 function cookie(req) {
@@ -15050,7 +15836,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     return true;
   }
   if (pathname === "/api/providers" && method === "POST") {
-    operator2(user);
+    operator3(user);
     const b = await body(req);
     assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity"].includes(String(b.kind)), 400, "PROVIDER", "Tipo provider non valido.");
     const p = { id: id("prv"), label: str(b.label, "Nome", 120), kind: b.kind, nodeIds: b.nodeIds ? textList(b.nodeIds) : [], resourceGroupIds: b.resourceGroupIds ? textList(b.resourceGroupIds) : [], enabled: true, ownerId: user.id, createdAt: now() };
@@ -15083,7 +15869,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     return true;
   }
   if (segments[1] === "accounts" && segments.length === 4 && segments[3] === "delegates" && ["GET", "PUT"].includes(method)) {
-    operator2(user);
+    operator3(user);
     const account = context.store.own(user, "account", key2);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = context.store.require("provider", account.providerId);
@@ -15130,7 +15916,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     return true;
   }
   if (pathname === "/api/models" && method === "POST") {
-    operator2(user);
+    operator3(user);
     const b = await body(req);
     const providerId = str(b.providerId, "Provider");
     const accountId = str(b.accountId, "Account");
@@ -15169,7 +15955,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     const currentUser = context.store.require("user", user.id);
     assert(currentUser.role !== "viewer", 403, "FORBIDDEN", "La configurazione richiede un profilo abilitato.");
     const provider = context.store.require("provider", route.providerId);
-    if (provider.kind === "antigravity" || provider.kind === "codex") operator2(currentUser);
+    if (provider.kind === "antigravity" || provider.kind === "codex") operator3(currentUser);
     const policy = updateAccountRoutingPolicy(route.accountRouting, input);
     if (policy !== route.accountRouting) {
       context.store.put("model", { ...route, accountRouting: policy });
@@ -15179,7 +15965,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     return true;
   }
   if (segments[1] === "models" && segments.length === 3 && method === "PATCH") {
-    operator2(user);
+    operator3(user);
     const b = await body(req);
     const m = context.store.require("model", key2);
     assert(!context.store.own(user, "account", m.accountId).removedAt, 404, "NOT_FOUND", "Account rimosso.");
@@ -15212,7 +15998,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     return true;
   }
   if (segments[1] === "models" && segments.length === 3 && method === "DELETE") {
-    operator2(user);
+    operator3(user);
     const m = context.store.require("model", key2);
     context.store.own(user, "account", m.accountId);
     context.store.put("model", { ...m, enabled: false, archived: true });
@@ -15279,74 +16065,6 @@ async function teamRoutes(context, req, res, user, url2) {
     json(res, 200, context.orchestrator.cancelTaskBranch(user, runId, taskId));
   }
   return true;
-}
-
-// src/workbench-server-import.ts
-var identifier = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u;
-var host = /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,249}$/u;
-function previewSshImport(text) {
-  assert(typeof text === "string" && Buffer.byteLength(text) <= 128e3 && !text.includes("\0"), 400, "SSH_IMPORT", "Configurazione SSH testuale fino a 128 KB richiesta.");
-  assert(!text.includes("PRIVATE KEY-----"), 400, "SSH_IMPORT_KEY", "Importa soltanto il file config SSH, senza chiavi private.");
-  const result2 = { aliases: [], diagnostics: [] };
-  const blocks = [];
-  let current = { patterns: ["*"], values: /* @__PURE__ */ new Map(), diagnostics: [] };
-  blocks.push(current);
-  for (const raw of text.split(/\r?\n/u)) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const match = /^(\S+?)(?:\s*=\s*|\s+)(.*?)\s*$/u.exec(line);
-    if (!match) {
-      result2.diagnostics.push("Una riga non \xE8 interpretabile; verifica il file originale.");
-      continue;
-    }
-    const keyword = match[1].toLowerCase(), value2 = match[2].replace(/\s+#.*$/u, "").trim();
-    if (keyword === "host") {
-      const patterns = value2.split(/\s+/u);
-      current = { patterns, values: /* @__PURE__ */ new Map(), diagnostics: [] };
-      blocks.push(current);
-    } else if (keyword === "match") {
-      result2.diagnostics.push("Match non importato: le condizioni devono essere configurate dall\u2019operatore sul coordinator.");
-      current = { patterns: [], values: /* @__PURE__ */ new Map(), diagnostics: [] };
-      blocks.push(current);
-    } else if (keyword === "include") {
-      result2.diagnostics.push("Include non espanso: importa separatamente il file incluso.");
-    } else if (keyword === "proxycommand" || keyword === "localcommand" || keyword === "remotecommand") {
-      current.diagnostics.push(keyword + " non importato n\xE9 eseguito; richiede configurazione fidata sul coordinator.");
-    } else if (["hostname", "user", "port", "identityfile", "proxyjump"].includes(keyword)) {
-      if (!current.values.has(keyword)) current.values.set(keyword, value2.replace(/^"(.*)"$/u, "$1"));
-    }
-  }
-  const aliases = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
-  assert(aliases.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
-  function applies(pattern, alias) {
-    if (!/^[a-zA-Z0-9_.*?!-]+$/u.test(pattern)) return false;
-    return new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/gu, "\\$&").replace(/\*/gu, ".*").replace(/\?/gu, ".") + "$", "iu").test(alias);
-  }
-  for (const alias of aliases) {
-    const values = /* @__PURE__ */ new Map(), diagnostics = [];
-    for (const block of blocks) {
-      if (block.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
-      for (const [key2, value2] of block.values) if (!values.has(key2)) values.set(key2, value2);
-      diagnostics.push(...block.diagnostics);
-    }
-    const hostname4 = values.get("hostname") || alias, username = values.get("user"), rawPort = values.get("port"), proxyJump = values.get("proxyjump");
-    const valid = host.test(hostname4) && (!username || identifier.test(username)) && (!rawPort || /^\d{1,5}$/u.test(rawPort) && Number(rawPort) > 0 && Number(rawPort) <= 65535);
-    if (!valid) diagnostics.push("Host, utente o porta richiedono verifica manuale; nessuna espansione di variabili \xE8 eseguita.");
-    if (proxyJump) diagnostics.push("ProxyJump richiede un alias gi\xE0 configurato e verificato sul coordinator.");
-    const item = {
-      alias,
-      hostname: host.test(hostname4) ? hostname4 : void 0,
-      username: username && identifier.test(username) ? username : void 0,
-      port: rawPort && /^\d{1,5}$/u.test(rawPort) ? Number(rawPort) : void 0,
-      identityConfigured: values.has("identityfile"),
-      supported: valid && diagnostics.length === 0,
-      diagnostics
-    };
-    if (proxyJump && /^[a-zA-Z0-9_.@,:-]{1,250}$/u.test(proxyJump)) item.proxyJump = proxyJump;
-    result2.aliases.push(item);
-  }
-  result2.diagnostics = [...new Set(result2.diagnostics)];
-  return result2;
 }
 
 // src/workbench-file-operations.ts
@@ -15520,6 +16238,17 @@ async function workbenchRoutes(context, req, res, user, url2) {
     return false;
   }
   if (parts[1] !== "workbench") return false;
+  if (parts.length === 3 && parts[2] === "editor" && method === "POST") {
+    const input = await body(req);
+    if (input.editor === null) {
+      json(res, 200, {});
+      return true;
+    }
+    const editor = editorProposal(input.editor), discover = input.discover === true;
+    const result2 = await context.workbench.editorContext(user, editor, discover, signal);
+    json(res, 200, discover ? { ...result2, editor } : result2);
+    return true;
+  }
   if (parts.join("/") === "api/workbench/ssh/aliases" && method === "GET") {
     json(res, 200, await context.workbench.provisioner.aliases(user));
     return true;
@@ -15602,632 +16331,6 @@ async function workbenchRoutes(context, req, res, user, url2) {
   }
   return false;
 }
-
-// src/workbench-servers.ts
-import path26 from "node:path";
-
-// src/workbench-provision.ts
-import path25 from "node:path";
-import os4 from "node:os";
-import { constants as constants6 } from "node:fs";
-import { open as open4, readFile as readFile5 } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-
-// src/workbench-provision-programs.ts
-var SERVER_PROBE_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');const input=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(machine))throw Error('MACHINE_IDENTITY');let candidates=[process.execPath,'/usr/bin/node','/usr/local/bin/node',...(input.knownNodePaths||[]).filter(q=>typeof q==='string'&&p.isAbsolute(q))];try{for(const n of fs.readdirSync(p.join(home,'.local')))if(/^node-v24[.][0-9.]+-linux-[a-z0-9_]+$/.test(n))candidates.push(p.join(home,'.local',n,'bin/node'));}catch{}let node;for(const candidate of [...new Set(candidates)]){try{const v=cp.execFileSync(candidate,['--version'],{encoding:'utf8',timeout:3000}).trim();const m=/^v24[.]([0-9]+)[.]/.exec(v);if(m&&Number(m[1])>=15){node={path:fs.realpathSync(candidate),version:v};break;}}catch{}}if(!node)throw Error('NODE24_REQUIRED');const requested=input.rootPath||home;if(!p.isAbsolute(requested)||requested.split('/').includes('..')||requested.includes(String.fromCharCode(92)))throw Error('ROOT_INVALID');const root=fs.realpathSync(requested);if(root!==home&&!root.startsWith(home+'/'))throw Error('ROOT_OUTSIDE_HOME');if(!fs.statSync(root).isDirectory())throw Error('ROOT_INVALID');const base=p.join(home,'.local/share/yed1z-runner');let journals=[];function scan(d,depth){if(depth>3)return;try{for(const entry of fs.readdirSync(d,{withFileTypes:true})){if(journals.length>20)throw Error('JOURNAL_AMBIGUOUS');const q=p.join(d,entry.name);if(entry.isSymbolicLink())continue;if(entry.isFile()&&entry.name==='receipts.sqlite')journals.push(fs.realpathSync(p.dirname(q)));else if(entry.isDirectory())scan(q,depth+1);}}catch(e){if(e.code!=='ENOENT')throw e;}}scan(base,0);for(const dir of input.journalDirectories||[]){if(typeof dir!=='string'||!p.isAbsolute(dir))throw Error('JOURNAL_PATH');try{if(fs.lstatSync(p.join(dir,'receipts.sqlite')).isFile())journals.push(fs.realpathSync(dir));}catch(e){if(e.code!=='ENOENT')throw e;}}journals=[...new Set(journals)];const journalIdentities=Object.fromEntries(journals.map(j=>{const s=fs.lstatSync(p.join(j,'receipts.sqlite'));return[j,[s.dev,s.ino,s.birthtimeMs].join(':')];}));console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({home,rootPath:root,nodePath:node.path,nodeVersion:node.version,hostname:os.hostname(),machineIdentity:'machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex'),journals,journalIdentities}));`;
-var SERVER_INSTALL_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),crypto=require('node:crypto');const i=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase(),fingerprint='machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex');if(fingerprint!==i.machineIdentity||home!==i.home)throw Error('MACHINE_CHANGED');if(!/^v24[.]/.test(process.version)||Number(process.versions.node.split('.')[1])<15)throw Error('NODE24_REQUIRED');const root=fs.realpathSync(i.rootPath);if(root!==i.rootPath||(root!==home&&!root.startsWith(home+'/')))throw Error('ROOT_CHANGED');const bytes=Buffer.from(i.bundle,'base64');if(bytes.length>16000000||crypto.createHash('sha256').update(bytes).digest('hex')!==i.runnerDigest)throw Error('BUNDLE_CHANGED');const base=p.join(home,'.local/share/yed1z-runner'),runner=p.join(base,'installs',i.runnerDigest,'runner.mjs');if(runner!==i.runnerPath||!/^[a-f0-9]{64}$/.test(i.runnerDigest)||!/^[a-f0-9]{64}$/.test(i.configDigest))throw Error('INSTALL_PATH');const configPath=p.join(base,'targets',i.target.id,i.configDigest+'.json');if(configPath!==i.configPath||!/^ssh_[a-f0-9]{24}$/.test(i.target.id))throw Error('INSTALL_PATH');const configBytes=Buffer.from(JSON.stringify({stateDirectory:i.journalDirectory,targets:[i.target]})+String.fromCharCode(10));if(crypto.createHash('sha256').update(configBytes).digest('hex')!==i.configDigest)throw Error('CONFIG_CHANGED');function directory(dir){let cursor='/';for(const part of dir.split('/').filter(Boolean)){cursor=p.join(cursor,part);try{if(!fs.lstatSync(cursor).isDirectory()||fs.lstatSync(cursor).isSymbolicLink())throw Error('SYMLINK_DIRECTORY');}catch(e){if(e.code!=='ENOENT')throw e;fs.mkdirSync(cursor,{mode:448});}}}directory(base);if(!p.isAbsolute(i.journalDirectory))throw Error('JOURNAL_PATH');directory(i.journalDirectory);const dbfile=p.join(i.journalDirectory,'receipts.sqlite');if(fs.existsSync(dbfile)){const s=fs.lstatSync(dbfile);if(!i.existingJournal&&!i.reusesExistingJournal)throw Error('JOURNAL_APPEARED');if(i.journalIdentity&&i.journalIdentity!==[s.dev,s.ino,s.birthtimeMs].join(':'))throw Error('JOURNAL_REPLACED');const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(dbfile,{readOnly:true});try{const generation=db.prepare('SELECT generation FROM controller WHERE id=1').get()?.generation;if(generation!==undefined&&generation!==i.target.runnerGeneration)throw Error('JOURNAL_GENERATION');}finally{db.close();}}else if(i.existingJournal)throw Error('JOURNAL_DISAPPEARED');function immutable(file,content){directory(p.dirname(file));try{const s=fs.lstatSync(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||!fs.readFileSync(file).equals(content))throw Error('IMMUTABLE_CONFLICT');return;}catch(e){if(e.code!=='ENOENT')throw e;}const temporary=file+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';const fd=fs.openSync(temporary,'wx',384);try{fs.writeFileSync(fd,content);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}try{fs.linkSync(temporary,file);}catch(e){if(e.code!=='EEXIST'||!fs.readFileSync(file).equals(content))throw e;}finally{fs.unlinkSync(temporary);}}immutable(runner,bytes);immutable(configPath,configBytes);console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({machineIdentity:fingerprint,rootPath:root,runnerPath:runner,configPath,runnerDigest:i.runnerDigest,configDigest:i.configDigest}));`;
-
-// src/workbench-provision.ts
-var recordKind = "workbench-provision";
-var targetKind = "workbench-target";
-async function sshProvisionTransport(alias, nodePath, program, input, signal, sshPort) {
-  assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
-  const command = [nodePath, "-e", program].map(quoteRemote).join(" ");
-  assert(sshPort === void 0 || Number.isInteger(sshPort) && sshPort > 0 && sshPort <= 65535, 400, "SSH_PORT", "Porta SSH configurata non valida.");
-  const result2 = await runProcess(["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2", ...sshPort ? ["-p", String(sshPort)] : [], "--", alias, command], { signal, timeoutMs: 6e4, input: JSON.stringify(input) });
-  if (!result2.ok) {
-    if (/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result2.output)) throw new AppError(409, "NODE24_REQUIRED", "Installa Node.js 24.15+ sul server (PATH o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.");
-    if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/u.test(result2.output)) throw new AppError(409, "SSH_HOST_KEY", "Host SSH non verificato. Verifica la fingerprint nel known_hosts del coordinator prima della preparazione.");
-    if (/Permission denied|Authentication failed/u.test(result2.output)) throw new AppError(409, "SSH_AUTH", "Autenticazione SSH non disponibile al coordinator. Configura una chiave o un agent autorizzato per questo alias; nessuna chiave privata viene importata dal browser.");
-    if (/JOURNAL_GENERATION|JOURNAL_DISAPPEARED|JOURNAL_APPEARED|JOURNAL_REPLACED|IMMUTABLE_CONFLICT|MACHINE_CHANGED|ROOT_CHANGED|SYMLINK_DIRECTORY/u.test(result2.output)) throw new AppError(409, "PROVISION_CHANGED", "Identit\xE0, journal, generazione o file di installazione non coincidono con l\u2019anteprima. Verifica il nodo senza cancellare ricevute o abbassare generazioni.");
-    throw new AppError(502, "SSH_PROVISION", "Preparazione SSH non completata. Controlla raggiungibilit\xE0, Node 24, permessi della root e stato del journal. L\u2019installazione non viene attivata senza verifica.");
-  }
-  const line = result2.output.split("\n").findLast((line2) => line2.startsWith("YED1Z_PROVISION_JSON:"));
-  assert(line, 502, "SSH_PROVISION", "Il server non ha restituito una ricevuta verificabile.");
-  return JSON.parse(line.slice("YED1Z_PROVISION_JSON:".length));
-}
-var WorkbenchProvisioner = class {
-  store;
-  config;
-  transport;
-  sshConfig;
-  bundlePath;
-  attest;
-  constructor(store, config2, options = {}) {
-    this.store = store;
-    this.config = config2;
-    this.transport = options.transport || sshProvisionTransport;
-    this.sshConfig = options.sshConfig || path25.join(os4.homedir(), ".ssh", "config");
-    this.bundlePath = options.bundlePath;
-    this.attest = options.attest || execute;
-    for (const record3 of store.all(targetKind)) {
-      assert(record3.schema === 1 && /^ssh_[a-f0-9]{24}$/u.test(record3.target.id) && record3.target.kind === "ssh" && record3.target.workspaceSubdirectoriesOnly === true && !!record3.target.resourceMachineId && !!record3.target.runnerStateDirectory, 500, "PROVISION_STATE", "Target persistente non valido.");
-      this.activate(record3);
-    }
-  }
-  admin(user) {
-    assert(this.store.require("user", user.id).role === "admin", 403, "ADMIN_REQUIRED", "Preparazione server riservata all\u2019amministratore.");
-  }
-  async aliases(user) {
-    this.admin(user);
-    return previewSshImport(await this.source());
-  }
-  async source() {
-    let handle;
-    try {
-      handle = await open4(this.sshConfig, constants6.O_RDONLY | constants6.O_NOFOLLOW);
-      const stat2 = await handle.stat();
-      assert(stat2.isFile() && stat2.size <= 128e3, 413, "SSH_IMPORT", "Il config SSH del coordinator supera 128 KB.");
-      return await handle.readFile("utf8");
-    } catch (error) {
-      if (error.code === "ENOENT") throw new AppError(409, "SSH_CONFIG_MISSING", "Configura gli alias SSH in ~/.ssh/config del coordinator. Il config del PC non viene usato automaticamente.");
-      throw error;
-    } finally {
-      await handle?.close();
-    }
-  }
-  async bundle() {
-    for (const candidate of this.bundlePath ? [this.bundlePath] : [fileURLToPath(new URL("./runner.mjs", import.meta.url)), fileURLToPath(new URL("../dist/runner.mjs", import.meta.url))]) {
-      try {
-        const bytes = await readFile5(candidate);
-        assert(bytes.length <= 16e6, 413, "RUNNER_BUNDLE", "Bundle runner troppo grande.");
-        return bytes;
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-      }
-    }
-    throw new AppError(409, "RUNNER_BUILD", "Compila il gateway: dist/runner.mjs deve essere disponibile prima della preparazione.");
-  }
-  activate(record3) {
-    const existing = this.config.targets.find((t) => t.id === record3.target.id);
-    assert(!existing || hash(JSON.stringify(existing)) === hash(JSON.stringify(record3.target)), 409, "TARGET_CONFLICT", "Un target esistente usa una configurazione diversa.");
-    assert(existing || this.config.targets.length < 200, 413, "TARGET_LIMIT", "Limite di 200 target registrati raggiunto.");
-    if (!existing) this.config.targets.push(structuredClone(record3.target));
-    if (!this.config.nodes.some((n) => n.id === record3.node.id)) this.config.nodes.push(structuredClone(record3.node));
-  }
-  async preview(user, server, rootPath, signal = AbortSignal.timeout(9e4)) {
-    this.admin(user);
-    const aliases = await this.aliases(user), alias = server.sshAlias;
-    assert(alias && aliases.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
-    const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
-    const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
-    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path25.isAbsolute(probe.home) && path25.isAbsolute(probe.rootPath) && path25.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
-    assert(!workbenchProtectedPath(probe.rootPath), 403, "PROTECTED_PATH", "Scegli la home o una cartella di progetto, senza credenziali.");
-    const local = await machineFingerprint();
-    assert(probe.machineIdentity !== local, 409, "LOCAL_ALIAS", "L\u2019alias punta al coordinator: usa il server locale registrato, senza installare un secondo runner.");
-    const observations = await Promise.all(this.config.targets.filter((t) => t.kind === "ssh").map(async (target2) => {
-      try {
-        const observed = await this.attest({ target: target2, workspace: ".", operation: { kind: "attest-workspace" }, signal, approve: async () => false });
-        assert(observed.ok, 503, "TOPOLOGY_UNVERIFIED", "Target non verificato.");
-        return { target: target2, observed: observed.data, identity: observed.data.machineIdentity };
-      } catch {
-        throw new AppError(409, "TOPOLOGY_UNVERIFIED", "Non tutti i runner registrati sono raggiungibili e aggiornati. Verifica prima le identit\xE0 fisiche: un nuovo alias non deve creare un journal parallelo.");
-      }
-    }));
-    this.admin(user);
-    const sameMachine = observations.filter((o) => o.identity === probe.machineIdentity);
-    for (const { target: target2, observed } of sameMachine) assert(!!observed.runnerStateDirectory && observed.runnerStateDirectory === target2.runnerStateDirectory && observed.resourceMachineId === (target2.resourceMachineId || "node:" + target2.nodeId) && observed.runnerGeneration === (target2.runnerGeneration || 1), 409, "TOPOLOGY_UNVERIFIED", "Allinea resourceMachineId, runnerStateDirectory e generazione fra coordinator e nodo prima di aggiungere alias.");
-    const matches = sameMachine.map((o) => o.target);
-    const identities = new Set(matches.map((t) => t.resourceMachineId || "node:" + t.nodeId));
-    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path25.posix.join(probe.home, ".local/share/yed1z-runner")));
-    const generations = new Set(matches.map((t) => t.runnerGeneration || 1));
-    assert(identities.size <= 1 && journals.size <= 1 && generations.size <= 1, 409, "TOPOLOGY_AMBIGUOUS", "Gli alias della stessa macchina non condividono identit\xE0, journal e generazione. Allineali prima della preparazione.");
-    const journalDirectory = [...journals][0] || path25.posix.join(probe.home, ".local/share/yed1z-runner");
-    assert(matches.length > 0 || probe.journals.length === 0, 409, "JOURNAL_UNREGISTERED", "Trovato un journal non associato ai target registrati. Importa la configurazione del controller esistente; non verr\xE0 creato un dominio parallelo.");
-    assert(probe.journals.every((j) => j === journalDirectory), 409, "JOURNAL_AMBIGUOUS", "Trovati journal differenti sul nodo: verifica il dominio di esecuzione prima della preparazione.");
-    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path25.posix.join(probe.home, ".local/share/yed1z-runner");
-    const target = {
-      id: targetId,
-      nodeId,
-      kind: "ssh",
-      workspaceRoot: probe.rootPath,
-      workspaceSubdirectoriesOnly: true,
-      sshHost: alias,
-      remoteNode: probe.nodePath,
-      remoteRunner: path25.posix.join(base, "installs", runnerDigest, "runner.mjs"),
-      resourceMachineId: [...identities][0] || probe.machineIdentity,
-      runnerStateDirectory: journalDirectory,
-      runnerGeneration: [...generations][0] || 1,
-      commands: [],
-      ...known?.sshPort ? { sshPort: known.sshPort } : {}
-    };
-    const nodeTarget = { ...target, kind: "local" };
-    delete nodeTarget.remoteNode;
-    delete nodeTarget.remoteRunner;
-    delete nodeTarget.sshHost;
-    delete nodeTarget.sshPort;
-    const configBytes = JSON.stringify({ stateDirectory: journalDirectory, targets: [nodeTarget] }) + "\n", configDigest = hash(configBytes);
-    target.remoteConfig = path25.posix.join(base, "targets", targetId, configDigest + ".json");
-    const record3 = {
-      id: id("provision"),
-      ownerId: user.id,
-      serverId: server.id,
-      serverVersion: server.version,
-      sshAlias: alias,
-      rootPath: probe.rootPath,
-      nodeVersion: probe.nodeVersion,
-      machineIdentity: probe.machineIdentity,
-      nodeId,
-      journalDirectory,
-      runnerDigest,
-      reusesExistingJournal: matches.length > 0,
-      expiresAt: new Date(Date.now() + 3e5).toISOString(),
-      diagnostics: ["Installazione del runner senza sudo; nessuna modifica alle configurazioni o alle ricevute esistenti.", "Le ricette di comando si configurano separatamente; nessuna shell arbitraria viene abilitata."],
-      home: probe.home,
-      target,
-      node: this.config.nodes.find((n) => n.id === nodeId) || { id: nodeId, label: alias, kind: "server", host: alias, capabilities: ["execution", "ssh"] },
-      configDigest,
-      configSnapshot: hash(JSON.stringify(this.config.targets)),
-      existingJournal: probe.journals.includes(journalDirectory),
-      journalIdentity: probe.journalIdentities?.[journalDirectory],
-      status: "preview"
-    };
-    for (const old of this.store.all(recordKind).filter((p) => p.ownerId === user.id && p.status === "preview" && (p.serverId === server.id || Date.parse(p.expiresAt) < Date.now()))) this.store.remove(recordKind, old.id);
-    this.store.put(recordKind, record3);
-    return this.public(record3);
-  }
-  public(record3) {
-    const { id: id2, serverId, sshAlias, rootPath, nodeVersion, machineIdentity, nodeId, journalDirectory, runnerDigest, reusesExistingJournal, expiresAt, diagnostics } = record3;
-    return { id: id2, serverId, sshAlias, rootPath, nodeVersion, machineIdentity, nodeId, journalDirectory, runnerDigest, reusesExistingJournal, expiresAt, diagnostics };
-  }
-  async install(user, server, previewId, signal = AbortSignal.timeout(9e4), assertCurrent = () => {
-  }) {
-    this.admin(user);
-    const record3 = this.store.require(recordKind, previewId);
-    assertCurrent();
-    if (record3.status === "installed" && record3.ownerId === user.id && record3.serverId === server.id && (server.targetId === record3.target.id || server.version === record3.serverVersion)) return record3.target;
-    assert(record3.ownerId === user.id && record3.serverId === server.id && record3.serverVersion === server.version && Date.parse(record3.expiresAt) > Date.now(), 409, "PROVISION_EXPIRED", "Anteprima scaduta o server modificato: ripeti la verifica.");
-    assert(hash(JSON.stringify(this.config.targets)) === record3.configSnapshot, 409, "TOPOLOGY_CHANGED", "La topologia \xE8 cambiata dopo l\u2019anteprima.");
-    assert((await this.aliases(user)).aliases.some((a) => a.alias === record3.sshAlias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Alias SSH non pi\xF9 configurato.");
-    const bundle = await this.bundle();
-    assert(hash(bundle) === record3.runnerDigest, 409, "RUNNER_CHANGED", "Il bundle runner \xE8 cambiato: ripeti l\u2019anteprima.");
-    const target = { ...record3.target, kind: "local" };
-    delete target.remoteNode;
-    delete target.remoteRunner;
-    delete target.remoteConfig;
-    delete target.sshHost;
-    delete target.sshPort;
-    this.admin(user);
-    assertCurrent();
-    record3.status = "installing";
-    this.store.put(recordKind, record3);
-    try {
-      const receipt2 = await this.transport(record3.sshAlias, record3.target.remoteNode, SERVER_INSTALL_PROGRAM, { home: record3.home, machineIdentity: record3.machineIdentity, rootPath: record3.rootPath, bundle: bundle.toString("base64"), runnerDigest: record3.runnerDigest, runnerPath: record3.target.remoteRunner, configPath: record3.target.remoteConfig, configDigest: record3.configDigest, journalDirectory: record3.journalDirectory, target, existingJournal: record3.existingJournal, journalIdentity: record3.journalIdentity, reusesExistingJournal: record3.reusesExistingJournal }, signal, record3.target.sshPort);
-      this.admin(user);
-      assertCurrent();
-      assert(receipt2.runnerDigest === record3.runnerDigest && receipt2.configDigest === record3.configDigest && receipt2.machineIdentity === record3.machineIdentity, 502, "PROVISION_RECEIPT", "La ricevuta di installazione non coincide con i byte approvati.");
-      const check = await this.attest({ target: record3.target, workspace: ".", operation: { kind: "attest-workspace" }, signal, approve: async () => false });
-      assert(check.ok && check.data.machineIdentity === record3.machineIdentity && check.data.path === record3.rootPath, 502, "RUNNER_ATTESTATION", "Il nuovo runner non ha attestato macchina e root: il target non \xE8 attivato.");
-      this.admin(user);
-      assertCurrent();
-      assert(hash(JSON.stringify(this.config.targets)) === record3.configSnapshot, 409, "TOPOLOGY_CHANGED", "La topologia \xE8 cambiata durante l\u2019installazione. I file restano inattivi.");
-      const previous = this.store.get(targetKind, "target:" + record3.target.id);
-      const durable = { id: "target:" + record3.target.id, schema: 1, target: record3.target, node: record3.node, nodeCreated: previous?.nodeCreated ?? !this.config.nodes.some((node) => node.id === record3.node.id), runnerDigest: record3.runnerDigest, createdAt: now() };
-      const existing = this.config.targets.find((t) => t.id === record3.target.id);
-      assert(existing || this.config.targets.length < 200, 413, "TARGET_LIMIT", "Limite di 200 target registrati raggiunto.");
-      assert(!existing || hash(JSON.stringify(existing)) === hash(JSON.stringify(record3.target)), 409, "TARGET_CONFLICT", "Il target registrato ha una configurazione diversa.");
-      this.store.transaction(() => {
-        this.store.put(targetKind, durable);
-        record3.status = "installed";
-        this.store.put(recordKind, record3);
-      });
-      this.activate(durable);
-      return record3.target;
-    } catch (error) {
-      record3.status = "failed";
-      this.store.put(recordKind, record3);
-      throw error;
-    }
-  }
-};
-
-// src/workbench-servers.ts
-var terminal2 = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
-var serverKind = "workbench-server";
-var previewKind = "workbench-binding";
-function operator3(user) {
-  assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
-}
-function relative(root, proposed) {
-  assert(path26.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
-  const normalized2 = path26.posix.normalize(proposed), base = path26.posix.normalize(root), value2 = path26.posix.relative(base, normalized2);
-  assert(!value2.startsWith("../") && value2 !== ".." && !path26.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
-  return value2 || ".";
-}
-var WorkbenchServers = class {
-  store;
-  config;
-  provisioner;
-  constructor(store, config2) {
-    this.store = store;
-    this.config = config2;
-    this.provisioner = new WorkbenchProvisioner(store, config2);
-  }
-  actor(user) {
-    return this.store.require("user", user.id);
-  }
-  configured(target) {
-    return {
-      id: "configured:" + target.id,
-      label: this.config.nodes.find((n) => n.id === target.nodeId)?.label || target.id,
-      targetId: target.id,
-      kind: target.kind,
-      source: "configured",
-      memberIds: [],
-      sshAlias: target.sshHost,
-      rootPath: target.workspaceRoot,
-      state: "configured",
-      version: 1,
-      diagnostics: []
-    };
-  }
-  records() {
-    const saved = this.store.all(serverKind), known = new Set(saved.map((s) => s.id));
-    return [...this.config.targets.filter((t) => !known.has("configured:" + t.id)).map((t) => this.configured(t)), ...saved];
-  }
-  visible(user, record3) {
-    return user.role === "admin" || record3.ownerId === user.id || record3.memberIds.includes(user.id) || !!record3.developerIds?.includes(user.id);
-  }
-  manageable(user, record3) {
-    return user.role === "admin" || user.role === "operator" && record3.ownerId === user.id;
-  }
-  usable(user, record3) {
-    return this.manageable(user, record3) || user.role === "operator" && !!record3.developerIds?.includes(user.id);
-  }
-  record(user, serverId, manage = false) {
-    const actor = this.actor(user), record3 = this.records().find((s) => s.id === serverId);
-    assert(record3 && this.visible(actor, record3), 404, "SERVER_NOT_FOUND", "Server non trovato.");
-    if (manage) assert(this.manageable(actor, record3), 403, "SERVER_OWNER", "Modifica riservata al proprietario del server.");
-    return record3;
-  }
-  view(user, record3) {
-    const target = this.config.targets.find((t) => t.id === record3.targetId);
-    return {
-      ...record3,
-      canManage: this.manageable(user, record3),
-      canBrowse: !!target && record3.state !== "archived",
-      canBind: this.usable(user, record3),
-      diagnostics: target || !record3.targetId ? record3.diagnostics : [...record3.diagnostics, "Target non pi\xF9 configurato nel coordinator."]
-    };
-  }
-  list(user) {
-    const actor = this.actor(user);
-    return { servers: this.records().filter((s) => this.visible(actor, s)).map((s) => this.view(actor, s)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
-  }
-  /** Only newly provisioned targets acquire private server grants. Existing
-   * configured target policy stays compatible; a shared project authorizes
-   * its own folder, never a fresh project elsewhere on the private server. */
-  canUseTarget(user, targetId) {
-    if (!targetId || !this.store.all("workbench-target").some((record3) => record3.target.id === targetId)) return true;
-    if (user.id === "guest") return false;
-    const actor = this.actor(user);
-    if (actor.role === "admin") return true;
-    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.usable(actor, record3));
-  }
-  assertCanUseTarget(user, targetId) {
-    assert(this.canUseTarget(user, targetId), 403, "SERVER_USE", "Questo server privato richiede una delega developer per assegnare nuovi progetti.");
-  }
-  canBrowseTarget(user, targetId) {
-    if (this.canUseTarget(user, targetId)) return true;
-    if (user.id === "guest") return false;
-    const actor = this.actor(user);
-    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.visible(actor, record3)) || this.store.all("project").some((p) => p.targetId === targetId && (p.ownerId === actor.id || p.memberIds.includes(actor.id)));
-  }
-  canBrowseNode(user, nodeId) {
-    const privateNode = this.store.all("workbench-target").some((record3) => record3.node.id === nodeId && record3.nodeCreated === true);
-    return !privateNode || this.config.targets.some((target) => target.nodeId === nodeId && this.canBrowseTarget(user, target.id));
-  }
-  target(record3) {
-    assert(record3.state !== "archived", 409, "SERVER_ARCHIVED", "Server archiviato: ripristinalo prima di usarlo.");
-    const target = this.config.targets.find((t) => t.id === record3.targetId);
-    assert(target, 409, "SERVER_PENDING", "Configura SSH e installa il runner sul server, poi associa un target registrato. Le chiavi del PC non sono automaticamente disponibili al coordinator.");
-    return target;
-  }
-  root(record3, target) {
-    const base = record3.observation?.rootPath || target.workspaceRoot, absolute = record3.rootPath || base;
-    return { absolute, workspace: relative(base, absolute) };
-  }
-  async run(target, workspace, operation, readable, signal) {
-    readable();
-    let result2;
-    try {
-      result2 = await execute({ target, workspace, operation, signal: signal || AbortSignal.timeout(3e4), approve: async () => false, assertReadable: readable });
-    } catch (error) {
-      readable();
-      if (error instanceof AppError || target.kind !== "ssh") throw error;
-      if (operation.kind === "scan-workbench" && error instanceof Error && error.message.includes("Runner capabilities")) {
-        throw new AppError(409, "RUNNER_SCAN_REQUIRED", "Aggiorna il runner per cercare file e repository su questo server.");
-      }
-      throw new AppError(502, "SERVER_UNREACHABLE", "Server SSH non raggiungibile o runner non disponibile. Verifica il collegamento in Server remoti e riprova.");
-    }
-    readable();
-    assert(result2.ok, 502, "SERVER_READ", "Il server non ha completato la lettura. Controlla SSH, runner e root autorizzata.");
-    return result2.data;
-  }
-  async create(user, input) {
-    const actor = this.actor(user);
-    operator3(actor);
-    assert(this.store.all(serverKind).filter((s) => s.ownerId === actor.id).length < 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
-    const record3 = { id: id("srv"), label: str(input.label, "Nome server", 120), ownerId: actor.id, memberIds: [], kind: "ssh", source: "manual", state: "pending", version: 1, diagnostics: [] };
-    await this.apply(actor, record3, input);
-    this.store.put(serverKind, record3);
-    return this.view(actor, record3);
-  }
-  async apply(user, record3, input) {
-    const allowed = /* @__PURE__ */ new Set(["label", "ownerId", "memberIds", "developerIds", "targetId", "rootPath", "sshAlias", "expectedVersion", "archived"]);
-    assert(Object.keys(input).every((k) => allowed.has(k)), 400, "SERVER_INPUT", "Campo server non riconosciuto. Host, comandi e chiavi non vengono importati dal browser.");
-    if (input.label !== void 0) record3.label = str(input.label, "Nome server", 120);
-    if (input.ownerId !== void 0) {
-      assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Solo un amministratore assegna il proprietario.");
-      record3.ownerId = this.store.require("user", str(input.ownerId, "Utente")).id;
-    }
-    if (input.memberIds !== void 0) {
-      record3.memberIds = textList(input.memberIds);
-      for (const member of record3.memberIds) this.store.require("user", member);
-    }
-    if (input.developerIds !== void 0) {
-      record3.developerIds = textList(input.developerIds);
-      for (const member of record3.developerIds) this.store.require("user", member);
-    }
-    if (input.sshAlias !== void 0) {
-      const alias = str(input.sshAlias, "Alias SSH", 250);
-      assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
-      record3.sshAlias = alias;
-    }
-    const changingTarget = input.targetId !== void 0 && input.targetId !== record3.targetId || input.rootPath !== void 0 && input.rootPath !== record3.rootPath;
-    if (changingTarget) {
-      assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Un amministratore deve concedere target e root del server.");
-      const target = this.config.targets.find((t) => t.id === input.targetId || input.targetId === void 0 && t.id === record3.targetId);
-      assert(target, 400, "TARGET", "Seleziona un target registrato nel coordinator.");
-      const desired = input.rootPath === void 0 ? target.workspaceRoot : str(input.rootPath, "Root", 4096);
-      const attestation = await this.run(target, relative(target.workspaceRoot, desired), { kind: "attest-workspace" }, () => {
-        assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
-      });
-      record3.targetId = target.id;
-      record3.kind = target.kind;
-      record3.sshAlias = target.sshHost;
-      record3.rootPath = attestation.path;
-      record3.observation = attestation;
-      record3.state = "verified";
-      record3.diagnostics = [];
-    }
-    if (input.archived !== void 0) {
-      assert(typeof input.archived === "boolean", 400, "SERVER_INPUT", "archived deve essere booleano.");
-      record3.state = input.archived ? "archived" : record3.targetId ? "configured" : "pending";
-    }
-    if (!record3.targetId) record3.diagnostics = ["Alias personale salvato. Il coordinator deve disporre dell\u2019alias SSH, dell\u2019host verificato e del runner con una root autorizzata. Associa il target da Gestione server."];
-  }
-  async update(user, serverId, input) {
-    const original = this.record(user, serverId, true), record3 = structuredClone(original);
-    assert(input.expectedVersion === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di salvarlo.");
-    await this.apply(this.actor(user), record3, input);
-    const current = this.record(user, serverId, true);
-    assert(current.version === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la verifica.");
-    record3.version++;
-    this.store.put(serverKind, record3);
-    return this.view(this.actor(user), record3);
-  }
-  archive(user, serverId, expectedVersion) {
-    const record3 = this.record(user, serverId, true);
-    assert(expectedVersion === record3.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di archiviarlo.");
-    record3.state = "archived";
-    record3.version++;
-    this.store.put(serverKind, record3);
-    return this.view(this.actor(user), record3);
-  }
-  import(user, input) {
-    const actor = this.actor(user);
-    operator3(actor);
-    const preview2 = previewSshImport(input.text), selected = textList(input.aliases, 256);
-    assert(selected.length && selected.every((a) => preview2.aliases.some((p) => p.alias === a)), 400, "SSH_IMPORT", "Seleziona alias presenti nell\u2019anteprima.");
-    this.store.transaction(() => {
-      const owned = this.store.all(serverKind).filter((s) => s.ownerId === actor.id), existing = new Set(owned.filter((s) => s.source === "ssh-import").map((s) => s.sshAlias));
-      assert(owned.length + selected.filter((alias) => !existing.has(alias)).length <= 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
-      for (const alias of preview2.aliases.filter((p) => selected.includes(p.alias))) {
-        const previous = this.store.all(serverKind).find((s) => s.ownerId === actor.id && s.source === "ssh-import" && s.sshAlias === alias.alias);
-        if (previous) continue;
-        const target = actor.role === "admin" ? this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias.alias) : void 0;
-        this.store.put(serverKind, {
-          id: id("srv"),
-          label: alias.alias,
-          ownerId: actor.id,
-          memberIds: [],
-          source: "ssh-import",
-          kind: "ssh",
-          sshAlias: alias.alias,
-          hostname: alias.hostname,
-          username: alias.username,
-          port: alias.port,
-          targetId: target?.id,
-          rootPath: target?.workspaceRoot,
-          state: target ? "configured" : "pending",
-          version: 1,
-          diagnostics: [...preview2.diagnostics, ...alias.diagnostics, ...target ? [] : ["Configura questo alias sul coordinator con host verificato e runner installato; poi associa il target registrato. Nessuna chiave privata \xE8 stata importata."]]
-        });
-      }
-    });
-    return this.list(actor);
-  }
-  async importCoordinator(user, aliases) {
-    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Import del coordinator riservato all\u2019amministratore.");
-    const text = await this.provisioner.source();
-    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
-    return this.import(user, { text, aliases });
-  }
-  async provisionPreview(user, serverId, rootPath, signal) {
-    const record3 = this.record(user, serverId, true);
-    assert(record3.kind === "ssh" && record3.state !== "archived", 409, "SERVER_STATE", "Seleziona un server SSH attivo.");
-    return this.provisioner.preview(user, record3, rootPath, signal);
-  }
-  async provision(user, serverId, previewId, signal) {
-    const original = this.record(user, serverId, true);
-    assert(original.state !== "archived", 409, "SERVER_ARCHIVED", "Ripristina il server prima della preparazione.");
-    const check = () => {
-      const current = this.record(user, serverId, true);
-      assert(current.version === original.version && current.state !== "archived", 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la preparazione.");
-    };
-    const target = await this.provisioner.install(user, original, previewId, signal, check);
-    check();
-    if (original.targetId === target.id) return this.view(this.actor(user), original);
-    const updated = { ...original, targetId: target.id, rootPath: target.workspaceRoot, kind: "ssh", state: "configured", version: original.version + 1, diagnostics: [] };
-    delete updated.observation;
-    this.store.put(serverKind, updated);
-    return this.view(this.actor(user), updated);
-  }
-  async verify(user, serverId, proposed, signal) {
-    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
-    const selected = proposed || scope.absolute;
-    relative(scope.absolute, selected);
-    const attestation = await this.run(target, relative(record3.observation?.rootPath || target.workspaceRoot, selected), { kind: "attest-workspace" }, () => {
-      this.record(user, serverId);
-    }, signal);
-    const current = this.record(user, serverId);
-    assert(current.version === record3.version, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
-    if (!proposed || selected === scope.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
-    return attestation;
-  }
-  async tree(user, serverId, proposed, cursor, signal) {
-    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target), requested = relative(scope.absolute, proposed || scope.absolute);
-    const data = await this.run(target, scope.workspace, { kind: "browse-directory", path: requested, cursor }, () => {
-      const current = this.record(user, serverId);
-      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-    }, signal);
-    return { ...data, serverId };
-  }
-  async file(user, serverId, proposed, signal) {
-    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
-    return this.run(target, scope.workspace, { kind: "inspect-file", path: relative(scope.absolute, proposed) }, () => {
-      const current = this.record(user, serverId);
-      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-    }, signal);
-  }
-  async repositories(user, serverId, signal) {
-    const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
-    return this.run(target, scope.workspace, { kind: "scan-workbench", repositories: true }, () => {
-      const current = this.record(user, serverId);
-      assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-    }, signal);
-  }
-  async findFiles(user, projectId, query, signal) {
-    const project = this.store.projectFor(this.actor(user), projectId);
-    const target = this.config.targets.find((t) => t.id === project.targetId);
-    assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella al progetto.");
-    return this.run(target, project.workspace || ".", { kind: "scan-workbench", query }, () => {
-      const current = this.store.projectFor(this.actor(user), projectId);
-      assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
-    }, signal);
-  }
-  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal) {
-    const project = this.store.projectFor(this.actor(user), projectId), target = this.config.targets.find((t) => t.id === project.targetId);
-    assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella verificata al progetto.");
-    const check = () => {
-      const current = this.store.projectFor(this.actor(user), projectId);
-      assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
-    };
-    return this.run(target, project.workspace || ".", file ? { kind: "inspect-file", path: relativePath2 || "." } : { kind: "browse-directory", path: relativePath2, cursor }, check, signal);
-  }
-  projectOwner(user, projectId) {
-    const actor = this.actor(user);
-    operator3(actor);
-    const project = this.store.projectFor(actor, projectId);
-    assert(project.ownerId === actor.id || actor.role === "admin", 403, "PROJECT_OWNER", "Associazione riservata al responsabile del progetto.");
-    return project;
-  }
-  async previewBinding(user, projectId, input, signal) {
-    const project = this.projectOwner(user, projectId), record3 = this.record(user, str(input.serverId, "Server")), target = this.target(record3);
-    assert(this.usable(this.actor(user), record3), 403, "SERVER_USE", "Questo server \xE8 condiviso in sola lettura. Serve una delega developer per associarvi nuovi progetti.");
-    const requested = str(input.path, "Cartella", 4096), attestation = await this.verify(user, record3.id, requested, signal);
-    await assertNarrowWorkspace(target, attestation.relativePath);
-    let editor;
-    if (input.editor !== void 0) {
-      const proposal = object2(input.editor);
-      editor = { machineIdentity: str(proposal.machineIdentity, "Identit\xE0 editor", 100), path: str(proposal.path, "Cartella editor", 4096) };
-      assert(editor.machineIdentity === attestation.machineIdentity && path26.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
-    }
-    const value2 = {
-      id: id("binding"),
-      ownerId: user.id,
-      projectId,
-      serverId: record3.id,
-      targetId: target.id,
-      absolutePath: attestation.path,
-      relativePath: attestation.relativePath,
-      machineIdentity: attestation.machineIdentity,
-      editorMatch: editor ? true : void 0,
-      expiresAt: new Date(Date.now() + 3e5).toISOString(),
-      currentProjectUpdatedAt: project.updatedAt,
-      projectDigest: hash(JSON.stringify(project)),
-      serverVersion: record3.version,
-      targetDigest: hash(JSON.stringify(target)),
-      directoryIdentity: attestation.directoryIdentity,
-      editor
-    };
-    for (const old of this.store.all(previewKind).filter((p) => Date.parse(p.expiresAt) < Date.now() || p.ownerId === user.id && p.projectId === projectId)) this.store.remove(previewKind, old.id);
-    this.store.put(previewKind, value2);
-    return this.publicPreview(value2);
-  }
-  publicPreview(value2) {
-    const { ownerId: _owner, projectDigest: _project, serverVersion: _version, targetDigest: _target, directoryIdentity: _directory, editor: _editor, ...publicValue } = value2;
-    return publicValue;
-  }
-  async bind(user, projectId, previewId, signal, settings = {}) {
-    assert(Object.keys(settings).every((key2) => ["verifyRecipeIds", "deploymentRecipeId", "workspaceIsolation"].includes(key2)), 400, "BINDING_SETTINGS", "Impostazione di associazione non riconosciuta.");
-    const preview2 = this.store.require(previewKind, previewId);
-    assert(preview2.ownerId === user.id && preview2.projectId === projectId && Date.parse(preview2.expiresAt) > Date.now(), 409, "BINDING_EXPIRED", "Anteprima scaduta o appartenente a un altro progetto.");
-    const project = this.projectOwner(user, projectId), record3 = this.record(user, preview2.serverId), target = this.target(record3);
-    const check = () => {
-      assert(Date.parse(preview2.expiresAt) > Date.now(), 409, "BINDING_EXPIRED", "Anteprima scaduta: ripeti la selezione.");
-      const current = this.projectOwner(user, projectId), server = this.record(user, record3.id);
-      assert(this.usable(this.actor(user), server), 403, "SERVER_USE", "Delega developer sul server ritirata.");
-      assert(hash(JSON.stringify(current)) === preview2.projectDigest && server.version === preview2.serverVersion && hash(JSON.stringify(this.target(server))) === preview2.targetDigest, 409, "BINDING_CHANGED", "Progetto o server modificato dopo l\u2019anteprima. Ripeti la selezione.");
-      assertWorkspaceRebindable(this.store, projectId);
-      assert(!this.store.all("run").some((r) => r.projectId === projectId && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare workspace.");
-    };
-    check();
-    const attestation = await this.verify(user, record3.id, preview2.absolutePath, signal);
-    check();
-    assert(attestation.machineIdentity === preview2.machineIdentity && attestation.path === preview2.absolutePath && attestation.directoryIdentity === preview2.directoryIdentity, 409, "BINDING_CHANGED", "Macchina o directory cambiata dopo l\u2019anteprima.");
-    const candidate = { ...project, targetId: target.id, workspace: attestation.relativePath };
-    await assertNarrowWorkspace(target, candidate.workspace);
-    await assertDisjointWorkspace(this.store, this.config, candidate);
-    await assertWorkspaceNotQuarantined(target, candidate.workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
-    check();
-    if (project.targetId !== target.id) {
-      candidate.verifyRecipeIds = [];
-      delete candidate.deploymentRecipeId;
-      candidate.workspaceIsolation = "shared";
-    }
-    if (settings.verifyRecipeIds !== void 0) candidate.verifyRecipeIds = textList(settings.verifyRecipeIds);
-    assert(candidate.verifyRecipeIds.every((key2) => target.commands.some((command) => command.id === key2 && command.verification === true)), 400, "VERIFY", "Ricetta di verifica non valida per il server selezionato.");
-    if (settings.deploymentRecipeId !== void 0) candidate.deploymentRecipeId = settings.deploymentRecipeId ? str(settings.deploymentRecipeId, "Rilascio") : void 0;
-    assert(!candidate.deploymentRecipeId || target.deployments?.some((recipe2) => recipe2.id === candidate.deploymentRecipeId), 400, "DEPLOY", "Ricetta di rilascio non valida per il server selezionato.");
-    if (settings.workspaceIsolation !== void 0) {
-      assert(settings.workspaceIsolation === "shared" || settings.workspaceIsolation === "git-worktree", 400, "INVALID", "Modalit\xE0 workspace non valida.");
-      candidate.workspaceIsolation = settings.workspaceIsolation;
-    }
-    assert(candidate.workspaceIsolation !== "git-worktree" || target.kind === "local", 400, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
-    assert(!candidate.releaseProfile || candidate.workspaceIsolation === "git-worktree" && candidate.verifyRecipeIds.length > 0, 400, "RC_PROFILE", "Una RC richiede un worktree Git e almeno una verifica sul candidato.");
-    candidate.workspaceId = describeWorkspace(candidate).id;
-    candidate.updatedAt = now();
-    this.store.transaction(() => {
-      check();
-      this.store.put("project", candidate);
-      this.store.remove(previewKind, preview2.id);
-      this.store.emit({ ownerId: project.ownerId, projectId, type: "workspace.bound", data: { actorId: user.id, targetId: target.id, path: attestation.path, machineIdentity: attestation.machineIdentity, editorMatch: preview2.editorMatch === true } });
-    });
-    return candidate;
-  }
-};
 
 // src/session-state.ts
 var SessionState = class {
@@ -17713,7 +17816,7 @@ var Application = class {
     return {
       version: VERSION,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
-      workbenchFeatures: { serverExplorer: true, conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
+      workbenchFeatures: { serverExplorer: true, editorWorkspace: true, conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
@@ -18105,12 +18208,12 @@ var Application = class {
       return;
     }
     if (pathname === "/api/lifecycle" && method === "GET") {
-      operator2(user);
+      operator3(user);
       json(res, 200, lifecycleJournal(this.store).list());
       return;
     }
     if (segments[1] === "lifecycle" && segments.length === 4 && segments[3] === "reconcile" && method === "POST") {
-      operator2(user);
+      operator3(user);
       const input = await body(req);
       assert(Object.keys(input).every((k) => ["outcome", "note", "executorStopped"].includes(k)), 400, "INVALID", "Riconciliazione non valida.");
       assert(["completed", "not_applied", "rolled_back"].includes(String(input.outcome)), 400, "INVALID", "Esito osservato richiesto.");
@@ -18129,7 +18232,7 @@ var Application = class {
       return;
     }
     if (pathname === "/api/switch" && method === "POST") {
-      operator2(user);
+      operator3(user);
       const input = await body(req);
       const target = input.target === "aireward" ? "cuda" : input.target;
       const stopping = input.action === "stop" || input.model === "stop";
@@ -18469,7 +18572,7 @@ var Application = class {
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "deliveries" && method === "POST") {
-      operator2(user);
+      operator3(user);
       const input = await body(req);
       const conversation = this.store.own(user, "conversation", key2);
       this.store.projectFor(user, conversation.projectId);
@@ -18513,17 +18616,47 @@ var Application = class {
       assert(workspaceIsolation === void 0 || workspaceIsolation === "shared" || workspaceIsolation === "git-worktree", 400, "INVALID", "Modalit\xE0 workspace non valida.");
       for (const field of ["write", "commands", "deploy"])
         assert(p[field] === void 0 || typeof p[field] === "boolean", 400, "INVALID", "Permesso non valido.");
+      const mode = b.mode ?? "auto";
+      const attachmentIds = b.attachmentIds === void 0 ? [] : textList(b.attachmentIds, 12);
+      let editorScope;
+      if (b.editorScope !== void 0) {
+        assert(typeof b.text === "string", 400, "INVALID", "Messaggio non valido.");
+        const conversation = this.store.own(user, "conversation", key2);
+        const project = this.store.projectFor(user, conversation.projectId);
+        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+        const editor = b.editorScope === null ? void 0 : editorProposal(b.editorScope);
+        if (!intent.service) {
+          editorScope = {};
+          if (editor) {
+            const proof = await this.workbench.attestEditorProject(user, project, editor, AbortSignal.timeout(12e3)).catch((error) => {
+              if (intent.mode === "mission") throw error;
+            });
+            if (proof) editorScope = {
+              targetId: project.targetId,
+              workspace: project.workspace,
+              proof: { ...editor, directoryIdentity: proof.directoryIdentity }
+            };
+          }
+          assert(
+            intent.mode !== "mission" || editorScope.proof,
+            409,
+            "EDITOR_WORKSPACE_REQUIRED",
+            "Apri in VS Code la cartella di lavoro e usa il progetto associato prima di avviare la squadra."
+          );
+        }
+      }
       const run = this.orchestrator.start(user, key2, {
         text: b.text,
         routeId: b.routeId ? str(b.routeId, "Modello") : void 0,
-        mode: b.mode ?? "auto",
+        mode,
         routing: b.routing === void 0 ? void 0 : routingInput(user, this.catalog, b.routing),
-        attachmentIds: b.attachmentIds === void 0 ? [] : textList(b.attachmentIds, 12),
+        attachmentIds,
         permissions: p,
         maxIterations: integer2(b.maxIterations, 3, 1, 6),
         maxParallel: integer2(b.maxParallel, 3, 1, 16),
         parentRunId: b.parentRunId === void 0 ? void 0 : str(b.parentRunId, "Missione di origine", 120),
-        workspaceIsolation
+        workspaceIsolation,
+        editorScope
       });
       json(res, 202, run);
       return;
@@ -18715,7 +18848,7 @@ var Application = class {
         }
     }
     if (b.targetId !== void 0 || b.workspace !== void 0 || b.workspaceIsolation !== void 0 || b.verifyRecipeIds !== void 0 || b.deploymentRecipeId !== void 0) {
-      operator2(user);
+      operator3(user);
       if (b.targetId !== void 0)
         p.targetId = b.targetId ? str(b.targetId, "Target") : void 0;
       const target = this.config.targets.find((t) => t.id === p.targetId);
@@ -18740,7 +18873,7 @@ var Application = class {
       }
     }
     if (b.releaseProfile !== void 0) {
-      operator2(user);
+      operator3(user);
       p.releaseProfile = releaseProfile(this.store, user, p, b.releaseProfile);
     }
     if (p.releaseProfile) assert(
@@ -18750,13 +18883,13 @@ var Application = class {
       "Per una RC scegli il worktree Git e almeno una ricetta di integrazione."
     );
     if (b.teamModelGuidance !== void 0) {
-      operator2(user);
+      operator3(user);
       assert(typeof b.teamModelGuidance === "boolean", 400, "MODEL_GUIDANCE", "Preferenza del team non valida.");
       if (b.teamModelGuidance) p.teamModelGuidance = true;
       else delete p.teamModelGuidance;
     }
     if (b.taskModelPool !== void 0) {
-      operator2(user);
+      operator3(user);
       p.taskModelPool = configureTaskModelPool(this.catalog, user, p, b.taskModelPool);
     }
   }

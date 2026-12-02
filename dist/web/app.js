@@ -1216,6 +1216,8 @@
     if (text(value.workspace, 8192)) result.workspace = value.workspace;
     if (text(value.machine, 256)) result.machine = value.machine;
     if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
+    if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
+    if (typeof value.trusted === "boolean") result.trusted = value.trusted;
     if (Array.isArray(value.folders) && value.folders.length <= 256) {
       result.folders = value.folders.flatMap((folder) => {
         if (!folder || typeof folder !== "object" || Array.isArray(folder)) return [];
@@ -1241,6 +1243,7 @@
           method,
           credentials: "same-origin",
           redirect: "error",
+          ...method === "PATCH" && path === "/api/me/position" ? { keepalive: true } : {},
           headers: { Accept: "application/json", ...body === void 0 ? {} : { "Content-Type": "application/json" } },
           ...body === void 0 ? {} : { body: JSON.stringify(body) }
         });
@@ -1387,7 +1390,8 @@
       ideSurfaces: () => hostRequest({ type: "ideSurfaces" }),
       openIdeSurface: (surface) => hostRequest({ type: "openIdeSurface", surface }),
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
-      editorFolder: () => hostRequest({ type: "editorFolder" }),
+      editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
+      chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
       saveFile(name, content2, mime) {
         if (saving) return Promise.reject(new Error(t("Completa prima l\u2019esportazione in corso.")));
@@ -2225,6 +2229,8 @@
     const output = requestedOutput(value);
     if (output === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
     if (output === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
+    const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
+    if (configChange.test(value.replace(requestPrefix, ""))) return { mode: "mission", kind: "work", reason: "Richiesta di modificare un file o una configurazione." };
     const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
@@ -2387,13 +2393,13 @@
       keywords: "vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor",
       summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar."),
       steps: [
-        c("Nella barra a sinistra scegli Esplora file, Cerca file, Controllo sorgente, Esegui e verifica, Server remoti o Estensioni. In basso trovi Progetto e impostazioni e Conversazioni.", "In the left activity bar choose Explorer, Search files, Source control, Run and verify, Remote explorer or Extensions. Project and setup and Conversations are at the bottom."),
+        c("La barra a sinistra apre Esplora file con ricerca per nome, Controllo sorgente, Server remoti ed Estensioni. In basso trovi Impostazioni e Conversazioni.", "The left activity bar opens Explorer with filename search, Source control, Remote explorer and Extensions. Settings and Conversations are at the bottom."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
       caption: c("Workbench Web su filesystem di collaudo reale. Il plugin VS Code usa una shell harness dedicata, senza duplicare l\u2019IDE.", "Web workbench on a real test filesystem. The VS Code plugin uses a dedicated harness shell without duplicating the IDE."),
-      check: c("Esegui e verifica mostra ricette autorizzate, non un terminale arbitrario. Le estensioni si gestiscono nel vero editor VS Code; non vengono installate nel browser.", "Run and verify shows authorized recipes, not an arbitrary terminal. Extensions are managed in the actual VS Code editor; they are not installed in the browser.")
+      check: c("Le verifiche sono eseguite dalla squadra con le ricette del progetto. Per installare estensioni usa il gestore di VS Code.", "The team runs verification using project recipes. Use the VS Code Extensions view to install extensions.")
     },
     {
       id: "server-folders",
@@ -2407,7 +2413,7 @@
       steps: [
         c("Sul Web apri Server remoti e scegli Connetti. Sfoglia le cartelle e apri le anteprime entro la root autorizzata. Usa il menu contestuale per copiare un percorso e Usa questa cartella per associarla al progetto. In VS Code connettiti con Remote Explorer.", "On the web, open Remote explorer and choose Connect. Browse folders and open previews within the authorized root. Use the context menu to copy a path and Use this folder to link it to the project. In VS Code, connect from the native Remote Explorer."),
         c("Seleziona la cartella del progetto e scegli Usa questa cartella per il progetto. Controlla il percorso e l\u2019identit\xE0 della macchina restituiti dal coordinator, quindi Conferma associazione.", "Select the project folder and choose Use this folder for project. Review the path and machine identity returned by the coordinator, then Confirm binding."),
-        c("In VS Code, Usa cartella dell\u2019editor chiede all\u2019host il percorso e l\u2019identit\xE0 della macchina. Scegli il server corrispondente: il coordinator deve confermare la corrispondenza prima dell\u2019associazione.", "In VS Code, Use editor folder asks the host for the folder and machine identity. Choose the corresponding server: the coordinator must confirm the match before binding."),
+        c("In VS Code apri la cartella specifica del progetto. Il pannello usa macchina e percorso dell\u2019editor per trovare un progetto gi\xE0 associato. Usa la cartella aperta permette anche di creare un progetto su un runner autorizzato.", "In VS Code, open the project folder. The panel uses the editor host and path to find a linked project. Use open folder also lets you create a project on an authorized runner."),
         c("Per condividere un server scegli Condividi server: Leggere file consente ispezione; Leggere e usare nei progetti permette agli operatori di associare le proprie cartelle. La condivisione del progetto e gli account Git restano separati.", "To share a server choose Share server: Read files allows inspection; Read and use in projects lets operators bind their own folders. Project sharing and Git accounts remain separate.")
       ],
       caption: c("Selettore di cartelle collegato al runner: i nomi provengono dal filesystem, i file riservati sono esclusi.", "Folder picker connected to the runner: names come from the filesystem and sensitive files are excluded."),
@@ -2572,13 +2578,13 @@
       destination: "servers",
       action: c("Apri Server SSH", "Open SSH servers"),
       keywords: "target host runner remote console terminal shell server ssh remoto server connessione Windows editor configurazione",
-      summary: c("Gli agenti usano il collegamento dal coordinator al server assegnato al progetto. Il server aperto nel tuo editor pu\xF2 essere diverso.", "Agents use the connection from the coordinator to the project\u2019s assigned server. The server open in your editor may be different."),
+      summary: c("Gli agenti usano il collegamento dal coordinator al server del progetto. In VS Code il runner deve vedere la stessa macchina e cartella dell\u2019editor prima di avviare il lavoro.", "Agents use the connection from the coordinator to the project server. In VS Code, the runner must observe the same host and folder as the editor before starting work."),
       steps: [
         c("Dalla chat apri Server e cartella, poi Configura workspace per scegliere il target registrato e il percorso relativo. Controlla la cartella completa mostrata nella scheda. Da Server SSH puoi anche usare Usa nel progetto; il salvataggio prepara il workspace sul target selezionato.", "From chat open Server and directory, then Configure workspace to choose the registered target and relative path. Review the full directory shown in the card. Under SSH servers you can also choose Use in project; saving prepares the workspace on that target."),
         c("Apri Server SSH. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria. Leggere la cartella configurata non avvia questo controllo; una risposta del runner non prova ancora lettura dei file o permessi di scrittura.", "Open SSH servers. As an operator, choose Check SSH: the timestamp and duration identify the runner telemetry response. Reading the configured directory does not start this check; a runner response does not yet prove file access or write permissions."),
         c("Controlla i Comandi autorizzati nella scheda del workspace prima di chiedere build o test. Avvia una missione dalla chat e segui task e approvazioni in Agenti. Per un terminale interattivo o un explorer completo usa il tuo editor o client SSH con un account abilitato sul server.", "Check Authorized commands in the workspace card before requesting builds or tests. Start a mission from chat and follow tasks and approvals under Agents. For an interactive terminal or full file explorer, use your editor or SSH client with an account authorized on the server.")
       ],
-      check: c("Gli alias e le chiavi del file SSH di Windows non vengono importati automaticamente. Il coordinator usa la propria configurazione SSH e verifica la chiave del server. Il contesto mostrato da VS Code descrive l\u2019editor: non cambia il server di esecuzione del progetto.", "Aliases and keys from your Windows SSH configuration are not imported automatically. The coordinator uses its own SSH configuration and verifies the server host key. The context shown by VS Code describes the editor; it does not change the project\u2019s execution server.")
+      check: c("Il coordinator usa il proprio collegamento SSH con verifica della chiave host. Configura nuovi server e deleghe nel Web. Per attivit\xE0 fuori dal progetto, usa il terminale del tuo editor o una ricetta amministrativa autorizzata.", "The coordinator uses its own SSH connection with host key verification. Configure new servers and grants in the browser. Use your editor terminal or an authorized administrative recipe for work outside the project.")
     },
     {
       id: "project",
@@ -2592,10 +2598,10 @@
       steps: [
         c("Crea o seleziona il progetto. Dalla chat apri Server e cartella, poi Configura workspace. Qui gestisci la destinazione del lavoro anche se il sync Git non \xE8 disponibile; obiettivo e modelli restano nelle impostazioni del progetto.", "Create or select the project. From chat open Server and directory, then Configure workspace. Manage the execution location here even when Git sync is unavailable; the goal and models remain in project settings."),
         c("Per un nuovo progetto scegli il server e lascia vuota la cartella per ottenere una directory personale dedicata. Su un progetto gi\xE0 configurato il campo vuoto pu\xF2 conservare la cartella esistente. Un amministratore pu\xF2 associare un checkout con un percorso relativo disgiunto. Dopo il salvataggio rileggi il percorso completo: cambiare target non trasferisce i file.", "For a new project choose the server and leave the directory blank to obtain a dedicated personal folder. On an already configured project, an empty field can preserve the existing directory. An administrator can bind a checkout with a separate relative path. After saving, review the full path: changing targets does not transfer files."),
-        c("Leggi server, cartella, ultima verifica SSH e Comandi autorizzati. Per un repository locale al coordinator puoi usare un worktree separato e verificare ramo e commit nel pannello Git. Il sync Git del pannello non \xE8 ancora disponibile per SSH; gli agenti usano solo le ricette configurate sul target.", "Read the server, directory, last SSH check and Authorized commands. For a coordinator-local repository you can use a separate worktree and inspect its branch and commit in the Git panel. Panel-based Git sync is not yet available over SSH; agents use only the target\u2019s configured recipes.")
+        c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
       caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
-      check: c("Il percorso mostrato deriva dalla configurazione; Verifica SSH controlla separatamente il runner, non i permessi sui file. La cartella aperta in VS Code non viene associata automaticamente al progetto. Attivit\xE0 aperte o effetti incerti possono impedire un cambio di workspace.", "The displayed path comes from configuration; Check SSH separately tests the runner, not filesystem permissions. The folder open in VS Code is not automatically bound to the project. Active work or uncertain effects can prevent changing the workspace.")
+      check: c("Il Web mostra la destinazione configurata. Il pannello VS Code riconosce i progetti gi\xE0 associati alla sua cartella. Per cambiare la destinazione condivisa serve l\u2019azione esplicita di un operatore autorizzato.", "The web shows the configured destination. The VS Code panel recognizes projects linked to its folder. Changing the shared destination requires an explicit action by an authorized operator.")
     },
     {
       id: "rc-modules",
@@ -6531,7 +6537,7 @@
       q("#native-tab-conversations").textContent = t("Conversazioni", "Conversations");
       q("#native-tab-sections").textContent = t("Strumenti", "Harness tools");
       q("#native-navigation-title").textContent = t("Il tuo harness", "Your harness");
-      q("#native-context-label").textContent = t("Contesto di esecuzione", "Execution context");
+      if (!data?.workbenchFeatures?.editorWorkspace) q("#native-context-label").textContent = t("Contesto di esecuzione", "Execution context");
       q("#native-new-conversation").title = t("Nuova conversazione", "New conversation");
       q("#native-new-conversation").setAttribute("aria-label", t("Nuova conversazione", "New conversation"));
       q("#native-actions summary").title = t("Azioni progetto", "Project actions");
@@ -6544,11 +6550,12 @@
       const actions = q("#native-workspace-actions");
       actions.replaceChildren();
       if (api.editorFolder) {
-        const bind = button(t("Associa cartella dell\u2019editor\u2026", "Bind editor folder\u2026"), () => {
+        const current = data?.workbenchFeatures?.editorWorkspace === true;
+        const bind = button(current ? t("Usa la cartella aperta", "Use open folder") : t("Associa cartella dell\u2019editor\u2026", "Bind editor folder\u2026"), () => {
           menu.open = false;
           void bindEditor();
         });
-        bind.disabled = !manage;
+        bind.disabled = current ? data?.user.role === "viewer" : !manage;
         actions.append(bind);
       }
     }
@@ -6654,7 +6661,8 @@
       }
     }
     async function bindEditor() {
-      if (project) await openFolderPicker({ projectId: project.id });
+      if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
+      else if (project) await openFolderPicker({ projectId: project.id });
     }
     listen(q("#mobile-menu"), "click", () => selectDrawer("sections", true));
     listen(q("#native-conversations"), "click", () => openDrawer("conversations"));
@@ -6768,7 +6776,8 @@
       });
       return button;
     };
-    panel.append(el("h2", t("Progetto ed editor", "Project and editor")), el("p", t("File, Git e connessioni remote si gestiscono in VS Code. Qui scegli dove lavora la squadra.", "Manage files, Git and remote connections in VS Code. Choose where the team works here."), "fine-print"));
+    panel.append(el("h2", options.editorScoped ? t("Cartella dell\u2019editor", "Editor folder") : t("Progetto ed editor", "Project and editor")));
+    if (!options.editorScoped) panel.append(el("p", t("File, Git e connessioni remote si gestiscono in VS Code.", "Manage files, Git and remote connections in VS Code."), "fine-print"));
     const facts = el("dl", void 0, "git-details");
     const fact = (label, value) => {
       const row = el("div"), valueNode = el("dd", value);
@@ -6777,16 +6786,19 @@
       facts.append(row);
     };
     const execution = options.execution, target = execution?.target;
-    fact(t("Progetto harness", "Harness project"), options.project?.name ?? t("Nessun progetto selezionato", "No project selected"));
-    fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
-    fact(t("Cartella del progetto", "Project directory"), execution?.directory ?? options.project?.workspace ?? t("Non configurata", "Not configured"));
-    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
-    panel.append(facts, el("p", t("La cartella aperta nell\u2019editor pu\xF2 essere diversa da quella degli agenti. L\u2019associazione controlla macchina e percorso sul coordinator prima di salvarli.", "The folder open in the editor can differ from the agents\u2019 folder. Binding checks the machine and directory with the coordinator before saving."), "fine-print"));
+    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.activeFolder || options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
+    fact(t("Progetto", "Project"), options.project?.name ?? t("Nessun progetto selezionato", "No project selected"));
+    if (!options.editorScoped) {
+      fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
+      fact(t("Cartella del progetto", "Project directory"), execution?.directory ?? options.project?.workspace ?? t("Non configurata", "Not configured"));
+    }
+    panel.append(facts);
+    if (options.editorScoped) panel.append(el("p", options.editorMatch ? t("La squadra pu\xF2 lavorare in questa cartella con i permessi del progetto.", "The team can work here with project permissions.") : t("Puoi consultare le conversazioni. Per eseguire una missione, usa il progetto della cartella aperta.", "You can browse conversations. Use the project for the open folder to run a mission."), "fine-print"));
     const binding = el("div", void 0, "row");
-    if (options.canConfigure) binding.append(action(t("Configura workspace", "Configure workspace"), options.configure));
-    if (options.project && options.canConfigure) binding.append(action(t("Associa la cartella di VS Code\u2026", "Bind the VS Code folder\u2026"), options.bindEditor, !api.editorFolder));
+    if (options.canConfigure && (!options.editorScoped || options.editorMatch)) binding.append(action(options.editorScoped ? t("Imposta le verifiche", "Set verification") : t("Configura workspace", "Configure workspace"), options.configure));
+    if (options.editorScoped ? !options.editorMatch : options.project && options.canConfigure) binding.append(action(options.editorScoped ? t("Usa la cartella aperta", "Use open folder") : t("Associa la cartella di VS Code\u2026", "Bind the VS Code folder\u2026"), options.bindEditor, !api.editorFolder));
     panel.append(binding);
-    if (execution) {
+    if (execution && (!options.editorScoped || options.editorMatch)) {
       const recipes = el("details");
       recipes.append(el("summary", t("Comandi autorizzati agli agenti", "Commands authorized for agents") + " \xB7 " + execution.commands.length));
       if (execution.commands.length) {
@@ -8044,6 +8056,8 @@
     journalLoading = /* @__PURE__ */ new Set();
     journalErrors = /* @__PURE__ */ new Map();
     host;
+    editorLookup;
+    followedEditor = false;
     identityEpoch = 0;
     conversationHistory;
     messageHistory;
@@ -8085,6 +8099,7 @@
         },
         configureProject: () => this.projectDialog(this.project, "execution"),
         refresh: () => this.refresh(),
+        openEditorProject: () => this.openEditorProject(),
         openExtensions: api.openExtensions,
         importEditorSsh: api.importSshConfig
       });
@@ -8099,6 +8114,7 @@
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         this.host = host;
+        this.syncEditorWorkspace();
         this.renderHost();
         if (this.api.native && ["workspace", "servers"].includes(this.view)) this.renderPage();
       }));
@@ -8289,6 +8305,7 @@
         this.setView(view);
       });
       this.q("#project-select").addEventListener("change", (event) => {
+        this.followedEditor = true;
         this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
         this.clearTeamJourney();
         this.saveDraft();
@@ -8324,7 +8341,7 @@
           void this.refreshThreads();
         }
       });
-      this.q("#new-project").addEventListener("click", () => this.projectDialog());
+      this.q("#new-project").addEventListener("click", () => this.editorWorkspaceEnabled ? this.openEditorProject() : this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
       this.q("#manage-workspace").addEventListener("click", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"));
       this.q("#new-conversation").addEventListener("click", () => {
@@ -8494,6 +8511,12 @@
     get project() {
       return this.data?.projects.find((item) => item.id === this.projectId);
     }
+    get editorWorkspaceEnabled() {
+      return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true;
+    }
+    get editorProjectMatch() {
+      return !!this.projectId && this.editorLookup?.projectId === this.projectId;
+    }
     get conversation() {
       return this.data?.conversations.find((item) => item.id === this.conversationId);
     }
@@ -8538,10 +8561,11 @@
     }
     routeCompatible(route) {
       const kind = this.provider(route.providerId)?.kind;
-      return !["codex", "antigravity"].includes(kind ?? "") || this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
+      return !["codex", "antigravity"].includes(kind ?? "") || (!this.editorWorkspaceEnabled || this.editorProjectMatch) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
     nativeWorkspaceReason() {
       const target = this.data?.targets.find((item) => item.id === this.project?.targetId);
+      if (this.editorWorkspaceEnabled && !this.editorProjectMatch) return this.english ? "Use the open editor folder before selecting a CLI model." : "Usa la cartella aperta nell\u2019editor prima di selezionare un modello CLI.";
       if (target?.kind === "ssh") return this.english ? "This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model." : "Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.";
       return this.english ? "Choose a project with an authorized local workspace to use the CLI." : "Per usare la CLI scegli un progetto con una cartella locale autorizzata.";
     }
@@ -9395,6 +9419,124 @@
       this.renderPage();
       this.modelPickerRender?.();
       this.workbench.update(this.data, this.project, this.view, this.conversationId);
+      this.syncEditorWorkspace();
+    }
+    syncEditorWorkspace() {
+      if (!this.editorWorkspaceEnabled || !this.data || this.data.user.id === "guest") return;
+      const key = JSON.stringify([
+        this.host?.machine,
+        this.host?.folders,
+        this.host?.activeFolder,
+        this.host?.trusted,
+        this.data.executionContexts?.map((context) => [context.projectId, context.target?.id, context.directory])
+      ]);
+      if (key === this.editorLookup?.key) return;
+      const lookup = { key, pending: true };
+      this.editorLookup = lookup;
+      if (this.host?.trusted === false) {
+        lookup.pending = false;
+        this.updateComposer();
+        return;
+      }
+      void this.api.request("POST", "/api/workbench/editor", { editor: null }).then((result) => {
+        if (this.disposed || this.editorLookup !== lookup) return;
+        lookup.projectId = result.projectId;
+        if (!this.followedEditor && !this.sending && !this.q("#message-input").value.trim()) {
+          this.followedEditor = true;
+          if (result.projectId) this.useEditorProject(result.projectId);
+        }
+      }).catch(() => {
+      }).finally(() => {
+        if (this.disposed || this.editorLookup !== lookup) return;
+        lookup.pending = false;
+        this.renderHost();
+        this.updateComposer();
+        this.modelPickerRender?.();
+        if (this.view === "workspace") this.renderPage();
+      });
+    }
+    useEditorProject(projectId) {
+      if (this.projectId === projectId) return;
+      const select = this.q("#project-select");
+      select.value = projectId;
+      if (select.value !== projectId) return;
+      const changed = this.document.createEvent("Event");
+      changed.initEvent("change", true, false);
+      select.dispatchEvent(changed);
+    }
+    async openEditorProject() {
+      this.followedEditor = true;
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(
+        this.english ? "Work in this VS Code folder" : "Lavora nella cartella di VS Code",
+        this.english ? "The gateway finds the project for the open folder." : "Il gateway cerca il progetto della cartella aperta."
+      );
+      const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
+      const waiting = this.el("p", "fine-print", this.english ? "Finding project\u2026" : "Ricerca del progetto\u2026");
+      waiting.setAttribute("role", "status");
+      body.append(waiting);
+      try {
+        const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
+        const observed = found.editor;
+        if (!current()) return;
+        if (found.projectId) {
+          this.useEditorProject(found.projectId);
+          dialog.close();
+          this.setView("control");
+          return;
+        }
+        body.replaceChildren();
+        if (observed) body.append(this.el("code", "native-binding-path", observed.path));
+        const binding = found.binding;
+        if (!binding || !observed || !this.operator) {
+          body.append(this.info(this.english ? "Open the project folder in VS Code. For a new host, an operator needs to authorize its runner in the Control Room." : "Apri in VS Code la cartella specifica del progetto. Per un server nuovo, un operatore deve autorizzare il runner nella Control Room."));
+          if (this.api.chooseEditorFolder) body.append(this.button(this.english ? "Open folder in VS Code" : "Apri cartella in VS Code", () => this.api.chooseEditorFolder?.(), { icon: "file" }));
+          if (this.api.openControlRoom) body.append(this.button(this.english ? "Manage servers in Control Room" : "Gestisci server nella Control Room", () => this.api.openControlRoom?.({ view: "servers" })));
+          return;
+        }
+        const form = this.el("form");
+        const name = this.input("text", binding.path.split("/").filter(Boolean).at(-1)?.slice(0, 120) ?? "");
+        name.required = true;
+        name.maxLength = 120;
+        const submit = this.el("button", "button primary full", this.english ? "Create project here" : "Crea progetto qui");
+        submit.type = "submit";
+        const error = this.el("p", "form-error");
+        error.hidden = true;
+        let saved;
+        form.append(this.field(this.english ? "Project name" : "Nome del progetto", name), error, submit);
+        body.append(form);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          void this.formAction(submit, error, async () => {
+            const checkFolder = async () => {
+              const folder = await this.api.editorFolder?.(false);
+              if (!current() || !folder || folder.path !== observed.path || folder.machineIdentity !== observed.machineIdentity)
+                throw new Error(this.english ? "The open folder changed. Reopen this action from the current folder." : "La cartella aperta \xE8 cambiata. Ripeti l\u2019azione dalla cartella corrente.");
+            };
+            await checkFolder();
+            saved ??= await this.api.request("POST", "/api/projects", { name: name.value.trim() });
+            name.disabled = true;
+            const base = `/api/projects/${encodeURIComponent(saved.id)}/workspace`;
+            await checkFolder();
+            const preview = await this.api.request(
+              "POST",
+              base + "/preview",
+              { serverId: binding.serverId, path: binding.path, editor: observed }
+            );
+            await checkFolder();
+            const savedProject = await this.api.request("POST", base + "/bind", { previewId: preview.id });
+            await this.loading;
+            await this.refresh();
+            if (current()) {
+              this.useEditorProject(savedProject.id);
+              dialog.close();
+              this.setView("control");
+            }
+          });
+        });
+      } catch (error) {
+        if (current()) body.replaceChildren(this.el("p", "form-error", this.errorMessage(error)));
+      }
     }
     renderHost() {
       const context = this.q("#host-context");
@@ -9402,20 +9544,26 @@
       context.removeAttribute("title");
       if (this.host) {
         const folders = this.host.folders?.map((folder) => (folder.scheme === "file" || folder.scheme === "vscode-remote" ? "" : folder.scheme + ": ") + folder.path).join(" \xB7 ") || this.host.workspace;
-        context.textContent = `VS Code \xB7 Editor: ${this.host.machine || this.host.host}${folders ? " \xB7 " + folders : ""} \xB7 Gateway ${this.host.endpoint}. ` + (this.english ? "Agent execution uses the project server below." : "Gli agenti eseguono sul server configurato nel progetto.");
+        const label = `VS Code \xB7 ${this.host.machine || this.host.host}${folders ? " \xB7 " + (this.host.activeFolder || folders) : ""}`;
+        if (this.editorWorkspaceEnabled) {
+          const summary = this.q("#native-context-label");
+          summary.textContent = label;
+          summary.title = label;
+          context.textContent = this.host.trusted === false ? this.english ? "Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work." : "Modalit\xE0 con restrizioni. Usa Gestisci attendibilit\xE0 area di lavoro in VS Code per abilitare il lavoro." : this.editorProjectMatch ? this.english ? "Project linked to this editor folder." : "Progetto associato alla cartella di questo editor." : this.editorLookup?.pending ? this.english ? "Looking for the project on this host\u2026" : "Ricerca del progetto su questo host\u2026" : this.english ? "Chat is available. To run the team here, use the open folder." : "Puoi usare la chat. Per far lavorare la squadra qui, usa la cartella aperta.";
+        } else context.textContent = `VS Code \xB7 Editor: ${this.host.machine || this.host.host}${folders ? " \xB7 " + folders : ""} \xB7 Gateway ${this.host.endpoint}. ` + (this.english ? "Agent execution uses the project server below." : "Gli agenti eseguono sul server configurato nel progetto.");
         context.title = context.textContent;
       }
     }
     renderExecutionLocation() {
       const strip = this.q("#execution-location");
-      strip.hidden = !this.project;
-      if (!this.project) {
+      strip.hidden = !this.project || this.editorWorkspaceEnabled;
+      if (strip.hidden || !this.project) {
         strip.replaceChildren();
         delete strip.dataset.executionKey;
         return;
       }
       const context = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
-      const heading = this.english ? "Execution" : "Esecuzione";
+      const heading = this.english ? "File and commands" : "File e comandi";
       const label = context?.target ? `${heading} \xB7 ${context.target.label} \xB7 ${context.target.kind === "ssh" ? "SSH" : "coordinator"}` : this.workspaceLabel(this.project);
       const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
       if (strip.dataset.executionKey === key) return;
@@ -10074,7 +10222,7 @@
       });
     }
     composerBlocker(intent, guide) {
-      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.editorWorkspaceEnabled ? this.openEditorProject() : this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
@@ -10090,6 +10238,17 @@
         }
       }
       if (intent.kind === "service" || guide) return;
+      if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
+        text: this.english ? "VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages." : "VS Code \xE8 in modalit\xE0 con restrizioni. Apri Gestisci attendibilit\xE0 area di lavoro per inviare messaggi.",
+        label: ""
+      };
+      if (this.editorWorkspaceEnabled && intent.mode === "mission" && !this.editorProjectMatch) {
+        return this.editorLookup?.pending ? { text: this.english ? "Finding the project for the open editor folder\u2026" : "Ricerca del progetto per la cartella aperta\u2026", label: "" } : {
+          text: this.english ? "Open the project folder in VS Code to run the team here." : "Apri la cartella del progetto in VS Code per far lavorare la squadra qui.",
+          label: this.english ? "Use open folder" : "Usa la cartella aperta",
+          action: () => this.openEditorProject()
+        };
+      }
       if (this.routeId && (!route || !this.usableRoute(route))) return { text: this.t("Il modello selezionato non \xE8 disponibile in questa conversazione."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
       if (!route || !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
       if (intent.mode === "mission" && this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false) return { text: this.account(route.accountId).accessPolicy.reason, label: this.english ? "Choose an orchestration provider" : "Scegli un provider per la squadra", action: () => this.modelDialog() };
@@ -10530,7 +10689,7 @@
       }
       if (this.api.native && (this.view === "workspace" || this.view === "servers")) {
         const project = this.project, execution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
-        const key = JSON.stringify(["native", this.identityEpoch, this.data.user.id, this.data.user.role, project?.id, project?.updatedAt, execution, this.host, language, this.view]);
+        const key = JSON.stringify(["native", this.identityEpoch, this.data.user.id, this.data.user.role, project?.id, project?.updatedAt, execution, this.host, language, this.view, this.editorProjectMatch]);
         if (this.workspacePanel?.key !== key) {
           const epoch = this.identityEpoch, projectId = project?.id, view = this.view;
           const element = nativeWorkspacePanel(this.document, this.api, {
@@ -10538,6 +10697,8 @@
             execution,
             host: this.host,
             english: this.english,
+            editorScoped: this.editorWorkspaceEnabled,
+            editorMatch: this.editorProjectMatch,
             canConfigure: !!project && this.canConfigureTeam(),
             configure: () => this.projectDialog(this.project, "execution"),
             bindEditor: () => this.workbench.bindEditor(),
@@ -12236,6 +12397,8 @@
       this.messageHistory.clear();
       this.deliveryState = void 0;
       this.renderedMessages.clear();
+      this.editorLookup = void 0;
+      this.followedEditor = false;
       this.draftSync?.dispose();
       this.draftSync = void 0;
       this.draftConflicts.clear();
@@ -12361,14 +12524,15 @@
       form.append(this.routingEditor(routing, (value) => {
         routing = value;
       }));
+      const editorScoped = this.editorWorkspaceEnabled;
       const advanced = this.el("details", "advanced");
-      advanced.append(this.el("summary", "", this.t("Server e cartella")));
+      advanced.append(this.el("summary", "", editorScoped ? this.english ? "Verification and commands" : "Verifiche e comandi" : this.t("Server e cartella")));
       advanced.open = focus === "execution";
       advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
       const currentArea = this.data.workspaces?.find((area) => area.id === this.project?.workspaceId && area.ownerId === this.data.user.id && area.kind === "personal");
       const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : "") ?? "");
-      if (newPersonal) {
+      if (newPersonal && !editorScoped) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
         form.insertBefore(choice, form.firstElementChild);
       }
@@ -12376,7 +12540,7 @@
       let pickedWorkspace;
       let savedProject;
       const pickedPath = this.el("p", "fine-print");
-      if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
+      if (this.operator && this.data.workbenchFeatures?.serverExplorer && !editorScoped) {
         const browse = this.button(this.api.native ? this.english ? "Use a folder open in VS Code\u2026" : "Usa una cartella aperta in VS Code\u2026" : this.english ? "Browse server folders\u2026" : "Sfoglia cartelle del server\u2026", () => this.workbench.openFolderPicker({
           serverId: target.value ? "configured:" + target.value : void 0,
           onSelect: (selection) => {
@@ -12396,9 +12560,11 @@
         });
       }
       const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
-      if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
-      if (this.operator) advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")), this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
-      else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
+      if (this.operator && !newPersonal && !editorScoped) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
+      if (this.operator) {
+        if (!editorScoped) advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
+        advanced.append(this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
+      } else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
       const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
       if (currentExecution?.directory) advanced.append(this.info((this.english ? "Currently configured directory: " : "Cartella attualmente configurata: ") + currentExecution.directory));
       const recipes = this.el("div");
@@ -12456,7 +12622,8 @@
         form.append(pool.root);
         target.addEventListener("change", pool.refresh);
       }
-      form.append(advanced);
+      if (focus === "execution") form.prepend(advanced);
+      else form.append(advanced);
       const submit = this.el("button", "button primary full", project ? this.t("Salva progetto") : this.t("Crea progetto"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
@@ -12535,7 +12702,7 @@
           this.updateComposer();
         });
       });
-      (focus === "execution" && this.operator ? target : name).focus();
+      (focus === "execution" && this.operator ? editorScoped ? advanced.querySelector("summary") ?? name : target : name).focus();
     }
     modelDialog(task, accountId, providerFilter) {
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
@@ -12776,6 +12943,10 @@
         }) : [];
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
+        const alternateCuda = this.el("details", "account-catalog-history cuda-model-alternatives");
+        alternateCuda.open = list.querySelector(".cuda-model-alternatives")?.open ?? false;
+        alternateCuda.append(this.el("summary", "fine-print", this.english ? "More RTX 3090 models" : "Altri modelli RTX 3090"));
+        const curateCuda = !task && !providerFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
         list.replaceChildren();
         for (const choice of choices) {
           const model = choice.model;
@@ -12837,12 +13008,21 @@
             if (needsAccessChoice) chooseAccess(choice.label, choice.accessChoices, option);
             else selectModel(model, option);
           });
-          list.append(option);
+          const secondary = curateCuda && !selected && choice.ids.every((id) => {
+            const provider = this.route(id)?.providerId;
+            return provider === "cuda-deepseek" || provider === "cuda-qwen";
+          });
+          (secondary ? alternateCuda : list).append(option);
         }
+        if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
         if (!choices.length) list.append(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
-          if (this.canConfigureTeam()) hint.append(" ", this.button(this.t("Configura workspace"), () => {
+          if (this.editorWorkspaceEnabled && !this.editorProjectMatch) hint.append(" ", this.button(this.english ? "Use open folder" : "Usa la cartella aperta", () => {
+            dialog.close();
+            void this.openEditorProject();
+          }, { className: "text-button" }));
+          else if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(" ", this.button(this.t("Configura workspace"), () => {
             dialog.close();
             this.projectDialog(this.project, "execution");
           }, { className: "text-button" }));
@@ -13264,7 +13444,7 @@
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
           }
-          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { text, routeId, mode: mode === "steer" ? "auto" : mode, routing, attachmentIds, permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy }, maxIterations: autonomy.maxIterations, ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
+          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { text, routeId, mode: mode === "steer" ? "auto" : mode, routing, attachmentIds, permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy }, maxIterations: autonomy.maxIterations, ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {}, ...this.editorWorkspaceEnabled ? { editorScope: null } : {} });
         }
         if (epoch !== this.identityEpoch) return;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
