@@ -461,6 +461,9 @@ export class ControlRoom {
   }
   private nativeWorkspaceReason(): string {
     const target = this.data?.targets.find(item => item.id === this.project?.targetId);
+    if (this.editorWorkspaceEnabled && !this.editorProjectMatch) return this.english
+      ? 'Use the open editor folder before selecting a CLI model.'
+      : 'Usa la cartella aperta nell’editor prima di selezionare un modello CLI.';
     if (target?.kind === 'ssh') return this.english
       ? 'This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model.'
       : 'Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.';
@@ -3658,6 +3661,11 @@ export class ControlRoom {
         : modelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,!task).map(choice=>({...choice,accessChoices:[choice]})))
         .filter(choice => words.every(word => (choice.label.toLowerCase()+' '+choice.keywords).includes(word)));
       summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
+      const alternateCuda = this.el('details', 'account-catalog-history cuda-model-alternatives');
+      alternateCuda.open = list.querySelector<HTMLDetailsElement>('.cuda-model-alternatives')?.open ?? false;
+      alternateCuda.append(this.el('summary','fine-print',this.english ? 'More RTX 3090 models' : 'Altri modelli RTX 3090'));
+      const curateCuda = !task && !providerFilter && !words.length &&
+        choices.some(choice => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === 'cuda-glm');
       list.replaceChildren();
       for (const choice of choices) {
         const model = choice.model;
@@ -3710,12 +3718,18 @@ export class ControlRoom {
           if(needsAccessChoice)chooseAccess(choice.label,choice.accessChoices,option);
           else selectModel(model,option);
         });
-        list.append(option);
+        const secondary = curateCuda && !selected && choice.ids.every(id => {
+          const provider = this.route(id)?.providerId;
+          return provider === 'cuda-deepseek' || provider === 'cuda-qwen';
+        });
+        (secondary ? alternateCuda : list).append(option);
       }
+      if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
       if (!choices.length) list.append(this.el('p','empty',words.length ? this.t('Nessun modello corrisponde alla ricerca.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
-        if (this.canConfigureTeam()) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
+        if (this.editorWorkspaceEnabled && !this.editorProjectMatch) hint.append(' ', this.button(this.english ? 'Use open folder' : 'Usa la cartella aperta', () => { dialog.close(); void this.openEditorProject(); }, {className:'text-button'}));
+        else if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
         list.append(hint);
       }
       if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element => element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});

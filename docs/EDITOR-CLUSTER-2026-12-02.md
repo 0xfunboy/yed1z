@@ -73,4 +73,10 @@ L’autore del launcher Strix riporta fino a 70,6 tok/s in generazione di codice
 con DSpark MTP. Il rapporto Maya sul nodo CUDA registra tre ripetizioni e un
 picco di 39,71 tok/s nel profilo `coding_32k`. I parametri dei due rapporti
 sono diversi. Durante questo inventario non sono state provocate
-commutazioni di engine.
+commutazioni di engine. Il profilo GLM abliterato usa lo stesso modello
+fisico di GLM Flash con ablazione per richiesta.
+
+Nel selettore chat, quando GLM è utilizzabile, Qwen Strata e DeepSeek Strata
+sono sotto **Altri modelli RTX 3090**. La ricerca li mostra direttamente e
+la selezione attuale rimane visibile. Dashboard, orchestrazione e API
+continuano a usare tutte le rotte registrate.
