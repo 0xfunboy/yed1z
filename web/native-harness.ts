@@ -64,8 +64,9 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
     actionsKey = nextActionsKey;
     const actions = q('#native-workspace-actions'); actions.replaceChildren();
     if (api.editorFolder) {
-      const bind = button(t('Associa cartella dell’editor…', 'Bind editor folder…'), () => { menu.open = false; void bindEditor(); });
-      bind.disabled = !manage; actions.append(bind);
+      const current = data?.workbenchFeatures?.editorWorkspace === true;
+      const bind = button(current ? t('Usa la cartella aperta', 'Use open folder') : t('Associa cartella dell’editor…', 'Bind editor folder…'), () => { menu.open = false; void bindEditor(); });
+      bind.disabled = current ? data?.user.role === 'viewer' : !manage; actions.append(bind);
     }
   }
 
@@ -132,7 +133,10 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
       }
     } catch (error) { if (valid(captured, modal)) { body.replaceChildren(); showError(body, error); } }
   }
-  async function bindEditor() { if (project) await openFolderPicker({ projectId: project.id }); }
+  async function bindEditor() {
+    if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
+    else if (project) await openFolderPicker({ projectId: project.id });
+  }
 
   listen(q('#mobile-menu'), 'click', () => selectDrawer('sections', true));
   listen(q('#native-conversations'), 'click', () => openDrawer('conversations'));

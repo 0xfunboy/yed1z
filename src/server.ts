@@ -9,7 +9,7 @@ import { archiveIndex,conversationPage,legacyChats,messagePage } from './chat-ar
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { Connections } from './connections.ts';
-import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,RequestedMode,Role,Run,User } from './contracts.ts';
+import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,RequestedMode,Role,Run,RunSpec,User } from './contracts.ts';
 import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
@@ -36,7 +36,8 @@ import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
-import { WorkbenchServers } from './workbench-servers.ts';
+import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
+import { classifyRequest } from './intent.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -212,7 +213,7 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { serverExplorer:true, conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { serverExplorer:true, editorWorkspace:true, conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
@@ -923,17 +924,39 @@ export class Application {
             assert(workspaceIsolation === undefined || workspaceIsolation === 'shared' || workspaceIsolation === 'git-worktree', 400, 'INVALID', 'Modalità workspace non valida.');
             for (const field of ['write', 'commands', 'deploy'])
                 assert(p[field] === undefined || typeof p[field] === 'boolean', 400, 'INVALID', 'Permesso non valido.');
+            const mode = (b.mode ?? 'auto') as RequestedMode;
+            const attachmentIds = b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12);
+            let editorScope: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] } | undefined;
+            if (b.editorScope !== undefined) {
+                assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
+                const conversation = this.store.own<Conversation>(user, 'conversation', key);
+                const project = this.store.projectFor(user, conversation.projectId);
+                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+                const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
+                if (!intent.service) {
+                    editorScope = {};
+                    if (editor) {
+                        const proof = await this.workbench.attestEditorProject(user, project, editor, AbortSignal.timeout(12000))
+                            .catch(error => { if (intent.mode === 'mission') throw error; });
+                        if (proof) editorScope = { targetId: project.targetId, workspace: project.workspace,
+                            proof: { ...editor, directoryIdentity: proof.directoryIdentity } };
+                    }
+                    assert(intent.mode !== 'mission' || editorScope.proof, 409, 'EDITOR_WORKSPACE_REQUIRED',
+                        'Apri in VS Code la cartella di lavoro e usa il progetto associato prima di avviare la squadra.');
+                }
+            }
             const run = this.orchestrator.start(user, key, {
                 text: b.text,
                 routeId: b.routeId ? str(b.routeId, 'Modello') : undefined,
-                mode: (b.mode ?? 'auto') as RequestedMode,
+                mode,
                 routing: b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing),
-                attachmentIds: b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12),
+                attachmentIds,
                 permissions: p,
                 maxIterations: integer(b.maxIterations, 3, 1, 6),
                 maxParallel: integer(b.maxParallel, 3, 1, 16),
                 parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
-                workspaceIsolation
+                workspaceIsolation,
+                editorScope
             });
             json(res, 202, run);
             return;

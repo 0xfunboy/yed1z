@@ -9,7 +9,8 @@ import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quar
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import { WorkbenchProvisioner } from './workbench-provision.ts';
-import type { DirectoryListing, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+import { projectExecutionContext } from './project-execution-context.ts';
+import type { DirectoryListing, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
 interface BindingRecord extends WorkspaceBindingPreview {
@@ -24,6 +25,12 @@ function relative(root: string, proposed: string): string {
     const normalized = path.posix.normalize(proposed), base = path.posix.normalize(root), value = path.posix.relative(base,normalized);
     assert(!value.startsWith('../') && value !== '..' && !path.posix.isAbsolute(value),403,'WORKSPACE_ROOT','La cartella è fuori dalle root autorizzate del server.');
     return value || '.';
+}
+export function editorProposal(input: unknown): WorkspaceEditorProposal {
+    const value = object(input), machineIdentity = str(value.machineIdentity, 'Identità editor', 100);
+    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(machineIdentity), 400, 'EDITOR_IDENTITY', 'Identità editor non valida.');
+    const directory = str(value.path, 'Cartella editor', 4096);
+    return { machineIdentity, path: path.posix.resolve('/', relative('/', directory)) };
 }
 
 /** Durable personal server catalogue. Its records can narrow registered targets;
@@ -220,6 +227,52 @@ export class WorkbenchServers {
         assert(target,409,'WORKSPACE_MISSING','Associa una cartella verificata al progetto.');
         const check=()=>{const current=this.store.projectFor(this.actor(user),projectId);assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');};
         return this.run(target,project.workspace||'.',file?{kind:'inspect-file',path:relativePath||'.'}:{kind:'browse-directory',path:relativePath,cursor},check,signal);
+    }
+    async attestEditorProject(user: User, project: Project, editor: WorkspaceEditorProposal, signal: AbortSignal): Promise<ServerAttestation> {
+        const target = this.config.targets.find(item => item.id === project.targetId);
+        assert(target && projectExecutionContext(this.config, project).directory === editor.path,
+            409, 'EDITOR_WORKSPACE_MISMATCH', 'Apri in VS Code la cartella di questo progetto o scegli il progetto della cartella aperta.');
+        const check = () => {
+            const current = this.store.projectFor(this.actor(user), project.id);
+            assert(current.targetId === project.targetId && current.workspace === project.workspace && this.config.targets.includes(target),
+                409, 'WORKSPACE_CHANGED', 'La destinazione del progetto è cambiata.');
+        };
+        const attestation = await this.run<ServerAttestation>(target, project.workspace || '.', { kind: 'attest-workspace' }, check, signal);
+        assert(attestation.machineIdentity === editor.machineIdentity && attestation.path === editor.path,
+            409, 'EDITOR_WORKSPACE_MISMATCH', 'Il runner del progetto raggiunge una macchina o una cartella diversa dall’editor.');
+        return attestation;
+    }
+
+    async editorContext(user: User, editor: WorkspaceEditorProposal, discover: boolean, signal: AbortSignal): Promise<EditorWorkspaceContext> {
+        const actor = this.actor(user);
+        const projects = this.store.all<Project>('project').filter(project =>
+            (actor.role === 'admin' || project.ownerId === actor.id || project.memberIds.includes(actor.id)) &&
+            projectExecutionContext(this.config, project).directory === editor.path);
+        for (const project of projects) {
+            const probe = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
+            const attestation = await this.attestEditorProject(actor, project, editor, probe).catch(() => undefined);
+            if (attestation) return { projectId: project.id };
+        }
+        if (!discover || actor.role === 'viewer') return {};
+        const candidates = this.records().filter(record => this.visible(actor, record) && this.usable(actor, record) &&
+            record.state !== 'archived' && this.config.targets.some(target => target.id === record.targetId));
+        // Prefer a previously observed identity and narrower roots. A filesystem
+        // prefix or an SSH alias alone never establishes where the runner is.
+        candidates.sort((a, b) => Number(b.observation?.machineIdentity === editor.machineIdentity) -
+            Number(a.observation?.machineIdentity === editor.machineIdentity) || (b.rootPath?.length ?? 0) - (a.rootPath?.length ?? 0));
+        for (const record of candidates) {
+            signal.throwIfAborted();
+            const target = this.target(record), root = this.root(record, target).absolute;
+            if (editor.path === root || !editor.path.startsWith(root === '/' ? '/' : root + '/')) continue;
+            const probe = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
+            const proof = await this.verify(actor, record.id, editor.path, probe).catch(() => undefined);
+            if (proof?.machineIdentity !== editor.machineIdentity || proof.path !== editor.path) continue;
+            await assertNarrowWorkspace(target, proof.relativePath);
+            const current = this.record(actor, record.id);
+            assert(this.usable(this.actor(actor), current), 403, 'SERVER_USE', 'L’accesso developer al server è stato ritirato.');
+            return { binding: { serverId: record.id, targetId: target.id, path: proof.path, relativePath: proof.relativePath } };
+        }
+        return {};
     }
     private projectOwner(user:User,projectId:string):Project {
         const actor=this.actor(user); operator(actor); const project=this.store.projectFor(actor,projectId);

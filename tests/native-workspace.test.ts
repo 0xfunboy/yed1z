@@ -30,3 +30,32 @@ test('native project view shows the actual editor folder paths even when the wor
   const panel=f.root.querySelector('.native-workspace')!;assert.match(panel.textContent!,/editor-machine · \/srv\/team\/existing-checkout/);
   assert.equal(api.calls.some(c=>c.method!=='GET'&&c.path.includes('/workspace/')),false);
 });
+
+test('native harness selects a verified editor project and blocks a new mission from an unrelated project',async t=>{
+  class NativeApi extends FixtureApi {
+    native = true;
+    override async request<T>(method: string, route: string, body?: any): Promise<T> {
+      if (route === '/api/workbench/editor') return { projectId:'editor-project' } as T;
+      return super.request<T>(method,route,body);
+    }
+    onHost(handler: (value: {endpoint:string;host:string;machine:string;folders: Array<{name:string;path:string;scheme:string}>}) => void) {
+      handler({endpoint:'http://127.0.0.1:8081',host:'Remote SSH',machine:'01-EVO-X3',folders:[{name:'checkout',path:'/home/operator/checkout',scheme:'file'}]});
+      return () => {};
+    }
+  }
+  const api = new NativeApi();
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,editorWorkspace:true};
+  api.state.projects.push({...api.state.projects[0],id:'editor-project',name:'Editor checkout'});
+  const f = await setup(t,api);
+  const picker = f.root.querySelector<HTMLSelectElement>('#project-select')!;
+  await f.flush();
+  assert.equal(picker.value,'editor-project');
+  assert.equal(f.root.querySelector<HTMLElement>('#execution-location')!.hidden,true);
+  assert.match(f.root.querySelector('#native-context-label')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
+  picker.value = 'p1'; picker.dispatchEvent(new f.dom.window.Event('change'));
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Cambia il file di configurazione'; input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
+  assert.match(f.root.querySelector('#composer-next')!.textContent!,/Usa la cartella aperta/);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
+});

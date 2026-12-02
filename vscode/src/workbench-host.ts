@@ -5,11 +5,13 @@ import type { WorkspaceEditorProposal } from '../../src/workbench-types.ts';
 import { previewSshImport } from '../../src/workbench-server-import.ts';
 
 /** Observes the extension host, never a path or identity supplied by the webview. */
-export async function editorFolder(): Promise<WorkspaceEditorProposal | undefined> {
+export async function editorFolder(interactive = true): Promise<WorkspaceEditorProposal | undefined> {
   if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile il workspace prima di associarlo al progetto.');
   const folders = (vscode.workspace.workspaceFolders ?? []).filter(folder => ['file', 'vscode-remote'].includes(folder.uri.scheme));
   if (!folders.length) throw new Error('Apri una cartella sul server in VS Code prima di associarla al progetto.');
-  const chosen = folders.length === 1 ? folders[0] : (await vscode.window.showQuickPick(folders.map(folder => ({
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  const active = uri && vscode.workspace.getWorkspaceFolder(uri);
+  const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? undefined : (await vscode.window.showQuickPick(folders.map(folder => ({
     label: folder.name, description: folder.uri.fsPath, folder,
   })), { title: 'yed1z · Cartella dell’editor da verificare sul server' }))?.folder;
   if (!chosen) return;
@@ -20,6 +22,17 @@ export async function editorFolder(): Promise<WorkspaceEditorProposal | undefine
   catch { throw new Error('Questo host non espone un’identità macchina verificabile. Usa Remote SSH sul server del progetto oppure il selettore cartelle del gateway.'); }
   if (!/^[a-f0-9]{32}$/i.test(identity)) throw new Error('Identità macchina non valida: associazione automatica non disponibile.');
   return { path: canonical, machineIdentity: 'machine-sha256:' + createHash('sha256').update('yed1z-machine-v1\0' + identity.toLowerCase()).digest('hex') };
+}
+
+export async function chooseEditorFolder(): Promise<void> {
+  const folders = await vscode.window.showOpenDialog({
+    title: 'yed1z · Open project folder', canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
+    defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
+  });
+  const chosen = folders?.[0];
+  if (chosen && ['file', 'vscode-remote'].includes(chosen.scheme)) {
+    await vscode.commands.executeCommand('vscode.openFolder', chosen, { forceReuseWindow: true });
+  }
 }
 
 /** Explicit file chooser; never scans keys, follows Include, or runs ProxyCommand. */

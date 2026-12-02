@@ -35,6 +35,7 @@ import { sha256 } from './execution/workspace.ts';
 import { candidateOutput, deliveryAnswer, type DeliveredFiles, type OutputFile } from './delivery.ts';
 import { createCandidate, ensureWorktree, identifyWorktree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './execution/worktree.ts';
 import { AppError, assert, id, now, safeError, str } from './util.ts';
+import { WorkbenchServers } from './workbench-servers.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 interface Active {
     run: Run;
@@ -106,6 +107,7 @@ export class Orchestrator {
         maxParallel?: number;
         parentRunId?: string;
         workspaceIsolation?: Project['workspaceIsolation'];
+        editorScope?: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] };
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
@@ -121,7 +123,14 @@ export class Orchestrator {
         // Resolve partial overrides once. Role projection, saved model selection
         // and execution must use the same policy; explicit route IDs stay intact.
         const resolvedRouting = routingPreferences(user, this.catalog, input.routing, defaultRouting);
-        const project = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
+        const selectedProject = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
+        const editor = input.editorScope;
+        if (editor?.proof) assert(storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
+            409, 'WORKSPACE_CHANGED', 'La destinazione del progetto è cambiata.');
+        const project: Project = editor && !editor.proof ? {
+            ...selectedProject, targetId: undefined, workspace: undefined, workspaceIsolation: undefined,
+            verifyRecipeIds: [], deploymentRecipeId: undefined, releaseProfile: undefined
+        } : selectedProject;
         const familyRequested = resolvedRouting.accountSelection === 'same-model';
         const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
         const routeId = input.routeId || savedRouteId || project.routes.primary || '';
@@ -172,7 +181,8 @@ export class Orchestrator {
         const sourceMessageId = id('msg');
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
-            sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation },
+            sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation,
+                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}) },
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
@@ -336,6 +346,14 @@ export class Orchestrator {
             };
         }
         try {
+            const editor = run.spec?.editorWorkspace;
+            const confirmEditorWorkspace = async () => {
+                if (!editor) return;
+                const proof = await new WorkbenchServers(this.store, this.config).attestEditorProject(user, project, editor, signal);
+                assert(proof.directoryIdentity === editor.directoryIdentity, 409, 'WORKSPACE_CHANGED',
+                    'La cartella del progetto è stata sostituita dopo l’invio.');
+            };
+            await confirmEditorWorkspace();
             if (run.mode === 'mission') {
                 run.phase = 'Attesa workspace esclusivo';
                 this.save(run);
@@ -343,6 +361,7 @@ export class Orchestrator {
                 if (project.workspaceIsolation === 'git-worktree') await this.prepareWorktree(run, project, signal);
                 const execution = this.executionProject(project, run);
                 releaseWorkspace = await acquireWorkspace(this.target(execution), execution.workspace ?? '.', signal);
+                if (!run.worktree) await confirmEditorWorkspace();
                 await this.assertExecutionWritable(execution, run);
                 await this.captureResource(execution, run);
                 await this.mission(user, execution, run, signal);

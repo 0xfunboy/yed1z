@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { User } from '../../contracts.ts';
 import type { WorkbenchServers } from '../../workbench-servers.ts';
+import { editorProposal } from '../../workbench-servers.ts';
 import { previewSshImport } from '../../workbench-server-import.ts';
 import { assert, str } from '../../util.ts';
 import { body, json } from '../http.ts';
@@ -36,6 +37,11 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         return false;
     }
     if(parts[1]!=='workbench') return false;
+    if(parts.length===3 && parts[2]==='editor' && method==='POST') {
+        const input=await body(req);
+        json(res,200,input.editor===null ? {} : await context.workbench.editorContext(user,editorProposal(input.editor),input.discover===true,signal));
+        return true;
+    }
     if(parts.join('/')==='api/workbench/ssh/aliases' && method==='GET') {json(res,200,await context.workbench.provisioner.aliases(user));return true;}
     if(parts.length===3 && parts[2]==='server-members' && method==='GET') {
         assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Condivisione server riservata agli operatori.');

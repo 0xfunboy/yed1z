@@ -30,7 +30,8 @@ export interface ClientApi {
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
-  editorFolder?(): Promise<WorkspaceEditorProposal | undefined>;
+  editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
+  chooseEditorFolder?(): Promise<void>;
   importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
   onSelection?(handler: (selection: { name: string; content: string }) => void): () => void;
@@ -47,6 +48,7 @@ export interface HostContext {
   scope?: 'editor';
   machine?: string;
   remoteName?: string;
+  activeFolder?: string;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
 
@@ -57,6 +59,7 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.workspace, 8192)) result.workspace = value.workspace;
   if (text(value.machine, 256)) result.machine = value.machine;
   if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
+  if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
     result.folders = value.folders.flatMap(folder => {
       if (!folder || typeof folder !== 'object' || Array.isArray(folder)) return [];
@@ -208,7 +211,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
-    editorFolder: () => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder' }),
+    editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
+    chooseEditorFolder: () => hostRequest<void>({ type: 'chooseEditorFolder' }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),
     saveFile(name, content, mime) {
       if (saving) return Promise.reject(new Error(t('Completa prima l’esportazione in corso.')));

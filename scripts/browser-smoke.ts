@@ -640,7 +640,8 @@ try {
         const sizes: unknown[] = [];
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
-            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'attached'});
+            await compact.locator('#native-context-label').filter({hasText:editorPath}).waitFor({state:'visible'});
+            assert.equal(await compact.locator('#execution-location').isVisible(),false);
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
@@ -654,7 +655,7 @@ try {
                     const button=compact.locator(selector);assert.ok(await button.isVisible(),selector+' must remain available');
                     const box=await button.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Native project action clipped: '+selector);
                 }
-                sizes.push({width,height,editorPathVisible:(await compact.locator('#host-context').textContent()).includes(editorPath),composerAndSendVisible:true});
+                sizes.push({width,height,editorPathVisible:(await compact.locator('#native-context-label').textContent()).includes(editorPath),composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
         } finally {await compact.close();}

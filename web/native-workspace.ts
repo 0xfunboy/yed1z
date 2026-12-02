@@ -4,6 +4,7 @@ import type { Project, ProjectExecutionContext } from '../src/contracts.ts';
 interface Options {
   project?: Project; execution?: ProjectExecutionContext; host?: HostContext; english: boolean;
   canConfigure: boolean; configure(): void; bindEditor(): Promise<void>; current(): boolean;
+  editorScoped?: boolean; editorMatch?: boolean;
 }
 
 /** The harness describes its execution binding; VS Code owns its filesystem and SCM UI. */
@@ -21,20 +22,28 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
       finally{if(options.current())button.disabled=disabled;}
     });return button;
   };
-  panel.append(el('h2',t('Progetto ed editor','Project and editor')),el('p',t('File, Git e connessioni remote si gestiscono in VS Code. Qui scegli dove lavora la squadra.','Manage files, Git and remote connections in VS Code. Choose where the team works here.'),'fine-print'));
+  panel.append(el('h2',options.editorScoped ? t('Cartella dell’editor','Editor folder') : t('Progetto ed editor','Project and editor')));
+  if (!options.editorScoped) panel.append(el('p',t('File, Git e connessioni remote si gestiscono in VS Code.','Manage files, Git and remote connections in VS Code.'),'fine-print'));
   const facts=el('dl',undefined,'git-details');
   const fact=(label:string,value:string)=>{const row=el('div'),valueNode=el('dd',value);valueNode.title=value;row.append(el('dt',label),valueNode);facts.append(row);};
   const execution=options.execution,target=execution?.target;
-  fact(t('Progetto harness','Harness project'),options.project?.name??t('Nessun progetto selezionato','No project selected'));
-  fact(t('Esecuzione degli agenti','Agent execution'),target?[target.label,target.kind==='ssh'?'SSH':'coordinator',target.host].filter(Boolean).join(' · '):t('Non configurata','Not configured'));
-  fact(t('Cartella del progetto','Project directory'),execution?.directory??options.project?.workspace??t('Non configurata','Not configured'));
-  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.folders?.map(folder=>folder.path).join(' · ')||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
-  panel.append(facts,el('p',t('La cartella aperta nell’editor può essere diversa da quella degli agenti. L’associazione controlla macchina e percorso sul coordinator prima di salvarli.','The folder open in the editor can differ from the agents’ folder. Binding checks the machine and directory with the coordinator before saving.'),'fine-print'));
+  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.activeFolder||options.host?.folders?.map(folder=>folder.path).join(' · ')||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
+  fact(t('Progetto','Project'),options.project?.name??t('Nessun progetto selezionato','No project selected'));
+  if (!options.editorScoped) {
+    fact(t('Esecuzione degli agenti','Agent execution'),target?[target.label,target.kind==='ssh'?'SSH':'coordinator',target.host].filter(Boolean).join(' · '):t('Non configurata','Not configured'));
+    fact(t('Cartella del progetto','Project directory'),execution?.directory??options.project?.workspace??t('Non configurata','Not configured'));
+  }
+  panel.append(facts);
+  if (options.editorScoped) panel.append(el('p',options.editorMatch
+    ? t('La squadra può lavorare in questa cartella con i permessi del progetto.','The team can work here with project permissions.')
+    : t('Puoi consultare le conversazioni. Per eseguire una missione, usa il progetto della cartella aperta.','You can browse conversations. Use the project for the open folder to run a mission.'),'fine-print'));
   const binding=el('div',undefined,'row');
-  if(options.canConfigure)binding.append(action(t('Configura workspace','Configure workspace'),options.configure));
-  if(options.project&&options.canConfigure)binding.append(action(t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
+  if(options.canConfigure && (!options.editorScoped || options.editorMatch))binding.append(action(options.editorScoped
+    ? t('Imposta le verifiche','Set verification') : t('Configura workspace','Configure workspace'),options.configure));
+  if(options.editorScoped ? !options.editorMatch : options.project&&options.canConfigure)binding.append(action(options.editorScoped
+    ? t('Usa la cartella aperta','Use open folder') : t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
   panel.append(binding);
-  if(execution){
+  if(execution && (!options.editorScoped || options.editorMatch)){
     const recipes=el('details');recipes.append(el('summary',t('Comandi autorizzati agli agenti','Commands authorized for agents')+' · '+execution.commands.length));
     if(execution.commands.length){const list=el('ul');for(const command of execution.commands)list.append(el('li',command.label));recipes.append(list);}
     else recipes.append(el('p',t('Nessun comando o ricetta di verifica configurato per questo server.','No commands or verification recipes are configured for this server.'),'fine-print'));

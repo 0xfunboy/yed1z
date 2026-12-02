@@ -10,6 +10,7 @@ import {defaultConfig, type Config} from '../src/config.ts';
 import type {Completion} from '../src/orchestrator.ts';
 import type {Project} from '../src/contracts.ts';
 import {hash, id, now} from '../src/util.ts';
+import {machineFingerprint} from '../src/execution/workbench-fs.ts';
 
 async function fixture(t: test.TestContext, complete?: Completion) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-http-rc5-'));
@@ -70,6 +71,43 @@ test('a slow JSON upload uses the current role before creating a conversation', 
     const response = await completed.promise;
     assert.equal(response.status,403,response.body);
     assert.equal(f.app.store.all('conversation').length,0);
+});
+
+test('editor turns cannot start work on another host, and text chat retains the same project', async t => {
+    const f = await fixture(t, async () => ({text:'Text only',toolCalls:[],
+        metrics:{totalMs:1,sources:{usage:'unknown',ttft:'unknown',prefill:'unknown',decode:'unknown',context:'unknown'}}}));
+    const root = f.app.config.targets[0].workspaceRoot;
+    await mkdir(path.join(root, 'checkout'));
+    f.project.workspace = 'checkout';
+    f.project.verifyRecipeIds = ['test-fixture'];
+    f.app.store.put('project', f.project);
+    const post = (route:string, body:unknown) => fetch(f.url + route, {method:'POST',headers:f.headers,body:JSON.stringify(body)});
+    const conversation = await (await post('/api/conversations',{projectId:f.project.id})).json();
+    const messages = `/api/conversations/${conversation.id}/messages`;
+    const editor = { path: path.join(root,'checkout'), machineIdentity: await machineFingerprint() };
+    const observed = await (await post('/api/workbench/editor',{editor})).json();
+    assert.equal(observed.projectId,f.project.id);
+    const wrong = {...editor,machineIdentity:'machine-sha256:'+'1'.repeat(64)};
+    assert.deepEqual(await (await post('/api/workbench/editor',{editor:wrong,discover:true})).json(),{});
+    const reject = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:wrong});
+    assert.equal(reject.status,409);
+    assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_MISMATCH');
+    assert.equal(f.app.store.all('run').length,0);
+    const chat = await post(messages,{text:'Che cosa ne pensi dello stile del codice?',mode:'chat',editorScope:wrong});
+    assert.equal(chat.status,202);
+    const textRun = await chat.json();
+    assert.equal(textRun.projectId,f.project.id);
+    assert.equal(textRun.spec.targetId,undefined);
+    assert.equal(textRun.spec.editorWorkspace,undefined);
+    const mission = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:editor});
+    assert.equal(mission.status,202);
+    const run = await mission.json();
+    assert.equal(run.mode,'mission');
+    assert.equal(run.spec.targetId,'local');
+    assert.equal(run.spec.workspace,'checkout');
+    assert.equal(run.spec.editorWorkspace.path,editor.path);
+    assert.match(run.spec.editorWorkspace.directoryIdentity,/^[a-f0-9]{64}$/);
+    assert.equal(f.app.store.require<Project>('project',f.project.id).workspace,'checkout');
 });
 
 test('revoking an API key while queued prevents activation and inference', {timeout:6000}, async t => {

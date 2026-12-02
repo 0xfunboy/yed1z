@@ -79,6 +79,8 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
   const output = requestedOutput(value);
   if (output === 'inline') return { mode: 'chat', kind: 'conversation', reason: 'Risposta richiesta in chat.' };
   if (output === 'workspace') return { mode: 'mission', kind: 'work', reason: 'Richiesta di creare o modificare un artefatto nel workspace.' };
+  const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
+  if (configChange.test(value.replace(requestPrefix, ''))) return { mode: 'mission', kind: 'work', reason: 'Richiesta di modificare un file o una configurazione.' };
   const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
   const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
   if (directive.test(value) || desiredWork.test(value)) return { mode: 'mission', kind: 'work', reason: 'Richiesta esplicita di modifica o esecuzione.' };

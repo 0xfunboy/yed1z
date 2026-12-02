@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
-import { editorFolder, importSshConfig } from './workbench-host.ts';
+import { chooseEditorFolder, editorFolder, importSshConfig } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -20,6 +20,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   constructor(context:vscode.ExtensionContext){
     this.context=context;
     this.hostSubscription=vscode.workspace.onDidChangeWorkspaceFolders(()=>{void this.postHost();});
+    const activeEditor = vscode.window.onDidChangeActiveTextEditor?.(() => { void this.postHost(); });
+    if (activeEditor) context.subscriptions.push(activeEditor);
   }
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
@@ -34,7 +36,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     // This is the extension host, not a trusted SSH alias or an execution target.
     let machine: string | undefined;
     try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    const activeFolder = uri && vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
     const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,
+      ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
     return this.post({type:'host-context',...context});
   }
@@ -71,8 +76,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig')&&typeof message.id==='string'&&message.id.length<=120){
-      try { const data = await (message.type==='editorFolder'?editorFolder():importSshConfig()); await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder')&&typeof message.id==='string'&&message.id.length<=120){
+      try { const data = message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
+        : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }
       catch(error){await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{code:'editor_observation',error:error instanceof Error?error.message:'Osservazione dell’editor non riuscita.'}});}
       return;
     }
@@ -135,6 +142,12 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath) || method==='POST' && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
       if(method!=='GET'&&!vscode.workspace.isTrusted&&endpointPath!=='/api/logout'&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
+      if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
+        const input = body as Record<string, unknown>;
+        if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
+        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(endpointPath) && 'editorScope' in input)
+          body = { ...input, editorScope: await editorFolder(false).catch(() => undefined) ?? null };
+      }
       if((method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath) || method==='PATCH'&&/^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath))&&body&&typeof body==='object'&&!Array.isArray(body)){
         const account={...body as Record<string,unknown>};
         if(account.requestSecret===true){const secret=await vscode.window.showInputBox({title:'yed1z · Chiave del provider',prompt:'La chiave viene inviata al gateway e non entra nel webview.',password:true,ignoreFocusOut:true});if(!secret)throw new Error('Inserimento della chiave annullato.');account.secret=secret;}

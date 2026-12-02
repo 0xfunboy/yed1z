@@ -11,6 +11,7 @@ export interface WorkbenchOptions {
   refresh(): void | Promise<void>;
   openExtensions?(): void;
   bindEditor?(): void | Promise<void>;
+  openEditorProject?(): void | Promise<void>;
   importEditorSsh?(): Promise<string | undefined>;
 }
 export interface Workbench {
