@@ -1,6 +1,14 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 1 dicembre 2026 alle 17:57 Europe/Rome.**
+**Aggiornamento corrente del 2 dicembre 2026 alle 04:50 Europe/Rome.**
+Runtime **07df2e2**. VS Code riconosce la cartella aperta e associa solo
+progetti verificati dal loro runner. Il Web mostra separatamente la
+destinazione di file e comandi e il modello usato per l’inferenza.
+763 test, 51 scenari Chromium e 5 nel VS Code ufficiale. VSIX installato
+sullo Strix. Ricaricare le finestre aperte con **Developer: Reload Window**.
+[Guida, inventario, prove e rollback](docs/EDITOR-CLUSTER-2026-12-02.md).
+
+**Aggiornamento precedente del 1 dicembre 2026 alle 17:57 Europe/Rome.**
 Runtime **09dd38d**. Qwen ripristinato dopo la riconciliazione della
 commutazione DeepSeek, con prove pubbliche JSON e streaming. Uno switch
 ammesso dal nodo prosegue se si chiude la pagina.

@@ -1,0 +1,11 @@
+{
+  "host": "Microsoft VS Code 1.148.0",
+  "checks": [
+    "Open folder selects its attested project and uses native editor chrome",
+    "Project on a different folder cannot send a mission and offers the current one",
+    "HTTP text remains available without exposing the other workspace",
+    "Create project for the open checkout without typing a server or path",
+    "Native context identifies the actual editor after binding"
+  ],
+  "ok": true
+}

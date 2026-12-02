@@ -1,0 +1,185 @@
+{
+  "schema": 3,
+  "version": "1.0.0-rc.6",
+  "branch": "main",
+  "repository": "https://github.com/0xfunboy/yed1z",
+  "inputVersion": "1.0.0-rc.6",
+  "inputZip": "yed1z-control-room-1.0.0-rc.6.zip",
+  "inputZipSha256": "57cf1d02f13d2b5db086fb84062e419b5132d4618940f2a37bed89a1304aeda5",
+  "inputRevision": "60f4dc57be8884a3a09cee8cda5ccb726756fb77",
+  "originalManifest": "release/history/rc6-input/manifest.json",
+  "excludedLocalArtifacts": [
+    "node_modules/",
+    ".git/",
+    "operational databases",
+    "private backups",
+    "native OAuth profiles",
+    "credentials",
+    "private failed-canary state"
+  ],
+  "generatedAt": "2026-12-01T16:59:26.287510+00:00",
+  "revision": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
+  "qualificationRevision": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
+  "sourceRevision": "3b8a0d3d56b6ebd11396e1d75768646016240f4f",
+  "sourceTree": "f3e9fac5802361f55c9b44491b27014a0f153ce2",
+  "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+  "buildManifest": "dist/build.json",
+  "runtimeFiles": 41,
+  "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
+  "vsixSha256": "d4329bcc3d9b0dfcd1fa3ded265d70dd7b69936630f3aeea5f5cf8d98272e1ea",
+  "vsixBytes": 1498445,
+  "runtimeTools": {
+    "codex": {
+      "package": "@openai/codex@0.172.0",
+      "version": "0.172.0",
+      "installDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+      "binarySha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+      "npmIntegrity": "sha512-yHf/6wbw4Zvha2M2ylDhDrU9FgfKLYgV6xSzSjlz3gxQNsiVLkXo+fPGwBqvP0A5geLtZs9wAbq+1v7+ZVWJ0g=="
+    },
+    "agy": {
+      "version": "1.5.20",
+      "managedExecutable": "/home/funboy/.local/share/yed1z-runtime-tools/managed/bin/agy"
+    },
+    "updater": {
+      "unit": "yed1z-cli-updater.service",
+      "timer": "yed1z-cli-updater.timer",
+      "intervalHours": 4,
+      "managedDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed"
+    }
+  },
+  "validation": {
+    "tests": {
+      "total": 761,
+      "passed": 761,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "identicalVsixEntries": 29,
+    "focusedLifecycleTests": 22,
+    "qwenPublicBeforeRollout": [
+      {
+        "kind": "catalogue",
+        "http": 200
+      },
+      {
+        "kind": "json",
+        "http": 200,
+        "terminal": true,
+        "outputPresent": true,
+        "elapsedMs": 665
+      },
+      {
+        "kind": "streaming",
+        "http": 200,
+        "terminal": true,
+        "outputPresent": true,
+        "elapsedMs": 173
+      }
+    ],
+    "qwenPublicAfterRollout": [
+      {
+        "kind": "catalogue",
+        "http": 200
+      },
+      {
+        "kind": "json",
+        "http": 200,
+        "terminal": true,
+        "outputPresent": true,
+        "elapsedMs": 153
+      },
+      {
+        "kind": "streaming",
+        "http": 200,
+        "terminal": true,
+        "outputPresent": true,
+        "elapsedMs": 155
+      }
+    ],
+    "productionDeployment": true,
+    "canonicalRecordsPreserved": 161,
+    "migrationRequired": false
+  },
+  "deployment": {
+    "at": "2026-12-01T17:57:07.026180+01:00",
+    "service": "yed1z-control-room.service",
+    "runtimeArtifactDigest": "42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+    "previousRuntimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-01-qwen-restore/runtime/42a61287be09efc129700a7058a496c30c6b1451aa32df614679439bbc91c79e",
+    "backupPrivateDirectory": "/home/funboy/.local/share/yed1z-private-backups/qwen-restore-20261201T175704",
+    "canonicalRecordsPreserved": 161,
+    "authAndSecretValuesPreserved": true,
+    "configPreserved": true,
+    "currentOAuthProfilePreserved": true,
+    "rollbackExecuted": false,
+    "schemaMigration": false,
+    "managedCliDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed",
+    "codexVersion": "0.172.0",
+    "codexRuntimeDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/codex/0.172.0",
+    "ports": [
+      8081,
+      18561
+    ],
+    "publicUrls": [
+      "https://yed1z.ai/",
+      "https://yed1z.ai/control",
+      "https://inference.yed1z.ai/v1/chat/completions"
+    ]
+  },
+  "sourceHistory": {
+    "kind": "full-main-history-through-qualified-runtime-commit",
+    "head": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
+    "bundle": "release/source.bundle",
+    "bundleSha256": "6d371d8bb562cc73f7b0c631070373dc84d132982fe730bff403bbfa79e9abcc",
+    "isRemoteFullHistory": true
+  },
+  "patch": "release/changes-from-rc5.patch",
+  "patchSha256": "af5b5b95289ede41efaa836ad230609854ae820bada446b01348d46aebcde420",
+  "incrementPatch": {
+    "file": "release/changes-from-workbench-ux.patch",
+    "sha256": "99bff662fb10b880041ed715e6938cc0c7ef1ec63dd599f46cee22aa5d037797",
+    "base": "a3e2b6e1a512468280206702051a90a21e124753"
+  },
+  "evidence": [
+    "release/evidence/qwen-restore-2026-12-01/check.log",
+    "release/evidence/qwen-restore-2026-12-01/smoke.log",
+    "release/evidence/qwen-restore-2026-12-01/vsix.log",
+    "release/evidence/qwen-restore-2026-12-01/regression.log",
+    "release/evidence/qwen-restore-2026-12-01/reconcile.json",
+    "release/evidence/qwen-restore-2026-12-01/switch.json",
+    "release/evidence/qwen-restore-2026-12-01/public-before-update.json",
+    "release/evidence/qwen-restore-2026-12-01/public-qwen.json",
+    "release/evidence/qwen-restore-2026-12-01/deploy.json",
+    "release/evidence/qwen-restore-2026-12-01/live-runtime.json",
+    "release/evidence/qwen-restore-2026-12-01/vsix-compatibility.json"
+  ],
+  "evidenceDirectory": "release/evidence/qwen-restore-2026-12-01",
+  "operationalIncrement": "qwen-restore-2026-12-01",
+  "handoff": "docs/RIPRISTINO-QWEN-2026-12-01.md",
+  "verification": "docs/RIPRISTINO-QWEN-2026-12-01.md",
+  "requirements": "docs/PRODUCT-INVARIANTS.md",
+  "architecture": "docs/ARCHITETTURA-RC6.md",
+  "completeHashes": "release/SHA256SUMS",
+  "previousQualification": {
+    "revision": "702417b65c9531bfbe50e38ca2f2219e5be03cee",
+    "sourceRevision": "4a4444f9faf229514baaf7d1143d8e8f8e2770d7",
+    "runtimeArtifactDigest": "bb2889253a9344037c2921ee726f81fbfd9149c2932a693e44f61951d74cda20",
+    "manifest": "release/history/workbench-ux-20261201/manifest.json",
+    "historical": true
+  },
+  "ci": {
+    "runtimeCommit": "09dd38df6d3485ccb0d1afae723ce73f1a0d21ce",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/46697326098",
+    "conclusion": "success"
+  },
+  "limits": [
+    "The client-disconnect scenario used an isolated coordinator, a durable node bridge and a test engine. The public Qwen endpoint was checked with the production engine after recovery."
+  ]
+}

@@ -22,6 +22,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 - [Harness nativo VS Code, Web completo e skill del progetto](NATIVE-HARNESS-2026-11-30.md)
 - [Invarianti e obiettivi del prodotto](PRODUCT-INVARIANTS.md)
 
+- [Cartella corrente in VS Code, inventario cluster e aggiornamento del 2 dicembre](EDITOR-CLUSTER-2026-12-02.md)
 - [Workbench a quattro colonne, server SSH, explorer, binding editor e prove del 30 novembre](WORKBENCH-SERVER-2026-11-30.md)
 - [Git sui runner SSH: profili personali, fetch, pull, push e ricevute](GIT-REMOTE.md)
 

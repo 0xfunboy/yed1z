@@ -1,0 +1,8 @@
+{
+  "ok": true,
+  "server": "01-EVO-X3",
+  "extension": "funboy.haloforge",
+  "vsixSha256": "0b81617a3033626afd1f84713da5ff00f618d29b639047afe67642f47768e145",
+  "comparedExtensionFiles": 27,
+  "installerMetadataExcluded": true
+}

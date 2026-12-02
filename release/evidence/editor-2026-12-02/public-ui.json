@@ -1,0 +1,11 @@
+{
+  "origin": "https://yed1z.ai",
+  "checks": [
+    "Public coordinator runtime identity",
+    "Web shows the execution directory and opens its settings first",
+    "RTX 3090 alternatives expand while GLM stays in the main list",
+    "Mobile portrait keeps the composer visible",
+    "Public hardware dashboard still shows the RTX 3090"
+  ],
+  "ok": true
+}

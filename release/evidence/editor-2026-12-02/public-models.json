@@ -1,0 +1,43 @@
+{
+  "origin": "https://inference.yed1z.ai",
+  "catalogue": [
+    "qwen38-uncensored-gufo",
+    "ds41-abliterated-q2-imatrix",
+    "glm-5.3-flash",
+    "glm-5.3-flash-abliterated"
+  ],
+  "checks": [
+    {
+      "model": "qwen38-uncensored-gufo",
+      "stream": false,
+      "status": 200,
+      "output": true,
+      "terminal": true,
+      "elapsedMs": 386
+    },
+    {
+      "model": "qwen38-uncensored-gufo",
+      "stream": true,
+      "status": 200,
+      "output": true,
+      "terminal": true,
+      "elapsedMs": 151
+    },
+    {
+      "model": "glm-5.3-flash",
+      "stream": false,
+      "status": 200,
+      "output": true,
+      "terminal": true,
+      "elapsedMs": 707
+    },
+    {
+      "model": "glm-5.3-flash-abliterated",
+      "stream": false,
+      "status": 200,
+      "output": true,
+      "terminal": true,
+      "elapsedMs": 528
+    }
+  ]
+}

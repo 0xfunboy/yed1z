@@ -2,7 +2,7 @@
 
 La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
 la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-Il [registro operativo corrente](../docs/AGGIORNAMENTO-CLI.md) identifica il runtime pubblico,
+Il [registro operativo corrente](../docs/EDITOR-CLUSTER-2026-12-02.md) identifica il runtime pubblico,
 il VSIX, i bridge, i backup e i limiti delle prove.
 
 | Percorso | Contenuto |
@@ -13,9 +13,10 @@ il VSIX, i bridge, i backup e i limiti delle prove.
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
-| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `eef48ca`; include tutte le correzioni applicative. |
+| `release/source.bundle` | Storia completa di `main` fino alla revisione qualificata `07df2e2`. |
 | `release/changes-from-rc5.patch` | Diff binario della revisione qualificata rispetto a `b479a3c`. |
-| `release/evidence/antigravity-picker-2026-12-01/` | Qualifica corrente: 751 test, 51 Chromium generali, 6 Web e 6 VS Code mirati, 12 pubblici, byte e rollout. |
+| `release/evidence/editor-2026-12-02/` | Qualifica corrente con 763 test, 51 scenari Chromium, 5 in VS Code, ingressi pubblici e rollout. |
+| `release/evidence/antigravity-picker-2026-12-01/` | Qualifica storica del catalogo Antigravity. |
 | `release/evidence/native-harness-2026-11-30/` | Qualifica storica del precedente harness nativo e delle skill. |
 | `release/evidence/workbench-2026-11-30/` | Qualifica storica del workbench: fixture, SSH live, browser, editor, stato e rollout. |
 | `release/evidence/rc6-team/` | Prove storiche del primo rollout RC6. |
