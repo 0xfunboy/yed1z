@@ -60,7 +60,7 @@ test('restart persists uncertainty, fences old controllers, and requires explici
     assert.throws(() => replacement.begin({id:job.id,kind:'inference',resources:['gpu'],requestDigest:digest('different')}),{code:'NODE_ID_CONFLICT'});
 });
 
-test('authenticated external clients cannot bypass node capacity; disconnect quarantines even while upstream computation continues', async t => {
+test('a disconnected client leaves inference running until its confirmed terminal receipt', async t => {
     let finish!: () => void, entered!: () => void, upstreamWork = false, mode:'wait'|'complete'='wait', visits=0;
     const started = new Promise<void>(r=>{entered=r;});
     const upstream=await listen(t,createServer((_req,res)=>{
@@ -68,7 +68,8 @@ test('authenticated external clients cannot bypass node capacity; disconnect qua
         if(mode==='complete'){upstreamWork=false;res.end(done);return;}
         finish=()=>{upstreamWork=false;res.end(done);}; entered();
     }));
-    const bridge=await listen(t,createNodeBridge({upstream,kind:'openai',token,adminToken,admission:{statePath:path.join(await directory(t),'state.sqlite')}}));
+    const node=createNodeBridge({upstream,kind:'openai',token,adminToken,admission:{statePath:path.join(await directory(t),'state.sqlite')}});
+    const bridge=await listen(t,node);
     const controller=new AbortController();
     const pending=fetch(bridge+'/v1/chat/completions',{method:'POST',headers:{...auth,'x-yed1z-job-id':'first'},body:'{"model":"qwen"}',signal:controller.signal});
     await started;
@@ -76,15 +77,13 @@ test('authenticated external clients cannot bypass node capacity; disconnect qua
     const busy=await fetch(bridge+'/v1/chat/completions',{method:'POST',headers:auth,body:'{"model":"next"}'});
     assert.equal(busy.status,503); assert.equal((await busy.json()).error.code,'NODE_BUSY'); assert.equal(visits,1);
     controller.abort(); await assert.rejects(reading);
-    await until(async()=>{const r=await fetch(bridge+'/load',{headers:auth});return (await r.json()).uncertainRequests===1;});
-    assert.equal(upstreamWork,true,'HTTP cancellation did not stop the simulated engine calculation');
-    assert.equal((await fetch(bridge+'/v1/chat/completions',{method:'POST',headers:auth,body:'{"model":"next"}'})).status,423);
-    assert.equal((await fetch(bridge+'/node/v1/jobs/first/reconcile',{method:'POST',headers:auth,body:'{}'})).status,403);
-    assert.equal((await fetch(bridge+'/node/v1/jobs/first/reconcile',{method:'POST',headers:admin,body:JSON.stringify({outcome:'cancelled',executorStopped:false,evidence:'not stopped',actor:'operator'})})).status,400);
+    assert.equal(upstreamWork,true);
+    assert.equal((await fetch(bridge+'/v1/chat/completions',{method:'POST',headers:auth,body:'{"model":"next"}'})).status,503);
+    assert.equal(node.admission.get('first')!.status,'running');
+    assert.equal(node.admission.snapshot().uncertainRequests,0);
     finish(); mode='complete';
-    const reconcile=await fetch(bridge+'/node/v1/jobs/first/reconcile',{method:'POST',headers:admin,body:JSON.stringify({outcome:'cancelled',executorStopped:true,evidence:'upstream process verified stopped',actor:'operator'})});
-    assert.equal(reconcile.status,200);
-    const next=await fetch(bridge+'/v1/chat/completions',{method:'POST',headers:{...auth,'x-yed1z-job-id':'after-reconcile'},body:'{"model":"next"}'});
+    await until(async()=>node.admission.get('first')!.status==='completed');
+    const next=await fetch(bridge+'/v1/chat/completions',{method:'POST',headers:{...auth,'x-yed1z-job-id':'after-drain'},body:'{"model":"next"}'});
     assert.equal(next.status,200);await next.text();assert.equal(visits,2);
 });
 
@@ -98,6 +97,33 @@ test('receipts persist before response completion and retrying one job id never 
     assert.equal(receipt.job.status,'completed');assert.match(receipt.job.resultDigest,/^[a-f0-9]{64}$/);
     const retry=await fetch(bridge+'/v1/chat/completions',input);assert.equal(retry.status,409);assert.equal((await retry.json()).job.status,'completed');assert.equal(visits,1);
     const mismatch=await fetch(bridge+'/v1/chat/completions',{...input,body:'{"model":"changed"}'});assert.equal(mismatch.status,409);assert.equal((await mismatch.json()).error.code,'NODE_ID_CONFLICT');
+});
+
+test('disconnect during silent prefill keeps observing the engine before response headers', async t => {
+    const entered = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+    let upstreamClosed = false;
+    const upstream = await listen(t, createServer(async (_req, res) => {
+        res.once('close', () => { upstreamClosed = true; });
+        entered.resolve();
+        await finish.promise;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"choices":[{"message":{"content":"OK"},"finish_reason":"stop"}]}');
+    }));
+    const node = createNodeBridge({ upstream, kind: 'openai', token, timeoutMs: 3000 });
+    const bridge = await listen(t, node);
+    const controller = new AbortController();
+    const pending = fetch(bridge + '/v1/chat/completions', { method:'POST', headers:{...auth,'x-yed1z-job-id':'prefill'},
+        body:'{"model":"qwen"}', signal:controller.signal });
+    try {
+        await entered.promise;
+        controller.abort();
+        await assert.rejects(pending, {name:'AbortError'});
+        await new Promise(resolve => setTimeout(resolve, 25));
+        assert.equal(upstreamClosed, false);
+        assert.equal(node.admission.get('prefill')!.status, 'running');
+    } finally { finish.resolve(); }
+    await until(async () => node.admission.get('prefill')!.status === 'completed');
+    assert.equal(node.admission.snapshot().uncertainRequests, 0);
 });
 
 test('EOF without a terminal protocol marker and server errors keep the resource quarantined', async t => {

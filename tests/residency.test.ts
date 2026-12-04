@@ -7,7 +7,7 @@ import { createServer, type Server } from 'node:http';
 import { defaultConfig, type SeedProvider } from '../src/config.ts';
 import { residencyFence, validateResidency } from '../src/residency.ts';
 import { createNodeBridge } from '../src/node-bridge.ts';
-import { ensureHttpEngine, ResidencyNotAdmitted } from '../src/adapters/lifecycle.ts';
+import { ensureHttpEngine, LifecycleNotAdmitted } from '../src/adapters/lifecycle.ts';
 import { Store } from '../src/store.ts';
 import { Catalog } from '../src/catalog.ts';
 import { Scheduler } from '../src/scheduler.ts';
@@ -73,7 +73,7 @@ test('a second client accepted after telemetry invalidates the measured switch b
     const fence=await residencyFence(chat,config,telemetry,signal);assert.ok(fence);
     const raced=await fetch(control+'/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({model:'encoder',messages:[{role:'user',content:'hello'}]})});
     assert.equal(raced.status,200);await raced.json();
-    await assert.rejects(()=>ensureHttpEngine({...chat.activation!,residency:fence,operationId:'fixture-obsolete'},signal),ResidencyNotAdmitted);
+    await assert.rejects(()=>ensureHttpEngine({...chat.activation!,residency:fence,operationId:'fixture-obsolete'},signal),LifecycleNotAdmitted);
     assert.equal(getSwitches(),0);
 });
 test('Auto uses an authorized resident alternative; pinned requests retain explicit activation; a cancelled wait has no effects',async t=>{

@@ -53,7 +53,10 @@ export function engineObservationHeaders(spec: EngineReadiness): Record<string, 
 function switchCredential(spec: HttpEngineSpec): string | undefined {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
-export class ResidencyNotAdmitted extends AdapterError {}
+export class LifecycleNotAdmitted extends AdapterError {
+  readonly code: string;
+  constructor(message: string, status: number, code: string) { super(message, status); this.code = code; }
+}
 export interface ResidencyFence { generation:number; revision:number; groups:string[]; }
 export async function observeResidencyFence(spec: HttpEngineSpec, groups:string[], signal:AbortSignal):Promise<ResidencyFence> {
   if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError('Durable node admission required.');
@@ -162,11 +165,11 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(secret), ...headers, 'content-type': 'application/json' }, signal: scoped });
       if (!response.ok) {
-        if (spec.residency && [409,423,503].includes(response.status)) {
+        if ((spec.nodeProtocol || spec.residency) && [409,423,503].includes(response.status)) {
           const result=record(await readJSON(response,scoped,65536));
-          const code=record(result.error).code;
-          if (result.admitted===false && result.operationId===headers['x-yed1z-job-id'] && ['RESIDENCY_CHANGED','NODE_BUSY','NODE_FENCED','NODE_QUARANTINED'].includes(String(code)))
-            throw new ResidencyNotAdmitted('Node rejected residency admission before dispatch.',response.status);
+          const error=record(result.error), code=String(error.code);
+          if (result.admitted===false && result.operationId===headers['x-yed1z-job-id'] && ['RESIDENCY_CHANGED','NODE_BUSY','NODE_FENCED','NODE_QUARANTINED'].includes(code))
+            throw new LifecycleNotAdmitted(typeof error.message === 'string' ? error.message : 'Il nodo ha rifiutato la commutazione prima dell’avvio.',response.status,code);
         } else await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }

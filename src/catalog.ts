@@ -2,7 +2,7 @@ import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
-import { ResidencyNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
+import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
 import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
 import { nativeAccountBusy } from './adapters/native.ts';
 import { normalizeTelemetry } from './adapters/telemetry.ts';
@@ -578,7 +578,14 @@ export class Catalog {
                 await waitEngineReady(spec, launch, onStatus);
             }
             journal.complete(operation.id);
-        } catch (error) { if (operation) { if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id,'not_applied'); else journal.uncertain(operation.id); } throw error; }
+        } catch (error) {
+            if (operation && error instanceof LifecycleNotAdmitted) {
+                journal.complete(operation.id, 'not_applied');
+                throw new AppError(error.status ?? 503, error.code, error.message);
+            }
+            if (operation) journal.uncertain(operation.id);
+            throw error;
+        }
         finally { releaseFence?.(); }
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {

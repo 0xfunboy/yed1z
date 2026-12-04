@@ -1,9 +1,9 @@
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { Readable, Transform } from 'node:stream';
+import { Readable, Transform, Writable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -116,6 +116,32 @@ function completionObserver(route: string, contentType: string, httpStatus: numb
     });
 }
 
+/** Keep observing the engine if the downstream caller disappears. Only the
+ * receipt is retained. A connected client still applies HTTP backpressure. */
+function inferenceOutput(response: ServerResponse): Writable {
+    return new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+            if (response.destroyed || response.writableEnded) { callback(); return; }
+            let settled = false;
+            const next = () => {
+                if (settled) return;
+                settled = true;
+                response.removeListener('close', next);
+                callback();
+            };
+            response.once('close', next);
+            response.write(chunk, error => {
+                if (error && !response.destroyed) response.destroy();
+                next();
+            });
+        },
+        final(callback) {
+            if (!response.destroyed && !response.writableEnded) response.end();
+            callback();
+        }
+    });
+}
+
 export function createNodeBridge(options: NodeBridgeOptions) {
     if (!['openai', 'ollama'].includes(options.kind)) throw new Error('Protocollo nodo non valido.');
     const upstream = endpoint(options.upstream);
@@ -139,9 +165,13 @@ export function createNodeBridge(options: NodeBridgeOptions) {
         if (!timingSafeEqual(expected, supplied) && !isAdmin) { fail(401, 'NODE_AUTH', 'Chiave del nodo richiesta.'); return; }
         const json = (value: unknown, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
         const controller = new AbortController();
-        res.on('close', () => { if (!res.writableFinished) controller.abort(); });
+        let drainInference = false, inferenceConfirmed = false;
+        res.on('close', () => {
+            if (!res.writableFinished && (!drainInference || inferenceConfirmed)) controller.abort();
+        });
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
         let job: NodeJob | undefined;
+        let lifecycleAttempt: string | undefined;
         try {
             if (req.method === 'GET' && (req.url === '/health' || req.url === '/load')) { json({ ok: true, kind: options.kind, scope: 'registered-ingress', ...admission.snapshot() }); return; }
             if (req.method === 'GET' && req.url === '/telemetry') { json(await collectLocalTelemetry(signal)); return; }
@@ -178,7 +208,8 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                     if (typeof revision!=='string' || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope!=='string') throw new NodeAdmissionError(400,'RESIDENCY_FENCE','Precondizioni residenza non valide.');
                     residency={revision:Number(revision),groups:scope.split(',').sort()};
                 }
-                const result = admission.begin({ residency, id: typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
+                lifecycleAttempt = typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined;
+                const result = admission.begin({ residency, id: lifecycleAttempt, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
@@ -222,6 +253,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
             }
+            drainInference = !!job;
             const url = new URL(selected);
             url.pathname = selected.pathname.replace(/\/(?:v1|api)\/?$/, '').replace(/\/$/, '') + route;
             const response = await pinnedFetch(url, { method: req.method, signal,
@@ -244,23 +276,26 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 'x-ratelimit-reset-requests', 'x-ratelimit-reset-tokens', 'x-ratelimit-reset-project-tokens']) {
                 const value = response.headers.get(name); if (value !== null) headers[name] = value;
             }
-            res.writeHead(response.status, headers);
+            if (!res.destroyed) res.writeHead(response.status, headers);
             if (response.body) {
                 const stream = Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>);
                 if (job) {
                     const current = job;
                     await pipeline(stream, completionObserver(route, response.headers.get('content-type') ?? '', response.status, (terminal, resultDigest) => {
                         admission.settle(current.id, terminal ? response.ok ? 'completed' : 'failed' : 'uncertain', { resultDigest, httpStatus: response.status, ...(!terminal ? { reason: 'Risposta senza conferma terminale del protocollo; verificare il motore prima di liberare la risorsa.' } : {}) });
-                    }), res, { signal });
+                        inferenceConfirmed = terminal;
+                        if (terminal && res.destroyed) controller.abort();
+                    }), inferenceOutput(res), { signal });
                 } else await pipeline(stream, res, { signal });
             } else {
                 if (job) admission.settle(job.id, response.status >= 400 && response.status < 500 ? 'failed' : 'uncertain', { httpStatus: response.status, reason: 'Risposta priva di esito verificabile del motore.' });
-                res.end();
+                if (!res.destroyed) res.end();
             }
         } catch (error) {
             if (job) { try { admission.settle(job.id, 'uncertain', { reason: 'Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.' }); } catch {} }
             if (!res.headersSent && !res.destroyed) {
-                if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message, !job && typeof req.headers['x-yed1z-residency-revision']==='string' ? {admitted:false, operationId:req.headers['x-yed1z-job-id']} : undefined);
+                if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message,
+                    !job && lifecycleAttempt ? { admitted: false, operationId: lifecycleAttempt } : undefined);
                 else if (error instanceof SyntaxError) fail(400, 'NODE_BODY', 'JSON non valido.');
                 else fail(502, 'NODE_UPSTREAM', 'Motore del nodo irraggiungibile o risposta interrotta.');
             } else if (!res.destroyed) res.destroy();

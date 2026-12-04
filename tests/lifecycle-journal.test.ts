@@ -124,6 +124,67 @@ test('one lifecycle reconciliation checks the matching durable node receipt befo
   const result=await reconcileLifecycleOperation(catalog,operation.id,input,AbortSignal.timeout(2000));assert.equal(result.state,'not_applied');assert.equal(node.admission.get(operation.id)?.status,'cancelled');assert.equal(switches,1);
 });
 
+test('the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race', { timeout: 8000 }, async t => {
+  const { Application } = await import('../src/server.ts');
+  const { createNodeBridge } = await import('../src/node-bridge.ts');
+  const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-legacy-cold-qwen-'));
+  const model = 'qwen38-uncensored-gufo', token = 'node-qwen-test-client-1234567', admin = 'node-qwen-test-control-1234567';
+  const secretEnv = 'YED1Z_TEST_QWEN_CLIENT', switchSecretEnv = 'YED1Z_TEST_QWEN_CONTROL';
+  process.env[secretEnv] = token; process.env[switchSecretEnv] = admin;
+  let ready = false, switches = 0, inference = 0;
+  const upstream = await listen(t, createServer((req, res) => {
+    if (req.url === '/v1/chat/completions') {
+      inference++;
+      res.writeHead(200, {'content-type':'text/event-stream'});
+      res.end('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      return;
+    }
+    res.setHeader('content-type','application/json');
+    if (req.url === '/switch') { switches++; ready = true; res.end('{"ok":true}'); }
+    else res.end(JSON.stringify({data: ready ? [{id:model}] : []}));
+  }));
+  const node = createNodeBridge({ upstream, kind:'openai', token, adminToken:admin,
+    admission:{statePath:path.join(directory,'node','admission.sqlite')},
+    lifecycleActions: { qwen: {kind:'switch', spec:{switchUrl:upstream+'/switch',modelsUrl:upstream+'/v1/models',expectedModel:model,timeoutMs:4000}} } });
+  const nodeUrl = await listen(t, node);
+  const provider = { id:'strix-qwen',label:'Qwen',kind:'openai-compatible' as const,tag:'local',
+    baseUrl:nodeUrl+'/v1',secretEnv,enabled:true,nodeIds:['strix01','strix02'],resourceGroupIds:['strix01-memory','strix02-memory'],
+    activation:{ switchUrl:nodeUrl+'/node/v1/lifecycle/qwen',modelsUrl:upstream+'/v1/models',expectedModel:model,nodeProtocol:true,switchSecretEnv,timeoutMs:4000 },
+    models:[{model,label:'Qwen',capabilities:['chat']}] };
+  const app = new Application({ directory, config:{...defaultConfig(),port:0,providers:[provider],targets:[]} });
+  t.after(async () => { await app.close(); await rm(directory,{recursive:true,force:true}); delete process.env[secretEnv]; delete process.env[switchSecretEnv]; });
+  app.catalog.seed(app.store.createUser('Owner','admin').user);
+  const operator = app.store.createUser('Legacy client fixture','operator');
+  const origin = 'http://127.0.0.1:' + await app.listen(), headers = {authorization:'Bearer '+operator.token,'content-type':'application/json'};
+  const catalogue = await (await fetch(origin+'/v1/models',{headers})).json();
+  assert.ok(catalogue.data.some((entry:{id:string}) => entry.id === model));
+  const external = node.admission.begin({kind:'inference',requestDigest:'0'.repeat(64)}).job;
+  const reply = fetch(origin+'/v1/chat/completions',{method:'POST',headers,body:JSON.stringify({
+    model,stream:true,messages:[{role:'user',content:'Reply OK'}] }), signal:AbortSignal.timeout(6000)});
+  void reply.catch(() => {});
+  const limit = AbortSignal.timeout(3000);
+  try {
+    while (!lifecycleJournal(app.store).list().some(operation => operation.state === 'not_applied')) {
+      if (limit.aborted) {
+        const early = await reply;
+        assert.fail(`Node rejection was not recorded. HTTP ${early.status} ${await early.text()}`);
+      }
+      await new Promise(resolve=>setTimeout(resolve,10));
+    }
+    assert.equal(switches,0);
+    assert.equal(inference,0);
+  } finally { node.admission.settle(external.id,'completed'); }
+  const response = await reply, body = await response.text();
+  assert.equal(response.status,200,body);
+  assert.match(body, /"model":"qwen38-uncensored-gufo"/);
+  assert.match(body, /"content":"OK"/);
+  assert.match(body, /data: \[DONE\]/);
+  assert.equal(switches,1);
+  assert.equal(inference,1);
+  assert.equal(lifecycleJournal(app.store).list()[0].state,'completed');
+  assert.equal(node.admission.snapshot().uncertainRequests,0);
+});
+
 test('stop uses the same durable ID on the node and records a completed central receipt only after idle is confirmed',async t=>{
   const {createNodeBridge}=await import('../src/node-bridge.ts');const {stopLifecycleOperation}=await import('../src/lifecycle-journal.ts');
   const directory=await mkdtemp(path.join(tmpdir(),'yed1z-stop-combined-')),store=new Store(path.join(directory,'coordinator'));t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});

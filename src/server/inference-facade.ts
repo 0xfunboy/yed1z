@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { User, Provider, ModelRoute } from '../contracts.ts';
 import type { Config } from '../config.ts';
 import type { Catalog } from '../catalog.ts';
@@ -126,34 +127,56 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
     const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
     const created = Math.floor(Date.now() / 1000);
+    const heartbeatMs = 10_000;
+    let streamed = false;
+    const begin = () => {
+        if (streamed) return;
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+        streamed = true;
+    };
+    const comment = () => {
+        if (signal.aborted || res.destroyed || res.writableEnded || res.writableNeedDrain) return;
+        begin();
+        res.write(': keepalive\n\n');
+    };
+    const streamFailure = (error: unknown, status: number) => {
+        res.end('data: ' + JSON.stringify({ error: {
+            message: safeError(error), type: 'upstream_error', code: error instanceof AppError ? error.code : status
+        } }) + '\n\ndata: [DONE]\n\n');
+    };
     assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
+    let retryingAdmission = false;
     while (remaining.length) {
-        const lease = await new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
+        if (retryingAdmission) await delay(Math.min(250, Math.max(0, waitUntil - Date.now())), undefined, { signal });
+        const reservation = new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
             optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
             creditTokens: creditInput + (maxOutputTokens ?? 1),
             accountSelection: preferences.accountSelection, excludedAccountIds: exhaustedAccounts,
             alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
             minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
+        // Keep the edge connection alive even when this client is waiting for
+        // another Strix model to finish, before a lease or model is selected.
+        const queueHeartbeat = pinnedChatStream && local ? setInterval(comment, heartbeatMs).unref() : undefined;
+        const lease = await reservation.catch(error => {
+            if (res.destroyed) return;
+            if (!streamed) throw error;
+            streamFailure(error, 503);
+        }).finally(() => clearInterval(queueHeartbeat));
+        if (!lease) return;
         const resolved = lease; const route = lease.route;
         const release = lease.release;
-        res.setHeader('X-Yed1z-Route', route.id);
-        res.setHeader('X-Yed1z-Credit-Attempt',lease.creditAttemptId);
-        res.setHeader('X-Yed1z-Queue-Ms', String(lease.waitMs));
-        let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
+        if (!res.headersSent) {
+            res.setHeader('X-Yed1z-Route', route.id);
+            res.setHeader('X-Yed1z-Credit-Attempt',lease.creditAttemptId);
+            res.setHeader('X-Yed1z-Queue-Ms', String(lease.waitMs));
+        }
+        let receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
         let heartbeat: NodeJS.Timeout | undefined;
         let loadingTimer: NodeJS.Timeout | undefined;
         let repliedLoading = false;
         let degraded: {reason: 'vision-omitted'; omittedImages: number} | undefined;
         const stopLoadingTimer = () => { if (loadingTimer) clearTimeout(loadingTimer); };
         const stopHeartbeat = () => { if (heartbeat) clearInterval(heartbeat); };
-        const begin = () => { if (!streamed) {
-            res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
-            streamed = true;
-        } };
-        const comment = () => {
-            if (!heartbeat || signal.aborted || res.destroyed || res.writableEnded) return;
-            begin(); res.write(': keepalive\n\n');
-        };
         const chunk = (value: unknown) => { begin(); res.write('data: ' + JSON.stringify(value) + '\n\n'); heartbeat?.refresh(); };
         const responseModel = preferredId === route.id && isLegacyModelName(route.providerId, selected) ? selected : route.id;
         const envelope = { id: requestId, created, model: responseModel };
@@ -180,15 +203,14 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
             assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
             if (pinnedChatStream) {
-                const intervalMs = 10_000;
-                heartbeat = setInterval(comment, intervalMs);
+                heartbeat = setInterval(comment, heartbeatMs);
                 heartbeat.unref();
                 signal.addEventListener('abort', stopHeartbeat, { once: true });
                 // After a long queue wait, send the headers before the edge read deadline.
-                if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
+                if (local && !streamed && lease.waitMs >= queueBudgetMs - heartbeatMs) comment();
             }
             await context.catalog.activate(route.providerId, signal, status => {
-                if (!streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();
+                if (heartbeat && !streamed && (status === 'switching' || status === 'loading' || status === 'Attivazione del modello configurato')) comment();
                 // Only the controller recipe holds this lease through a disconnected client's launch.
                 if (status === 'Attivazione del modello configurato' && coldJsonDeadline !== undefined && !loadingTimer) {
                     loadingTimer = setTimeout(() => {
@@ -279,6 +301,12 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         }
         catch (error) {
             if (repliedLoading || res.destroyed) return;
+            // Retry admission for the same public model only on a receipt
+            // explicitly proving that the busy node never launched a switch.
+            if (local && !inferenceStarted && error instanceof AppError && error.code === 'NODE_BUSY' && !signal.aborted && Date.now() < waitUntil) {
+                retryingAdmission = true;
+                continue;
+            }
             if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL','MODEL_VARIANT'].includes(error.code)) throw error;
             const details = error as {
                 status?: number;
@@ -297,8 +325,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             if (streamed && responseOutput) {
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
-                chunk({ error: { message: safeError(error), type: 'upstream_error', code: error instanceof AppError && error.code.startsWith('PROVIDER_') ? error.code : status } });
-                res.end('data: [DONE]\n\n');
+                streamFailure(error, status);
             }
             else {
                 if (details.quota?.retryAfterMs !== undefined)
