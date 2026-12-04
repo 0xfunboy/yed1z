@@ -29,6 +29,8 @@ Separare suite automatica, browser reale, VS Code reale, migrazione/restore, fix
 
 Per UI condivisa provare il flusso nel browser e nel vero extension host: Web/mobile workbench e pannello harness VS Code hanno composizioni diverse. Il controllo del browser stretto non attesta da solo l’integrazione nativa.
 
+Per cambi a gateway o ammissione Strix, verificare l’alias API di Cooper su catalogo, JSON e SSE. Provare in fixture Qwen richiesto da standby, contesa con DeepSeek e disconnessione prima del primo token. Sul nodo reale provare il caricamento da standby nella finestra autorizzata. Confrontare le associazioni delle chiavi prima e dopo e indicare quale credenziale autorizzata ha eseguito il collaudo.
+
 ## Distribuire nel perimetro autorizzato
 
 Rilevare l’unità e il runtime attivi dai servizi e dal documento operativo corrente; non applicare porte, nomi o percorsi copiati da una vecchia RC. Conservare configurazione, identità, master key, database, allegati, profili e journal secondo il backup coerente previsto. Una copia canary dello stato non deve inviare comandi a target di produzione per errore.

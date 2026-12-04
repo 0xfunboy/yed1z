@@ -31,6 +31,7 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 - La UI offre azioni orientate alla persona. Aggiungere, modificare, ricollegare e rimuovere un account sono operazioni diverse. Il coordinator controlla automaticamente accesso e catalogo e pubblica il risultato. Una prova di inferenza a consumo resta esplicita. Usa il nome suggerito dal login quando manca un nome scelto.
 - Ordine, etichette SOTA/FAST/LOCAL/NSFW e preferenze di costo derivano da metadata o policy esplicite. Non trasformare preferenze sui modelli in misure inventate. I modelli locali restano parte dell’orchestrazione; un rifiuto non autorizza replay di effetti o estensione dei permessi.
 - Nodi di inferenza, target di esecuzione e destinazioni di rilascio sono entità diverse. Strix distribuito e CUDA indipendente mantengono i rispettivi domini di esclusività; GemRouter è un provider. Timeout o trasporto perso non provano la fine del calcolo.
+- L’accesso API autorizzato di Cooper è un requisito di produzione. La configurazione Copilot esistente usa `qwen38-uncensored-gufo` su `inference.yed1z.ai/v1/chat/completions`. Il gateway conserva chiavi, alias, capacità e formato JSON/SSE. Una richiesta per Qwen in standby attende la risorsa condivisa e avvia il modello richiesto dopo l’ammissione. Il bridge osserva l’esito di una generazione già ammessa anche quando il client si scollega. Un esito del motore privo di conferma resta soggetto alla quarantena esistente.
 
 ## Agenti, contesto e consegna
 
