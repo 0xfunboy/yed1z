@@ -63,7 +63,7 @@ async function httpFixture(t: test.TestContext, handler: RequestListener): Promi
   return `http://127.0.0.1:${address.port}`;
 }
 
-async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[]; tag?: string } = {}) {
+async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[]; tag?: string; providerId?: string; model?: string } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-facade-')), workspace = path.join(root, 'workspace');
   await mkdir(workspace);
   const config: Config = {
@@ -71,10 +71,10 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
     nodes: [{ id: 'fixture-node', label: 'Fixture host', kind: 'server', capabilities: ['execution'] }],
     resourceGroups: [{ id: 'fixture-resource', label: 'Fixture inference', nodeIds: [], capacity: 1 }],
     providers: [{
-      id: 'fixture-provider', label: 'Fixture inference', kind: 'openai-compatible', enabled: true,
+      id: options.providerId ?? 'fixture-provider', label: 'Fixture inference', kind: 'openai-compatible', enabled: true,
       tag: options.tag,
       baseUrl: options.baseUrl ?? 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: ['fixture-resource'],
-        models: [{ model: 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
+        models: [{ model: options.model ?? 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
     }],
     targets: [{ id: 'fixture-target', nodeId: 'fixture-node', kind: 'local', workspaceRoot: workspace, commands: [], deployments: [] }],
   };
@@ -94,6 +94,59 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
   });
   return { app, config, owner, route, account, workspace, url, request };
 }
+
+test('public Qwen leaves reasoning to the engine by default and forwards an explicit budget', async t => {
+  const outbound: Record<string, any>[] = [];
+  const messages = [{ role: 'user', content: 'Spiega il valore letterale 配置.' }];
+  const answer = 'Il valore letterale è `配置`.';
+  const engine = await httpFixture(t, async (req, res) => {
+    const bytes: Buffer[] = [];
+    for await (const part of req) bytes.push(part);
+    outbound.push(JSON.parse(Buffer.concat(bytes).toString()));
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: answer }, finish_reason: 'stop' }] }));
+  });
+  const model = 'qwen38-uncensored-gufo';
+  const f = await fixture(t, { providerId: 'strix-qwen', model, tag: 'cluster', baseUrl: engine + '/v1' });
+  const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }];
+
+  for (const [options, expected] of [
+    [{}, { output: 8192 }],
+    [{ reasoning_effort: 'xhigh', max_tokens: 100 }, { topLevel: 'xhigh', output: 100 }],
+    [{ reasoning_budget_tokens: 75, max_tokens: 100, chat_template_kwargs: { reasoning_effort: 'medium' } }, { budget: 75, template: 'medium', output: 100 }],
+    [{ reasoning_budget_tokens: -1 }, { budget: -1, output: 8192 }],
+    [{ reasoning_effort: 'none' }, { topLevel: 'none', output: 8192 }],
+    [{ chat_template_kwargs: { enable_thinking: false } }, { enabled: false, output: 8192 }],
+  ] as const) {
+    const response = await f.request('/v1/chat/completions', { model, messages, tools, ...options });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as ChatResponse).choices[0].message?.content, answer);
+    const request = outbound.at(-1)!;
+    assert.equal(request.reasoning_budget_tokens, 'budget' in expected ? expected.budget : undefined);
+    assert.equal(request.max_tokens, expected.output);
+    assert.equal(request.reasoning_effort, 'topLevel' in expected ? expected.topLevel : undefined);
+    assert.equal(request.chat_template_kwargs?.reasoning_effort, 'template' in expected ? expected.template : undefined);
+    assert.equal(request.chat_template_kwargs?.enable_thinking, 'enabled' in expected ? expected.enabled : undefined);
+    assert.equal(request.messages[0].role, 'system');
+    assert.match(request.messages[0].content, /language of the latest user request/);
+    assert.match(request.messages[0].content, /structured interface/);
+    assert.deepEqual(request.messages.slice(1), messages);
+    assert.equal(request.tools[0].function.name, 'lookup');
+  }
+
+  const before = outbound.length;
+  const invalid = await f.request('/v1/chat/completions', { model, messages, reasoning_budget_tokens: -2 });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error.code, 'REASONING_BUDGET');
+  assert.equal(outbound.length, before);
+
+  const other = await fixture(t, { baseUrl: engine + '/v1' });
+  const response = await other.request('/v1/chat/completions', { model: other.route.id, messages });
+  assert.equal(response.status, 200);
+  await response.json();
+  assert.deepEqual(outbound.at(-1)?.messages, messages);
+  assert.equal(outbound.at(-1)?.reasoning_budget_tokens, undefined);
+});
 
 test('an explicitly permitted vision fallback retries once and reports omitted images', async t => {
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

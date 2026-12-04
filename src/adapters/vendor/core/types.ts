@@ -7,6 +7,7 @@ export interface GenerationOptions {
   enableThinking?: boolean;
   reasoningEffort?: string;
   templateReasoningEffort?: string;
+  reasoningBudgetTokens?: number;
   toolChoice?: 'none' | 'auto' | 'required' | { type: 'function'; function: { name: string } };
   parallelToolCalls?: boolean;
 }

@@ -16,7 +16,7 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
     ...(connection.kind === 'openai-compatible' && connection.maya ? { maya: connection.maya } : {}),
     contextWindow: model.contextWindow, maxOutputTokens: model.maxOutputTokens, temperature: model.temperature,
     topP: model.topP, stop: model.stop, enableThinking: model.enableThinking,
-    reasoningEffort: model.reasoningEffort, templateReasoningEffort: model.templateReasoningEffort,
+    reasoningEffort: model.reasoningEffort, templateReasoningEffort: model.templateReasoningEffort, reasoningBudgetTokens: model.reasoningBudgetTokens,
     toolChoice: model.toolChoice, parallelToolCalls: model.parallelToolCalls,
     ...(connection.baseUrl ? { baseUrl: connection.baseUrl } : {}), ...(connection.command ? { command: connection.command } : {}),
     ...(connection.args ? { args: connection.args } : {}), ...(connection.env ? { env: connection.env } : {}) };

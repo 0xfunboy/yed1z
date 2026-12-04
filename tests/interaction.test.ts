@@ -698,7 +698,8 @@ test('legacy chat text parts and generation options reach Qwen and each streamed
     assert.equal(nonStream.data.model,'qwen');
     assert(Number.isInteger(nonStream.data.created));
     const payload = sent[0];
-    assert.deepEqual(payload.messages,[{role:'system',content:'Return one word.'},{role:'user',content:'Say OK'}]);
+    assert.equal(payload.messages[0].role,'system');
+    assert.deepEqual(payload.messages.slice(1),[{role:'system',content:'Return one word.'},{role:'user',content:'Say OK'}]);
     assert.equal(payload.model,engine);assert.equal(payload.max_tokens,32768);
     assert.equal(payload.temperature,0);assert.equal(payload.top_p,0.95);assert.deepEqual(payload.stop,['\n\n']);
     assert.deepEqual(payload.chat_template_kwargs,{enable_thinking:false,reasoning_effort:'low'});

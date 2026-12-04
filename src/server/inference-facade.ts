@@ -16,6 +16,18 @@ import { compatibleModelProfile, RouteRouter } from '../routing.ts';
 import { AppError, assert, id, integer, now, safeError, str } from '../util.ts';
 import { body, json, MAX_HTTP_BODY_BYTES, STANDARD_CONTEXT_CHARS, sendHttpError } from './http.ts';
 
+const qwenChatGuidance = [
+    'Follow explicit language instructions. Otherwise use the language of the latest user request for prose and reasoning.',
+    'Keep code, identifiers, paths and quotations exact.',
+    'Move to the next action or answer once you have enough information.',
+    'Use the structured interface for tool calls. Keep serialized call markup out of prose and reasoning, and put requested markup examples in code fences.',
+    'Avoid repeating a call with the same arguments unless its result can change and you need to check it again.'
+].join(' ');
+
+function isQwenGufo(route: ModelRoute): boolean {
+    return route.providerId === 'strix-qwen' && route.model === 'qwen38-uncensored-gufo';
+}
+
 export interface InferenceFacadeContext {
     config: Config;
     store: Store;
@@ -102,6 +114,10 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         }
     };
     const options = generationOptions(b, tools);
+    const qwenReasoningBudget = !responses && isQwenGufo(route) ? b.reasoning_budget_tokens ?? undefined : undefined;
+    assert(qwenReasoningBudget === undefined || (typeof qwenReasoningBudget === 'number' &&
+        Number.isInteger(qwenReasoningBudget) && qwenReasoningBudget >= -1 && qwenReasoningBudget <= 2_147_483_647),
+    400, 'REASONING_BUDGET', 'reasoning_budget_tokens richiede un intero da -1 a 2147483647.');
     const preferredId = route.id;
     const configured = context.config.providers.find(provider => provider.id === route.providerId);
     const local = configured?.tag === 'local' || configured?.tag === 'cluster';
@@ -229,13 +245,16 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             inferenceStarted = true;
             const legacyProvider = isLegacyModelName(route.providerId, selected) ? route.providerId : undefined;
             const defaultBudget = historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096;
+            const outputBudget = maxOutputTokens ?? defaultBudget;
+            const qwenChat = !responses && isQwenGufo(route);
             const engineOptions = legacyProvider === 'strix-deepseek' ? { ...options,
                 enableThinking: options.enableThinking ?? (options.reasoningEffort !== 'none' && options.templateReasoningEffort !== 'none'),
                 templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? 'xhigh'
             } : options;
             const inferenceRequest: InferenceRequest = { connection: resolved.connection,
-                model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maxOutputTokens ?? defaultBudget },
-                secret: resolved.secret, messages, tools, signal, onText: text => {
+                model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
+                    ...(qwenChat && qwenReasoningBudget !== undefined ? { reasoningBudgetTokens: qwenReasoningBudget } : {}) },
+                secret: resolved.secret, messages: qwenChat ? [{ role: 'system', content: qwenChatGuidance }, ...messages] : messages, tools, signal, onText: text => {
                     assertRequest();
                     receivedOutput ||= Boolean(text);
                     if (b.stream === true && responseOutput) responseOutput.text(text);
@@ -270,7 +289,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 context.store.emit({ ownerId: user.id, type: 'inference.vision_degraded', data: { requestId, routeId: route.id, ...degraded } });
                 result = await invoke({ ...inferenceRequest, messages: [
                     {role: 'system', content: 'The visual input could not be processed. The caller explicitly permitted text-only fallback. Images are unavailable: do not claim to have seen them; state this limitation when relevant.'},
-                    ...messages.map(({ contentParts, ...textMessage }) => textMessage)
+                    ...inferenceRequest.messages.map(({ contentParts, ...textMessage }) => textMessage)
                 ] });
             }
             // Buffered providers may never call onText/onReasoning before returning.

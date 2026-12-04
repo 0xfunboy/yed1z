@@ -286,6 +286,7 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
       };
     }
     if (profile.reasoningEffort !== undefined) body.reasoning_effort = profile.reasoningEffort;
+    if (profile.reasoningBudgetTokens !== undefined) body.reasoning_budget_tokens = profile.reasoningBudgetTokens;
     return body;
   }
   if (profile.kind === 'openai-responses') {

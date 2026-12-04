@@ -1,6 +1,19 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 4 dicembre 2026 alle 12:25 Europe/Rome.**
+**Aggiornamento corrente del 4 dicembre 2026 alle 15:56 Europe/Rome.**
+Il gateway lascia a Gufo il default di reasoning Qwen. Un budget separato
+si applica quando il chiamante lo richiede. Verificati 766 test, streaming
+e un giro di tool sull’API pubblica.
+[Prove, manifest del runtime e ripristino](docs/QWEN-OUTPUT-2026-12-04.md).
+
+**Aggiornamento precedente del 4 dicembre 2026 alle 15:42 Europe/Rome.**
+Il profilo Qwen per Copilot segue la lingua richiesta e usa un budget
+separato per il reasoning. Gufo filtra il blocco ibrido di un tool nella
+risposta testuale. Il gateway e Gufo sono attivi, con prova di caricamento
+da standby attraverso il bridge esistente.
+[Prove, manifest del runtime e ripristino](docs/QWEN-OUTPUT-2026-12-04.md).
+
+**Aggiornamento precedente del 4 dicembre 2026 alle 12:25 Europe/Rome.**
 Runtime **74d6e56**. Il gateway carica Qwen su richiesta dall’API pubblica
 e il bridge Strix attende l’esito di una generazione già ammessa anche se
 il client si scollega. Restano valide le chiavi esistenti di Cooper e il
