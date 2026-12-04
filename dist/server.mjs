@@ -643,7 +643,12 @@ function engineObservationHeaders(spec) {
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
-var ResidencyNotAdmitted = class extends AdapterError {
+var LifecycleNotAdmitted = class extends AdapterError {
+  code;
+  constructor(message, status, code) {
+    super(message, status);
+    this.code = code;
+  }
 };
 async function observeResidencyFence(spec, groups, signal) {
   if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError("Durable node admission required.");
@@ -770,11 +775,11 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        if (spec.residency && [409, 423, 503].includes(response.status)) {
+        if ((spec.nodeProtocol || spec.residency) && [409, 423, 503].includes(response.status)) {
           const result2 = record(await readJSON(response, scoped, 65536));
-          const code = record(result2.error).code;
-          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
-            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+          const error = record(result2.error), code = String(error.code);
+          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+            throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
         } else await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
@@ -8030,10 +8035,11 @@ var Catalog = class {
       }
       journal.complete(operation.id);
     } catch (error) {
-      if (operation) {
-        if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id, "not_applied");
-        else journal.uncertain(operation.id);
+      if (operation && error instanceof LifecycleNotAdmitted) {
+        journal.complete(operation.id, "not_applied");
+        throw new AppError(error.status ?? 503, error.code, error.message);
       }
+      if (operation) journal.uncertain(operation.id);
       throw error;
     } finally {
       releaseFence?.();
@@ -14928,6 +14934,9 @@ async function readBody2(req) {
   }
 }
 
+// src/server/inference-facade.ts
+import { setTimeout as delay3 } from "node:timers/promises";
+
 // src/model-aliases.ts
 var legacy = {
   "strix-qwen": ["qwen38-uncensored-gufo", "qwen", "qwen38", "qwen3.8", "qwen-38b", "qwen38-uncensored"],
@@ -15355,9 +15364,30 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const queueBudgetMs = pinnedChatStream && local ? 12e4 : 8e3;
   const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
   const created = Math.floor(Date.now() / 1e3);
+  const heartbeatMs = 1e4;
+  let streamed = false;
+  const begin = () => {
+    if (streamed) return;
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" });
+    streamed = true;
+  };
+  const comment = () => {
+    if (signal.aborted || res.destroyed || res.writableEnded || res.writableNeedDrain) return;
+    begin();
+    res.write(": keepalive\n\n");
+  };
+  const streamFailure = (error, code) => {
+    res.end("data: " + JSON.stringify({ error: {
+      message: safeError2(error),
+      type: "upstream_error",
+      code
+    } }) + "\n\ndata: [DONE]\n\n");
+  };
   assert(remaining.length, 409, "NATIVE_TARGET", "Questo modello CLI richiede una conversazione con un workspace locale autorizzato.");
+  let retryingAdmission = false;
   while (remaining.length) {
-    const lease = await new RouteRouter(context.catalog).reserve({
+    if (retryingAdmission) await delay3(Math.min(250, Math.max(0, waitUntil - Date.now())), void 0, { signal });
+    const reservation = new RouteRouter(context.catalog).reserve({
       user,
       originalRouteId: preferredId,
       preferredRouteId: remaining[0],
@@ -15379,13 +15409,22 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       maxWaitMs: Math.max(0, waitUntil - Date.now()),
       signal
     });
+    const queueHeartbeat = pinnedChatStream && local ? setInterval(comment, heartbeatMs).unref() : void 0;
+    const lease = await reservation.catch((error) => {
+      if (res.destroyed) return;
+      if (!streamed) throw error;
+      streamFailure(error, error instanceof AppError ? error.code : 503);
+    }).finally(() => clearInterval(queueHeartbeat));
+    if (!lease) return;
     const resolved = lease;
     const route2 = lease.route;
     const release = lease.release;
-    res.setHeader("X-Yed1z-Route", route2.id);
-    res.setHeader("X-Yed1z-Credit-Attempt", lease.creditAttemptId);
-    res.setHeader("X-Yed1z-Queue-Ms", String(lease.waitMs));
-    let streamed = false, receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
+    if (!res.headersSent) {
+      res.setHeader("X-Yed1z-Route", route2.id);
+      res.setHeader("X-Yed1z-Credit-Attempt", lease.creditAttemptId);
+      res.setHeader("X-Yed1z-Queue-Ms", String(lease.waitMs));
+    }
+    let receivedOutput = false, sentChatChunk = false, sentToolDeltas = false, inferenceStarted = false;
     let heartbeat;
     let loadingTimer;
     let repliedLoading = false;
@@ -15395,17 +15434,6 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
     };
     const stopHeartbeat = () => {
       if (heartbeat) clearInterval(heartbeat);
-    };
-    const begin = () => {
-      if (!streamed) {
-        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" });
-        streamed = true;
-      }
-    };
-    const comment = () => {
-      if (!heartbeat || signal.aborted || res.destroyed || res.writableEnded) return;
-      begin();
-      res.write(": keepalive\n\n");
     };
     const chunk = (value2) => {
       begin();
@@ -15438,14 +15466,13 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       assert(options.stop === void 0 || kind !== "openai-responses", 400, "STOP", "Il protocollo Responses non supporta stop.");
       assert(options.reasoningEffort === void 0 || compatible2 || kind === "openai-responses", 400, "REASONING", "Il protocollo del modello non supporta reasoning_effort.");
       if (pinnedChatStream) {
-        const intervalMs = 1e4;
-        heartbeat = setInterval(comment, intervalMs);
+        heartbeat = setInterval(comment, heartbeatMs);
         heartbeat.unref();
         signal.addEventListener("abort", stopHeartbeat, { once: true });
-        if (local && lease.waitMs >= queueBudgetMs - intervalMs) comment();
+        if (local && !streamed && lease.waitMs >= queueBudgetMs - heartbeatMs) comment();
       }
       await context.catalog.activate(route2.providerId, signal, (status) => {
-        if (!streamed && (status === "switching" || status === "loading" || status === "Attivazione del modello configurato")) comment();
+        if (heartbeat && !streamed && (status === "switching" || status === "loading" || status === "Attivazione del modello configurato")) comment();
         if (status === "Attivazione del modello configurato" && coldJsonDeadline !== void 0 && !loadingTimer) {
           loadingTimer = setTimeout(() => {
             if (signal.aborted || res.destroyed || res.headersSent) return;
@@ -15560,6 +15587,10 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         json(res, 200, { ...envelope, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: result2.text || null, ...result2.reasoningContent ? { reasoning_content: result2.reasoningContent } : {}, ...toolCalls.length ? { tool_calls: toolCalls } : {} }, finish_reason: finish }], usage, ...degraded ? { yed1z: degraded } : {} });
     } catch (error) {
       if (repliedLoading || res.destroyed) return;
+      if (local && !inferenceStarted && error instanceof AppError && error.code === "NODE_BUSY" && !signal.aborted && Date.now() < waitUntil) {
+        retryingAdmission = true;
+        continue;
+      }
       if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL", "MODEL_VARIANT"].includes(error.code)) throw error;
       const details = error;
       if (error instanceof AppError && ["CREDIT_STATE", "FORBIDDEN", "UNAUTHORIZED", "VISION_CONTEXT_REJECTED", "PROVIDER_ACCESS_POLICY", "PROVIDER_SUSPENDED", "PROVIDER_AUTH_REQUIRED"].includes(error.code) && !streamed) throw error;
@@ -15576,8 +15607,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         responseOutput2.fail(safeError2(error));
         res.end();
       } else if (streamed) {
-        chunk({ error: { message: safeError2(error), type: "upstream_error", code: error instanceof AppError && error.code.startsWith("PROVIDER_") ? error.code : status } });
-        res.end("data: [DONE]\n\n");
+        streamFailure(error, error instanceof AppError && error.code.startsWith("PROVIDER_") ? error.code : status);
       } else {
         if (details.quota?.retryAfterMs !== void 0)
           res.setHeader("Retry-After", String(Math.ceil(details.quota.retryAfterMs / 1e3)));

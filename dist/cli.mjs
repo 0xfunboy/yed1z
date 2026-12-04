@@ -2897,7 +2897,12 @@ function engineObservationHeaders(spec) {
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
-var ResidencyNotAdmitted = class extends AdapterError {
+var LifecycleNotAdmitted = class extends AdapterError {
+  code;
+  constructor(message, status2, code) {
+    super(message, status2);
+    this.code = code;
+  }
 };
 async function observeResidencyFence(spec, groups, signal) {
   if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError("Durable node admission required.");
@@ -2997,11 +3002,11 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        if (spec.residency && [409, 423, 503].includes(response.status)) {
+        if ((spec.nodeProtocol || spec.residency) && [409, 423, 503].includes(response.status)) {
           const result2 = record(await readJSON(response, scoped, 65536));
-          const code = record(result2.error).code;
-          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
-            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+          const error = record(result2.error), code = String(error.code);
+          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+            throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
         } else await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
@@ -6835,10 +6840,11 @@ var Catalog = class {
       }
       journal.complete(operation.id);
     } catch (error) {
-      if (operation) {
-        if (error instanceof ResidencyNotAdmitted) journal.complete(operation.id, "not_applied");
-        else journal.uncertain(operation.id);
+      if (operation && error instanceof LifecycleNotAdmitted) {
+        journal.complete(operation.id, "not_applied");
+        throw new AppError(error.status ?? 503, error.code, error.message);
       }
+      if (operation) journal.uncertain(operation.id);
       throw error;
     } finally {
       releaseFence?.();

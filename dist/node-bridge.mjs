@@ -4,7 +4,7 @@ import { timingSafeEqual as timingSafeEqual2, createHash as createHash3 } from "
 import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
 import path2 from "node:path";
-import { Readable as Readable2, Transform } from "node:stream";
+import { Readable as Readable2, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 
@@ -608,7 +608,12 @@ function engineObservationHeaders(spec) {
 function switchCredential(spec) {
   return spec.switchSecretEnv || spec.switchSecret ? configuredSecret(spec.switchSecret, spec.switchSecretEnv) : lifecycleSecret(spec.lifecycleSecretEnv);
 }
-var ResidencyNotAdmitted = class extends AdapterError {
+var LifecycleNotAdmitted = class extends AdapterError {
+  code;
+  constructor(message, status, code) {
+    super(message, status);
+    this.code = code;
+  }
 };
 async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
   const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
@@ -694,11 +699,11 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        if (spec.residency && [409, 423, 503].includes(response.status)) {
+        if ((spec.nodeProtocol || spec.residency) && [409, 423, 503].includes(response.status)) {
           const result = record(await readJSON(response, scoped, 65536));
-          const code = record(result.error).code;
-          if (result.admitted === false && result.operationId === headers["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(String(code)))
-            throw new ResidencyNotAdmitted("Node rejected residency admission before dispatch.", response.status);
+          const error = record(result.error), code = String(error.code);
+          if (result.admitted === false && result.operationId === headers["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+            throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
         } else await response.body?.cancel();
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
@@ -1310,6 +1315,32 @@ function completionObserver(route, contentType, httpStatus, completed) {
     }
   });
 }
+function inferenceOutput(response) {
+  return new Writable({
+    write(chunk, _encoding, callback) {
+      if (response.destroyed || response.writableEnded) {
+        callback();
+        return;
+      }
+      let settled = false;
+      const next = () => {
+        if (settled) return;
+        settled = true;
+        response.removeListener("close", next);
+        callback();
+      };
+      response.once("close", next);
+      response.write(chunk, (error) => {
+        if (error && !response.destroyed) response.destroy();
+        next();
+      });
+    },
+    final(callback) {
+      if (!response.destroyed && !response.writableEnded) response.end();
+      callback();
+    }
+  });
+}
 function createNodeBridge(options) {
   if (!["openai", "ollama"].includes(options.kind)) throw new Error("Protocollo nodo non valido.");
   const upstream = endpoint(options.upstream);
@@ -1345,11 +1376,13 @@ function createNodeBridge(options) {
       res.end(JSON.stringify(value2));
     };
     const controller = new AbortController();
+    let drainInference = false, inferenceConfirmed = false;
     res.on("close", () => {
-      if (!res.writableFinished) controller.abort();
+      if (!res.writableFinished && (!drainInference || inferenceConfirmed)) controller.abort();
     });
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
     let job;
+    let lifecycleAttempt;
     try {
       if (req.method === "GET" && (req.url === "/health" || req.url === "/load")) {
         json({ ok: true, kind: options.kind, scope: "registered-ingress", ...admission.snapshot() });
@@ -1400,7 +1433,8 @@ function createNodeBridge(options) {
           if (typeof revision !== "string" || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope !== "string") throw new NodeAdmissionError(400, "RESIDENCY_FENCE", "Precondizioni residenza non valide.");
           residency = { revision: Number(revision), groups: scope.split(",").sort() };
         }
-        const result = admission.begin({ residency, id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
+        lifecycleAttempt = typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0;
+        const result = admission.begin({ residency, id: lifecycleAttempt, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
         if (result.duplicate) {
           fail(409, "NODE_JOB_EXISTS", "Operazione gi\xE0 registrata: consulta la ricevuta; nessun reinvio.", { job: result.job });
           return;
@@ -1469,6 +1503,7 @@ function createNodeBridge(options) {
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
       }
+      drainInference = !!job;
       const url2 = new URL(selected);
       url2.pathname = selected.pathname.replace(/\/(?:v1|api)\/?$/, "").replace(/\/$/, "") + route;
       const response = await pinnedFetch(url2, {
@@ -1508,18 +1543,20 @@ function createNodeBridge(options) {
         const value2 = response.headers.get(name);
         if (value2 !== null) headers[name] = value2;
       }
-      res.writeHead(response.status, headers);
+      if (!res.destroyed) res.writeHead(response.status, headers);
       if (response.body) {
         const stream = Readable2.fromWeb(response.body);
         if (job) {
           const current = job;
           await pipeline(stream, completionObserver(route, response.headers.get("content-type") ?? "", response.status, (terminal, resultDigest) => {
             admission.settle(current.id, terminal ? response.ok ? "completed" : "failed" : "uncertain", { resultDigest, httpStatus: response.status, ...!terminal ? { reason: "Risposta senza conferma terminale del protocollo; verificare il motore prima di liberare la risorsa." } : {} });
-          }), res, { signal });
+            inferenceConfirmed = terminal;
+            if (terminal && res.destroyed) controller.abort();
+          }), inferenceOutput(res), { signal });
         } else await pipeline(stream, res, { signal });
       } else {
         if (job) admission.settle(job.id, response.status >= 400 && response.status < 500 ? "failed" : "uncertain", { httpStatus: response.status, reason: "Risposta priva di esito verificabile del motore." });
-        res.end();
+        if (!res.destroyed) res.end();
       }
     } catch (error) {
       if (job) {
@@ -1529,7 +1566,12 @@ function createNodeBridge(options) {
         }
       }
       if (!res.headersSent && !res.destroyed) {
-        if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message, !job && typeof req.headers["x-yed1z-residency-revision"] === "string" ? { admitted: false, operationId: req.headers["x-yed1z-job-id"] } : void 0);
+        if (error instanceof NodeAdmissionError) fail(
+          error.status,
+          error.code,
+          error.message,
+          !job && lifecycleAttempt ? { admitted: false, operationId: lifecycleAttempt } : void 0
+        );
         else if (error instanceof SyntaxError) fail(400, "NODE_BODY", "JSON non valido.");
         else fail(502, "NODE_UPSTREAM", "Motore del nodo irraggiungibile o risposta interrotta.");
       } else if (!res.destroyed) res.destroy();
