@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 2 dicembre 2026 alle 04:50 Europe/Rome.**
+**Aggiornamento corrente del 4 dicembre 2026 alle 12:25 Europe/Rome.**
+Runtime **74d6e56**. Il gateway carica Qwen su richiesta dall’API pubblica
+e il bridge Strix attende l’esito di una generazione già ammessa anche se
+il client si scollega. Restano valide le chiavi esistenti di Cooper e il
+modello `qwen38-uncensored-gufo`. [Prove, requisiti e rollback](docs/CONTINUITA-QWEN-2026-12-04.md).
+
+**Aggiornamento precedente del 2 dicembre 2026 alle 04:50 Europe/Rome.**
 Runtime **07df2e2**. VS Code riconosce la cartella aperta e associa solo
 progetti verificati dal loro runner. Il Web mostra separatamente la
 destinazione di file e comandi e il modello usato per l’inferenza.

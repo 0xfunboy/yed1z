@@ -1,0 +1,9 @@
+{
+  "job": "96d55219-84e7-42b0-8400-e2121c81aff9",
+  "receivedAt": "2026-12-03T22:50:48.073Z",
+  "uncertainAt": "2026-12-03T22:51:47.601Z",
+  "reconciledAt": "2026-12-04T11:14:44.076Z",
+  "nodeGeneration": 7,
+  "dualHostTerminationObserved": true,
+  "replayed": false
+}

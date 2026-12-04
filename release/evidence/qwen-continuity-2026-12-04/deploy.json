@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-04T12:25:39.131927+01:00",
+  "runtimeArtifactDigest": "2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
+  "priorArtifactDigest": "231cca7145388dbfd0fd0b91735ae4c5904dff988e225a7a3ba212ff195f302d",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-04-qwen-continuity/runtime/2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
+  "priorBridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
+  "bridgeSha256": "5df5083e80be928c32576266bf4ceb87302602bb9d8a4475d9e7986077c3506a",
+  "nodeGenerationBefore": 7,
+  "nodeGenerationAfter": 8,
+  "cooperActiveLegacyBindings": 3,
+  "keyBindingsPreserved": true,
+  "configPreserved": true,
+  "qwenWasInStandbyAtCutover": true,
+  "offlineBackupRetained": true,
+  "rollbackExecuted": false,
+  "service": "yed1z-control-room.service",
+  "nodeService": "yed1z-strix-admission.service"
+}

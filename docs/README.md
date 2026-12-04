@@ -7,6 +7,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Continuità dell’API Qwen per Copilot e inferenza condivisa](CONTINUITA-QWEN-2026-12-04.md)
 - [Ripristino Qwen e switch in caso di disconnessione](RIPRISTINO-QWEN-2026-12-01.md)
 
 - [Chat, Explorer, Git e associazione SSH](WORKBENCH-USO-2026-12-01.md)
