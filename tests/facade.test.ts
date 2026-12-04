@@ -171,7 +171,7 @@ test('pinned stream activation errors use HTTP before output and SSE errors afte
   assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
 });
 
-test('pinned local chat streams queue for 120 seconds and start streaming promptly after a long wait', { timeout: 10000 }, async t => {
+test('pinned local chat streams keep the client connected during a 120-second queue', { timeout: 10000 }, async t => {
   const finish = Promise.withResolvers<void>();
   const f = await fixture(t, { tag: 'cluster', completion: async request => {
     await finish.promise;
@@ -186,7 +186,7 @@ test('pinned local chat streams queue for 120 seconds and start streaming prompt
   assert.equal(explicit.status, 503);
   assert.equal((await explicit.json()).error.code, 'QUEUE_TIMEOUT');
 
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   try {
     let requested = Promise.withResolvers<void>();
     const acquire = f.app.scheduler.acquireAny.bind(f.app.scheduler);
@@ -199,20 +199,20 @@ test('pinned local chat streams queue for 120 seconds and start streaming prompt
     await requested.promise;
     t.mock.timers.tick(120_000);
     const busy = await timedOut;
-    assert.equal(busy.status, 503);
-    assert.equal((await busy.json()).error.code, 'QUEUE_TIMEOUT');
+    assert.equal(busy.status, 200);
+    assert.equal((await readChatStream(busy))[0].error?.code, 'QUEUE_TIMEOUT');
 
     requested = Promise.withResolvers<void>();
     const waiting = send();
     await requested.promise;
-    t.mock.timers.tick(119_000);
-    assert.equal(f.app.scheduler.queue.length, 1);
-    release();
+    t.mock.timers.tick(10_000);
     const response = await waiting;
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get('x-yed1z-queue-ms'), '119000');
     const reader = response.body!.getReader(), decoder = new TextDecoder();
     assert.equal(decoder.decode((await reader.read()).value), ': keepalive\n\n');
+    t.mock.timers.tick(109_000);
+    assert.equal(f.app.scheduler.queue.length, 1);
+    release();
     finish.resolve();
     let tail = '';
     for (let part = await reader.read(); !part.done; part = await reader.read()) tail += decoder.decode(part.value);

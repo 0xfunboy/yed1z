@@ -139,9 +139,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         begin();
         res.write(': keepalive\n\n');
     };
-    const streamFailure = (error: unknown, status: number) => {
+    const streamFailure = (error: unknown, code: string | number) => {
         res.end('data: ' + JSON.stringify({ error: {
-            message: safeError(error), type: 'upstream_error', code: error instanceof AppError ? error.code : status
+            message: safeError(error), type: 'upstream_error', code
         } }) + '\n\ndata: [DONE]\n\n');
     };
     assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
@@ -160,7 +160,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         const lease = await reservation.catch(error => {
             if (res.destroyed) return;
             if (!streamed) throw error;
-            streamFailure(error, 503);
+            streamFailure(error, error instanceof AppError ? error.code : 503);
         }).finally(() => clearInterval(queueHeartbeat));
         if (!lease) return;
         const resolved = lease; const route = lease.route;
@@ -325,7 +325,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             if (streamed && responseOutput) {
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
-                streamFailure(error, status);
+                streamFailure(error, error instanceof AppError && error.code.startsWith('PROVIDER_') ? error.code : status);
             }
             else {
                 if (details.quota?.retryAfterMs !== undefined)
