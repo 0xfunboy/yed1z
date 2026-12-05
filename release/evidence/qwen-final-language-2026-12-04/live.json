@@ -1,0 +1,338 @@
+{
+  "baseRevision": "fe5bef2894ad5a28af20255e8814f59d03e53567",
+  "workingTreeSourceDiffSha256": "8edf10829e099f496b53b8c2cde79e89b82e7f114360e361caf5a67bb076c36f",
+  "qualifiedRuntime": {
+    "files": [
+      {
+        "name": "chatLanguageModels.json",
+        "bytes": 2717,
+        "sha256": "a9ead5e1d0de285567dafbc0e83d38cc838d869cf02cec142f6707aa7dc94a99"
+      },
+      {
+        "name": "classic/app.js",
+        "bytes": 40813,
+        "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710"
+      },
+      {
+        "name": "classic/assets/strix_halo_die_schematic.jpg",
+        "bytes": 1102845,
+        "sha256": "e753b6f8bac773ac03453ff9f492b322ec6e37339ceb074e1ece8358317c4772"
+      },
+      {
+        "name": "classic/assets/strix_halo_dual_cluster.jpg",
+        "bytes": 1032919,
+        "sha256": "b43178287743002ab88a69feeb3011192eef832a2bc366d02828bd63a7a632a6"
+      },
+      {
+        "name": "classic/hud.js",
+        "bytes": 18346,
+        "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea"
+      },
+      {
+        "name": "classic/index.html",
+        "bytes": 38876,
+        "sha256": "61e384fc002226bed34c7dea2d13fa7b5a4bfd5863c7cb1b680e7dcb877bdacd"
+      },
+      {
+        "name": "classic/style.css",
+        "bytes": 42203,
+        "sha256": "acc0d44122ebcbb293afb1a2ae521c183674f4deeb5f567313d3c659aeaf27ef"
+      },
+      {
+        "name": "cli.mjs",
+        "bytes": 450138,
+        "sha256": "ffc3548c4963737c3e5296dc0193f23f025fc37649d88ee06b7fba2e05e9a7d2"
+      },
+      {
+        "name": "native-http/legacy_entry.py",
+        "bytes": 648,
+        "sha256": "176e25aa71823faa144d4b9970204c8212f64f31614805ea5523dec003795fc4"
+      },
+      {
+        "name": "native-http/yed1z_native_ingress.py",
+        "bytes": 4972,
+        "sha256": "abcbb1e2f97f03f6f8ba3064f7183142036fdd3a3175a5941a5a23b1a41d123b"
+      },
+      {
+        "name": "node-bridge.mjs",
+        "bytes": 81123,
+        "sha256": "5df5083e80be928c32576266bf4ceb87302602bb9d8a4475d9e7986077c3506a"
+      },
+      {
+        "name": "runner.mjs",
+        "bytes": 108686,
+        "sha256": "6947c45302c944e53858f5e2366ec5a1296eddcfd94400eb20c4384d61a7bb35"
+      },
+      {
+        "name": "server.mjs",
+        "bytes": 1131897,
+        "sha256": "4509d569985a598227e12a46228b3951c8c3a007be4628901a7450454d4ca6ac"
+      },
+      {
+        "name": "typescript-libs/LICENSE.txt",
+        "bytes": 9197,
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      {
+        "name": "typescript-libs/ThirdPartyNoticeText.txt",
+        "bytes": 37824,
+        "sha256": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c"
+      },
+      {
+        "name": "typescript-libs/lib.es5.d.ts",
+        "bytes": 218439,
+        "sha256": "c430d44666289dae81f30fa7b2edebf186ecc91a2d4c71266ea6ae76388792e1"
+      },
+      {
+        "name": "typescript-worker.cjs",
+        "bytes": 3564417,
+        "sha256": "0de1fc31e6a60f8ea98e1fdbd62b2c80674468b7166a1479f4f219454230256e"
+      },
+      {
+        "name": "update-native-runtimes.mjs",
+        "bytes": 28930,
+        "sha256": "c0e9cccdef86748032f147654496c1bb29552309283d10d5712d35419e03f136"
+      },
+      {
+        "name": "vscode-local-models.json",
+        "bytes": 3240,
+        "sha256": "d2714cbce25d3f3f1d8d979dcfd405e34d2361078e94b4b103a3d361897db673"
+      },
+      {
+        "name": "web/app.js",
+        "bytes": 962317,
+        "sha256": "c3d3a6f609c97cd53c0bad8afbaed0376c8377d37fe7e335aa6eae3c033f0020"
+      },
+      {
+        "name": "web/cockpit.css",
+        "bytes": 3035,
+        "sha256": "f8d1e21f694ff1f15375747d6558e6f939453d532182bf8370abbdc4eb05485f"
+      },
+      {
+        "name": "web/cockpit.html",
+        "bytes": 1326,
+        "sha256": "6206126833296b4574995c448312aff6b2a02164261c203da7f2319511b48a88"
+      },
+      {
+        "name": "web/cockpit.js",
+        "bytes": 10419,
+        "sha256": "1b22195c28e1f7a37bf3cb771b382bf4bc82b8f5bc82b87a754dea7e25a003f3"
+      },
+      {
+        "name": "web/favicon.svg",
+        "bytes": 298,
+        "sha256": "b2a2da205312a64693cd07064ad344105d8d7265da7e97a66ba8f391e4285542"
+      },
+      {
+        "name": "web/guide-agents.webp",
+        "bytes": 42748,
+        "sha256": "7a59aed73b199e6b4767cbd394591af1d9fc70b53326b27c286ff60dfc3d0beb"
+      },
+      {
+        "name": "web/guide-connections.webp",
+        "bytes": 22866,
+        "sha256": "ac5b7f2415adbc04b62778a22bdff44e81142dd432961bd6164187d9cf2e847b"
+      },
+      {
+        "name": "web/guide-journey.webp",
+        "bytes": 19786,
+        "sha256": "59eb503ec76adca1cb99de73f0f8593d8e85a4807423904ae26a294fe3d9524b"
+      },
+      {
+        "name": "web/guide-mission-access-rc6.png",
+        "bytes": 236686,
+        "sha256": "83fcb40422361051ce1dfed1ef5b5a281ad2197340f358c4de8fa25657ae77c2"
+      },
+      {
+        "name": "web/guide-models.webp",
+        "bytes": 27010,
+        "sha256": "3ace1e75480391c5e92c6e5f245a0ab5d786f53710874d882baed2f7104c940f"
+      },
+      {
+        "name": "web/guide-picker.webp",
+        "bytes": 28404,
+        "sha256": "a187c8e3c05f9093fabbfcd710840f51aac35698dcf6640ff065813f616d6a4d"
+      },
+      {
+        "name": "web/guide-project-developers.webp",
+        "bytes": 18264,
+        "sha256": "726938546a09bf23e5a4a88b2184dfc808d69b7cdddd90c612ede21847655056"
+      },
+      {
+        "name": "web/guide-quota.webp",
+        "bytes": 49698,
+        "sha256": "1d6ddc5d3e08a408b2490982f4943baf546cdf1a7785a1973a463f258bb2b37b"
+      },
+      {
+        "name": "web/guide-server-folders-rc6.png",
+        "bytes": 159801,
+        "sha256": "a21844c934426bd6f4f0b65ffd09dec799387e7b113280b752262205a8223638"
+      },
+      {
+        "name": "web/guide-task-discussion-rc6.png",
+        "bytes": 195593,
+        "sha256": "731fd4bc8df60e01057f918db983706121361bcc29bbd5cddc218cbc761cd370"
+      },
+      {
+        "name": "web/guide-task-models.webp",
+        "bytes": 31440,
+        "sha256": "ca964e3a4552edc16f8b849e59068651db1abe39c4e06f50791e9d69b206beb2"
+      },
+      {
+        "name": "web/guide-team-journey.webp",
+        "bytes": 45070,
+        "sha256": "8069e8b4c26b2fe6c205becf78f60601610e069972aab88182aa2ab35446d415"
+      },
+      {
+        "name": "web/guide-team-profile-rc6.png",
+        "bytes": 191214,
+        "sha256": "da80f04c2406a9f64e3257b16391b83a5e37e3d7feee07ff63389da76aa042a8"
+      },
+      {
+        "name": "web/guide-workbench-rc6.png",
+        "bytes": 131356,
+        "sha256": "ba7e68191ea12755d095d1d9ea8685e53a928779e6626b9ee83f5325d15a8c27"
+      },
+      {
+        "name": "web/guide-workspace.webp",
+        "bytes": 25728,
+        "sha256": "38a4ff12a4348730a6e68911aabaf459965e8232029dfa6bd891efc765804b56"
+      },
+      {
+        "name": "web/index.html",
+        "bytes": 711,
+        "sha256": "2f6e9d4125697e4f6dcaedfde421671075a765b72d77a7643acc4fe585ac6c53"
+      },
+      {
+        "name": "web/style.css",
+        "bytes": 180922,
+        "sha256": "156307ccdb74f904283dd1700da7cdd9c8b97a5251b32283daece944397b5b2a"
+      }
+    ],
+    "artifactDigest": "ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+    "version": "1.0.0-rc.6",
+    "node": "v24.18.0",
+    "language": "TypeScript",
+    "entrypoints": [
+      "server.mjs",
+      "cli.mjs",
+      "runner.mjs",
+      "node-bridge.mjs",
+      "typescript-worker.cjs"
+    ]
+  },
+  "changedRuntimeFiles": [
+    "server.mjs"
+  ],
+  "gatewayTests": {
+    "passed": 767,
+    "failed": 0,
+    "architecture": "passed",
+    "typecheck": "passed",
+    "smoke": "passed",
+    "vsix": "built",
+    "vsixMembersEqual": 29
+  },
+  "authorization": "owner test credential",
+  "baselineLanguageChecks": {
+    "passed": 3,
+    "originalIncidentReproduced": false
+  },
+  "rollout": {
+    "at": "2026-12-04T23:26:30.651419+01:00",
+    "runtimeArtifactDigest": "ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+    "priorArtifactDigest": "38a1b75e2d6b3683421da04f9b788d76fe8d100ef22568a86094853fca7d885d",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-04-qwen-final-language/runtime/ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+    "gufoAndBridgeReused": true,
+    "keyBindingsPreserved": true,
+    "configPreserved": true,
+    "checks": [
+      {
+        "name": "italian-mixed-tool-result-sse",
+        "passed": true,
+        "finish": "stop",
+        "mixed": false,
+        "elapsedMs": 2669
+      },
+      {
+        "name": "intentional-literal-json",
+        "passed": true,
+        "finish": "stop",
+        "mixed": true,
+        "elapsedMs": 1132
+      },
+      {
+        "name": "explicit-english-answer",
+        "passed": true,
+        "finish": "stop",
+        "mixed": false,
+        "elapsedMs": 2422
+      },
+      {
+        "name": "boundary-text",
+        "status": 200,
+        "finish": "length",
+        "elapsedMs": 707,
+        "promptTokens": 242,
+        "outputTokens": 8,
+        "reasoningChars": 32,
+        "mixedLanguage": false,
+        "rawTools": false,
+        "toolFrames": 0,
+        "tools": 0
+      },
+      {
+        "name": "boundary-image",
+        "status": 200,
+        "finish": "length",
+        "elapsedMs": 766,
+        "promptTokens": 308,
+        "outputTokens": 8,
+        "reasoningChars": 35,
+        "mixedLanguage": false,
+        "rawTools": false,
+        "toolFrames": 0,
+        "tools": 0
+      },
+      {
+        "name": "parallel-auto",
+        "status": 200,
+        "finish": "tool_calls",
+        "elapsedMs": 1538,
+        "promptTokens": 487,
+        "outputTokens": 64,
+        "reasoningChars": 55,
+        "mixedLanguage": false,
+        "rawTools": false,
+        "toolFrames": 1,
+        "tools": 2
+      },
+      {
+        "name": "parallel-results",
+        "status": 200,
+        "finish": "stop",
+        "elapsedMs": 2439,
+        "promptTokens": 612,
+        "outputTokens": 56,
+        "reasoningChars": 36,
+        "mixedLanguage": false,
+        "rawTools": false,
+        "toolFrames": 0,
+        "tools": 0
+      },
+      {
+        "name": "auto-text",
+        "status": 200,
+        "finish": "stop",
+        "elapsedMs": 684,
+        "promptTokens": 463,
+        "outputTokens": 1,
+        "reasoningChars": 0,
+        "mixedLanguage": false,
+        "rawTools": false,
+        "toolFrames": 0,
+        "tools": 0
+      }
+    ]
+  }
+}

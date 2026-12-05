@@ -1,6 +1,18 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 4 dicembre 2026 alle 15:56 Europe/Rome.**
+**Aggiornamento corrente del 4 dicembre 2026 alle 23:26 Europe/Rome.**
+Il Gateway chiede a Qwen di mantenere la lingua della risposta anche in
+tabelle e riassunti dei tool, preservando codice e citazioni letterali.
+Verificati 767 test e otto richieste sull’API pubblica.
+[Prove, manifest del runtime e ripristino](docs/QWEN-OUTPUT-2026-12-04.md).
+
+**Aggiornamento precedente del 4 dicembre 2026 alle 16:30 Europe/Rome.**
+Il gateway invia a Copilot le chiamate Qwen complete per conservare
+l’associazione tra argomenti e ID. Verificati 767 test e due tool paralleli
+sull’API pubblica.
+[Prove, manifest del runtime e ripristino](docs/QWEN-OUTPUT-2026-12-04.md).
+
+**Aggiornamento precedente del 4 dicembre 2026 alle 15:56 Europe/Rome.**
 Il gateway lascia a Gufo il default di reasoning Qwen. Un budget separato
 si applica quando il chiamante lo richiede. Verificati 766 test, streaming
 e un giro di tool sull’API pubblica.

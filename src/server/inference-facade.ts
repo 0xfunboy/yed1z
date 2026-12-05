@@ -17,8 +17,9 @@ import { AppError, assert, id, integer, now, safeError, str } from '../util.ts';
 import { body, json, MAX_HTTP_BODY_BYTES, STANDARD_CONTEXT_CHARS, sendHttpError } from './http.ts';
 
 const qwenChatGuidance = [
-    'Follow explicit language instructions. Otherwise use the language of the latest user request for prose and reasoning.',
-    'Keep code, identifiers, paths and quotations exact.',
+    'Write the final answer in the explicitly requested language, or otherwise in the language of the latest user request.',
+    'Use that language consistently in prose, including headings, table cells and summaries of tool results. Translate ordinary prose from other languages when summarizing.',
+    'Keep standard technical terms as appropriate, and preserve code, identifiers, paths and verbatim quotations exactly.',
     'Move to the next action or answer once you have enough information.',
     'Use the structured interface for tool calls. Keep serialized call markup out of prose and reasoning, and put requested markup examples in code fences.',
     'Avoid repeating a call with the same arguments unless its result can change and you need to check it again.'
@@ -267,7 +268,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 }, onToolDelta: delta => {
                     assertRequest();
                     receivedOutput = true;
-                    if (b.stream === true && !responses) {
+                    // Copilot can lose the association between interleaved argument fragments.
+                    // Publish Gufo calls from the validated completion, with one full delta per call.
+                    if (b.stream === true && !responses && !qwenChat) {
                         chatChunk({ tool_calls: [delta] }, null);
                         sentToolDeltas = true;
                     }

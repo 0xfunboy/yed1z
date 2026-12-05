@@ -129,6 +129,8 @@ test('public Qwen leaves reasoning to the engine by default and forwards an expl
     assert.equal(request.chat_template_kwargs?.enable_thinking, 'enabled' in expected ? expected.enabled : undefined);
     assert.equal(request.messages[0].role, 'system');
     assert.match(request.messages[0].content, /language of the latest user request/);
+    assert.match(request.messages[0].content, /table cells and summaries of tool results/);
+    assert.match(request.messages[0].content, /preserve code, identifiers, paths and verbatim quotations exactly/);
     assert.match(request.messages[0].content, /structured interface/);
     assert.deepEqual(request.messages.slice(1), messages);
     assert.equal(request.tools[0].function.name, 'lookup');
@@ -146,6 +148,45 @@ test('public Qwen leaves reasoning to the engine by default and forwards an expl
   await response.json();
   assert.deepEqual(outbound.at(-1)?.messages, messages);
   assert.equal(outbound.at(-1)?.reasoning_budget_tokens, undefined);
+});
+
+test('public Qwen streams complete tool calls with stable IDs and withholds an incomplete call', async t => {
+  const prose = 'Esempio letterale: `<invoke name="example">`.';
+  const engine = await httpFixture(t, async (req, res) => {
+    const bytes: Buffer[] = [];
+    for await (const part of req) bytes.push(part);
+    const request = JSON.parse(Buffer.concat(bytes).toString());
+    const interrupted = request.messages.at(-1).content === 'Truncated response';
+    const frame = (delta: object, finish_reason: string | null = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
+    const events = [frame({ reasoning_content: 'I can use the tools.' }), frame({ content: prose }),
+      frame({ tool_calls: [{ index: 0, id: 'call_a', type: 'function', function: { name: 'look', arguments: '{"number":' } }] })];
+    if (!interrupted) events.push(
+      frame({ tool_calls: [{ index: 1, id: 'call_b', type: 'function', function: { name: 'inspect', arguments: '{"path":' } }] }),
+      frame({ tool_calls: [{ index: 0, function: { name: 'up', arguments: '42}' } }] }),
+      frame({ tool_calls: [{ index: 1, function: { arguments: '"fixture.txt"}' } }] }),
+    );
+    events.push(frame({}, interrupted ? 'length' : 'tool_calls'));
+    res.setHeader('content-type', 'text/event-stream');
+    res.end(eventStream(events));
+  });
+  const model = 'qwen38-uncensored-gufo';
+  const f = await fixture(t, { providerId: 'strix-qwen', model, tag: 'cluster', baseUrl: engine + '/v1' });
+  const tools = ['lookup', 'inspect'].map(name => ({ type: 'function', function: { name, parameters: { type: 'object' } } }));
+  const send = (content: string) => f.request('/v1/chat/completions', { model, tools, stream: true, messages: [{ role: 'user', content }] });
+  const completed = await readChatStream(await send('Parallel calls'));
+  assert.equal(completed[0].choices[0].delta?.reasoning_content, 'I can use the tools.');
+  assert.equal(completed[1].choices[0].delta?.content, prose);
+  assert.deepEqual(completed[2].choices[0].delta?.tool_calls, [
+    { index: 0, id: 'call_a', type: 'function', function: { name: 'lookup', arguments: '{"number":42}' } },
+    { index: 1, id: 'call_b', type: 'function', function: { name: 'inspect', arguments: '{"path":"fixture.txt"}' } },
+  ]);
+  assert.equal(completed.length, 4);
+  assert.equal(completed[3].choices[0].finish_reason, 'tool_calls');
+
+  const interrupted = await readChatStream(await send('Truncated response'));
+  assert.equal(interrupted.length, 3);
+  assert.match(interrupted[2].error!.message, /output limit/);
+  assert.ok(interrupted.every(frame => !frame.choices?.[0]?.delta?.tool_calls));
 });
 
 test('an explicitly permitted vision fallback retries once and reports omitted images', async t => {

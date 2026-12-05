@@ -1,6 +1,56 @@
 # Lingua, strumenti e reasoning di Qwen su Copilot
 
-## Configurazione attiva dalle 15:56 Europe/Rome
+## Lingua della risposta finale dalle 23:26 Europe/Rome
+
+Il Gateway chiede a Qwen di usare la lingua richiesta anche nei titoli,
+nelle celle delle tabelle e nei riassunti dei risultati dei tool, e di
+conservare codice, identificatori, percorsi e citazioni letterali.
+L’istruzione si applica alla risposta finale. L’effort resta controllabile
+dal client.
+
+Il runtime `ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71`
+ha superato 767 test e lo smoke. La prova pubblica ha prodotto una tabella
+italiana da un risultato tool misto, ha riprodotto `配置` come citazione
+e ha risposto in inglese su richiesta. Gli stessi casi sintetici sono
+passati sul runtime precedente. L’episodio intermittente segnalato non
+è stato riprodotto. Sono passati anche due tool paralleli in streaming,
+il turno con i loro risultati, la risposta diretta in modalità `auto`
+e le richieste con e senza immagine.
+
+Il Gateway è stato riavviato a coda vuota e i due ingressi pubblici
+hanno attestato il nuovo digest. Motore e bridge hanno mantenuto i loro
+processi, il Gateway ha conservato configurazione e chiavi e il VSIX
+ricostruito ha gli stessi 29 file. Per il ripristino, usare il drop-in
+del coordinator dal backup privato `qwen-final-language` e verificare
+il digest precedente su `/health`.
+[Manifest e prove runtime](../release/evidence/qwen-final-language-2026-12-04/live.json)
+
+## Pubblicazione delle chiamate delle 16:30 Europe/Rome
+
+Con `tool_choice: auto`, Gufo lascia a Qwen la scelta tra una risposta e
+una chiamata. La grammatica vincola nome e argomenti una volta raggiunto il
+marcatore nativo. Il gateway pubblica le chiamate strutturate dopo la
+validazione dell’adapter, in un evento SSE con ID e argomenti completi.
+Testo e reasoning continuano in streaming. Copilot accetta così chiamate
+parallele anche quando il provider invia frammenti di argomenti intercalati.
+[Grammatica Gufo](https://github.com/gufo-org/gufo/blob/v0.18.0/src/core/json_constraint.cpp#L1999-L2046) ·
+[Accumulo Copilot](https://github.com/microsoft/vscode/blob/fd90a6deb021003d28f232fd2199a70348aa3d28/extensions/copilot/src/platform/networking/node/stream.ts#L109-L131)
+
+Il caso ibrido resta gestito dal parser Gufo. Il gateway usa il markup
+letterale come testo. Il progetto Gufo ha in backlog la coerenza tra
+streaming e risposta finale quando Qwen emette più blocchi con `<invoke>`.
+[Issue Gufo](https://github.com/gufo-org/gufo/issues/1642)
+
+Il runtime `38a1b75e2d6b3683421da04f9b788d76fe8d100ef22568a86094853fca7d885d`
+ha superato 767 test e lo smoke. La regressione HTTP usa nomi e argomenti
+intercalati e una generazione troncata. Sull’endpoint pubblico sono riusciti
+due tool paralleli in un unico evento, il turno successivo con entrambi i
+risultati e una risposta diretta in modalità `auto`. Il gateway è stato
+riavviato a coda vuota con Gufo e il bridge già attivi. Per ripristinare
+questo incremento usare il drop-in del coordinator nel backup del rollout.
+[Manifest e prove runtime](../release/evidence/qwen-validated-tools-2026-12-04/live.json)
+
+## Aggiornamento delle 15:56 Europe/Rome
 
 Il gateway lascia a Gufo la scelta predefinita dell’effort e il suo preset
 di campionamento. Qwen usa thinking attivo con `xhigh` se il chiamante
