@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T20:56:36.879002+00:00",
-  "revision": "7669fafd4e14635270fbd3a509cbf2726324438c",
-  "qualificationRevision": "7669fafd4e14635270fbd3a509cbf2726324438c",
-  "sourceRevision": "75302efd524c81c88dd322571dc8af821ce29e24",
-  "sourceTree": "7ade84e9ba28311cd8f511b65b0e8d2d5263cc1b",
+  "generatedAt": "2026-12-07T22:36:26.351668+00:00",
+  "revision": "ddc7de01aff0fc8fda99c262dde4f5f9d937d268",
+  "qualificationRevision": "ddc7de01aff0fc8fda99c262dde4f5f9d937d268",
+  "sourceRevision": "368ebb67857d701556285782e5674b4b7d42dabc",
+  "sourceTree": "4a0113a3b06b4c90ba7496954e3f1b029a0ad4ab",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+  "runtimeArtifactDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "8e8c3dcb4c226266caa36a7e453aa9969c6548f55e9e18adf5579970270cb562",
-  "vsixBytes": 1524669,
+  "vsixSha256": "9027f382b8237cf9326ac948d07ac5939e5fd121225497286cabadc66302da3a",
+  "vsixBytes": 1524687,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -62,93 +62,60 @@
       "skipped": 0
     },
     "chromium": 52,
-    "activeAntigravityModels": 1,
+    "chatLayouts": 7,
     "officialEditor": true,
     "productionVerified": true,
-    "detail": "release/evidence/model-directory-2026-12-07/validation.json"
+    "detail": "release/evidence/chat-width-2026-12-07/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-07T21:55:11.532166+01:00",
-    "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
-    "previousDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-model-layout/runtime/6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-07-model-layout/runtime/6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "previousDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-chat-width/runtime/79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
+    "artifactDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
+    "oldDropSha256": "b8903f1ae45a859c98feb01589a9b9c5ebf38088c91a958c3372265de4b1b7da",
+    "newDropSha256": "784546845047ad0c26dbd79bf2803f37375cb68e07717482c0915a214664837c",
+    "vsixSha256": "9027f382b8237cf9326ac948d07ac5939e5fd121225497286cabadc66302da3a",
+    "deployedAt": "2026-12-07T23:35:31.668916+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "onlyConfigChanges": {
-      "aireward-qwen4-cpu": {
-        "inferenceHostNodeIds": [
-          "aireward"
-        ],
-        "inferenceDevice": "cpu"
-      },
-      "local-encoder": {
-        "inferenceHostNodeIds": [
-          "strix01"
-        ],
-        "inferenceDevice": "cpu"
-      },
-      "cuda-glm": {
-        "inferenceDevice": "gpu"
-      },
-      "cuda-deepseek": {
-        "inferenceDevice": "gpu"
-      },
-      "cuda-qwen": {
-        "inferenceDevice": "gpu"
-      },
-      "strix-deepseek": {
-        "inferenceDevice": "gpu"
-      },
-      "strix-qwen": {
-        "inferenceDevice": "gpu"
-      }
-    },
+    "configUnchanged": true,
     "qwenAndBridgeProcessesPreserved": true,
-    "profilesVisibleToOwner": {
-      "codex": [
-        "balanced",
-        "light",
-        "strong"
-      ],
-      "claude": [],
-      "antigravity": [
-        "light"
-      ]
-    },
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
     "rollbackExecuted": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "7669fafd4e14635270fbd3a509cbf2726324438c",
+    "head": "ddc7de01aff0fc8fda99c262dde4f5f9d937d268",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/model-directory-2026-12-07/validation.json"
+    "release/evidence/chat-width-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/model-directory-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#scegliere-per-famiglia-e-macchina",
+  "evidenceDirectory": "release/evidence/chat-width-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#scegliere-per-famiglia-e-macchina",
+  "verification": "docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
-    "runtimeArtifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
-    "evidenceDirectory": "release/evidence/square-workbench-2026-12-07",
+    "revision": "7669fafd4e14635270fbd3a509cbf2726324438c",
+    "runtimeArtifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "evidenceDirectory": "release/evidence/model-directory-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "7669fafd4e14635270fbd3a509cbf2726324438c",
+    "runtimeCommit": "ddc7de01aff0fc8fda99c262dde4f5f9d937d268",
     "conclusion": "success",
-    "databaseId": 47916445895,
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47916445895"
+    "databaseId": 47935413357,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47935413357"
   },
   "limits": [
-    "Claude ordering with three real distinct model IDs was exercised against the fixture catalogue. The owner production view had no connected Claude model.",
-    "Google entitlement and quotas cannot be inferred from discovery; the live check examined model selection and supported effort levels without sending prompts.",
-    "The public JSON and SSE checks used the owner key. Existing Cooper bindings were verified separately."
+    "Layout comparisons used a synthetic conversation with short and long replies, a table and code in Chromium and the official VS Code workbench.",
+    "Discovery of Antigravity was read-only for the account with an enabled route. Gemini API and individual Google plan entitlements were not tested.",
+    "Public Qwen generation used the owner credential. The three Cooper bindings were verified separately."
   ],
   "priorArchive": {
     "historical": true,

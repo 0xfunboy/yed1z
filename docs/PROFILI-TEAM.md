@@ -594,3 +594,9 @@ La posizione fisica è indicata da `inferenceHostNodeIds` e, quando disponibile,
 Il collaudo con tre modelli Claude collegati è visibile in queste schermate del progetto di prova. [Catalogo Web](../release/evidence/model-directory-2026-12-07/web-catalog-fixture.png) · [Selettore in VS Code](../release/evidence/model-directory-2026-12-07/vscode-picker-fixture.png).
 
 Per ripristinare questa distribuzione, il backup privato `model-layout-*` conserva il drop-in, il VSIX precedente e la configurazione originale in `state/config.json`. Le uniche modifiche alla configurazione operativa descrivono CPU, GPU e posizione dei modelli. Il dossier identifica il digest atteso per il ripristino. [Prove e identità](../release/evidence/model-directory-2026-12-07/validation.json) · [Procedura di rollback](ROLLOUT-RC6.md).
+
+## Leggere le risposte nella chat
+
+La bolla del modello è allineata a sinistra e usa al massimo il 94% dello spazio per i messaggi, con un limite di 46 rem sui monitor grandi. Il testo mantiene la stessa larghezza durante lo streaming. Le tabelle ampie scorrono orizzontalmente dentro il messaggio. [Esempio Web](../release/evidence/chat-width-2026-12-07/web.png) · [Esempio in VS Code](../release/evidence/chat-width-2026-12-07/vscode.png).
+
+Per aggiungere un profilo Antigravity apri **Account e connessioni → Antigravity → Aggiungi account** e completa il login Google. Il gateway aggiorna il catalogo della connessione e propone Hydrogen, Carbon e Neon quando la CLI ufficiale li espone. Google assegna Carbon e Neon ai profili Google AI Pro idonei, Ultra ed Enterprise. In yed1z puoi anche collegare **Gemini API** con la sua chiave e il suo catalogo. [Modelli e piani Antigravity](https://antigravity.google/docs/models/).
