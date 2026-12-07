@@ -50,6 +50,7 @@ import { accountUsage } from './usage.ts';
 import { AppError,assert,id,integer,now,object,safeError,str,textList } from './util.ts';
 import { VERSION } from './version.ts';
 import { WorkspaceGit } from './workspace-git.ts';
+import type { searchWeb } from './web-search.ts';
 
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -122,6 +123,7 @@ export class Application {
         config: Config;
         staticDir?: string;
         complete?: Completion;
+        webSearch?: typeof searchWeb;
     }) {
         this.config = options.config;
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
@@ -143,7 +145,8 @@ export class Application {
             knowledge: this.knowledge,
             scheduler: this.scheduler,
             engineReady: providerId => this.engineStatus(providerId) === 'ready',
-            complete: options.complete
+            complete: options.complete,
+            webSearch: options.webSearch
         });
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
         this.server = this.createHttpServer(false);
@@ -942,6 +945,7 @@ export class Application {
             } : undefined;
             assert(!rewrite || rewrite.expectedHistoryRevision >= 0, 400, 'INVALID', 'Revisione della conversazione richiesta.');
             assert(b.mode === undefined || b.mode === 'auto' || b.mode === 'chat' || b.mode === 'mission', 400, 'MODE', 'Modalità non valida.');
+            assert(b.webSearch === undefined || typeof b.webSearch === 'boolean', 400, 'INVALID', 'Scelta di ricerca web non valida.');
             const p = b.permissions === undefined ? {} : object(b.permissions);
             const workspaceIsolation = b.workspaceIsolation;
             assert(workspaceIsolation === undefined || workspaceIsolation === 'shared' || workspaceIsolation === 'git-worktree', 400, 'INVALID', 'Modalità workspace non valida.');
@@ -1001,6 +1005,7 @@ export class Application {
                 parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
                 workspaceIsolation,
                 editorScope,
+                webSearch: b.webSearch,
                 rewrite
             });
             json(res, 202, run);

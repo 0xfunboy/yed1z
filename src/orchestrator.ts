@@ -23,6 +23,8 @@ import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, type ServiceIntent } from './intent.ts';
+import { webSearchQuery } from './shared/web-research.ts';
+import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
@@ -61,6 +63,7 @@ export class Orchestrator {
     config: Config;
     scheduler: Scheduler;
     completion: Completion;
+    private readonly webSearch: typeof searchWeb;
     private readonly engineReady: (providerId: string) => boolean;
     active = new Map<string, Active>();
     approvalWaiters = new Map<string, (approved: boolean) => void>();
@@ -98,7 +101,8 @@ export class Orchestrator {
         scheduler: Scheduler;
         engineReady: (providerId: string) => boolean;
         complete?: Completion;
-    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.engineReady = options.engineReady; this.completion = options.complete ?? complete; this.store.events.on('event',this.teamProfileChanged); }
+        webSearch?: typeof searchWeb;
+    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.engineReady = options.engineReady; this.completion = options.complete ?? complete; this.webSearch = options.webSearch ?? searchWeb; this.store.events.on('event',this.teamProfileChanged); }
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
     save(run: Run): void { run.updatedAt = new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
@@ -116,6 +120,7 @@ export class Orchestrator {
         editorScope?: EditorExecutionScope;
         classifierWorkload?: TeamWorkload;
         rewrite?: ConversationRewrite;
+        webSearch?: boolean;
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
@@ -234,6 +239,7 @@ export class Orchestrator {
             permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
             createdAt: now(), updatedAt: now()
         };
+        if (!intent.service) run.webQuery = webSearchQuery(text, input.webSearch);
         if (routeId && intent.kind !== 'service') {
             conversation.routeId = routeId;
             conversation.accountSelection = routing?.strategy === 'pinned' ? 'pinned' : routing?.accountSelection;
@@ -312,6 +318,7 @@ export class Orchestrator {
                 this.emit(run, 'delivery.failed', run.phase);
                 this.finalMessage(run, run.phase);
             }
+            if (run.mode === 'mission' && code.startsWith('WEB_SEARCH_')) this.finalMessage(run, run.phase);
             const c = this.store.get<Conversation>('conversation', run.conversationId);
             if (c) {
                 const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
@@ -319,6 +326,7 @@ export class Orchestrator {
                     if (run.mode === 'chat') {
                         message.text = run.tasks[0]?.output || message.text;
                         message.routeId = run.tasks[0]?.routeId ?? message.routeId;
+                        message.webResearch = run.webResearch;
                     }
                     message.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
                 }
@@ -417,6 +425,7 @@ export class Orchestrator {
             const confirmEditorWorkspace = () => this.assertEditorWorkspace(user, project, run, signal);
             await confirmEditorWorkspace();
             if (run.mode === 'mission') {
+                await this.researchWeb(run, signal);
                 run.phase = 'Attesa workspace esclusivo';
                 this.save(run);
                 await this.assertExecutionWritable(project, run);
@@ -436,6 +445,19 @@ export class Orchestrator {
             releaseWorkspace?.();
         }
     }
+    private async researchWeb(run: Run, signal: AbortSignal): Promise<void> {
+        if (!run.webQuery || run.webResearch) return;
+        assertRunAuthority(this.store, run);
+        run.phase = 'Ricerca sul web'; this.save(run);
+        this.emit(run, 'web.search_started', run.phase);
+        const research = await this.webSearch(run.webQuery, signal);
+        signal.throwIfAborted();
+        assertRunAuthority(this.store, run);
+        run.webResearch = research;
+        this.evidence(run, undefined, 'tool', 'Ricerca sul web', true,
+            research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`).join('\n\n'), { provider:research.provider, observedAt:research.observedAt });
+        this.emit(run, 'web.search_completed', 'Fonti web ricevute', { count:research.sources.length, provider:research.provider });
+    }
     async chat(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         run.status = 'executing';
         run.phase = 'Risposta dell’orchestratore';
@@ -447,6 +469,9 @@ export class Orchestrator {
         conversation.messages.push(message);
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
+        await this.researchWeb(run, signal);
+        run.phase = 'Risposta dell’orchestratore';
+        this.save(run);
         let lastSave = 0;
         const result = await this.agent(user, project, run, task, true, signal, delta => { message.routeId = task.routeId; const offset = message.text.length; message.text += delta; this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset }, task.id); if (Date.now() - lastSave > 500) {
             lastSave = Date.now();
@@ -461,6 +486,7 @@ export class Orchestrator {
         message.thinking = task.thinking;
         message.thinkingMs = task.thinkingMs;
         message.actions = task.actions;
+        message.webResearch = run.webResearch;
         message.status = 'complete';
         const final = this.store.require<Conversation>('conversation', run.conversationId);
         Object.assign(final.messages.find(m => m.id === message.id)!, message);
@@ -1452,7 +1478,12 @@ export class Orchestrator {
         this.finalMessage(run, 'Rilascio eseguito. Il controllo health configurato ha risposto correttamente dal nodo di esecuzione. Le evidenze e l’eventuale rollback sono disponibili nel pannello Rilasci.');
         this.save(run);
     }
-    finalMessage(run: Run, text: string, attachmentIds?: string[]): void { const c = this.store.require<Conversation>('conversation', run.conversationId); c.messages.push({ id: id('msg'), role: 'assistant', text, createdAt: now(), routeId: run.routeId, runId: run.id, status: 'complete', attachmentIds }); c.updatedAt = now(); this.store.put('conversation', c); }
+    finalMessage(run: Run, text: string, attachmentIds?: string[]): void {
+        const c = this.store.require<Conversation>('conversation', run.conversationId);
+        const webResearch = c.messages.some(message => message.runId === run.id && message.webResearch) ? undefined : run.webResearch;
+        c.messages.push({ id:id('msg'), role:'assistant', text, createdAt:now(), routeId:run.routeId, runId:run.id, status:'complete', attachmentIds, webResearch });
+        c.updatedAt = now(); this.store.put('conversation', c);
+    }
     async idle(key: string): Promise<void> { await this.active.get(key)?.promise; }
     async close(): Promise<void> { this.store.events.off('event',this.teamProfileChanged); for (const a of this.active.values())
         a.controller.abort(new Error('Coordinator shutting down')); await Promise.allSettled([...this.active.values()].map(a => a.promise)); }

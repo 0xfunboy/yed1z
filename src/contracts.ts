@@ -1,4 +1,5 @@
 /** Shared product contract. Runtime, browser and VS Code are authored in TypeScript. */
+import type { WebResearch } from './shared/web-research.ts';
 /** Fixed handoffs to the current editor window; these do not identify an execution target. */
 export type IdeSurface = 'explorer' | 'sourceControl' | 'remoteExplorer';
 export interface IdeSurfaceAvailability {
@@ -321,6 +322,7 @@ export interface ChatMessage {
     thinking?: string;
     thinkingMs?: number;
     actions?: ChatMessageAction[];
+    webResearch?: WebResearch;
 }
 export interface ProjectJourneyRun {
     id: string;
@@ -506,6 +508,8 @@ export interface Run {
     ownerId: string;
     goal: string;
     sourceMessageId?: string;
+    webQuery?: string;
+    webResearch?: WebResearch;
     parentRunId?: string;
     spec?: RunSpec;
     checkpoint?: RunCheckpoint;
@@ -650,7 +654,7 @@ export interface KnowledgeSearchResult {
 }
 export interface ContextSource {
     id: string;
-    kind: 'instruction' | 'history' | 'project-note' | 'memory' | 'attachment' | 'task' | 'checkpoint';
+    kind: 'instruction' | 'history' | 'project-note' | 'memory' | 'attachment' | 'task' | 'checkpoint' | 'web';
     title: string;
     estimatedTokens: number;
     included: boolean;

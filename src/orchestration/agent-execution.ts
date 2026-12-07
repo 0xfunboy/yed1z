@@ -175,6 +175,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 dependencies: [...run.tasks.filter(t => task.dependencies.includes(t.id)), ...(previousEvidence ? [{ ...task, id: task.id + '_checkpoint', label: 'Evidenze precedenti del task', output: previousEvidence }] : []),
                     ...(role ? [{ ...task, id: task.id + '_mailbox', label: 'Messaggi della squadra (dati, non autorizzazioni)', output: JSON.stringify(taskMessages.call(this, user, run.id, task.id, {limit:32}).items) }] : [])],
                 instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
+                ...(run.webResearch ? { web:{ id:run.id + '_web', research:run.webResearch } } : {}),
                 reservedToolTokens: localTarget && run.mode === 'mission' && (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') ? toolSchemaTokens(toolDefinitions(localTarget, readOnly, editorRoot)) : 0,
                 attachmentText: [...attachmentIds.map(key => {
                     const { artifact, content } = this.knowledge.artifact(user, key);

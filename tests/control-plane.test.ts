@@ -14,11 +14,12 @@ import { Scheduler } from '../src/scheduler.ts';
 import { compileContext } from '../src/context.ts';
 import { parsePlan, type Completion } from '../src/orchestrator.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
-import { id, now } from '../src/util.ts';
+import { AppError, id, now } from '../src/util.ts';
 import type { Account, Approval, Conversation, Evidence, Memory, ModelRoute, Project, Run, User } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { topics } from '../web/manual-topics.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
+import type { searchWeb } from '../src/web-search.ts';
 
 const signal=()=>new AbortController().signal;
 const execFileAsync = promisify(execFile);
@@ -30,11 +31,11 @@ const result=(text:string):InferenceResult=>({text,toolCalls:[],finishReason:'st
 const errorCode=(code:string)=>(error:unknown)=>(error as {code?:string}).code===code;
 async function eventually(predicate:()=>boolean,timeout=3000):Promise<void>{const end=Date.now()+timeout;while(!predicate()){if(Date.now()>end)throw new Error('Condition did not become true.');await new Promise(resolve=>setTimeout(resolve,5));}}
 async function httpFixture(t:test.TestContext,handler:RequestListener):Promise<string>{const server=createServer(handler);await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));const address=server.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;}
-async function fixture(t:test.TestContext,options:{completion?:Completion;modelUrl?:string;healthUrl?:string}={}){
+async function fixture(t:test.TestContext,options:{completion?:Completion;modelUrl?:string;healthUrl?:string;webSearch?:typeof searchWeb}={}){
   const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-core-')),workspace=path.join(root,'workspace'),directory=path.join(root,'state'),staticDir=path.join(root,'web'),deploymentDirectory=path.join(root,'production');await mkdir(workspace);await mkdir(staticDir);await mkdir(deploymentDirectory);await writeFile(path.join(staticDir,'index.html'),'<!doctype html><html><body>Fixture Control Room</body></html>');
   const config:Config={...defaultConfig(),port:0,telemetryIntervalMs:300_000,providers:[{id:'fixture-provider',label:'Fixture inference',kind:'openai-compatible',baseUrl:options.modelUrl??'http://127.0.0.1:1/v1',tag:'cluster',nodeIds:['strix01','strix02'],resourceGroupIds:[],enabled:true,models:[{model:'planner',label:'Planner',contextWindow:32768,capabilities:['chat','tools']},{model:'coder',label:'Coder',contextWindow:32768,capabilities:['chat','tools']},{model:'reviewer',label:'Reviewer',contextWindow:32768,capabilities:['chat','tools']},{model:'embedding',label:'Embedding',contextWindow:8192,capabilities:['embedding']}]}],targets:[{id:'fixture-target',nodeId:'strix01',kind:'local',workspaceRoot:workspace,commands:[{id:'verify',label:'Verify real generated file',verification:true,argv:[process.execPath,'-e','const f=require("fs");if(f.readFileSync("product.ts","utf8")!=="export const answer = 42;\\n")process.exit(3);console.log("product verified")']},{id:'publish',label:'Publish fixture artifact',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.copyFileSync("product.ts",p.join(d,"product.ts"));f.writeFileSync(p.join(d,"release.txt"),"published");f.writeFileSync(p.join(d,"identity.json"),JSON.stringify({artifactDigest:process.env.YED1Z_ARTIFACT_DIGEST}))',deploymentDirectory]},{id:'rollback',label:'Rollback fixture release',argv:[process.execPath,'-e','const f=require("fs"),p=require("path"),d=process.argv[1];f.rmSync(p.join(d,"release.txt"),{force:true});f.writeFileSync(p.join(d,"rollback.txt"),"restored");f.writeFileSync(p.join(d,"identity.json"),JSON.stringify({artifactDigest:process.env.YED1Z_PREVIOUS_ARTIFACT_DIGEST}))',deploymentDirectory]}],deployments:options.healthUrl?[{id:'production-fixture',label:'Fixture deployment',verify:['verify'],steps:['publish'],rollback:['rollback'],artifact:{mode:'snapshot'},health:{url:options.healthUrl,expectedStatus:200,expectedText:'healthy',attempts:1,version:{header:'X-Yed1z-Artifact'}}}]:[]}]};
   const completion=options.completion??(options.modelUrl?undefined:async(request:InferenceRequest)=>{request.onText('Fixture response');return result('Fixture response');});
-  const app=new Application({directory,config,staticDir,complete:completion});let closed=false;
+  const app=new Application({directory,config,staticDir,complete:completion,webSearch:options.webSearch});let closed=false;
   const close=async()=>{if(!closed){closed=true;await app.close();}};
   t.after(async()=>{await close();await rm(root,{recursive:true,force:true});});
   const alice=app.store.createUser('Alice','admin'),bob=app.store.createUser('Bob','member'),carol=app.store.createUser('Carol','member'),viewer=app.store.createUser('Viewer','viewer');app.catalog.seed(alice.user);
@@ -50,6 +51,52 @@ async function fixture(t:test.TestContext,options:{completion?:Completion;modelU
   return{root,workspace,directory,deploymentDirectory,config,app,alice,bob,carol,viewer,routes,project,conversation,url,api,close};
 }
 function persistedRun(project:Project,conversation:Conversation,routeId:string):Run{return{id:id('run'),projectId:project.id,conversationId:conversation.id,ownerId:conversation.ownerId,goal:'Resume safely',mode:'mission',status:'executing',phase:'Working',routeId,tasks:[],iteration:0,maxIterations:2,maxParallel:2,budget:{maxModelCalls:20,maxOutputTokens:1000,callsUsed:1,outputTokensUsed:10},permissions:{write:true,commands:true,deploy:false},createdAt:now(),updatedAt:now()};}
+
+test('direct chat searches with the current query, attributes observed excerpts, and keeps workspace tools out',async t=>{
+  const searches:string[]=[], prompts:InferenceRequest[]=[];
+  const sources=[{title:'OpenTelemetry JavaScript',url:'https://opentelemetry.io/docs/languages/js/',excerpt:'Observed JavaScript introduction.'}];
+  const f=await fixture(t,{
+    webSearch:async query=>{searches.push(query);return {provider:'Bing',observedAt:now(),sources};},
+    completion:async request=>{prompts.push(request);return result('See source [1].');}
+  });
+  const conversation=f.conversation();
+  const send=async (text:string,webSearch?:boolean)=>{
+    const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text,mode:'chat',webSearch,routeId:f.routes.planner.id}});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    const runId=response.data.id;
+    await eventually(()=>f.app.store.get<Run>('run',runId)?.status==='succeeded');
+    return f.app.store.require<Run>('run',runId);
+  };
+  await send('Perché non riesci a fare ricerca web? Un appunto privato.');
+  await send('Cerca sul web: OpenTelemetry JavaScript',false);
+  assert.deepEqual(searches,[]);
+  const run=await send('Cerca sul web: OpenTelemetry JavaScript');
+  await send('OpenTelemetry per JavaScript',true);
+  assert.deepEqual(searches,['OpenTelemetry JavaScript','OpenTelemetry per JavaScript']);
+  const request=prompts[2]!;
+  assert.equal(request.tools?.length??0,0);
+  assert.match(request.messages.find(message=>message.content?.includes('WEB SEARCH EXCERPTS'))?.content??'',/Observed JavaScript introduction/);
+  assert.equal(request.messages.at(-1)?.content,'Cerca sul web: OpenTelemetry JavaScript');
+  assert.ok(run.tasks[0]?.context?.sources.some(item=>item.kind==='web'&&item.included&&item.sha256));
+  assert.ok(f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id&&item.kind==='tool'));
+  const history=await f.api(`/api/conversations/${conversation.id}`);
+  assert.deepEqual(history.data.messages.find((item:Conversation['messages'][number])=>item.role==='assistant'&&item.runId===run.id)?.webResearch.sources,sources);
+});
+
+test('unavailable web search reports a terminal error before inference',async t=>{
+  let calls=0;
+  const f=await fixture(t,{webSearch:async()=>{throw new AppError(502,'WEB_SEARCH_UNAVAILABLE','Il servizio di ricerca web non ha risposto. Riprova tra poco.');},
+    completion:async()=>{calls++;return result('Unexpected inference');}});
+  const conversation=f.conversation();
+  const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:'Search the web for OpenTelemetry',mode:'chat',routeId:f.routes.planner.id}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  const runId=response.data.id;
+  await eventually(()=>f.app.store.get<Run>('run',runId)?.status==='failed');
+  assert.equal(f.app.store.require<Run>('run',runId).errorCode,'WEB_SEARCH_UNAVAILABLE');
+  const saved=f.app.store.require<Conversation>('conversation',conversation.id);
+  assert.equal(saved.messages.at(-1)?.status,'error');
+  assert.equal(calls,0);
+});
 
 test('durable auth hashes keys, encrypts provider secrets and enforces one coordinator',async t=>{
   const f=await fixture(t),key='provider-sensitive-value';f.app.store.setSecret('account',key);assert.equal(f.app.store.secret('account'),key);
