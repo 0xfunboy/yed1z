@@ -12190,10 +12190,11 @@ function preference(route, provider, profile2, workload) {
   if (profile2?.tier === "light") return 5;
   return 6;
 }
-function chooseTeamRoute(catalog, user, project, models, text2, workload, mission, routing) {
+function chooseTeamRoute(catalog, user, project, models, text2, workload, mission, routing, engineReady) {
   const accounts = catalog.accounts(user);
   const providers = catalog.store.all("provider");
   const profiles = teamModelProfiles(models, providers);
+  const expectedModels = new Map(catalog.config.providers.map((provider) => [provider.id, provider.activation?.expectedModel]));
   const availability = new Map(new RouteRouter(catalog).availability(user, {
     purpose: mission ? "primary" : "chat",
     accessUse: mission ? "orchestration" : "interactive",
@@ -12213,9 +12214,10 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
     if (teamProvider(provider, route.model) && !profile2) return [];
     if (provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready")) return [];
     if (provider.kind === "antigravity") return [];
-    return [{ route, rank: preference(route, provider, profile2, workload), busy: status === "busy" }];
+    const resident = expectedModels.get(provider.id) === route.model && engineReady(provider.id);
+    return [{ route, rank: preference(route, provider, profile2, workload), busy: status === "busy", resident }];
   });
-  return curated.sort((a, b) => a.rank - b.rank || Number(a.busy) - Number(b.busy) || a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
+  return curated.sort((a, b) => a.rank - b.rank || Number(a.busy) - Number(b.busy) || Number(b.resident) - Number(a.resident) || a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
 }
 
 // src/request-policy.ts
@@ -13343,6 +13345,7 @@ var Orchestrator = class {
   config;
   scheduler;
   completion;
+  engineReady;
   active = /* @__PURE__ */ new Map();
   approvalWaiters = /* @__PURE__ */ new Map();
   outputReservations = /* @__PURE__ */ new Map();
@@ -13381,6 +13384,7 @@ var Orchestrator = class {
     this.catalog = options.catalog;
     this.config = options.config;
     this.scheduler = options.scheduler;
+    this.engineReady = options.engineReady;
     this.completion = options.complete ?? complete;
     this.store.events.on("event", this.teamProfileChanged);
   }
@@ -13437,7 +13441,7 @@ var Orchestrator = class {
       assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
     }
     const workload = intentRouting && !intent.service ? input.classifierWorkload ?? teamWorkload(text2, intent.mode === "mission") : void 0;
-    const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting);
+    const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
     assert(!workload || chosen, 409, "MODEL_REQUIRED", "Nessun modello autorizzato \xE8 disponibile per questa richiesta. Scegli un modello o collega un account.");
     const routeId = chosen ? chosen.id : manualRouteId;
     const route = chosen || manualRoute;
@@ -18112,6 +18116,7 @@ var Application = class {
       catalog: this.catalog,
       knowledge: this.knowledge,
       scheduler: this.scheduler,
+      engineReady: (providerId) => this.engineStatus(providerId) === "ready",
       complete: options.complete
     });
     this.staticDir = options.staticDir ?? path29.resolve("dist/web");
