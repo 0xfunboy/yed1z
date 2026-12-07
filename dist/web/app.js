@@ -2237,13 +2237,16 @@
     return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
   }
   function asksForChatOnly(value) {
-    return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value);
+    return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value);
   }
+  var greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
   var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
   var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+  var directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
   function requestedOutput(value) {
     if (asksForChatOnly(value)) return "inline";
-    const request = value.replace(requestPrefix, "");
+    const request = value.replace(greetingPrefix, "").replace(requestPrefix, "");
+    if (directoryAction.test(request)) return "directory";
     const action = deliveryAction.exec(request);
     if (!action) return;
     const object = request.slice(action[0].length).trimStart();
@@ -2257,8 +2260,9 @@
     if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
     if (artifact.test(object) || destination.test(object) || filename.test(object)) return "workspace";
   }
-  function requestsSoftwareDelivery(text) {
-    return requestedOutput(normalized(text)) === "workspace";
+  function requestsWorkspaceChange(text) {
+    const output = requestedOutput(normalized(text));
+    return output === "workspace" || output === "directory";
   }
   function asksForAllDeliveries(text) {
     const value = normalized(text);
@@ -2286,12 +2290,13 @@
       ];
       for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
     }
+    const output = requestedOutput(value);
     if (options.mode === "chat") {
-      if (requestedOutput(value) === "workspace") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare una consegna nel workspace." };
+      if (output === "workspace" || output === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
       return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
     }
-    const output = requestedOutput(value);
     if (output === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
+    if (output === "directory") return { mode: "mission", kind: "work", reason: "Richiesta di creare una cartella nel workspace." };
     if (output === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
     const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
     if (configChange.test(value.replace(requestPrefix, ""))) return { mode: "mission", kind: "work", reason: "Richiesta di modificare un file o una configurazione." };
@@ -6721,7 +6726,7 @@
       if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
       else if (project) await openFolderPicker({ projectId: project.id });
     }
-    listen(q("#mobile-menu"), "click", () => selectDrawer("sections", true));
+    listen(q("#mobile-menu"), "click", () => selectDrawer("conversations", true));
     listen(q("#native-conversations"), "click", () => openDrawer("conversations"));
     listen(q("#native-new-conversation"), "click", () => q("#new-conversation").click());
     for (const name of ["conversations", "sections"]) {
@@ -7722,7 +7727,7 @@
 
   // web/agents/team-profile.ts
   var readTools = ["list_files", "read_file", "search_files", "query_typescript"];
-  var writeTools = [...readTools, "write_file", "apply_patch", "run_command"];
+  var writeTools = [...readTools, "write_file", "apply_patch", "run_command", "create_directory"];
   function teamProfilePanel(options) {
     const { ui, api, project } = options, en = ui.document.documentElement.lang === "en";
     const t = (it, english) => en ? english : it;
@@ -10309,9 +10314,9 @@
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
-      if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
+      if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
         if (mode.value === "chat") {
-          this.q("#composer-status").textContent = this.operator ? this.t("Per creare e scaricare file, seleziona Auto o Squadra.") : this.t("Per creare file nel workspace serve un operatore del progetto.");
+          this.q("#composer-status").textContent = this.operator ? this.english ? "To change files or folders, select Auto or Team." : "Per modificare file o cartelle, seleziona Auto o Squadra." : this.english ? "Changing the workspace requires a project operator." : "Per modificare il workspace serve un operatore del progetto.";
         } else if (!this.autonomy.write) {
           this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
         }
@@ -10370,8 +10375,10 @@
         label: ""
       };
       if (this.editorWorkspaceEnabled && intent.mode === "mission" && !this.editorProjectMatch) {
+        const directory = this.data?.executionContexts?.find((context) => context.projectId === this.projectId)?.directory;
+        const message = this.english ? "To edit this project, open its folder in VS Code." : "Per modificare questo progetto, apri la sua cartella in VS Code.";
         return this.editorLookup?.pending ? { text: this.english ? "Finding the project for the open editor folder\u2026" : "Ricerca del progetto per la cartella aperta\u2026", label: "" } : {
-          text: this.english ? "Open the project folder in VS Code to run the team here." : "Apri la cartella del progetto in VS Code per far lavorare la squadra qui.",
+          text: directory ? `${message} ${directory}` : message,
           label: this.english ? "Use open folder" : "Usa la cartella aperta",
           action: () => this.openEditorProject()
         };

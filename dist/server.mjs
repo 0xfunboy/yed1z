@@ -4212,7 +4212,7 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 
 // src/execution/types.ts
 function isWorkspaceMutation(kind) {
-  return ["prepare", "write", "command", "verify", "deploy", "git-sync", "trash-workbench-entry"].includes(kind);
+  return ["prepare", "create-directory", "write", "command", "verify", "deploy", "git-sync", "trash-workbench-entry"].includes(kind);
 }
 
 // src/execution/code-intelligence.ts
@@ -5464,6 +5464,35 @@ The operator-configured parent must already exist.`;
     }
     return result(request, startedAt, matches.join("\n") || "No matches in the bounded scan.", { matches: matches.length, bounded: true });
   }
+  if (op.kind === "create-directory") {
+    let destination;
+    let parent;
+    try {
+      destination = await workspace.resolve(op.path, true);
+      if (destination === root) throw new Error("Choose a directory below the workspace root.");
+      parent = await lstat8(await workspace.resolve(path14.dirname(op.path)));
+      if (!parent.isDirectory()) throw new Error("The parent directory must already exist.");
+      const current = await lstat8(destination).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      if (current) {
+        if (!current.isDirectory()) throw new Error("That path is already occupied by another filesystem entry.");
+        return result(request, startedAt, `Directory already exists: ${destination}`, { path: op.path, directory: destination, created: false });
+      }
+    } catch (error) {
+      return { ok: false, output: error instanceof Error ? error.message : "Invalid directory path.", evidence: [] };
+    }
+    const detail = `Target: ${request.target.id}
+Workspace: ${request.workspace ?? "."}
+Create directory: ${destination}`;
+    if (!await approval(request, "write", `Crea cartella ${op.path}`, detail)) return denied();
+    const approvedDestination = await workspace.resolve(op.path, true);
+    const currentParent = await lstat8(path14.dirname(approvedDestination));
+    if (approvedDestination !== destination || parent.dev !== currentParent.dev || parent.ino !== currentParent.ino) throw new Error("Directory path changed during approval.");
+    await mkdir5(destination, { mode: 448 });
+    if (!(await lstat8(await workspace.resolve(op.path))).isDirectory()) throw new Error("Cannot confirm the created directory.");
+    return result(request, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
+  }
   if (op.kind === "write") {
     if (typeof op.content !== "string" || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes("\0")) throw new Error("Text file exceeds 500 KB or is invalid.");
     await workspace.resolve(op.path, true);
@@ -5761,6 +5790,7 @@ async function executeRemote(request) {
   const args2 = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID5().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request.operation.kind) ? ["workbench-read"] : [], ...request.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request.operation.kind) ? ["workbench-trash"] : []];
+  if (request.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
     const child = spawn5("ssh", args2, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
@@ -5956,6 +5986,7 @@ function toolDefinitions(target, readOnly = false) {
     parameters: schema({ path: string3("TS/JS source path"), mode: { type: "string", enum: ["symbols", "diagnostics", "definition", "references"] }, line: { type: "integer", minimum: 1 }, column: { type: "integer", minimum: 1 }, files: { type: "array", maxItems: 23, items: string3("Related TS/JS source path") } }, ["path", "mode"])
   });
   if (!readOnly) {
+    tools.push({ name: "create_directory", description: "Create an empty directory in the assigned workspace. The parent must exist. Approval is required. Never substitute a workspace path for an explicitly requested location outside this workspace.", parameters: schema({ path: string3("Relative directory path within the workspace") }, ["path"]) });
     tools.push({ name: "write_file", description: "Propose a text file change. Approval and stale-hash checks occur before the write.", parameters: schema({ path: string3("Relative file path"), content: string3("Full new text"), expectedSha256: string3("Hash from read_file when modifying existing text") }, ["path", "content"]) });
     tools.push({
       name: "apply_patch",
@@ -5989,6 +6020,9 @@ async function executeTool(call, request, readOnly = false) {
       break;
     case "search_files":
       operation = { kind: "search", query: str2("query"), directory: str2("directory", true) };
+      break;
+    case "create_directory":
+      operation = { kind: "create-directory", path: str2("path") };
       break;
     case "write_file":
       operation = { kind: "write", path: str2("path"), content: str2("content"), expectedSha256: str2("expectedSha256", true) };
@@ -9994,7 +10028,8 @@ var LOCAL_QUEUE_MS = 12e4;
 
 // src/team-profile.ts
 var READ_TOOLS = ["list_files", "read_file", "search_files", "query_typescript"];
-var WRITE_TOOLS = [...READ_TOOLS, "write_file", "apply_patch", "run_command"];
+var NATIVE_WRITE_TOOLS = [...READ_TOOLS, "write_file", "apply_patch", "run_command"];
+var WRITE_TOOLS = [...NATIVE_WRITE_TOOLS, "create_directory"];
 var TEAM_TOOLS = ["delegate_task", "inspect_task", "send_task_message", "cancel_task", "read_task_messages"];
 var LEGACY_TEAM_LIMITS = {
   maxTasks: 8,
@@ -11202,13 +11237,16 @@ function normalized(text2) {
   return text2.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
 }
 function asksForChatOnly(value2) {
-  return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value2) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value2);
+  return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value2) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value2);
 }
+var greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
 var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
 var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+var directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
 function requestedOutput(value2) {
   if (asksForChatOnly(value2)) return "inline";
-  const request = value2.replace(requestPrefix, "");
+  const request = value2.replace(greetingPrefix, "").replace(requestPrefix, "");
+  if (directoryAction.test(request)) return "directory";
   const action = deliveryAction.exec(request);
   if (!action) return;
   const object4 = request.slice(action[0].length).trimStart();
@@ -11251,12 +11289,13 @@ function classifyRequest(text2, options = {}) {
     ];
     for (const [service, pattern] of patterns) if (pattern.test(value2)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
   }
+  const output2 = requestedOutput(value2);
   if (options.mode === "chat") {
-    if (requestedOutput(value2) === "workspace") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare una consegna nel workspace." };
+    if (output2 === "workspace" || output2 === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
     return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
   }
-  const output2 = requestedOutput(value2);
   if (output2 === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
+  if (output2 === "directory") return { mode: "mission", kind: "work", reason: "Richiesta di creare una cartella nel workspace." };
   if (output2 === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
   const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
   if (configChange.test(value2.replace(requestPrefix, ""))) return { mode: "mission", kind: "work", reason: "Richiesta di modificare un file o una configurazione." };
@@ -11854,7 +11893,7 @@ ${task.instruction}`,
       const cwd = await realpath11(path21.resolve(root, project.workspace ?? "."));
       assert(cwd === root || cwd.startsWith(root + path21.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
       const nativeRole = effectiveTaskRole(this.store, run, task);
-      if (nativeRole) assert((readOnly ? READ_TOOLS : WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
+      if (nativeRole) assert((readOnly ? READ_TOOLS : NATIVE_WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
       this.reserveCall(run, task);
       let nativeMaximum = 0;
       const nativeStarted = performance.now();
@@ -12138,7 +12177,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
           if (accepted2 && ["delegate_task", "send_task_message", "cancel_task"].includes(call.name)) mutatingToolCompleted = true;
           continue;
         }
-        const effect = call.name === "write_file" || call.name === "apply_patch" ? "write" : call.name === "run_command" ? "command" : void 0;
+        const effect = ["write_file", "apply_patch", "create_directory"].includes(call.name) ? "write" : call.name === "run_command" ? "command" : void 0;
         const args2 = canonicalToolArguments(call.arguments);
         const digest2 = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args2])) : void 0;
         const completed = digest2 && run.operations?.find((op) => op.digest === digest2 && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === "succeeded"));
@@ -12188,6 +12227,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         const evidence = this.evidence(run, task, "tool", call.name, resultTool.ok, resultTool.output, {
           ...changes.length ? { fileChanges: changes } : {},
           ...observedRead(call.name, args2, resultTool),
+          ...call.name === "create_directory" && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {},
           execution: resultTool.evidence,
           changedFiles: resultTool.changedFiles,
           operationId: operation?.id,
@@ -13617,7 +13657,7 @@ var Orchestrator = class {
     return structuredClone(run);
   }
   serviceAnswer(user, project, intent) {
-    if (intent === "delivery-guidance") return ["operator", "admin"].includes(user.role) ? "Hai selezionato Chat. Per creare i file invia la richiesta in Auto o Squadra. Potrai autorizzare le scritture e scaricare la consegna dopo le verifiche." : "Per creare file nel workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.";
+    if (intent === "delivery-guidance") return ["operator", "admin"].includes(user.role) ? "Hai selezionato Chat diretta. Per modificare file o cartelle nel workspace, invia la richiesta in Auto o Squadra. Potrai autorizzare le modifiche quando sono pronte." : "Per modificare il workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.";
     if (intent === "greeting") return `Ciao ${user.name}, ci sono. Dimmi cosa vuoi sapere o quale risultato vuoi ottenere.`;
     if (intent === "thanks") return "Prego. La conversazione e il contesto restano nel progetto, pronti per il prossimo passo.";
     if (intent === "presence") return "S\xEC, il coordinator \xE8 online e pronto. Puoi farmi una domanda o assegnare un lavoro alla squadra.";

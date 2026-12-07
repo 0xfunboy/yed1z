@@ -3371,7 +3371,7 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 
 // src/execution/types.ts
 function isWorkspaceMutation(kind) {
-  return ["prepare", "write", "command", "verify", "deploy", "git-sync", "trash-workbench-entry"].includes(kind);
+  return ["prepare", "create-directory", "write", "command", "verify", "deploy", "git-sync", "trash-workbench-entry"].includes(kind);
 }
 
 // src/execution/workspace.ts
@@ -4475,6 +4475,35 @@ The operator-configured parent must already exist.`;
     }
     return result(request, startedAt, matches.join("\n") || "No matches in the bounded scan.", { matches: matches.length, bounded: true });
   }
+  if (op.kind === "create-directory") {
+    let destination;
+    let parent;
+    try {
+      destination = await workspace.resolve(op.path, true);
+      if (destination === root) throw new Error("Choose a directory below the workspace root.");
+      parent = await lstat7(await workspace.resolve(path12.dirname(op.path)));
+      if (!parent.isDirectory()) throw new Error("The parent directory must already exist.");
+      const current = await lstat7(destination).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      if (current) {
+        if (!current.isDirectory()) throw new Error("That path is already occupied by another filesystem entry.");
+        return result(request, startedAt, `Directory already exists: ${destination}`, { path: op.path, directory: destination, created: false });
+      }
+    } catch (error) {
+      return { ok: false, output: error instanceof Error ? error.message : "Invalid directory path.", evidence: [] };
+    }
+    const detail = `Target: ${request.target.id}
+Workspace: ${request.workspace ?? "."}
+Create directory: ${destination}`;
+    if (!await approval(request, "write", `Crea cartella ${op.path}`, detail)) return denied();
+    const approvedDestination = await workspace.resolve(op.path, true);
+    const currentParent = await lstat7(path12.dirname(approvedDestination));
+    if (approvedDestination !== destination || parent.dev !== currentParent.dev || parent.ino !== currentParent.ino) throw new Error("Directory path changed during approval.");
+    await mkdir4(destination, { mode: 448 });
+    if (!(await lstat7(await workspace.resolve(op.path))).isDirectory()) throw new Error("Cannot confirm the created directory.");
+    return result(request, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
+  }
   if (op.kind === "write") {
     if (typeof op.content !== "string" || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes("\0")) throw new Error("Text file exceeds 500 KB or is invalid.");
     await workspace.resolve(op.path, true);
@@ -4772,6 +4801,7 @@ async function executeRemote(request) {
   const args = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID5().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request.operation.kind) ? ["workbench-read"] : [], ...request.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request.operation.kind) ? ["workbench-trash"] : []];
+  if (request.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
     const child = spawn5("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
