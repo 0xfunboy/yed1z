@@ -403,3 +403,34 @@ Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
 `editor-folder-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante
 una finestra senza attività e verificare il digest attestato da
 `/health`.
+
+## Modifica e reinvio in chat
+
+La matita accanto all'orario di una richiesta personale apre **Modifica
+messaggio**. Dopo aver corretto il testo, **Salva e reinvia** sostituisce
+la richiesta e i turni successivi. La nuova risposta usa il contesto
+precedente al messaggio, gli allegati disponibili e il modello e la
+modalità selezionati nella chat.
+
+La sostituzione è atomica con la registrazione del nuovo turno. Due
+finestre in conflitto ricevono una richiesta di aggiornare la chat.
+Concludi le attività aperte e riconcilia gli effetti incerti prima di
+riscrivere. Le prove, i file e i rilasci precedenti sono consultabili
+dal progetto. La cronologia sostituita viene conservata nello storico
+privato del coordinatore fino all'eliminazione della conversazione.
+
+La suite ha superato 787 test, build, smoke e packaging VSIX. In
+Chromium e in VS Code 1.146 ufficiale il collaudo ha modificato il
+secondo messaggio di una conversazione, ricevuto la nuova risposta e
+verificato il prefisso e la bozza separata. Il collaudo ha usato
+inferenza simulata. Su produzione è stata aperta e annullata la
+finestra di modifica. Catalogo e risposte Qwen JSON e SSE hanno
+restituito HTTP 200 con chiave del titolare. Le tre associazioni
+API di Cooper sono preservate.
+
+Per il ripristino operativo, usare il VSIX precedente e il drop-in
+nel backup privato `message-edit-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md)
+durante una finestra senza attività e verificare su `/health` il digest
+del runtime selezionato. Il runtime precedente legge la versione
+corrente del transcript; il backup è una fotografia anteriore al
+rilascio.

@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 18:55 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 19:08 Europe/Rome.**
+Runtime **5d60d62**. Da una richiesta personale puoi aprire **Modifica
+messaggio** e scegliere **Salva e reinvia**. La conversazione riparte dal
+messaggio corretto. [Uso, prove e rollback](docs/PROFILI-TEAM.md#modifica-e-reinvio-in-chat).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 18:55 Europe/Rome.**
 Runtime **c142d2b**. Dal compositore di VS Code si apre direttamente la
 cartella associata al progetto dopo il controllo della macchina. La
 bozza viene salvata prima di riaprire la finestra. [Uso, prove e rollback](docs/PROFILI-TEAM.md#apertura-della-cartella-da-vs-code).

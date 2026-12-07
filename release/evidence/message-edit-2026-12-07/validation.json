@@ -1,0 +1,124 @@
+{
+  "sourceRevision": "0c0c2af573173af96cc828b5513596640d610511",
+  "revision": "5d60d62e85630524e312423cfe3659a8e921c38f",
+  "artifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 787,
+      "passed": 787,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "officialVSCode": {
+      "chromium": "158.0.8127.0",
+      "checks": [
+        {
+          "label": "VS Code 1.146 ufficiale",
+          "dimensions": {
+            "width": 297,
+            "inside": true,
+            "visible": true
+          },
+          "newReply": true,
+          "prefixPreserved": true,
+          "removedFollowUp": true,
+          "existingDraftPreserved": true
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "f8fcc761367939f9eed944102688130ea82605f75f92a1351c1c5592bdc74324"
+    },
+    "publicWeb": {
+      "artifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+      "view": {
+        "editAvailable": true,
+        "unchangedTextCannotBeRewritten": true,
+        "cancelled": true
+      },
+      "clientErrors": []
+    },
+    "chromiumRewrite": {
+      "chromium": "158.0.8127.0",
+      "checks": [
+        {
+          "label": "Web",
+          "dimensions": {
+            "width": 480,
+            "inside": true,
+            "visible": true
+          },
+          "newReply": true,
+          "prefixPreserved": true,
+          "removedFollowUp": true,
+          "existingDraftPreserved": true
+        }
+      ]
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 159
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 213
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "rewriteFixture": [
+      "A new run receives the retained prefix and edited request without the replaced turns.",
+      "Attachments are retained and original activities and the replaced transcript are recorded.",
+      "A concurrent append, a retry, an unauthorized editor and an open activity cannot overwrite the transcript.",
+      "Delivery lookup reads only the visible version after the edit."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T19:08:27.843273+01:00",
+    "artifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "previousDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-message-edit/runtime/1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47887024309",
+    "workflowName": "Verify source and deliverables"
+  }
+}
