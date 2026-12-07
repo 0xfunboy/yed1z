@@ -1146,7 +1146,16 @@
     "Modifiche ai file del workspace": "Workspace file changes",
     "Ricette di comando configurate": "Configured command recipes",
     "Rilascio dopo le verifiche": "Release after verification",
-    "Cluster \xB7 {0} online": "Cluster \xB7 {0} online"
+    "Cluster \xB7 {0} online": "Cluster \xB7 {0} online",
+    "Decisioni in attesa": "Pending decisions",
+    "Cerca sul web": "Search the web",
+    "Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca": "Search the web \xB7 send request text to the search engine",
+    "Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled \xB7 the search engine receives the request text.",
+    "Fonti web": "Web sources",
+    "Ricerca sul web\u2026": "Searching the web\u2026",
+    "Estratti dei risultati \xB7 {0}": "Search snippets \xB7 {0}",
+    "La ricerca web non ha restituito fonti. Prova con una domanda pi\xF9 specifica.": "Web search returned no sources. Try a more specific query.",
+    "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly."
   };
 
   // web/language.ts
@@ -2320,6 +2329,16 @@
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
+  }
+
+  // src/shared/web-research.ts
+  var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
+  function webSearchQuery(text, selected) {
+    if (selected === false) return;
+    const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
+    if (!selected && !webRequest.test(request)) return;
+    const query = request.replace(webRequest, "").replace(/[?!.]+$/u, "").trim();
+    return [...query].slice(0, 240).join("").trim() || void 0;
   }
 
   // src/shared/team-models.ts
@@ -5044,7 +5063,7 @@
       <div id="preview-location" class="preview-location" hidden></div>${native ? "" : `<p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section>`}<div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content">${native ? '<section class="native-start" id="native-start" aria-labelledby="native-start-title" hidden></section>' : ""}<section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione">${native ? "" : '<div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>'}<header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
       ${native ? "" : '<div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>'}<div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools">
-      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button></div>
+      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button></div>
       <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
@@ -6987,16 +7006,44 @@
       article.append(details);
     }
     const failed = message.role === "assistant" && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
+    const pendingText = ui.run?.phase === "Ricerca sul web" ? ui.t("Ricerca sul web\u2026") : ui.t("Preparazione della risposta\u2026");
     const body = ui.el("div", "message-body");
-    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" && !failed ? ui.t("Preparazione della risposta\u2026") : "")));
+    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" && !failed ? pendingText : "")));
     article.append(body);
+    if (message.webResearch?.sources.length) {
+      const research = message.webResearch, panel = ui.el("section", "message-web-sources");
+      const observed = ui.el("time", "", ui.time(research.observedAt));
+      observed.dateTime = research.observedAt;
+      const meta2 = ui.el("div", "web-source-heading");
+      meta2.append(ui.el("strong", "", ui.t("Fonti web")), ui.el("span", "", ui.t`Estratti dei risultati · ${research.provider}`), observed);
+      const list = ui.el("ol");
+      for (const source of research.sources) {
+        let url;
+        try {
+          url = new URL(source.url);
+        } catch {
+          continue;
+        }
+        if (!["https:", "http:"].includes(url.protocol)) continue;
+        const item = ui.el("li"), link = ui.el("a", "", source.title);
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        item.append(link, ui.el("small", "", url.hostname));
+        list.append(item);
+      }
+      if (list.childElementCount) {
+        panel.append(meta2, list);
+        article.append(panel);
+      }
+    }
     if (failed) {
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const notice = ui.el("div", "chat-failure");
       notice.append(
         ui.el("strong", "", queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
-        ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.error || ui.t("Puoi recuperare la domanda e riprovare."))
+        ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare."))
       );
       if (ui.recover) notice.append(ui.button(ui.t("Scegli modello e recupera domanda"), ui.recover, { className: "button small", icon: "chip" }));
       article.append(notice);
@@ -8125,6 +8172,7 @@
     evidencePages = /* @__PURE__ */ new Map();
     autonomy = { maxIterations: 3, maxParallel: 3 };
     nextApproval;
+    nextWebSearch;
     inlineApprovalKey = "";
     nextWorkspaceIsolation;
     customParallel = false;
@@ -8220,6 +8268,16 @@
         importEditorSsh: api.importSshConfig
       });
       this.disposers.push(() => this.workbench.dispose());
+      const messages2 = this.q("#messages");
+      const Resize = this.document.defaultView?.ResizeObserver;
+      if (Resize) {
+        const observer = new Resize(() => {
+          const gutter = `${(messages2.offsetWidth - messages2.clientWidth) / 2}px`;
+          if (messages2.style.getPropertyValue("--thread-scroll-inset") !== gutter) messages2.style.setProperty("--thread-scroll-inset", gutter);
+        });
+        observer.observe(messages2);
+        this.disposers.push(() => observer.disconnect());
+      }
       this.updateShellLanguage = bindShellLanguage(root, this.t);
       this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
       this.syncNavigation();
@@ -8382,7 +8440,7 @@
       return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
-      const ids = { "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "user-action": this.api.native ? "settings" : "logout", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "mission-settings": "settings", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "shield", "quick-connect": "plug", "appearance-settings": "appearance" };
+      const ids = { "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "user-action": this.api.native ? "settings" : "logout", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "search", "mission-settings": "settings", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "shield", "quick-connect": "plug", "appearance-settings": "appearance" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
       const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "chip", manual: "info" };
@@ -8528,6 +8586,11 @@
       });
       this.q("#branch-thread").addEventListener("click", () => this.branchDialog());
       this.q("#attach-file").addEventListener("click", () => this.attachmentDialog());
+      this.q("#web-search").addEventListener("click", () => {
+        const text = this.q("#message-input").value;
+        this.nextWebSearch = { key: this.routingKey, enabled: !(this.webSearchSelection ?? !!webSearchQuery(text)) };
+        this.updateComposer();
+      });
       this.q("#file-input").addEventListener("change", (event) => {
         const input = event.target;
         const files = Array.from(input.files ?? []);
@@ -8711,6 +8774,9 @@
     }
     get routingKey() {
       return this.projectId + "/" + (this.conversationId || "new");
+    }
+    get webSearchSelection() {
+      return this.nextWebSearch?.key === this.routingKey ? this.nextWebSearch.enabled : void 0;
     }
     get routing() {
       const explicit = this.routingOverrides.get(this.routingKey);
@@ -10154,6 +10220,7 @@
             run?.sourceMessageId,
             run?.mode,
             run?.status,
+            run?.phase === "Ricerca sul web",
             run?.error,
             run?.error && !!this.activeChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
@@ -10346,7 +10413,7 @@
           if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value.length);
           if (blocker) throw new Error(blocker.text);
-          const approval = this.nextApproval;
+          const approval = this.nextApproval, webSearch = this.nextWebSearch;
           text.readOnly = true;
           this.sending = true;
           this.updateComposer();
@@ -10362,6 +10429,7 @@
               expectedLastMessageId: last.id
             });
             if (run.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
+            if (webSearch?.key === `${chat.projectId}/${chat.id}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
             this.customParallel = false;
@@ -10456,10 +10524,11 @@
       this.q("#approval-label").textContent = this.t("Approvazioni");
       this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
       mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
-      const automatic = this.automaticModel, modelLabel = this.q("#model-label");
+      const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       modelLabel.textContent = automatic ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
+      modelPicker.title = modelLabel.textContent;
       const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
-      const badge = this.q("#model-picker").querySelector(".inference-origin");
+      const badge = modelPicker.querySelector(".inference-origin");
       if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
         badge?.remove();
         if (currentOrigin) {
@@ -10476,6 +10545,11 @@
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
+      const web = this.q("#web-search");
+      const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
+      web.disabled = !this.project || !this.canWrite || this.sending || guide;
+      web.setAttribute("aria-pressed", String(searching));
+      web.title = this.t("Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca");
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.editorWorkspaceEnabled ? this.english ? "Team \xB7 VS Code workspace" : "Squadra \xB7 Workspace VS Code" : this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : this.t("Chat diretta \xB7 una risposta dal modello selezionato.");
       if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
         if (mode.value === "chat") {
@@ -10489,6 +10563,9 @@
       if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
         const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
         if (base) this.q("#composer-status").textContent = this.t`Modello di base · ${base.label}`;
+      }
+      if (!this.sending && !blocker && searching) {
+        this.q("#composer-status").textContent = this.t("Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.");
       }
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
@@ -12889,6 +12966,7 @@
       this.missionLimit = 6;
       this.autonomy = { maxIterations: 3, maxParallel: 3 };
       this.nextApproval = void 0;
+      this.nextWebSearch = void 0;
       this.nextWorkspaceIsolation = void 0;
       this.customParallel = false;
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
@@ -13908,6 +13986,7 @@
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },
         maxIterations: autonomy.maxIterations,
+        ...this.webSearchSelection === void 0 ? {} : { webSearch: this.webSearchSelection },
         ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
         ...this.editorWorkspaceEnabled ? { editorScope: null } : {}
       };
@@ -13933,7 +14012,7 @@
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
       const settings = this.turnSettings(intent.mode === "mission");
-      const approval = this.nextApproval;
+      const approval = this.nextApproval, webSearch = this.nextWebSearch;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
@@ -13961,11 +14040,13 @@
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
+            if (webSearch?.key === `${projectId}/new` && this.nextWebSearch === webSearch) webSearch.key = `${projectId}/${thread}`;
           }
           run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === "steer" ? "auto" : mode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
         }
         if (epoch !== this.identityEpoch) return;
         if (run?.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
+        if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;

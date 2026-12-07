@@ -2216,7 +2216,7 @@ summary:focus-visible {
     padding: 5px;
   }
   .model-button {
-    max-width: 180px !important;
+    max-width: 180px;
     font-size: 9px;
     padding: 5px;
   }
@@ -5642,13 +5642,13 @@ body:has(.native-harness) { padding: 0; }
 .messages .message > .chat-failure { margin-top: 6px; border-radius: 6px; }
 :root[data-theme] .native-harness .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
 :root[data-theme] .native-harness .messages .message .message-body { font-size: 13px; }
-#mode-select { color-scheme: dark; }
-:root[data-theme=light] #mode-select { color-scheme: light; }
-#mode-select option { background-color: var(--raised); color: var(--text); }
-#mode-select option:disabled { color: var(--muted); }
+:is(#mode-select, #approval-mode) { color-scheme: dark; }
+:root[data-theme=light] :is(#mode-select, #approval-mode) { color-scheme: light; }
+:is(#mode-select, #approval-mode) option { background-color: var(--raised); color: var(--text); }
+:is(#mode-select, #approval-mode) option:disabled { color: var(--muted); }
 @supports (appearance: base-select) and selector(::picker(select)) {
-  #mode-select, #mode-select::picker(select) { appearance: base-select; }
-  #mode-select::picker(select) {
+  :is(#mode-select, #approval-mode), :is(#mode-select, #approval-mode)::picker(select) { appearance: base-select; }
+  :is(#mode-select, #approval-mode)::picker(select) {
     min-width: max-content;
     padding: 4px;
     border: 1px solid var(--line);
@@ -5657,8 +5657,8 @@ body:has(.native-harness) { padding: 0; }
     color: var(--text);
     font: inherit;
   }
-  #mode-select option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
-  #mode-select option:is(:hover, :focus-visible) { background: var(--hover); }
+  :is(#mode-select, #approval-mode) option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
+  :is(#mode-select, #approval-mode) option:is(:hover, :focus-visible) { background: var(--hover); }
 }
 @media (max-width: 480px) {
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
@@ -5768,6 +5768,7 @@ body:has(.native-harness) { padding: 0; }
   --room-radius: 8px;
   --room-control: 34px;
   --room-gap: 8px;
+  --room-composer-inset: 10px;
   --room-divider: color-mix(in srgb, var(--line) 75%, var(--panel));
   --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
@@ -5776,6 +5777,7 @@ body:has(.native-harness) { padding: 0; }
   --room-gutter: clamp(10px, 3vw, 20px);
   --room-control: 30px;
   --room-gap: 6px;
+  --room-composer-inset: 8px;
 }
 
 /* Navigation and document context use the same insets and hit targets. */
@@ -5818,7 +5820,10 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .control-room-shell .work-nav { gap: 4px 14px; min-height: 30px; padding-block: 2px; }
 :root[data-theme] .control-room-shell .work-nav .text-button { min-height: 28px; padding-block: 3px; }
 :root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
-:root[data-theme] .control-room-shell .messages { padding-block: 12px 8px; scrollbar-width: thin; }
+:root[data-theme] .control-room-shell .messages {
+  padding-block: 12px 8px; scrollbar-width: thin; scrollbar-gutter: stable both-edges;
+  padding-inline: max(0px, calc(var(--room-reading-inset) - var(--thread-scroll-inset, 0px)));
+}
 :root[data-theme] .control-room-shell .messages > .message { width: 100%; max-width: none; margin-inline: 0; border-radius: var(--room-radius); }
 :root[data-theme] .control-room-shell .messages > .message.user { background: var(--room-selection); }
 :root[data-theme] .control-room-shell .messages > .message.assistant:not(.service) { border-inline-start-width: 2px; }
@@ -5827,38 +5832,47 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .control-room-shell .messages .message-meta { min-height: 26px; }
 :root[data-theme] .control-room-shell .messages .message-activity { border-radius: 5px; }
 :root[data-theme] .control-room-shell .activity-compact { margin: 0; min-height: 34px; padding: 5px 9px; border-radius: 6px; }
+.message-web-sources { margin-block-start: 10px; padding: 8px 10px; border: 1px solid var(--room-divider); border-radius: 6px; font-size: 11px; }
+.web-source-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
+.web-source-heading strong { color: var(--text); }
+.message-web-sources ol { display: grid; gap: 4px; margin: 6px 0 0; padding-inline-start: 18px; }
+.message-web-sources a { color: var(--accent); overflow-wrap: anywhere; }
+.message-web-sources small { display: inline-block; margin-inline-start: 6px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Composer controls keep their reading order at every panel width. */
 :root[data-theme] .control-room-shell .composer-wrap { padding-block: 6px 9px; background: var(--bg); }
 :root[data-theme] .control-room-shell .composer { container: room-composer / inline-size; border-radius: var(--room-radius); box-shadow: none; }
-:root[data-theme] .control-room-shell .composer textarea { min-height: 58px; padding: 9px 11px 6px; border-radius: var(--room-radius); }
+:root[data-theme] .control-room-shell .composer textarea { min-height: 58px; padding: 10px calc(var(--room-composer-inset) + 1px); border-radius: var(--room-radius); }
 :root[data-theme] .control-room-shell .composer-tools {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: 'models options submit'; gap: var(--room-gap);
-  align-items: end; padding: 6px 7px;
+  align-items: center; padding: 6px var(--room-composer-inset);
 }
-.composer-models, .composer-options, .composer-submit { display: flex; align-items: end; gap: var(--room-gap); min-width: 0; }
-:root[data-theme] .control-room-shell .composer-tools :is(#attach-file, #model-picker, #mode-select, #approval-mode, #mission-settings, #send, #stop, label) { order: 0; }
+.composer-models, .composer-options, .composer-submit { display: flex; align-items: center; gap: var(--room-gap); min-width: 0; }
+:root[data-theme] .control-room-shell .composer-tools :is(#attach-file, #web-search, #model-picker, #mode-select, #approval-mode, #mission-settings, #send, #stop, label) { order: 0; }
 .composer-models { grid-area: models; }
 .composer-options { grid-area: options; }
 .composer-submit { grid-area: submit; justify-content: flex-end; }
-.composer-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
-.composer-choice > label { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.composer-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; }
+.composer-choice > label { color: var(--muted); font-size: 11px; line-height: 1.25; white-space: nowrap; }
 :root[data-theme] .control-room-shell .composer-tools :is(.icon-button, .send) {
+  display: inline-grid; place-items: center; padding: 0;
   flex: 0 0 var(--room-control); min-height: var(--room-control); min-width: var(--room-control);
   width: var(--room-control); height: var(--room-control); margin: 0; border-radius: 6px;
 }
+:root[data-theme] .control-room-shell #web-search[aria-pressed="true"] { color: var(--accent); border: 1px solid var(--accent); background: var(--room-selection); }
 :root[data-theme] .control-room-shell .composer-tools .model-button {
   flex: 1 1 0; max-width: none; min-width: 0; min-height: var(--room-control);
-  margin: 0; padding: 3px 6px; border-radius: 6px; font-size: 12px;
+  justify-content: flex-start; align-items: center; gap: 6px;
+  margin: 0; padding: 0 6px; border-radius: 6px; font-size: 12px;
 }
+.composer-models .model-button > .icon { flex: none; }
 #model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-theme] .control-room-shell .composer-choice select {
-  width: auto; min-width: 0; max-width: 100%; min-height: var(--room-control);
-  padding: 3px 4px; margin: 0; font-size: 11px; color: var(--text);
+  width: auto; min-width: 0; max-width: 100%; height: var(--room-control);
+  padding: 0 7px; margin: 0; font-size: 11px; color: var(--text);
   background-color: var(--raised); border: 1px solid var(--room-divider); border-radius: 5px;
 }
-#approval-mode option { background-color: var(--raised); color: var(--text); }
 :root[data-theme] .control-room-shell .composer-choice:has(#approval-mode option[value="automatic"]:checked) select {
   border-color: var(--accent); background: var(--room-selection);
 }
@@ -5870,6 +5884,7 @@ body:has(.native-harness) { padding: 0; }
     grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'models models' 'options submit';
   }
   .composer-options { align-items: end; }
+  .composer-submit { align-self: end; }
   .composer-choice { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .composer-choice > label { line-height: 1.25; }
   .composer-choice:nth-child(1) { max-width: 105px; }
@@ -5877,8 +5892,8 @@ body:has(.native-harness) { padding: 0; }
 @container room-composer (max-width: 325px) {
   .composer-choice:nth-child(1) { max-width: 70px; }
   .composer-choice:nth-child(2) { max-width: 96px; }
-  .composer-options, .composer-submit { gap: 4px; }
-  :root[data-theme] .control-room-shell .composer-tools { gap: 4px; }
+  .composer-models, .composer-options, .composer-submit { gap: 4px; }
+  :root[data-theme] .control-room-shell .composer-tools { gap: 5px; }
 }
 
 /* Decisions sit immediately above the input, with details on demand. */
