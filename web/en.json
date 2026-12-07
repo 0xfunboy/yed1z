@@ -1131,5 +1131,14 @@
   "Modifiche ai file del workspace": "Workspace file changes",
   "Ricette di comando configurate": "Configured command recipes",
   "Rilascio dopo le verifiche": "Release after verification",
-  "Cluster · {0} online": "Cluster · {0} online"
+  "Cluster · {0} online": "Cluster · {0} online",
+  "Decisioni in attesa": "Pending decisions",
+  "Cerca sul web": "Search the web",
+  "Cerca sul web · invia il testo della richiesta al motore di ricerca": "Search the web · send request text to the search engine",
+  "Ricerca web attiva · il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled · the search engine receives the request text.",
+  "Fonti web": "Web sources",
+  "Ricerca sul web…": "Searching the web…",
+  "Estratti dei risultati · {0}": "Search snippets · {0}",
+  "La ricerca web non ha restituito fonti. Prova con una domanda più specifica.": "Web search returned no sources. Try a more specific query.",
+  "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly."
 }

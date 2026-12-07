@@ -9,6 +9,7 @@ import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Languag
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsWorkspaceChange } from '../src/intent.ts';
+import { webSearchQuery } from '../src/shared/web-research.ts';
 import { conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
@@ -118,6 +119,7 @@ export class ControlRoom {
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
   private autonomy = { maxIterations: 3, maxParallel: 3 };
   private nextApproval?: { key: string; permissions: Run['permissions'] };
+  private nextWebSearch?: { key: string; enabled: boolean };
   private inlineApprovalKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private customParallel = false;
@@ -203,6 +205,18 @@ export class ControlRoom {
       importEditorSsh: api.importSshConfig,
     });
     this.disposers.push(() => this.workbench.dispose());
+    const messages = this.q('#messages');
+    const Resize = this.document.defaultView?.ResizeObserver;
+    if (Resize) {
+      // The scrolling region reserves gutters on both sides. Count them as
+      // part of the reading inset so the chat stays aligned with the composer.
+      const observer = new Resize(() => {
+        const gutter = `${(messages.offsetWidth - messages.clientWidth) / 2}px`;
+        if (messages.style.getPropertyValue('--thread-scroll-inset') !== gutter) messages.style.setProperty('--thread-scroll-inset', gutter);
+      });
+      observer.observe(messages);
+      this.disposers.push(() => observer.disconnect());
+    }
     this.updateShellLanguage = bindShellLanguage(root, this.t);
     this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
     this.syncNavigation();
@@ -274,7 +288,7 @@ export class ControlRoom {
   private agentViewControls(): AgentViewControls { return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels }; }
 
   private installIcons(): void {
-    const ids: Record<string, string> = { 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'user-action': this.api.native ? 'settings' : 'logout', 'mobile-menu': 'menu', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'mission-settings': 'settings', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'shield', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
+    const ids: Record<string, string> = { 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'user-action': this.api.native ? 'settings' : 'logout', 'mobile-menu': 'menu', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'web-search':'search', 'mission-settings': 'settings', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'shield', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
     const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
@@ -368,6 +382,11 @@ export class ControlRoom {
     this.q('#open-cluster').addEventListener('click', () => { this.win.history.replaceState(this.win.history.state,'','#view=infrastructure'); this.setView('infrastructure'); });
     this.q('#branch-thread').addEventListener('click', () => this.branchDialog());
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
+    this.q('#web-search').addEventListener('click', () => {
+      const text = this.q<HTMLTextAreaElement>('#message-input').value;
+      this.nextWebSearch = { key:this.routingKey, enabled:!(this.webSearchSelection ?? !!webSearchQuery(text)) };
+      this.updateComposer();
+    });
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
     this.q('#mission-settings').addEventListener('click', () => this.autonomyDialog());
     this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
@@ -497,6 +516,7 @@ export class ControlRoom {
     return this.english ? 'Choose a project with an authorized local workspace to use the CLI.' : 'Per usare la CLI scegli un progetto con una cartella locale autorizzata.';
   }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
+  private get webSearchSelection(): boolean | undefined { return this.nextWebSearch?.key === this.routingKey ? this.nextWebSearch.enabled : undefined; }
   private get routing(): RoutingDraft {
     const explicit = this.routingOverrides.get(this.routingKey);
     if (explicit) return explicit;
@@ -1618,7 +1638,7 @@ export class ControlRoom {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
-          run?.sourceMessageId, run?.mode, run?.status, run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+          run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
           rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
@@ -1787,7 +1807,7 @@ export class ControlRoom {
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value.length);
         if (blocker) throw new Error(blocker.text);
-        const approval = this.nextApproval;
+        const approval = this.nextApproval, webSearch = this.nextWebSearch;
         text.readOnly = true; this.sending = true; this.updateComposer();
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
@@ -1796,6 +1816,7 @@ export class ControlRoom {
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
           if (run.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
+          if (webSearch?.key === `${chat.projectId}/${chat.id}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
           this.customParallel = false;
@@ -1874,10 +1895,11 @@ export class ControlRoom {
     this.q('#approval-label').textContent = this.t('Approvazioni');
     this.q('#approval-mode-hint').textContent = approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
     mode.title = this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
-    const automatic = this.automaticModel, modelLabel = this.q('#model-label');
+    const automatic = this.automaticModel, modelLabel = this.q('#model-label'), modelPicker = this.q('#model-picker');
     modelLabel.textContent = automatic ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
+    modelPicker.title = modelLabel.textContent;
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
-    const badge = this.q('#model-picker').querySelector<HTMLElement>('.inference-origin');
+    const badge = modelPicker.querySelector<HTMLElement>('.inference-origin');
     if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
       badge?.remove();
       if (currentOrigin) {
@@ -1893,6 +1915,11 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
+    const web = this.q<HTMLButtonElement>('#web-search');
+    const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
+    web.disabled = !this.project || !this.canWrite || this.sending || guide;
+    web.setAttribute('aria-pressed', String(searching));
+    web.title = this.t('Cerca sul web · invia il testo della richiesta al motore di ricerca');
     this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.editorWorkspaceEnabled ? (this.english ? 'Team · VS Code workspace' : 'Squadra · Workspace VS Code') : this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
     if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
       if (mode.value === 'chat') {
@@ -1906,6 +1933,9 @@ export class ControlRoom {
     if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === 'chat' && !this.activeMission) {
       const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
       if (base) this.q('#composer-status').textContent = this.t`Modello di base · ${base.label}`;
+    }
+    if (!this.sending && !blocker && searching) {
+      this.q('#composer-status').textContent = this.t('Ricerca web attiva · il testo della richiesta viene inviato al motore di ricerca.');
     }
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
@@ -3579,7 +3609,7 @@ export class ControlRoom {
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
-    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined;
+    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined; this.nextWebSearch = undefined;
     this.nextWorkspaceIsolation = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     for (const id of ['history', 'messages', 'team-body', 'page-view', 'fleet-ribbon', 'task-detail', 'project-select', 'attachments-preview', 'activity-strip', 'composer-next']) this.q(`#${id}`).replaceChildren();
@@ -4294,6 +4324,7 @@ export class ControlRoom {
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:false, commands:false, deploy:false },
       maxIterations: autonomy.maxIterations,
+      ...(this.webSearchSelection === undefined ? {} : { webSearch:this.webSearchSelection }),
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(this.editorWorkspaceEnabled ? { editorScope: null } : {})
     };
@@ -4314,7 +4345,7 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const settings = this.turnSettings(intent.mode === 'mission');
-    const approval = this.nextApproval;
+    const approval = this.nextApproval, webSearch = this.nextWebSearch;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, ...this.personalPickerDraft() };
@@ -4341,11 +4372,13 @@ export class ControlRoom {
           if (viewing()) this.conversationId = conversation.id;
           thread = conversation.id;
           if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
+          if (webSearch?.key === `${projectId}/new` && this.nextWebSearch === webSearch) webSearch.key = `${projectId}/${thread}`;
         }
         run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === 'steer' ? 'auto' : mode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) });
       }
       if (epoch !== this.identityEpoch) return;
       if (run?.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
+      if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;
       const draftKey = `${projectId}/${originalThread || 'new'}`;
       const draft = this.drafts.get(draftKey);
