@@ -23,7 +23,7 @@ export interface ClientApi {
   openCockpit?(path: '/' | '/cockpit'): void;
   downloadCopilotConfig?(): void;
   downloadFile?(path: string, name: string): Promise<void>;
-  copyText?(text: string): void;
+  copyText?(text: string): void | Promise<void>;
   openDiff?(text: string): void;
   openExtensions?(): void;
   /** Native UI surfaces belong to the current editor, independently of the selected project. */
@@ -209,7 +209,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openAuth: url => host.postMessage({ type: 'openAuth', url }),
     openCockpit: path => host.postMessage({ type: 'openCockpit', path }),
     downloadCopilotConfig: () => host.postMessage({ type: 'downloadCopilotConfig' }),
-    copyText: text => host.postMessage({ type: 'copyText', text }),
+    copyText: text => hostRequest<void>({ type: 'copyText', text }),
     openDiff: text => host.postMessage({ type: 'openDiff', text }),
     openExtensions: () => host.postMessage({ type: 'openExtensions' }),
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),

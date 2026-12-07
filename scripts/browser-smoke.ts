@@ -188,6 +188,32 @@ try {
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
     });
+    await check('composer-commands-and-prompt-history', async () => {
+        const input = page.locator('#message-input'), options = page.locator('#composer-commands');
+        const callsBefore = modelCalls;
+        await input.focus();
+        await input.press('ArrowUp');
+        assert.equal(await input.inputValue(), conversation.messages[0]!.text);
+        await input.press('ArrowDown');
+        assert.equal(await input.inputValue(), '');
+        await input.fill('/');
+        await options.waitFor({state:'visible'});
+        assert.equal(await options.getByRole('option').count(), 4);
+        await input.press('ArrowDown');
+        assert.equal(await input.getAttribute('aria-activedescendant'), 'composer-commands-context');
+        const box = await options.boundingBox();
+        assert.ok(box && box.width > 0 && box.height > 0 && box.y >= 0);
+        await input.press('Escape');
+        assert.equal(await input.inputValue(), '/');
+        assert.ok(await options.isHidden());
+        await input.fill('/mo');
+        await input.press('Enter');
+        await page.locator('.model-choice-dialog[open]').waitFor({state:'visible'});
+        await page.keyboard.press('Escape');
+        assert.equal(await input.inputValue(), '');
+        assert.equal(modelCalls, callsBefore);
+        return {keyboard:true, options:4, editableRecall:true, modelCalls:modelCalls-callsBefore};
+    });
     const originalUrl=page.url(),originalViewport=page.viewportSize(),originalLanguage=await page.locator('html').getAttribute('lang');
     const sshContextRequests:Array<{path:string;method:string}>=[];
     const watchWorkspaceRequests=(request:any)=>{

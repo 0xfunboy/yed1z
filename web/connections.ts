@@ -170,10 +170,11 @@ export function mountConnectionWizard(options: WizardOptions): void {
       const command = result.nextAction.command;
       const code = element('pre', 'connect-command', command); code.setAttribute('aria-label', t('Comando da eseguire con l’utente del servizio sul coordinator')); resultPanel.append(code);
       const copy = element('button', 'button small subtle', t('Copia comando')); copy.type = 'button';
-      copy.addEventListener('click', () => {
-        if (api.copyText) api.copyText(command);
-        else if (document.defaultView?.navigator.clipboard) void document.defaultView.navigator.clipboard.writeText(command);
-        else { const selection = document.getSelection(); const range = document.createRange(); range.selectNodeContents(code); selection?.removeAllRanges(); selection?.addRange(range); }
+      copy.addEventListener('click', async () => {
+        try {
+          if (api.copyText) await api.copyText(command);
+          else await document.defaultView!.navigator.clipboard.writeText(command);
+        } catch { const selection = document.getSelection(); const range = document.createRange(); range.selectNodeContents(code); selection?.removeAllRanges(); selection?.addRange(range); }
       });
       resultPanel.append(copy);
     }

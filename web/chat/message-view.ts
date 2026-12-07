@@ -12,6 +12,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   downloadArtifact(artifact: Artifact): Promise<void>;
   openArtifact(id: string): Promise<void>;
   openRun(run: Run): void;
+  copyText(text: string): Promise<void>;
   share?: () => void;
   edit?: () => void;
   recover?: () => void;
@@ -34,6 +35,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
   meta.append(avatar, ui.el('strong', '', label), timestamp);
+  const canCopy = message.role === 'assistant' && !!message.text && message.status !== 'streaming';
+  const english = ui.document.documentElement.lang === 'en';
+  if (canCopy) {
+    meta.append(ui.button('', () => ui.copyText(message.text), {
+      className: 'icon-button chat-message-copy', icon: 'copy', title: english ? 'Copy reply as Markdown' : 'Copia risposta in Markdown',
+    }));
+  }
   if (ui.edit) {
     const title = ui.document.documentElement.lang === 'en' ? 'Edit message' : 'Modifica messaggio';
     meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
@@ -73,6 +81,18 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const failed = message.role === 'assistant' && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const pendingText = ui.run?.phase === 'Ricerca sul web' ? ui.t('Ricerca sul web…') : ui.t('Preparazione della risposta…');
   const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' && !failed ? pendingText : ''))); article.append(body);
+  if (canCopy) {
+    for (const pre of body.querySelectorAll('pre')) {
+      const code = pre.querySelector('code');
+      if (!code) continue;
+      const frame = ui.el('div', 'message-code');
+      const tools = ui.el('div', 'message-code-tools');
+      if (code.dataset.language) tools.append(ui.el('span', '', code.dataset.language));
+      tools.append(ui.button(english ? 'Copy code' : 'Copia codice', () => ui.copyText(code.textContent ?? ''), {className: 'button small subtle', icon: 'copy'}));
+      pre.replaceWith(frame);
+      frame.append(tools, pre);
+    }
+  }
   if (message.webResearch?.sources.length) {
     const research = message.webResearch, panel = ui.el('section', 'message-web-sources');
     const observed = ui.el('time', '', ui.time(research.observedAt));

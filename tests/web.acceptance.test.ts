@@ -621,7 +621,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
   const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
   draft.value = 'Conoscenza';
-  assert.equal(draft.placeholder, 'Message your orchestrator…');
+  assert.equal(draft.placeholder, 'Write a message, or type / for commands…');
   click('[data-view=knowledge]');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Project knowledge');
   click('#language-switch');

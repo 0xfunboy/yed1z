@@ -1,0 +1,27 @@
+.control-room-shell .composer-commands {
+  max-height: min(28dvh, 156px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--room-divider);
+}
+.control-room-shell .composer-commands[hidden] { display: none; }
+.control-room-shell .composer-commands button {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  align-items: center;
+  gap: var(--room-gap);
+  width: 100%;
+  min-height: var(--room-control);
+  padding: 3px var(--room-composer-inset);
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: var(--panel);
+  font: inherit;
+  text-align: start;
+}
+.control-room-shell .composer-commands code { color: var(--accent); font-size: inherit; }
+.control-room-shell .composer-commands :is([aria-selected="true"],button:hover) {
+  background: var(--room-selection);
+  box-shadow: inset 2px 0 var(--accent);
+}

@@ -86,7 +86,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     dialogs.add(result.dialog); result.dialog.addEventListener('close', () => dialogs.delete(result.dialog), { once: true }); return result;
   };
   const copy = async (text: string) => {
-    try { if (api.copyText) { api.copyText(text); return; } await win.navigator.clipboard.writeText(text); }
+    try { if (api.copyText) { await api.copyText(text); return; } await win.navigator.clipboard.writeText(text); }
     catch { const { body } = dialog(t('Copia percorso', 'Copy path')); const field = el('input'); field.value = text; field.readOnly = true; field.setAttribute('aria-label', t('Percorso da copiare', 'Path to copy')); body.append(field); field.focus(); field.select(); }
   };
   const valid = (captured: number) => !disposed && captured === epoch;

@@ -105,7 +105,17 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + path));
       return;
     }
-    if(message.type==='copyText'&&typeof message.text==='string'&&message.text.length<=2000){await vscode.env.clipboard.writeText(message.text);return;}
+    if (message.type === 'copyText') {
+      const id = typeof message.id === 'string' && message.id.length <= 120 ? message.id : undefined;
+      try {
+        if (typeof message.text !== 'string' || Buffer.byteLength(message.text) > 16_000_000) throw new Error('Invalid clipboard payload');
+        await vscode.env.clipboard.writeText(message.text);
+        if (id) await this.post({type:'api.result', id, ok:true, status:200});
+      } catch {
+        if (id) await this.post({type:'api.result', id, ok:false, status:400, data:{code:'clipboard',error:'Copia negli appunti non riuscita.'}});
+      }
+      return;
+    }
     if (message.type === 'openDiff' && typeof message.text === 'string' && Buffer.byteLength(message.text) <= 2_000_000) {
       const document = await vscode.workspace.openTextDocument({ language: 'diff', content: message.text });
       await vscode.window.showTextDocument(document, { preview: true });

@@ -31,11 +31,65 @@ export function renderMarkdown(document: Document, text: string): DocumentFragme
     if (line.startsWith('> ')) {
       const quote = document.createElement('blockquote'); inline(document, quote, line.slice(2)); fragment.append(quote); index++; continue;
     }
+    const columns = tableColumns(line, lines[index + 1]);
+    if (columns) {
+      const table = document.createElement('table');
+      const headers = splitRow(line);
+      const appendCells = (row: HTMLTableRowElement, values: string[], header = false) => {
+        for (const [position, align] of columns.entries()) {
+          const cell = document.createElement(header ? 'th' : 'td');
+          if (header) cell.scope = 'col';
+          if (align) cell.dataset.align = align;
+          inline(document, cell, values[position] ?? '');
+          row.append(cell);
+        }
+      };
+      appendCells(table.createTHead().insertRow(), headers, true);
+      const tbody = table.createTBody();
+      index += 2;
+      while (index < lines.length && lines[index]!.includes('|') && !blockStart.test(lines[index]!)) {
+        appendCells(tbody.insertRow(), splitRow(lines[index++]!));
+      }
+      const scroll = document.createElement('div');
+      scroll.className = 'message-table-scroll';
+      scroll.append(table);
+      fragment.append(scroll);
+      continue;
+    }
     const paragraph = document.createElement('p'); const body: string[] = [line]; index++;
-    while (index < lines.length && lines[index]!.trim() && !/^(?:```|#{1,4}\s|>\s|[-*+]\s|\d+[.)]\s)/.test(lines[index]!)) body.push(lines[index++]!);
+    while (index < lines.length && lines[index]!.trim() && !blockStart.test(lines[index]!) && !tableColumns(lines[index]!, lines[index + 1])) body.push(lines[index++]!);
     inline(document, paragraph, body.join('\n')); fragment.append(paragraph);
   }
   return fragment;
+}
+
+const blockStart = /^(?:```|#{1,4}\s|>\s|[-*+]\s|\d+[.)]\s)/;
+
+function splitRow(line: string): string[] {
+  const cells: string[] = [];
+  let value = '', code = false, delimiterAtEnd = false;
+  const row = line.trim();
+  for (let i = row.startsWith('|') ? 1 : 0; i < row.length; i++) {
+    const char = row[i]!;
+    if (char === '\\' && row[i + 1] === '|') {
+      value += '|'; i++;
+    } else if (char === '|' && !code) {
+      cells.push(value.trim()); value = '';
+      delimiterAtEnd = i === row.length - 1;
+    } else {
+      if (char === '`') code = !code;
+      value += char;
+    }
+  }
+  if (!delimiterAtEnd) cells.push(value.trim());
+  return cells;
+}
+
+function tableColumns(header: string, separator?: string): string[] | undefined {
+  if (!header.includes('|') || !separator || !/^[\s:|-]+$/.test(separator)) return;
+  const marks = splitRow(separator);
+  if (!marks.length || marks.length > 64 || !marks.every(mark => /^:?-+:?$/.test(mark)) || marks.length !== splitRow(header).length) return;
+  return marks.map(mark => mark.endsWith(':') ? mark.startsWith(':') ? 'center' : 'right' : mark.startsWith(':') ? 'left' : '');
 }
 
 function inline(document: Document, parent: HTMLElement, text: string): void {

@@ -45,6 +45,7 @@ import type { EditorWorkspaceContext, WorkspaceBindingPreview } from '../src/wor
 import { openDialog } from './ui/dialog.ts';
 import { renderMessage } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
+import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
 import { createTaskMailbox } from './agents/task-mailbox.ts';
 import { teamProfilePanel } from './agents/team-profile.ts';
@@ -64,7 +65,7 @@ interface UsageRow { account?: string | null; route?: string | null; requests: n
 interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; connectionChecks?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
 const labels: Record<string, string> = { queued: 'In coda', planning: 'Pianificazione', executing: 'In esecuzione', reviewing: 'Revisione', verifying: 'Verifica', awaiting_release: 'Pronto al rilascio', deploying: 'Rilascio in corso', succeeded: 'Completato', failed: 'Errore', paused: 'In pausa', cancelled: 'Annullato', interrupted: 'Interrotto', blocked: 'Bloccato', running: 'Al lavoro', online: 'Online', offline: 'Offline', stale: 'Dato non recente', unknown: 'Non rilevato', ready: 'Disponibile', cooldown: 'In attesa quota', approved: 'Approvata', candidate: 'Da confermare', retired: 'Archiviata', pending: 'Da approvare', denied: 'Negata', expired: 'Scaduta' };
 const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'Sviluppatore', researcher: 'Ricercatore', reviewer: 'Revisore', tester: 'Verificatore', release: 'Release', admin: 'Amministratore', operator: 'Operatore', member: 'Membro', viewer: 'Osservatore' };
-const paths: Record<string, string> = { grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', activity: 'M2 12h4l3-8 5 16 3-8h5', layers: 'm12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6', plug: 'M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', rocket: 'M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01', plus: 'M12 5v14M5 12h14', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5', moon: 'M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z', close: 'm6 6 12 12M6 18 18 6', menu: 'M4 6h16M4 12h16M4 18h16', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6M12 9v12', arrow: 'M5 12h14m-6-6 6 6-6 6', refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16', server: 'M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6', chip: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', cloud: 'M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8', code: 'm8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', check: 'm5 12 4 4L19 6', checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12', file: 'M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6', upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5', download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5', search: 'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', logout: 'M9 3H3v18h6M9 12h13m-4-4 4 4-4 4', paperclip: 'm8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9', pause: 'M7 4v16M17 4v16', play: 'm6 3 15 9-15 9z', stop: 'M5 5h14v14H5z', edit: 'm15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7', info: 'M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z', terminal: 'm4 5 6 7-6 7M12 19h8', share: 'M6 12h12M12 6v12M6 3h.01M18 3h.01', shield: 'm12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6', appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18' };
+const paths: Record<string, string> = { copy: 'M8 8h13v13H8zM16 5V2H2v14h3', grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', activity: 'M2 12h4l3-8 5 16 3-8h5', layers: 'm12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6', plug: 'M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', rocket: 'M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01', plus: 'M12 5v14M5 12h14', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5', moon: 'M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z', close: 'm6 6 12 12M6 18 18 6', menu: 'M4 6h16M4 12h16M4 18h16', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6M12 9v12', arrow: 'M5 12h14m-6-6 6 6-6 6', refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16', server: 'M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6', chip: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', cloud: 'M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8', code: 'm8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', check: 'm5 12 4 4L19 6', checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12', file: 'M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6', upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5', download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5', search: 'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', logout: 'M9 3H3v18h6M9 12h13m-4-4 4 4-4 4', paperclip: 'm8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9', pause: 'M7 4v16M17 4v16', play: 'm6 3 15 9-15 9z', stop: 'M5 5h14v14H5z', edit: 'm15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7', info: 'M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z', terminal: 'm4 5 6 7-6 7M12 19h8', share: 'M6 12h12M12 6v12M6 3h.01M18 3h.01', shield: 'm12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6', appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18' };
 
 export function mountApp(root: HTMLElement, api: ClientApi): ControlRoom { return new ControlRoom(root, api); }
 
@@ -169,6 +170,7 @@ export class ControlRoom {
   private nativeStartKey = '';
   private editorLookup?: { key: string; projectId?: string; pending: boolean };
   private identityEpoch = 0;
+  private readonly composerShortcuts: ComposerShortcuts;
   private readonly conversationHistory: ConversationHistory;
   private readonly messageHistory: MessageHistory;
   private readonly workbench: Workbench;
@@ -195,6 +197,14 @@ export class ControlRoom {
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
       const c = findConversation(id); if (c) this.selectConversation(c);
     }, id => { const c = findConversation(id); if (c) this.conversationOptions(c); });
+    this.composerShortcuts = new ComposerShortcuts(this.q('#message-input'), this.q('#composer-commands'), () => this.chatCommands(), () => {
+      const current = this.conversation;
+      const owned = this.canWrite && !!current && current.ownerId === this.data?.user.id && current.projectId === this.project?.id;
+      return {
+        scope: owned ? [current.ownerId, current.projectId, current.id, current.historyRevision ?? 0].join('/') : '',
+        requests: owned ? current.messages.filter(message => message.role === 'user' && message.text.trim()) : [],
+      };
+    });
     this.installIcons(); this.bind();
     this.workbench = (api.native ? mountNativeHarness : mountWorkbench)(root, api, {
       navigate: view => { if (views.includes(view as View)) this.setView(view as View); },
@@ -371,8 +381,11 @@ export class ControlRoom {
     };
     this.win.addEventListener('storage', storage);
     this.disposers.push(() => this.win.removeEventListener('storage', storage));
-    this.q('#composer').addEventListener('submit', event => { event.preventDefault(); void this.send(); });
-    this.q<HTMLTextAreaElement>('#message-input').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.q<HTMLFormElement>('#composer').requestSubmit(); } });
+    this.q('#composer').addEventListener('submit', event => { event.preventDefault(); if (!this.composerShortcuts.choose()) void this.send(); });
+    this.q<HTMLTextAreaElement>('#message-input').addEventListener('keydown', event => {
+      if (this.composerShortcuts.keydown(event)) { event.preventDefault(); return; }
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.q<HTMLFormElement>('#composer').requestSubmit(); }
+    });
     this.q('#message-input').addEventListener('input', () => { this.updateComposer(); this.saveDraft(); });
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
@@ -1767,6 +1780,15 @@ export class ControlRoom {
       inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : undefined,
       artifacts: this.data?.artifacts ?? [], run, labels: this.labels,
+      copyText: async text => {
+        try {
+          if (this.api.copyText) await this.api.copyText(text);
+          else await this.document.defaultView!.navigator.clipboard.writeText(text);
+        } catch {
+          throw new Error(this.english ? 'Clipboard unavailable. Select the text and copy it manually.' : 'Appunti non disponibili. Seleziona il testo e copialo manualmente.');
+        }
+        this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
+      },
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit,
     });
@@ -1865,6 +1887,19 @@ export class ControlRoom {
     } catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 
+  private chatCommands(): ComposerCommand[] {
+    if (!this.project || !this.canWrite || this.choosingNativeStart) return [];
+    return [
+      ['model', '#model-picker', this.english ? 'Choose a model' : 'Scegli un modello'],
+      ['context', '#context-info', this.english ? 'View conversation context' : 'Vedi il contesto della conversazione'],
+      ['permissions', '#mission-settings', this.english ? 'Review mission permissions' : 'Gestisci i permessi della missione'],
+      ['journey', '#open-journey', this.english ? 'Open the project journey' : 'Apri il percorso del progetto'],
+    ].flatMap(([name, selector, label]) => {
+      const button = this.q<HTMLButtonElement>(selector);
+      return button.disabled || button.hidden ? [] : [{ name, label, open: () => button.click() }];
+    });
+  }
+
   private updateComposer(): void {
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const mode = this.q<HTMLSelectElement>('#mode-select');
@@ -1946,6 +1981,7 @@ export class ControlRoom {
       next.replaceChildren(this.el('span', '', blocker.text));
       if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
+    this.composerShortcuts.sync();
     this.renderInlineApprovals();
   }
 

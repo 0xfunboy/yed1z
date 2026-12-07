@@ -40,7 +40,7 @@ const typescriptPackage=path.join(path.dirname(fileURLToPath(import.meta.resolve
 for(const file of ['lib/lib.es5.d.ts','LICENSE.txt','ThirdPartyNoticeText.txt'])
   await cp(path.join(typescriptPackage,file),path.join(buildRoot,'dist/typescript-libs',path.basename(file)));
 for(const file of ['index.html','style.css','favicon.svg','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
-const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css', 'control-room.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
+const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css', 'control-room.css', 'composer-shortcuts.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
 await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n'));
 await cp(path.join(root, 'web/manual-images'), path.join(buildRoot, 'dist/web'), { recursive: true });
 // Browsers and the CDN cache each JS/CSS URL independently of its HTML page.
