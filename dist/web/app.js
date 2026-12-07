@@ -1131,7 +1131,22 @@
     "Recupera domanda": "Recover question",
     "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
     "Mantieni bozza": "Keep draft",
-    "Sostituisci bozza": "Replace draft"
+    "Sostituisci bozza": "Replace draft",
+    Manuale: "Manual",
+    Automatica: "Automatic",
+    Personalizzata: "Custom",
+    "Approvazioni per la prossima missione": "Approvals for the next mission",
+    Approvazioni: "Approvals",
+    "Ti chiede conferma per modifiche, comandi e rilasci.": "Ask before changes, commands and releases.",
+    "Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.": "For the next mission, approved file changes and command recipes run automatically. Confirm releases separately.",
+    "La prossima missione usa le autorizzazioni scelte nelle impostazioni.": "The next mission uses the permissions selected in settings.",
+    "La prossima missione pu\xF2 scrivere nel workspace senza chiederti conferma.": "The next mission can write to the workspace without prompting.",
+    "Serve approvazione": "Approval required",
+    "Azioni con approvazione automatica": "Actions approved automatically",
+    "Modifiche ai file del workspace": "Workspace file changes",
+    "Ricette di comando configurate": "Configured command recipes",
+    "Rilascio dopo le verifiche": "Release after verification",
+    "Cluster \xB7 {0} online": "Cluster \xB7 {0} online"
   };
 
   // web/language.ts
@@ -5028,7 +5043,11 @@
       <main class="workspace">${native ? nativeToolbar : `<header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>`}
       <div id="preview-location" class="preview-location" hidden></div>${native ? "" : `<p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section>`}<div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content">${native ? '<section class="native-start" id="native-start" aria-labelledby="native-start-title" hidden></section>' : ""}<section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione">${native ? "" : '<div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>'}<header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      ${native ? "" : '<div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>'}<div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><label class="sr-only" for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button></div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
+      ${native ? "" : '<div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>'}<div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" rows="3" maxlength="${messageLimit}" placeholder="Scrivi al tuo orchestratore\u2026" required></textarea><div class="composer-tools">
+      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button></div>
+      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
+      <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
+      </div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti">${native ? "" : '<div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div>'}<header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main>${native ? "" : '<footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer>'}</div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
@@ -8104,7 +8123,9 @@
     historyCursor;
     historyLoading = false;
     evidencePages = /* @__PURE__ */ new Map();
-    autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
+    autonomy = { maxIterations: 3, maxParallel: 3 };
+    nextApproval;
+    inlineApprovalKey = "";
     nextWorkspaceIsolation;
     customParallel = false;
     accountLoginDialog;
@@ -8514,6 +8535,12 @@
         void this.uploadFiles(files);
       });
       this.q("#mission-settings").addEventListener("click", () => this.autonomyDialog());
+      this.q("#approval-mode").addEventListener("change", (event) => {
+        if (!this.operator || !this.project) return;
+        const automatic = event.target.value === "automatic";
+        this.nextApproval = { key: this.routingKey, permissions: { write: automatic, commands: automatic, deploy: false } };
+        this.updateComposer();
+      });
       this.q("#context-info").addEventListener("click", () => {
         const task = this.currentRun?.tasks.findLast((item) => item.context);
         if (task?.context) this.contextDialog(task.context);
@@ -8655,6 +8682,9 @@
     }
     get operator() {
       return !!this.data && ["admin", "operator"].includes(this.data.user.role);
+    }
+    get approvalPermissions() {
+      return this.operator && this.nextApproval?.key === this.routingKey ? this.nextApproval.permissions : { write: false, commands: false, deploy: false };
     }
     route(id) {
       return this.data?.models.find((item) => item.id === id);
@@ -9721,6 +9751,11 @@
     renderFleet() {
       const ribbon = this.q("#fleet-ribbon");
       ribbon.replaceChildren();
+      if (!this.api.native) {
+        const online = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
+        const summary = this.button(this.t`Cluster · ${online} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
+        ribbon.append(summary);
+      }
       for (const node of this.data?.nodes ?? []) {
         const telemetry = this.data?.telemetry.find((item) => item.nodeId === node.id);
         const gpuAt = telemetry?.metricObservedAt?.gpuPercent ?? telemetry?.observedAt;
@@ -9827,11 +9862,11 @@
     renderMissionNavigation() {
       const host = this.q("#mission-navigation"), trail = this.q("#project-trail");
       const project = this.project, run = this.currentRun;
+      const label = run?.spec?.releaseProfile?.label ?? project?.releaseProfile?.label;
       trail.replaceChildren();
-      trail.hidden = !project;
-      if (project) {
+      trail.hidden = !project || !label && run?.mode !== "mission";
+      if (project && !trail.hidden) {
         trail.append(this.el("strong", "", project.name));
-        const label = run?.spec?.releaseProfile?.label ?? project.releaseProfile?.label;
         if (label) trail.append(this.el("span", "", label));
         if (run?.mode === "mission") trail.append(this.el("span", "", this.labels[run.status] ?? run.status));
       }
@@ -9845,14 +9880,14 @@
       host.append(this.el("h3", "", this.english ? "RELEASES & MISSIONS" : "RC E MISSIONI"));
       const groups2 = /* @__PURE__ */ new Map();
       for (const mission of missions) {
-        const label = mission.spec?.releaseProfile?.label ?? (this.english ? "No release candidate" : "Senza RC");
-        groups2.set(label, [...groups2.get(label) ?? [], mission]);
+        const label2 = mission.spec?.releaseProfile?.label ?? (this.english ? "No release candidate" : "Senza RC");
+        groups2.set(label2, [...groups2.get(label2) ?? [], mission]);
       }
-      for (const [label, items] of groups2) {
+      for (const [label2, items] of groups2) {
         const group = this.el("details", "mission-group");
-        group.dataset.rc = label;
-        group.open = opened.has(label) || !hadGroups || items.some((item) => item.id === run?.id);
-        group.append(this.el("summary", "", `${label} \xB7 ${items.length}`));
+        group.dataset.rc = label2;
+        group.open = opened.has(label2) || !hadGroups || items.some((item) => item.id === run?.id);
+        group.append(this.el("summary", "", `${label2} \xB7 ${items.length}`));
         for (const mission of items) {
           const button = this.button("", () => this.openRun(mission, "control"), { className: "mission-link", title: mission.goal });
           button.dataset.runId = mission.id;
@@ -10311,13 +10346,14 @@
           if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value.length);
           if (blocker) throw new Error(blocker.text);
+          const approval = this.nextApproval;
           text.readOnly = true;
           this.sending = true;
           this.updateComposer();
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
             const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
-              ...this.turnSettings(),
+              ...this.turnSettings(intent.mode === "mission"),
               text: text.value,
               mode,
               ...workspaceIsolation ? { workspaceIsolation } : {},
@@ -10325,6 +10361,7 @@
               expectedHistoryRevision: chat.historyRevision ?? 0,
               expectedLastMessageId: last.id
             });
+            if (run.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
             this.customParallel = false;
@@ -10404,7 +10441,20 @@
       const route = this.route(this.routeId), provider = this.provider(route?.providerId), availability = this.availability(this.routeId, intent.mode === "chat" && this.routing.strategy === "pinned");
       input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
-      this.q("#mission-settings").disabled = !this.operator;
+      const approvalMode = this.q("#approval-mode"), permissions = this.approvalPermissions;
+      const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
+      const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
+      this.q("#approval-control").hidden = !this.operator || !this.project || mode.value === "chat" || guide;
+      this.q("#mission-settings").disabled = !this.operator || !this.project || this.sending;
+      approvalMode.disabled = this.sending;
+      approvalMode.options[0].textContent = this.t("Manuale");
+      approvalMode.options[1].textContent = this.t("Automatica");
+      approvalMode.options[2].textContent = this.t("Personalizzata");
+      approvalMode.options[2].hidden = approveManually || approveAutomatically;
+      approvalMode.value = approveManually ? "manual" : approveAutomatically ? "automatic" : "custom";
+      approvalMode.title = this.t("Approvazioni per la prossima missione");
+      this.q("#approval-label").textContent = this.t("Approvazioni");
+      this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
       mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label");
       modelLabel.textContent = automatic ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
@@ -10430,8 +10480,10 @@
       if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
         if (mode.value === "chat") {
           this.q("#composer-status").textContent = this.operator ? this.english ? "To change files or folders, select Auto or Team." : "Per modificare file o cartelle, seleziona Auto o Squadra." : this.english ? "Changing the workspace requires a project operator." : "Per modificare il workspace serve un operatore del progetto.";
-        } else if (!this.autonomy.write) {
+        } else if (!permissions.write) {
           this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
+        } else {
+          this.q("#composer-status").textContent = this.t("La prossima missione pu\xF2 scrivere nel workspace senza chiederti conferma.");
         }
       }
       if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
@@ -10445,6 +10497,7 @@
         next.replaceChildren(this.el("span", "", blocker.text));
         if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
       }
+      this.renderInlineApprovals();
     }
     requestIntent() {
       const selected = this.q("#mode-select").value;
@@ -10622,6 +10675,7 @@
         if (this.disposed || epoch !== this.identityEpoch || !this.data?.runs.some((item) => item.id === run.id)) return;
         this.runAccess.set(run.id, access);
         this.renderTeam();
+        this.renderInlineApprovals();
         if (this.view === "journey") this.renderPage();
       } catch {
       } finally {
@@ -10641,13 +10695,37 @@
         changed: (access) => {
           this.runAccess.set(run.id, access);
           this.renderTeam();
+          this.renderInlineApprovals();
         }
       });
     }
-    approvalElement(approval) {
-      const card = this.el("div", "approval-card");
+    renderInlineApprovals() {
+      const panel = this.q("#inline-approvals");
+      const approvals = this.data?.approvals.filter((item) => this.canApproveInComposer(item)) ?? [];
+      panel.hidden = !approvals.length;
+      const key = JSON.stringify([this.identityEpoch, this.english, approvals.map((item) => item.id)]);
+      if (key === this.inlineApprovalKey) return;
+      this.inlineApprovalKey = key;
+      panel.replaceChildren(...approvals.map((approval) => this.approvalElement(approval, true)));
+    }
+    canApproveInComposer(approval) {
+      if (approval.status !== "pending" || this.view !== "control" || this.choosingNativeStart) return false;
+      const run = this.data?.runs.find((run2) => run2.id === approval.runId && run2.projectId === this.projectId && (run2.conversationId === this.conversationId || run2.id === this.runId));
+      const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
+      return this.canControlRun(run, capability);
+    }
+    approvalElement(approval, inline2 = false) {
+      const card = this.el("div", inline2 ? "approval-card inline-approval" : "approval-card");
       card.dataset.approvalId = approval.id;
-      card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), this.el("pre", "tool-code", approval.detail));
+      if (!inline2 && this.canApproveInComposer(approval)) card.dataset.inComposer = "true";
+      const detail = this.el("pre", "tool-code", approval.detail);
+      if (inline2) {
+        const disclosure = this.el("details");
+        disclosure.append(this.el("summary", "", approval.title), detail);
+        const copy = this.el("div", "inline-approval-copy");
+        copy.append(this.el("strong", "", this.t("Serve approvazione")), disclosure);
+        card.append(copy);
+      } else card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
       const buttons = this.el("div", "row");
       for (const approved of [false, true]) buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
         await this.api.request("POST", `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
@@ -10700,6 +10778,7 @@
       this.q("#shell").classList.remove("sidebar-open");
       this.syncNavigation();
       this.syncView();
+      this.renderInlineApprovals();
       if (savePosition) this.savePosition();
       this.renderPage();
       this.loadJournalIfVisible();
@@ -12808,7 +12887,8 @@
       this.roleEdits.clear();
       this.agentRunFilter = "recent";
       this.missionLimit = 6;
-      this.autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
+      this.autonomy = { maxIterations: 3, maxParallel: 3 };
+      this.nextApproval = void 0;
       this.nextWorkspaceIsolation = void 0;
       this.customParallel = false;
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
@@ -13692,19 +13772,22 @@
       });
     }
     autonomyDialog() {
+      if (!this.operator || !this.project) return;
+      const key = this.routingKey, permissions = this.approvalPermissions;
       const { dialog, body } = this.modal(this.t("Autonomia della prossima missione"), this.t("La squadra lavora entro questi limiti. Puoi intervenire in ogni momento."));
-      const form = this.el("form");
+      const form = this.el("form", "autonomy-form");
       const checks = {};
-      for (const [id, label] of [["write", this.t("Autorizza modifiche nel workspace del progetto")], ["commands", this.t("Autorizza le ricette di comando configurate")], ["deploy", this.t("Consenti il percorso di rilascio configurato")]]) {
-        const row = this.el("label", "row fine-print");
+      const actions = this.el("fieldset", "autonomy-actions");
+      actions.append(this.el("legend", "", this.t("Azioni con approvazione automatica")));
+      for (const [id, label] of [["write", this.t("Modifiche ai file del workspace")], ["commands", this.t("Ricette di comando configurate")], ["deploy", this.t("Rilascio dopo le verifiche")]]) {
+        const row = this.el("label", "check-row");
         const input = this.input("checkbox");
-        input.checked = this.autonomy[id];
-        if (id === "deploy") input.disabled = !this.operator;
+        input.checked = permissions[id];
         checks[id] = input;
         row.append(input, this.document.createTextNode(label));
-        form.append(row);
+        actions.append(row);
       }
-      form.append(this.info(this.t("Le azioni non gi\xE0 autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.")));
+      form.append(actions);
       const teamLimits = this.data?.workbenchFeatures?.teamProfiles === true;
       const inheritedParallel = this.project?.teamProfile?.limits.maxParallel ?? 3;
       const inherit = this.input("checkbox");
@@ -13741,11 +13824,13 @@
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (!form.reportValidity()) return;
-        this.autonomy = { write: checks.write.checked, commands: checks.commands.checked, deploy: this.operator && checks.deploy.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
+        if (!form.reportValidity() || !this.operator || key !== this.routingKey) return;
+        this.nextApproval = { key, permissions: { write: checks.write.checked, commands: checks.commands.checked, deploy: checks.deploy.checked } };
+        this.autonomy = { maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
         this.customParallel = !teamLimits || !inherit.checked;
         this.nextWorkspaceIsolation = local && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
         dialog.close();
+        this.updateComposer();
         this.toast(this.t("Limiti aggiornati per la prossima missione."));
       });
     }
@@ -13816,12 +13901,12 @@
         for (const approval of pending) body.append(this.approvalElement(approval));
       }
     }
-    turnSettings() {
+    turnSettings(mission) {
       const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
       return {
         routeId: auto ? "" : this.routeId,
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
-        permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy },
+        permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },
         maxIterations: autonomy.maxIterations,
         ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
         ...this.editorWorkspaceEnabled ? { editorScope: null } : {}
@@ -13847,7 +13932,8 @@
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
-      const settings = this.turnSettings();
+      const settings = this.turnSettings(intent.mode === "mission");
+      const approval = this.nextApproval;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
@@ -13874,10 +13960,12 @@
             if (epoch !== this.identityEpoch) return;
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
+            if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
           }
           run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === "steer" ? "auto" : mode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
         }
         if (epoch !== this.identityEpoch) return;
+        if (run?.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;

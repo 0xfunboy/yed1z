@@ -4011,16 +4011,6 @@ textarea,
     padding: 6px;
     flex-wrap: wrap;
   }
-  .composer-tools .model-button {
-    max-width: calc(100% - 40px) !important;
-    order: -2;
-  }
-  .composer-tools select {
-    order: -1;
-    font-size: 10px;
-    max-width: 105px;
-    margin-left: auto;
-  }
   .routing-button {
     max-width: 135px;
     font-size: 9px;
@@ -5482,7 +5472,6 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .native-harness .composer-tools { padding: 4px 6px 7px; gap: 3px; display: flex; flex-wrap: wrap; }
 :root[data-theme] .native-harness .composer-tools .model-button { flex: 1 1 100px; min-width: 0; max-width: none; padding: 4px; font-size: 11px; }
 :root[data-theme] .native-harness #model-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-:root[data-theme] .native-harness #mode-select { max-width: 94px; min-height: 27px; padding: 3px 2px; font-size: 11px; }
 :root[data-theme] .native-harness .send { flex: 0 0 29px; width: 29px; height: 29px; min-height: 29px; margin-left: auto; }
 :root[data-theme] .native-harness .composer-caption { font-size: 9px; margin-top: 4px; }
 :root[data-theme] .native-harness .composer-caption .keyboard-hint { display: none; }
@@ -5525,8 +5514,6 @@ body:has(.native-harness) { padding: 0; }
 .native-binding-field select { width: 100%; font-size: 12px; padding: 6px; }
 .native-binding-feedback { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 360px) {
-  :root[data-theme] .native-harness .composer-tools .model-button { flex-basis: calc(100% - 36px); }
-  :root[data-theme] .native-harness #mode-select { margin-left: 31px; }
   :root[data-theme] .native-harness .work-nav { gap: 0 10px; }
 }
 @media (max-height: 480px) {
@@ -5773,3 +5760,189 @@ body:has(.native-harness) { padding: 0; }
 .rc-profile label { display:grid; gap:.3rem; margin:.5rem 0; }
 .rc-profile label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.6rem; }
 .rc-profile input[type=checkbox] { width:auto; order:-1; }
+
+/* The workbench and the editor share a reading column and control sizes. */
+:root[data-theme] .control-room-shell {
+  --room-gutter: clamp(14px, 2vw, 26px);
+  --room-width: 860px;
+  --room-radius: 8px;
+  --room-control: 34px;
+  --room-gap: 8px;
+  --room-divider: color-mix(in srgb, var(--line) 75%, var(--panel));
+  --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
+}
+:root[data-theme] .native-harness {
+  --room-gutter: clamp(10px, 3vw, 20px);
+  --room-control: 30px;
+  --room-gap: 6px;
+}
+
+/* Navigation and document context use the same insets and hit targets. */
+:root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 8px; }
+:root[data-theme] .workbench-shell .wb-window-title { color: var(--muted); font-weight: 500; }
+:root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
+:root[data-theme] .workbench-shell .topbar-actions, .topbar-workflows { gap: 6px; }
+:root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) { min-height: 32px; border-radius: 5px; }
+:root[data-theme] .workbench-shell .topbar .breadcrumb { color: var(--muted); }
+:root[data-theme] .workbench-shell .topbar h1 { font-size: 15px; line-height: 1.4; }
+:root[data-theme] .workbench-shell .sidebar { padding-inline: 12px; }
+:root[data-theme] .workbench-shell .sidebar-footer { padding-block: 9px; gap: 8px; }
+:root[data-theme] .workbench-shell .wb-context-heading { min-height: 38px; }
+:root[data-theme] .control-room-shell .project-switch { min-height: 32px; padding-inline: 9px; border-radius: 5px; }
+:root[data-theme] .control-room-shell :is(.history-search, .nav-item, .history-row) { border-radius: 5px; }
+:root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
+:root[data-theme] .control-room-shell :is(.nav-item.active, .history-row:has(.history-item.active)) { background: var(--room-selection); }
+:root[data-theme] .native-harness .topbar.native-toolbar { padding: 7px var(--room-gutter); gap: 4px; }
+:root[data-theme] .native-harness :is(.native-project-strip, .native-thread-strip) { gap: var(--room-gap); }
+:root[data-theme] .native-harness .native-thread-button { border: 1px solid var(--room-divider); line-height: 1.4; }
+:root[data-theme] .native-harness .native-start { padding-inline: var(--room-gutter); }
+.native-start h2:focus { outline: none; }
+
+/* The fleet expands into individual readings on wider browser windows. */
+.fleet-compact { display: none; }
+:root[data-theme] .workbench-shell .fleet-ribbon { min-height: 44px; padding: 3px var(--room-gutter); gap: 4px; }
+:root[data-theme] .workbench-shell .fleet-mini { justify-content: flex-start; padding: 4px 8px; border-radius: 5px; }
+:root[data-theme] .workbench-shell .fleet-mini > div { min-width: 0; }
+:root[data-theme] .workbench-shell .fleet-mini strong { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme] .workbench-shell .fleet-mini .status-dot { display: inline-block; margin-inline-end: 4px; }
+
+/* One track for the request, reply, mission status and composer. */
+:root[data-theme] .control-room-shell .conversation { background: var(--bg); }
+:root[data-theme] .control-room-shell :is(.conversation-heading, .execution-location, .project-trail, .work-nav, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
+:root[data-theme] .control-room-shell .conversation-heading { min-height: 0; padding-block: 10px 7px; gap: 8px; background: transparent; }
+:root[data-theme] .control-room-shell .conversation-heading > div:first-child { min-width: 0; }
+:root[data-theme] .control-room-shell .conversation-heading h2 { font-size: 13px; }
+:root[data-theme] .control-room-shell .conversation-heading p { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme] .control-room-shell .conversation-actions { flex: 0 0 auto; gap: 4px; }
+:root[data-theme] .control-room-shell .work-nav { gap: 4px 14px; min-height: 30px; padding-block: 2px; }
+:root[data-theme] .control-room-shell .work-nav .text-button { min-height: 28px; padding-block: 3px; }
+:root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
+:root[data-theme] .control-room-shell .messages { padding-block: 12px 8px; scrollbar-width: thin; }
+:root[data-theme] .control-room-shell .messages > .message { width: 100%; max-width: none; margin-inline: 0; border-radius: var(--room-radius); }
+:root[data-theme] .control-room-shell .messages > .message.user { background: var(--room-selection); }
+:root[data-theme] .control-room-shell .messages > .message.assistant:not(.service) { border-inline-start-width: 2px; }
+:root[data-theme] .control-room-shell .messages > .message.service { border-style: dashed; }
+:root[data-theme] .control-room-shell .messages .message .message-body { overflow-wrap: anywhere; }
+:root[data-theme] .control-room-shell .messages .message-meta { min-height: 26px; }
+:root[data-theme] .control-room-shell .messages .message-activity { border-radius: 5px; }
+:root[data-theme] .control-room-shell .activity-compact { margin: 0; min-height: 34px; padding: 5px 9px; border-radius: 6px; }
+
+/* Composer controls keep their reading order at every panel width. */
+:root[data-theme] .control-room-shell .composer-wrap { padding-block: 6px 9px; background: var(--bg); }
+:root[data-theme] .control-room-shell .composer { container: room-composer / inline-size; border-radius: var(--room-radius); box-shadow: none; }
+:root[data-theme] .control-room-shell .composer textarea { min-height: 58px; padding: 9px 11px 6px; border-radius: var(--room-radius); }
+:root[data-theme] .control-room-shell .composer-tools {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'models options submit'; gap: var(--room-gap);
+  align-items: end; padding: 6px 7px;
+}
+.composer-models, .composer-options, .composer-submit { display: flex; align-items: end; gap: var(--room-gap); min-width: 0; }
+:root[data-theme] .control-room-shell .composer-tools :is(#attach-file, #model-picker, #mode-select, #approval-mode, #mission-settings, #send, #stop, label) { order: 0; }
+.composer-models { grid-area: models; }
+.composer-options { grid-area: options; }
+.composer-submit { grid-area: submit; justify-content: flex-end; }
+.composer-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
+.composer-choice > label { color: var(--muted); font-size: 10px; white-space: nowrap; }
+:root[data-theme] .control-room-shell .composer-tools :is(.icon-button, .send) {
+  flex: 0 0 var(--room-control); min-height: var(--room-control); min-width: var(--room-control);
+  width: var(--room-control); height: var(--room-control); margin: 0; border-radius: 6px;
+}
+:root[data-theme] .control-room-shell .composer-tools .model-button {
+  flex: 1 1 0; max-width: none; min-width: 0; min-height: var(--room-control);
+  margin: 0; padding: 3px 6px; border-radius: 6px; font-size: 12px;
+}
+#model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme] .control-room-shell .composer-choice select {
+  width: auto; min-width: 0; max-width: 100%; min-height: var(--room-control);
+  padding: 3px 4px; margin: 0; font-size: 11px; color: var(--text);
+  background-color: var(--raised); border: 1px solid var(--room-divider); border-radius: 5px;
+}
+#approval-mode option { background-color: var(--raised); color: var(--text); }
+:root[data-theme] .control-room-shell .composer-choice:has(#approval-mode option[value="automatic"]:checked) select {
+  border-color: var(--accent); background: var(--room-selection);
+}
+:root[data-theme] .control-room-shell .composer-caption { margin-block-start: 5px; gap: 6px; font-size: 10px; }
+:root[data-theme] .control-room-shell .composer-next { margin-block-end: 6px; padding: 5px 8px; border-radius: 6px; }
+
+@container room-composer (max-width: 620px) {
+  :root[data-theme] .control-room-shell .composer-tools {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'models models' 'options submit';
+  }
+  .composer-options { align-items: end; }
+  .composer-choice { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .composer-choice > label { line-height: 1.25; }
+  .composer-choice:nth-child(1) { max-width: 105px; }
+}
+@container room-composer (max-width: 325px) {
+  .composer-choice:nth-child(1) { max-width: 70px; }
+  .composer-choice:nth-child(2) { max-width: 96px; }
+  .composer-options, .composer-submit { gap: 4px; }
+  :root[data-theme] .control-room-shell .composer-tools { gap: 4px; }
+}
+
+/* Decisions sit immediately above the input, with details on demand. */
+.inline-approvals { display: grid; gap: 5px; max-height: 28dvh; overflow: auto; margin-block-end: 6px; }
+:root[data-theme] .inline-approval {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between;
+  gap: var(--room-gap); margin: 0; padding: 7px 8px; border: 1px solid var(--room-divider);
+  border-inline-start: 2px solid var(--amber); border-radius: 6px;
+}
+.inline-approval-copy { flex: 1 1 140px; min-width: 0; }
+.inline-approval-copy strong { margin-inline-end: 8px; font-size: 11px; color: var(--amber); }
+.inline-approval summary { color: var(--text); font-size: 11px; cursor: pointer; overflow-wrap: anywhere; }
+.inline-approval pre { max-height: 120px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inline-approval .row { flex: 0 0 auto; margin-inline-start: auto; gap: 4px; }
+:root[data-theme] .inline-approval .button { min-height: 27px; padding: 4px 7px; margin: 0; font-size: 11px; }
+.autonomy-actions { display: grid; gap: 4px; border: 1px solid var(--line); padding: 8px 10px; border-radius: 6px; }
+.autonomy-actions legend { padding-inline: 5px; font-size: 12px; font-weight: 600; }
+.autonomy-form { display: grid; gap: 12px; }
+
+/* Workspace pages, tab panels and dialogs stay on a consistent grid. */
+:root[data-theme] .control-room-shell .page { padding: 20px max(var(--room-gutter), calc((100% - 1180px) / 2)); }
+:root[data-theme] .control-room-shell .page-intro { margin-block-end: 16px; gap: 10px 16px; align-items: start; }
+:root[data-theme] .control-room-shell .page-intro h2 { line-height: 1.2; }
+:root[data-theme] .control-room-shell .page-intro p { margin-block-start: 5px; max-width: 72ch; }
+:root[data-theme] .control-room-shell .page :is(.card, .catalog-group, .agent-role, .agent-run, .release-card, .knowledge-card, .file-card) { border-radius: var(--room-radius); }
+:root[data-theme] .control-room-shell .catalog-toolbar { gap: var(--room-gap); margin-block: 0 8px; }
+:root[data-theme] .control-room-shell .catalog-toolbar :is(input, select, button) { min-height: var(--room-control); }
+:root[data-theme] .control-room-shell .connection-card .card-actions { gap: 6px; }
+:root[data-theme] .control-room-shell .connection-card .card-actions > button { flex: 1 1 110px; min-height: var(--room-control); }
+:root[data-theme] .control-room-shell .team-panel { border-color: var(--room-divider); }
+:root[data-theme] .control-room-shell :is(.team-header, .team-body, .team-footer, .task-detail) { padding-inline: 12px; }
+:root[data-theme] .control-room-shell .team-header h2 { font-size: 13px; }
+:root[data-theme] .control-room-shell .team-body .run-card { border-bottom: 1px solid var(--room-divider); }
+:root[data-theme] .control-room-shell .team-panel .run-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(106px, 100%), 1fr)); gap: 5px; }
+:root[data-theme] .control-room-shell .team-panel .run-controls .button { min-width: 0; max-width: 100%; margin: 0; padding: 5px 8px; overflow-wrap: anywhere; white-space: normal; }
+@media (min-width: 1021px) {
+  :root[data-theme] .workbench-shell .team-panel .approval-card[data-in-composer] { display: none; }
+}
+:root[data-theme] :is(.dialog, .wb-dialog) { border-radius: 9px; }
+:root[data-theme] .dialog-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 14px 16px; }
+:root[data-theme] .dialog-header .icon-button { min-width: 30px; width: 30px; min-height: 30px; height: 30px; border-radius: 5px; }
+:root[data-theme] .dialog-header h2 { font-size: clamp(16px, 4vw, 21px); line-height: 1.3; }
+:root[data-theme] .dialog-body { padding: 14px 16px 16px; }
+:root[data-theme] .dialog-actions { gap: 6px; }
+
+@media (max-width: 620px) {
+  :root[data-theme] .workbench-shell, :root[data-theme] .workbench-shell.wb-sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme] .workbench-shell > .workspace { grid-column: 1; }
+  :root[data-theme] .workbench-shell .wb-activitybar { display: none; }
+  :root[data-theme] .workbench-shell.sidebar-open .sidebar { left: 0; width: min(320px, calc(100vw - 12px)); }
+  :root[data-theme] .workbench-shell .topbar { padding-inline: var(--room-gutter); }
+  :root[data-theme] .workbench-shell .fleet-ribbon { display: flex; justify-content: space-between; min-height: 34px; }
+  :root[data-theme] .workbench-shell .fleet-mini:not(.badged) { display: none; }
+  :root[data-theme] .workbench-shell .fleet-mini.badged { padding: 3px 0 3px 4px; text-align: end; }
+  :root[data-theme] .workbench-shell .fleet-compact { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 2px 6px; color: var(--muted); font-size: 10px; }
+  .fleet-compact .icon { width: 14px; height: 14px; }
+  :root[data-theme] .control-room-shell .composer-wrap { max-height: 53dvh; }
+  :root[data-theme] .control-room-shell .composer textarea { max-height: 95px; }
+  :root[data-theme] .dialog-header { padding: 10px 12px; }
+  :root[data-theme] .dialog-body { padding: 10px 12px 12px; }
+}
+
+@media (max-height: 520px) {
+  :root[data-theme] .workbench-shell .fleet-ribbon { display: none; }
+  :root[data-theme] .control-room-shell .composer textarea { min-height: 44px; max-height: 70px; }
+  :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
+}

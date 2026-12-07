@@ -56,7 +56,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 form { padding: 16px; border: 1px solid var(--line); }
 form button { margin: 5px; }
 #feedback { color: var(--alert); }
+
+/* Match the rhythm of the dashboard while retaining the fleet’s own readings. */
+header, main { --fleet-gutter: clamp(12px, 3vw, 34px); padding-inline: var(--fleet-gutter); }
+main { padding-block-start: 22px; }
+.heading { align-items: baseline; }
+.heading output { font-size: .82rem; }
+#metrics, .fleet { align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); }
+.metric, article { min-width: 0; padding: clamp(12px, 2vw, 22px); }
+.metric strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+article dl { grid-template-columns: minmax(0, 1fr) max-content; }
+article dd { font-variant-numeric: tabular-nums; }
+.engine { gap: 8px 14px; padding-inline: 8px; }
+.engine :is(button, input, select), #access :is(button, input) { min-height: 34px; }
+form#access { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+form#access label { display: grid; gap: 4px; }
+form#access button { margin: 0; }
 @media (max-width: 540px) {
   header { gap: 8px; }
   input { max-width: 100%; }
+  .heading h1 { font-size: 32px; }
+  .heading h2 { font-size: 20px; }
+  .engine strong { flex-basis: 100%; }
 }

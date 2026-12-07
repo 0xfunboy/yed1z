@@ -1933,3 +1933,30 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
   .tesseract-module .canvas-3d-wrapper { height: 118px; }
 }
 @media (max-width: 425px) { .hud-brand-sub { display: none; } }
+
+/* Equal instrument gutters keep the pipeline and racks on the same grid. */
+.hud-header-bar { padding-inline: clamp(8px, 1.4vw, 22px); min-height: 42px; }
+.hud-header-bar :is(.hud-brand-box, .hud-telemetry-pill, .hud-btn-retro) { min-height: 30px; }
+.hud-viewport { padding-inline: clamp(8px, 1.4vw, 22px); gap: clamp(10px, 1.5vw, 20px); }
+.hud-panel .panel-header-bracket { align-items: center; gap: 6px 12px; }
+.hud-panel .bracket-title, .hud-panel .bracket-status { min-width: 0; }
+.hud-panel .sec-num { flex-shrink: 0; }
+.cockpit-tri-layout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.node-telemetry-pod .pod-header { column-gap: 8px; row-gap: 4px; min-height: 32px; }
+.sensor-readout-strip .strip-item { align-items: baseline; gap: 5px; min-width: 0; }
+.sensor-readout-strip .strip-v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.osc-telemetry-readouts .osc-ro-box { min-width: 0; }
+.cockpit-lower-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.matrix-btn-row .switch-btn { min-height: 43px; }
+@media (max-width: 900px) {
+  .node-telemetry-pod .pod-header { flex-wrap: wrap; }
+  .cockpit-lower-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .cockpit-tri-layout { grid-template-columns: minmax(0, 1fr); }
+  .node-telemetry-pod .dial-canvas-box { max-width: 96px; max-height: 96px; }
+}
+@media (max-width: 380px) {
+  .hud-header-left, .hud-header-right { gap: 4px; }
+  .status-msg { overflow-wrap: anywhere; }
+}
