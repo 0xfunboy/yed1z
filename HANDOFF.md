@@ -1,6 +1,13 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 21:09 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 21:32 Europe/Rome.**
+Runtime **6384118**. La Control Room Web e l’estensione supportano il menu
+`/`, il richiamo del prompt con ↑ e la copia delle risposte e dei blocchi
+di codice. Bordi squadrati e righe allineate su entrambi i client e
+sulle dashboard. [Guida e schermate](docs/PROFILI-TEAM.md#comandi-e-lettura-delle-risposte)
+· [Prove del candidato](release/evidence/square-workbench-2026-12-07/validation.json).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 21:09 Europe/Rome.**
 Runtime **d58beb0**. Qwen4 può rispondere con estratti e link della
 ricerca web. Cronologia e comandi di invio sono allineati su Web e
 VS Code. [Uso, prove e rollback](docs/PROFILI-TEAM.md#ricerca-web-in-chat).

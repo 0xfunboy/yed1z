@@ -554,3 +554,25 @@ presenti dopo il rollout. [Evidenze](../release/evidence/search-and-alignment-20
 Per ripristinare il rilascio precedente usa il drop-in salvato nel backup
 privato `search-align-*` e il VSIX precedente. Verifica il digest su
 `/health` dopo aver seguito [la procedura RC6](ROLLOUT-RC6.md).
+
+## Comandi e lettura delle risposte
+
+Nella chat Web e nel pannello yed1z di VS Code digita `/` all’inizio di un messaggio per vedere i comandi disponibili. Puoi scegliere con il mouse oppure con ↑, ↓ e Invio. Esc chiude il menu.
+
+| Per fare questo | Usa |
+|---|---|
+| Cambiare modello | `/model` apre lo stesso selettore usato dal composer. |
+| Ispezionare il contesto | `/context` apre il contesto della conversazione. |
+| Configurare i permessi della missione | `/permissions` apre i controlli disponibili al tuo ruolo. |
+| Tornare al percorso del progetto | `/journey` apre il Journey del progetto corrente. |
+| Riutilizzare una domanda | Con il campo vuoto, ↑ recupera i tuoi prompt della conversazione. ↓ torna verso i più recenti. Modifica la bozza e premi Invio quando è pronta. |
+| Copiare una risposta | A risposta conclusa, usa l’icona di copia accanto all’orario per ottenere il Markdown originale. |
+| Copiare un esempio | Usa **Copia codice** sul singolo blocco. Negli appunti trovi il contenuto del blocco con gli spazi e le righe vuote visualizzate. |
+
+Il menu compare sopra il campo della richiesta anche nel pannello stretto di VS Code. [Schermata Web](../release/evidence/square-workbench-2026-12-07/web-commands.png) · [Schermata VS Code](../release/evidence/square-workbench-2026-12-07/vscode-commands.png).
+
+Le tabelle nelle risposte supportano intestazioni e allineamenti. Quando una tabella è più larga del messaggio puoi scorrerla orizzontalmente. Il monitor hardware mantiene i quadranti dei sensori. I controlli delle dashboard e le superfici della chat usano bordi squadrati.
+
+La selezione da tastiera riprende un’interazione di Codex. Il richiamo della cronologia e la copia di blocchi sono presenti anche in Claude Code. [Codex](https://learn.chatgpt.com/docs/developer-commands?surface=cli) · [Claude Code, modalità interattiva](https://code.claude.com/docs/en/interactive-mode#command-history) · [Claude Code, copia delle risposte](https://code.claude.com/docs/en/commands).
+
+Per il rollback di questo incremento, il backup privato `square-*` contiene il drop-in precedente, il pacchetto `previous.vsix` e la copia coerente dello stato. Verificare su `/health` il digest precedente registrato nel dossier. [Procedura di rollout e ripristino](ROLLOUT-RC6.md).

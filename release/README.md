@@ -8,6 +8,7 @@ la confezione precedente, il VSIX e il bridge Strix.
 
 | Percorso | Contenuto |
 |---|---|
+| [Prove del workbench e dei comandi chat](evidence/square-workbench-2026-12-07/validation.json) | Misure di layout, clipboard, pannello VS Code, dashboard e controlli dopo il rollout. |
 | `release/manifest.json` | Versione, revisione qualificata di codice/bundle, runtime, VSIX, provenienza e risultati. |
 | `release/checkout.json` nello ZIP | Commit effettivamente esportato con i successivi documenti e prove. |
 | `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |

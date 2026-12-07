@@ -1,0 +1,2176 @@
+{
+  "sourceRevision": "edeb07301520a4eb896af23991f6f2305d60b026",
+  "revision": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
+  "artifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "tests": 802,
+      "pass": 802,
+      "fail": 0,
+      "skipped": 0
+    },
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 52,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "dashboardCanary": {
+      "checks": [
+        {
+          "name": "hardware",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 1440,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 1440,
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    "dashboardReadOnlyMeasurements": [
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 320,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": [
+          [
+            "TABLE",
+            "hud-table",
+            "",
+            678
+          ],
+          [
+            "THEAD",
+            "",
+            "",
+            678
+          ],
+          [
+            "TR",
+            "",
+            "",
+            678
+          ],
+          [
+            "TH",
+            "",
+            "",
+            395
+          ],
+          [
+            "TH",
+            "",
+            "",
+            455
+          ],
+          [
+            "TH",
+            "",
+            "",
+            494
+          ],
+          [
+            "TH",
+            "",
+            "",
+            553
+          ],
+          [
+            "TH",
+            "",
+            "",
+            625
+          ]
+        ]
+      },
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 480,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": [
+          [
+            "TABLE",
+            "hud-table",
+            "",
+            678
+          ],
+          [
+            "THEAD",
+            "",
+            "",
+            678
+          ],
+          [
+            "TR",
+            "",
+            "",
+            678
+          ],
+          [
+            "TH",
+            "",
+            "",
+            494
+          ],
+          [
+            "TH",
+            "",
+            "",
+            553
+          ],
+          [
+            "TH",
+            "",
+            "",
+            625
+          ],
+          [
+            "TH",
+            "",
+            "",
+            678
+          ],
+          [
+            "TBODY",
+            "",
+            "sessions-tbody",
+            678
+          ]
+        ]
+      },
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 768,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 1024,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 1440,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "dark",
+        "width": 1920,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 320,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": [
+          [
+            "TABLE",
+            "hud-table",
+            "",
+            678
+          ],
+          [
+            "THEAD",
+            "",
+            "",
+            678
+          ],
+          [
+            "TR",
+            "",
+            "",
+            678
+          ],
+          [
+            "TH",
+            "",
+            "",
+            395
+          ],
+          [
+            "TH",
+            "",
+            "",
+            455
+          ],
+          [
+            "TH",
+            "",
+            "",
+            494
+          ],
+          [
+            "TH",
+            "",
+            "",
+            553
+          ],
+          [
+            "TH",
+            "",
+            "",
+            625
+          ]
+        ]
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 480,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": [
+          [
+            "TABLE",
+            "hud-table",
+            "",
+            678
+          ],
+          [
+            "THEAD",
+            "",
+            "",
+            678
+          ],
+          [
+            "TR",
+            "",
+            "",
+            678
+          ],
+          [
+            "TH",
+            "",
+            "",
+            494
+          ],
+          [
+            "TH",
+            "",
+            "",
+            553
+          ],
+          [
+            "TH",
+            "",
+            "",
+            625
+          ],
+          [
+            "TH",
+            "",
+            "",
+            678
+          ],
+          [
+            "TBODY",
+            "",
+            "sessions-tbody",
+            678
+          ]
+        ]
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 768,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 1024,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 1440,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "hud",
+        "theme": "light",
+        "width": 1920,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "hud-brand-box",
+            32
+          ],
+          [
+            "hud-telemetry-pill",
+            32
+          ],
+          [
+            "hud-clock-group",
+            32
+          ],
+          [
+            "hud-btn-retro",
+            32
+          ],
+          [
+            "hud-btn-retro theme-icon",
+            32
+          ],
+          [
+            "hud-btn-retro highlight",
+            32
+          ]
+        ],
+        "sections": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "instrumentDialCount": 9,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 320,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 480,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 768,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 1024,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 1440,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "dark",
+        "width": 1920,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 320,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 480,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 768,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 1024,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 1440,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      },
+      {
+        "app": "fleet",
+        "theme": "light",
+        "width": 1920,
+        "overflow": 0,
+        "corners": [],
+        "headerHeightDelta": 0,
+        "headerHeight": [
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "A",
+            34
+          ],
+          [
+            "BUTTON",
+            34
+          ]
+        ],
+        "sections": [
+          0,
+          0
+        ],
+        "instrumentDialCount": 0,
+        "scopeValueDrift": 0,
+        "fleetMetricDigitBreak": false,
+        "pairCenterDrift": 0,
+        "off": []
+      }
+    ],
+    "applicationPageMeasurements": [
+      {
+        "width": 320,
+        "view": "models",
+        "title": "Catalogo modelli",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "agents",
+        "title": "Agenti",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "connections",
+        "title": "Account e connessioni",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "workspace",
+        "title": "Workspace e Git",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "infrastructure",
+        "title": "Dashboard cluster",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "knowledge",
+        "title": "Conoscenza del progetto",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "journey",
+        "title": "Percorso del progetto",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "releases",
+        "title": "Consegne e rilasci",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 320,
+        "view": "manual",
+        "title": "Manuale interattivo",
+        "body": 320,
+        "inner": 320,
+        "pane": [
+          320,
+          320
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "models",
+        "title": "Catalogo modelli",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "agents",
+        "title": "Agenti",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "connections",
+        "title": "Account e connessioni",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "workspace",
+        "title": "Workspace e Git",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "infrastructure",
+        "title": "Dashboard cluster",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "knowledge",
+        "title": "Conoscenza del progetto",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "journey",
+        "title": "Percorso del progetto",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "releases",
+        "title": "Consegne e rilasci",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 480,
+        "view": "manual",
+        "title": "Manuale interattivo",
+        "body": 480,
+        "inner": 480,
+        "pane": [
+          480,
+          480
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "models",
+        "title": "Catalogo modelli",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "agents",
+        "title": "Agenti",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "connections",
+        "title": "Account e connessioni",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "workspace",
+        "title": "Workspace e Git",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "infrastructure",
+        "title": "Dashboard cluster",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "knowledge",
+        "title": "Conoscenza del progetto",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "journey",
+        "title": "Percorso del progetto",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "releases",
+        "title": "Consegne e rilasci",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      },
+      {
+        "width": 1200,
+        "view": "manual",
+        "title": "Manuale interattivo",
+        "body": 1200,
+        "inner": 1200,
+        "pane": [
+          896,
+          896
+        ],
+        "out": []
+      }
+    ],
+    "chatGeometry": [
+      {
+        "width": 708,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": false,
+        "narrow": false,
+        "ordered": true,
+        "rowCenters": [
+          853,
+          853,
+          853
+        ],
+        "optionCenters": [
+          853,
+          853,
+          853,
+          853
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 708,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 8,
+        "hasScrollbar": true,
+        "scrolls": false,
+        "narrow": false,
+        "ordered": true,
+        "rowCenters": [
+          853,
+          853,
+          853
+        ],
+        "optionCenters": [
+          853,
+          853,
+          853,
+          853
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 290,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          758.25,
+          758.25,
+          758.25
+        ],
+        "optionCenters": [
+          813,
+          813,
+          813,
+          813
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 450,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          755.25,
+          755.25,
+          755.25
+        ],
+        "optionCenters": [
+          813,
+          813,
+          813,
+          813
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 782,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": false,
+        "ordered": true,
+        "rowCenters": [
+          813,
+          813,
+          813
+        ],
+        "optionCenters": [
+          813,
+          813,
+          813,
+          813
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 858,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": false,
+        "ordered": true,
+        "rowCenters": [
+          813,
+          813,
+          813
+        ],
+        "optionCenters": [
+          813,
+          813,
+          813,
+          813
+        ],
+        "heights": [
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 275,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          722.25,
+          722.25,
+          722.25
+        ],
+        "optionCenters": [
+          773,
+          773,
+          773,
+          773
+        ],
+        "heights": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 275,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 8,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          722.25,
+          722.25,
+          722.25
+        ],
+        "optionCenters": [
+          773,
+          773,
+          773,
+          773
+        ],
+        "heights": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 275,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          682.25,
+          682.25,
+          682.25
+        ],
+        "optionCenters": [
+          733,
+          733,
+          733,
+          733
+        ],
+        "heights": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 275,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          682.25,
+          682.25,
+          682.25
+        ],
+        "optionCenters": [
+          733,
+          733,
+          733,
+          733
+        ],
+        "heights": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "labelsOverlap": false
+      },
+      {
+        "width": 275,
+        "clipped": [],
+        "sides": [
+          0,
+          0
+        ],
+        "svgOffsets": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "controls": 7,
+        "hasScrollbar": true,
+        "scrolls": true,
+        "narrow": true,
+        "ordered": true,
+        "rowCenters": [
+          682.25,
+          682.25,
+          682.25
+        ],
+        "optionCenters": [
+          733,
+          733,
+          733,
+          733
+        ],
+        "heights": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "labelsOverlap": false
+      }
+    ],
+    "webFeatures": {
+      "surface": "Web",
+      "codeClipboardCharacters": 2510,
+      "markdownClipboard": true,
+      "table": true,
+      "slashModel": true,
+      "promptHistory": true,
+      "geometry": {
+        "controls": [
+          {
+            "id": "attach-file",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "web-search",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "model-picker",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "mode-select",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "approval-mode",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "mission-settings",
+            "height": 34,
+            "radius": "0px"
+          },
+          {
+            "id": "send",
+            "height": 34,
+            "radius": "0px"
+          }
+        ],
+        "messageRadius": "0px"
+      }
+    },
+    "nativeFeatures": {
+      "surface": "VSCode",
+      "codeClipboardCharacters": 2510,
+      "markdownClipboard": true,
+      "table": true,
+      "slashModel": true,
+      "promptHistory": true,
+      "geometry": {
+        "controls": [
+          {
+            "id": "attach-file",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "web-search",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "model-picker",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "mode-select",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "approval-mode",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "mission-settings",
+            "height": 30,
+            "radius": "0px"
+          },
+          {
+            "id": "send",
+            "height": 30,
+            "radius": "0px"
+          }
+        ],
+        "messageRadius": "0px"
+      }
+    },
+    "officialEditor": {
+      "chromium": "158.0.8127.0",
+      "webSearchOnBothClients": true,
+      "editor": "VS Code 1.146 ufficiale",
+      "fixture": true,
+      "layouts": [
+        {
+          "label": "Web",
+          "width": 708,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        },
+        {
+          "label": "VSCode",
+          "width": 275,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        }
+      ]
+    },
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "extensionFilesComparedByteForByte": 26,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "vsixSha256": "ef43954390aaa0d4d67df8d6ef6c47cca8b9a41fa9a4726355062f56e4ab6316",
+      "host": "01-EVO-X3",
+      "version": "1.0.0-rc.6"
+    },
+    "publicWeb": {
+      "artifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+      "view": {
+        "approvalChooser": true,
+        "defaultManual": true,
+        "automaticOption": true,
+        "searchToggle": true,
+        "radius": "0px",
+        "commands": [
+          "model",
+          "context",
+          "permissions",
+          "journey"
+        ],
+        "layout": {
+          "heightSpread": 0,
+          "clipped": false
+        },
+        "dashboards": [
+          {
+            "path": "/",
+            "wide": 480,
+            "status": 200
+          },
+          {
+            "path": "/cockpit",
+            "wide": 480,
+            "status": 200
+          }
+        ]
+      },
+      "clientErrors": []
+    },
+    "publicInferenceWithOwnerKey": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": 200,
+      "checks": [
+        {
+          "stream": true,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 227
+        },
+        {
+          "stream": false,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 226
+        }
+      ]
+    }
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T21:32:03.677721+01:00",
+    "artifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "previousDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-square/runtime/78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47912326338,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47912326338"
+  }
+}
