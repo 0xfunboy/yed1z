@@ -1411,6 +1411,7 @@
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
+      openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
       saveFile(name, content2, mime) {
         if (saving) return Promise.reject(new Error(t("Completa prima l\u2019esportazione in corso.")));
@@ -2396,6 +2397,10 @@
       } finally {
         this.pending.delete(key);
       }
+    }
+    async flush(key) {
+      await this.save(key);
+      return !this.unavailable(key) && !this.dirty.has(key) && !this.conflicts.has(key);
     }
     async write(key) {
       await this.load(key);
@@ -9065,14 +9070,14 @@
       if (!conversations.some((item) => item.id === this.conversationId)) this.conversationId = conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.id ?? "";
       if (this.runId && !this.data.runs.some((item) => item.id === this.runId && item.conversationId === this.conversationId)) this.runId = "";
     }
-    savePosition() {
+    async savePosition() {
       const userId = this.data?.user.id;
       if (!userId || userId === "guest") return;
       try {
         this.win.localStorage.setItem(`yed1z.position.${this.host?.endpoint ?? "web"}.${userId}`, JSON.stringify({ project: this.projectId, conversation: this.conversationId, run: this.runId, view: this.view }));
       } catch {
       }
-      if (this.projectId) void this.api.request("PATCH", "/api/me/position", {
+      if (this.projectId) await this.api.request("PATCH", "/api/me/position", {
         projectId: this.projectId,
         conversationId: this.conversationId || void 0,
         runId: this.runId || void 0,
@@ -9568,14 +9573,87 @@
       changed.initEvent("change", true, false);
       select.dispatchEvent(changed);
     }
-    async openEditorProject() {
+    async openEditorProject(projectId) {
       this.followedEditor = true;
       const epoch = this.identityEpoch;
+      const directory = this.data?.executionContexts?.find((context) => context.projectId === projectId)?.directory;
       const { dialog, body } = this.modal(
-        this.english ? "Work in this VS Code folder" : "Lavora nella cartella di VS Code",
-        this.english ? "The gateway finds the project for the open folder." : "Il gateway cerca il progetto della cartella aperta."
+        directory ? this.english ? "Open the project folder" : "Apri la cartella del progetto" : this.english ? "Work in this VS Code folder" : "Lavora nella cartella di VS Code",
+        directory ? this.english ? "VS Code will reopen the project in this window. Your draft will be saved." : "VS Code riaprir\xE0 il progetto in questa finestra. La bozza verr\xE0 salvata." : this.english ? "The gateway finds the project for the open folder." : "Il gateway cerca il progetto della cartella aperta.",
+        "editor-folder-dialog"
       );
-      const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
+      const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open && (!projectId || projectId === this.projectId);
+      const resume = (matchedProject) => {
+        dialog.close();
+        this.useEditorProject(matchedProject);
+        this.setView("control");
+        this.q("#message-input").focus();
+      };
+      const folderActions = () => {
+        const actions = this.el("div", "editor-folder-actions");
+        const status = this.el("p", "fine-print editor-folder-status");
+        status.setAttribute("role", "status");
+        const requestFolder = async (open, button, exact) => {
+          const choices = [...actions.querySelectorAll("button")].filter((choice) => choice !== button);
+          for (const choice of choices) choice.disabled = true;
+          status.textContent = this.english ? "Saving draft\u2026" : "Salvataggio bozza\u2026";
+          try {
+            this.saveDraft();
+            if (this.draftSync && !await this.draftSync.flush(this.routingKey))
+              throw new Error(this.english ? "The draft could not be saved. Return to the chat to resolve the draft before opening a folder." : "La bozza non \xE8 stata salvata. Torna alla chat e risolvi la bozza prima di aprire una cartella.");
+            if (!current()) return;
+            await this.savePosition();
+            if (!current()) return;
+            status.textContent = this.english ? "Waiting for VS Code\u2026" : "In attesa di VS Code\u2026";
+            const result = await open();
+            if (!current()) return;
+            if (result === "unchanged" && exact) {
+              const found = await this.api.request("POST", "/api/workbench/editor", { editor: null });
+              if (!current()) return;
+              if (found.projectId && found.projectId === projectId) {
+                if (this.editorLookup) Object.assign(this.editorLookup, { projectId: found.projectId, pending: false });
+                resume(found.projectId);
+                return;
+              }
+            }
+            status.textContent = result === "unchanged" ? this.english ? "This folder is already open. Choose the project folder or connect to its server in Remote Explorer." : "Questa cartella \xE8 gi\xE0 aperta. Scegli la cartella del progetto o collegati al suo server da Remote Explorer." : result === "cancelled" ? this.english ? "Folder selection cancelled." : "Selezione della cartella annullata." : this.english ? "VS Code received the request. If the window stays here, choose another folder." : "VS Code ha ricevuto la richiesta. Se la finestra rimane qui, scegli un\u2019altra cartella.";
+          } catch (reason) {
+            status.textContent = "";
+            throw reason;
+          } finally {
+            for (const choice of choices) choice.disabled = false;
+          }
+        };
+        if (directory && projectId && this.api.openProjectFolder) {
+          const open = this.button(
+            this.english ? "Open project folder" : "Apri cartella del progetto",
+            () => requestFolder(() => this.api.openProjectFolder(projectId), open, true),
+            { className: "button primary" }
+          );
+          actions.append(open);
+        }
+        if (this.api.chooseEditorFolder) {
+          const choose = this.button(
+            directory ? this.english ? "Choose another folder\u2026" : "Scegli un\u2019altra cartella\u2026" : this.english ? "Choose a folder in VS Code\u2026" : "Scegli una cartella in VS Code\u2026",
+            () => requestFolder(() => this.api.chooseEditorFolder(), choose, false),
+            { className: directory ? "button subtle" : "button primary" }
+          );
+          actions.append(choose);
+        }
+        body.append(actions, status);
+        if (this.api.openControlRoom) body.append(this.button(
+          this.english ? "Manage servers in Control Room" : "Gestisci server nella Control Room",
+          () => this.api.openControlRoom?.({ view: "servers" }),
+          { className: "text-button" }
+        ));
+      };
+      if (directory) {
+        const location = this.el("div", "editor-folder-location");
+        location.append(this.el("span", "fine-print", this.english ? "Project folder" : "Cartella del progetto"), this.el("code", "native-binding-path", directory));
+        body.append(location);
+        folderActions();
+        return;
+      }
       const waiting = this.el("p", "fine-print", this.english ? "Finding project\u2026" : "Ricerca del progetto\u2026");
       waiting.setAttribute("role", "status");
       body.append(waiting);
@@ -9584,9 +9662,7 @@
         const observed = found.editor;
         if (!current()) return;
         if (found.projectId) {
-          this.useEditorProject(found.projectId);
-          dialog.close();
-          this.setView("control");
+          resume(found.projectId);
           return;
         }
         body.replaceChildren();
@@ -9594,8 +9670,7 @@
         const binding = found.binding;
         if (!binding || !observed || !this.operator) {
           body.append(this.info(this.english ? "Open the project folder in VS Code. For a new host, an operator needs to authorize its runner in the Control Room." : "Apri in VS Code la cartella specifica del progetto. Per un server nuovo, un operatore deve autorizzare il runner nella Control Room."));
-          if (this.api.chooseEditorFolder) body.append(this.button(this.english ? "Open folder in VS Code" : "Apri cartella in VS Code", () => this.api.chooseEditorFolder?.(), { icon: "file" }));
-          if (this.api.openControlRoom) body.append(this.button(this.english ? "Manage servers in Control Room" : "Gestisci server nella Control Room", () => this.api.openControlRoom?.({ view: "servers" })));
+          folderActions();
           return;
         }
         const form = this.el("form");
@@ -10379,8 +10454,8 @@
         const message = this.english ? "To edit this project, open its folder in VS Code." : "Per modificare questo progetto, apri la sua cartella in VS Code.";
         return this.editorLookup?.pending ? { text: this.english ? "Finding the project for the open editor folder\u2026" : "Ricerca del progetto per la cartella aperta\u2026", label: "" } : {
           text: directory ? `${message} ${directory}` : message,
-          label: this.english ? "Use open folder" : "Usa la cartella aperta",
-          action: () => this.openEditorProject()
+          label: directory ? this.english ? "Open project folder" : "Apri cartella del progetto" : this.english ? "Use open folder" : "Usa la cartella aperta",
+          action: () => this.openEditorProject(directory ? this.projectId : void 0)
         };
       }
       if (intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {

@@ -340,6 +340,9 @@ async function editorFolder(interactive = true) {
   if (!chosen) return;
   const canonical = await (0, import_promises.realpath)(chosen.uri.fsPath);
   if (!(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella dell\u2019editor non \xE8 disponibile.");
+  return { path: canonical, machineIdentity: await editorMachineIdentity() };
+}
+async function editorMachineIdentity() {
   let identity;
   try {
     identity = (await (0, import_promises.readFile)("/etc/machine-id", "utf8")).trim();
@@ -347,20 +350,34 @@ async function editorFolder(interactive = true) {
     throw new Error("Questo host non espone un\u2019identit\xE0 macchina verificabile. Usa Remote SSH sul server del progetto oppure il selettore cartelle del gateway.");
   }
   if (!/^[a-f0-9]{32}$/i.test(identity)) throw new Error("Identit\xE0 macchina non valida: associazione automatica non disponibile.");
-  return { path: canonical, machineIdentity: "machine-sha256:" + (0, import_node_crypto.createHash)("sha256").update("yed1z-machine-v1\0" + identity.toLowerCase()).digest("hex") };
+  return "machine-sha256:" + (0, import_node_crypto.createHash)("sha256").update("yed1z-machine-v1\0" + identity.toLowerCase()).digest("hex");
+}
+async function openFolder(uri) {
+  const folders = vscode.workspace.workspaceFolders;
+  const current = folders?.length === 1 ? folders[0]?.uri : void 0;
+  if (current?.scheme === uri.scheme && current.authority === uri.authority && current.path.replace(/\/+$/u, "") === uri.path.replace(/\/+$/u, "")) return "unchanged";
+  const opened = await vscode.commands.executeCommand("vscode.openFolder", uri, { forceReuseWindow: true });
+  return opened === false ? "cancelled" : "requested";
+}
+async function openVerifiedProjectFolder(directory) {
+  const canonical = await (0, import_promises.realpath)(directory);
+  if (canonical !== directory || !(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella del progetto \xE8 cambiata. Riapri la destinazione dalla chat.");
+  const remote = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "vscode-remote")?.uri;
+  return openFolder(remote ? remote.with({ path: canonical, query: "", fragment: "" }) : vscode.Uri.file(canonical));
 }
 async function chooseEditorFolder() {
   const folders = await vscode.window.showOpenDialog({
-    title: "yed1z \xB7 Open project folder",
+    title: "yed1z \xB7 Scegli la cartella del progetto",
+    openLabel: "Apri cartella",
     canSelectMany: false,
     canSelectFiles: false,
     canSelectFolders: true,
     defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri
   });
   const chosen = folders?.[0];
-  if (chosen && ["file", "vscode-remote"].includes(chosen.scheme)) {
-    await vscode.commands.executeCommand("vscode.openFolder", chosen, { forceReuseWindow: true });
-  }
+  if (!chosen) return "cancelled";
+  if (!["file", "vscode-remote"].includes(chosen.scheme)) throw new Error("Scegli una cartella del filesystem locale o remoto di VS Code.");
+  return openFolder(chosen);
 }
 async function importSshConfig() {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di importare una configurazione SSH.");
@@ -529,6 +546,19 @@ var CommandView = class {
     if (!token) throw new Error("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint, token);
   }
+  async openProjectFolder(value) {
+    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value)) throw new Error("Progetto non valido.");
+    const response = await (await this.client()).request(
+      "POST",
+      `/api/projects/${value}/workspace/editor`,
+      { machineIdentity: await editorMachineIdentity() },
+      AbortSignal.timeout(35e3)
+    );
+    const directory = await boundedJson(response);
+    if (!response.ok || typeof directory?.path !== "string")
+      throw new Error(directory?.error || "La cartella del progetto non \xE8 disponibile da questa finestra. Controlla la connessione Remote SSH.");
+    return openVerifiedProjectFolder(directory.path);
+  }
   async message(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     const message = raw;
@@ -556,9 +586,9 @@ var CommandView = class {
       await vscode3.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        const data = message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });

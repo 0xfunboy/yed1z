@@ -13328,6 +13328,14 @@ var WorkbenchServers = class {
     );
     return attestation;
   }
+  async editorProjectFolder(user, projectId, machineIdentity, signal) {
+    const project = this.store.projectFor(this.actor(user), projectId);
+    const directory = projectExecutionContext(this.config, project).directory;
+    assert(directory, 409, "WORKSPACE_MISSING", "Associa una cartella al progetto nella Control Room.");
+    const editor = editorProposal({ path: directory, machineIdentity });
+    const proof = await this.attestEditorProject(user, project, editor, signal);
+    return { path: proof.path };
+  }
   async editorContext(user, editor, discover, signal) {
     const actor = this.actor(user);
     const projects = this.store.all("project").filter((project) => (actor.role === "admin" || project.ownerId === actor.id || project.memberIds.includes(actor.id)) && projectExecutionContext(this.config, project).directory === editor.path);
@@ -16678,6 +16686,11 @@ async function workbenchRoutes(context, req, res, user, url2) {
       return true;
     }
     if (method === "POST" && parts.length === 5 && parts[3] === "workspace") {
+      if (parts[4] === "editor") {
+        const input = await body(req);
+        json(res, 200, await context.workbench.editorProjectFolder(user, projectId, input.machineIdentity, signal));
+        return true;
+      }
       if (parts[4] === "preview") {
         json(res, 200, await context.workbench.previewBinding(user, projectId, await body(req), signal));
         return true;
