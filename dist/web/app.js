@@ -6,7 +6,7 @@
   // web/transport-limits.ts
   function isConversationTransfer(method, path) {
     if (typeof path !== "string") return false;
-    return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(path);
+    return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
   }
   function gatewayTimeoutMs(method, path) {
     return isConversationTransfer(method, path) ? 3e5 : 12e4;
@@ -6929,6 +6929,10 @@
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
     meta.append(avatar, ui.el("strong", "", label), timestamp);
+    if (ui.edit) {
+      const title = ui.document.documentElement.lang === "en" ? "Edit message" : "Modifica messaggio";
+      meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
+    }
     article.append(meta);
     if (message.role === "assistant" && (service || message.routeId)) {
       const route = ui.el("div", "message-route");
@@ -7071,6 +7075,10 @@
     }
     adopt(next, previous) {
       if (!next.messageWindow || !previous?.messageWindow || next.ownerId !== previous.ownerId || next.projectId !== previous.projectId) return;
+      if ((next.historyRevision ?? 0) !== (previous.historyRevision ?? 0)) {
+        this.forget(next.id);
+        return;
+      }
       if (previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
         next.messages = previous.messages;
         next.messageWindow = previous.messageWindow;
@@ -7093,14 +7101,15 @@
     }
     async read(chat) {
       if (!chat.messageWindow?.before) return this.context.current(chat.id);
-      const generation = this.generation, before = chat.messageWindow.before;
-      const key = `${generation}/${chat.id}/${before}`;
+      const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
+      const key = `${generation}/${chat.id}/${revision}/${before}`;
       const pending = this.pending.get(key);
       if (pending) return pending;
       const work = this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then((page) => {
         if (generation !== this.generation) return;
         const current = this.context.current(chat.id);
         if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
+        if ((current.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current;
         const window2 = page.messageWindow;
         if (page.id !== chat.id || page.ownerId !== chat.ownerId || page.projectId !== chat.projectId || !window2 || !Number.isSafeInteger(window2.before) || window2.before < 0 || window2.before >= before || window2.total < before || window2.before + page.messages.length !== before || new Set(page.messages.map((message) => message.id)).size !== page.messages.length) throw new Error(this.context.invalid());
         if (!current.messageWindow) return current;
@@ -7117,7 +7126,8 @@
         this.failures.delete(chat.id);
         return current;
       }).catch((error) => {
-        if (generation === this.generation && this.context.current(chat.id)) {
+        const current = this.context.current(chat.id);
+        if (generation === this.generation && current && (current.historyRevision ?? 0) === revision) {
           this.failures.add(chat.id);
           this.context.error(chat.id, error);
         }
@@ -8149,6 +8159,7 @@
     projectSelections = /* @__PURE__ */ new Map();
     creatingConversation = false;
     renderedConversationId = "";
+    renderedHistoryRevision = 0;
     renderedMessages = /* @__PURE__ */ new Map();
     constructor(root, api) {
       this.root = root;
@@ -10066,7 +10077,7 @@
       while (full.messageWindow?.before) {
         const before = full.messageWindow.before;
         const page = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(chat.id) + "/window?before=" + before);
-        if (this.disposed || epoch !== this.identityEpoch || this.data?.user.id !== owner || !this.data?.conversations.some((c2) => c2.id === chat.id) || !page.messageWindow || page.messageWindow.before >= before) throw new Error(this.t("Conversazione non disponibile."));
+        if (this.disposed || epoch !== this.identityEpoch || this.data?.user.id !== owner || !this.data?.conversations.some((c2) => c2.id === chat.id) || (page.historyRevision ?? 0) !== (full.historyRevision ?? 0) || !page.messageWindow || page.messageWindow.before >= before) throw new Error(this.t("Conversazione non disponibile."));
         full.messages = [...page.messages, ...full.messages];
         full.messageWindow.before = page.messageWindow.before;
       }
@@ -10075,16 +10086,17 @@
     }
     renderMessages() {
       const messages2 = this.q("#messages");
-      const changed = this.renderedConversationId !== this.conversationId;
+      const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
+      const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
       const scrollAtBottom = changed || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
+      this.renderedHistoryRevision = historyRevision;
       const previousScrollTop = messages2.scrollTop;
       const viewportTop = messages2.getBoundingClientRect().top;
       const anchor = Array.from(messages2.querySelectorAll("[data-message-id]")).find((node) => node.getBoundingClientRect().bottom > viewportTop);
       const anchorTop = anchor?.getBoundingClientRect().top;
       if (changed) this.renderedMessages.clear();
       const next = [];
-      const conversation = this.conversation;
       this.q("#conversation-subtitle").textContent = conversation?.title ?? this.t("Nuova conversazione");
       this.q("#branch-thread").hidden = !conversation?.messages.length || !this.canWrite;
       this.q("#open-journey").hidden = !this.project;
@@ -10153,9 +10165,11 @@
             this.document.documentElement.lang,
             this.canWrite,
             this.data?.workbenchFeatures?.projectJourney,
+            this.data?.workbenchFeatures?.messageEditing,
             route?.label,
             this.account(route?.accountId)?.label,
             inferenceOrigin(this.provider(route?.providerId)),
+            run?.sourceMessageId,
             run?.mode,
             run?.status,
             run?.error,
@@ -10189,7 +10203,7 @@
       if (!this.data || this.data.user.id === "guest") return;
       if (changed) this.deliveriesExpanded = false;
       const artifacts = this.data.artifacts.filter((file) => file.projectId === conversation.projectId);
-      const key = JSON.stringify([this.data.user.id, conversation.id, conversation.updatedAt, artifacts.map((file) => file.id)]);
+      const key = JSON.stringify([this.data.user.id, conversation.id, conversation.historyRevision, conversation.updatedAt, artifacts.map((file) => file.id)]);
       const previous = messages2.querySelector(".thread-deliveries");
       if (!changed && previous && previous.dataset.language === this.document.documentElement.lang && this.deliveryState?.key === key) return;
       previous?.remove();
@@ -10289,22 +10303,99 @@
     }
     messageElement(message) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+      const run = this.data?.runs.find((item) => item.id === message.runId);
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
       const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
+      const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
         inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
         artifacts: this.data?.artifacts ?? [],
-        run: this.data?.runs.find((item) => item.id === message.runId),
+        run,
         labels: this.labels,
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
-        openRun: (run) => this.openRun(this.data?.runs.find((item) => item.id === run.id) ?? run, "control"),
+        openRun: (run2) => this.openRun(this.data?.runs.find((item) => item.id === run2.id) ?? run2, "control"),
         share,
-        recover
+        recover,
+        edit
+      });
+    }
+    editMessage(messageId) {
+      const chat = this.conversation;
+      const message = chat?.messages.find((item) => item.id === messageId && item.role === "user");
+      const last = chat?.messages.at(-1);
+      if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", this.english ? "The conversation continues from this message. Later messages leave the chat. Any work already done stays in the project." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. Il lavoro gi\xE0 eseguito resta nel progetto.", "message-rewrite-dialog");
+      const form = this.el("form");
+      const text = this.el("textarea");
+      text.rows = 7;
+      text.required = true;
+      text.value = message.text;
+      text.maxLength = conversationMessageChars(this.automaticModel ? void 0 : this.route(this.routeId)?.contextWindow);
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const save = this.el("button", "button primary", this.english ? "Save and resend" : "Salva e reinvia");
+      save.type = "submit";
+      const actions = this.el("div", "dialog-actions");
+      actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
+      const validText = () => !!text.value.trim() && text.value !== message.text;
+      const syncSubmit = () => {
+        save.disabled = !validText() || this.sending;
+      };
+      text.addEventListener("input", syncSubmit);
+      form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), error, actions);
+      body.append(form);
+      syncSubmit();
+      text.focus();
+      const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id && this.projectId === chat.projectId;
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!validText() || this.sending || !stillViewing()) return;
+        void this.formAction(save, error, async () => {
+          const selected = this.q("#mode-select").value;
+          const mode = selected === "steer" ? "auto" : selected;
+          const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
+          const intent = classifyRequest(text.value, { mode, attachmentCount });
+          if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
+          const blocker = this.composerBlocker(intent, false, text.value.length);
+          if (blocker) throw new Error(blocker.text);
+          text.readOnly = true;
+          this.sending = true;
+          this.updateComposer();
+          try {
+            const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
+            const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
+              ...this.turnSettings(),
+              text: text.value,
+              mode,
+              ...workspaceIsolation ? { workspaceIsolation } : {},
+              messageId,
+              expectedHistoryRevision: chat.historyRevision ?? 0,
+              expectedLastMessageId: last.id
+            });
+            if (!stillViewing()) return;
+            if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
+            this.customParallel = false;
+            this.runId = run.id;
+            this.taskId = "";
+            dialog.close();
+            void this.savePosition();
+            await this.loading;
+            await this.refresh();
+            if (stillViewing()) this.q("#message-input").focus();
+          } finally {
+            text.readOnly = false;
+            if (!this.disposed && epoch === this.identityEpoch) {
+              this.sending = false;
+              this.updateComposer();
+            }
+          }
+        }).finally(syncSubmit);
       });
     }
     recoverChatRequest(original) {
@@ -10428,14 +10519,14 @@
         return policy.accountSelection === "same-model" ? modelIdentity(route, provider) === modelIdentity(reviewer, source) : policy.fallbackRouteIds.includes(route.id);
       });
     }
-    composerBlocker(intent, guide) {
+    composerBlocker(intent, guide, textLength = this.q("#message-input").value.length) {
       if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.editorWorkspaceEnabled ? this.openEditorProject() : this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
       } };
       const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
-      if (this.q("#message-input").value.length > maxChars)
+      if (textLength > maxChars)
         return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
       if (this.shortcutProvider) {
         const choices = this.shortcutRoutes(this.shortcutProvider);
@@ -13718,6 +13809,17 @@
         for (const approval of pending) body.append(this.approvalElement(approval));
       }
     }
+    turnSettings() {
+      const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
+      return {
+        routeId: auto ? "" : this.routeId,
+        routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
+        permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy },
+        maxIterations: autonomy.maxIterations,
+        ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
+        ...this.editorWorkspaceEnabled ? { editorScope: null } : {}
+      };
+    }
     async send() {
       if (this.data?.user.id === "guest") {
         this.showLogin();
@@ -13738,7 +13840,8 @@
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
-      const routeId = auto ? "" : this.routeId, routing = auto ? { ...this.routing, strategy: "auto", intentRouting: true, accountSelection: this.routing.fallbackRouteIds.length ? void 0 : "same-model" } : this.routing, autonomy = this.autonomy;
+      const settings = this.turnSettings();
+      const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
       this.saveDraft();
@@ -13765,7 +13868,7 @@
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
           }
-          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { text, routeId, mode: mode === "steer" ? "auto" : mode, routing, attachmentIds, permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy }, maxIterations: autonomy.maxIterations, ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {}, ...this.editorWorkspaceEnabled ? { editorScope: null } : {} });
+          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === "steer" ? "auto" : mode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
         }
         if (epoch !== this.identityEpoch) return;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;

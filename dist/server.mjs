@@ -11314,6 +11314,10 @@ function portableName(part) {
 }
 function threadDeliveries(store, user, conversationId) {
   const conversation = store.own(user, "conversation", conversationId);
+  return conversationDeliveries(store, user, conversation);
+}
+function conversationDeliveries(store, user, conversation) {
+  assert(conversation.ownerId === user.id, 404, "NOT_FOUND", "Conversazione non disponibile.");
   store.projectFor(user, conversation.projectId);
   const files = [];
   const seen = /* @__PURE__ */ new Set();
@@ -11370,7 +11374,7 @@ function threadDeliveries(store, user, conversationId) {
       });
     }
   }
-  return { conversationId, files, unavailableCount, revision: hash(JSON.stringify([conversationId, files, unavailableCount])) };
+  return { conversationId: conversation.id, files, unavailableCount, revision: hash(JSON.stringify([conversation.id, files, unavailableCount])) };
 }
 function deliveryZip(knowledge, user, manifest) {
   assert(manifest.files.length > 0, 404, "NO_DELIVERIES", "Nessun file consegnato disponibile.");
@@ -11507,7 +11511,7 @@ function score(request, terms) {
 }
 function deliveryAnswer(store, knowledge, user, conversation, question) {
   if (asksForAllDeliveries(question)) {
-    const { files, unavailableCount } = threadDeliveries(store, user, conversation.id);
+    const { files, unavailableCount } = conversationDeliveries(store, user, conversation);
     return { text: files.length ? `Nel riepilogo delle consegne in fondo alla conversazione sono registrati ${files.length} file. Puoi scaricarli singolarmente o insieme come ZIP.${unavailableCount ? " File ritirati: " + unavailableCount + "." : ""}` : "Nessun documento consegnato disponibile in questa conversazione." };
   }
   const manual = /* @__PURE__ */ new Map();
@@ -13456,6 +13460,7 @@ var WorkbenchServers = class {
 
 // src/orchestrator.ts
 var terminal2 = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+var requestTitle = (text2) => text2.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
 var Orchestrator = class {
   store;
   knowledge;
@@ -13520,6 +13525,37 @@ var Orchestrator = class {
   start(user, conversationId, input) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 avviare task.");
     const conversation = this.store.own(user, "conversation", conversationId);
+    const rewrite = input.rewrite;
+    let replaced;
+    if (rewrite) {
+      assert(
+        (conversation.historyRevision ?? 0) === rewrite.expectedHistoryRevision && conversation.messages.at(-1)?.id === rewrite.expectedLastMessageId,
+        409,
+        "CONVERSATION_CHANGED",
+        "La conversazione \xE8 cambiata. Aggiornala prima di sostituire i messaggi."
+      );
+      const index = conversation.messages.findIndex((message) => message.id === rewrite.messageId && message.role === "user");
+      assert(index >= 0, 404, "MESSAGE", "Richiesta da modificare non trovata.");
+      const original = conversation.messages[index];
+      const originalRun = original.runId && this.store.get("run", original.runId);
+      assert(
+        !originalRun || originalRun.ownerId === user.id && (!originalRun.sourceMessageId || originalRun.sourceMessageId === original.id),
+        409,
+        "MESSAGE_EDIT",
+        "Puoi modificare una richiesta iniziale. Le indicazioni date a una missione fanno parte del suo storico."
+      );
+      assert(
+        ![...this.active.values()].some((activity) => activity.run.conversationId === conversationId) && !this.store.conversationHasOpenRuns(conversation) && !conversation.messages.some((message) => message.status === "streaming"),
+        409,
+        "ACTIVE_RUN",
+        "Concludi le attivit\xE0 aperte e riconcilia gli effetti incerti prima di modificare la conversazione."
+      );
+      replaced = conversation.messages.splice(index);
+      conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
+      if (index === 0 && conversation.title === requestTitle(original.text)) {
+        conversation.title = "Nuova conversazione";
+      }
+    }
     const storedProject = this.store.projectFor(user, conversation.projectId);
     const models = this.catalog.models(user);
     let defaultRouting = storedProject.routing;
@@ -13637,9 +13673,23 @@ var Orchestrator = class {
     }
     conversation.updatedAt = now();
     if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") {
-      conversation.title = text2.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
+      conversation.title = requestTitle(text2);
     }
     conversation.messages.push({ id: sourceMessageId, role: "user", text: text2, createdAt: now(), ...routeId ? { routeId } : {}, runId: run.id, attachmentIds: input.attachmentIds, status: "complete" });
+    const persist = () => this.store.transaction(() => {
+      if (replaced) this.store.put("conversation-rewrite", {
+        id: id("rewrite"),
+        ownerId: user.id,
+        projectId: conversation.projectId,
+        conversationId,
+        historyRevision: conversation.historyRevision,
+        replacementMessageId: sourceMessageId,
+        createdAt: conversation.updatedAt,
+        messages: replaced
+      });
+      this.store.put("conversation", conversation);
+      this.store.put("run", run);
+    });
     if (intent.service) {
       const reply = intent.service === "delivery" ? deliveryAnswer(this.store, this.knowledge, user, conversation, text2) : { text: this.serviceAnswer(user, project, intent.service), attachmentIds: void 0 };
       const answer = reply.text;
@@ -13647,18 +13697,12 @@ var Orchestrator = class {
       run.status = "succeeded";
       run.phase = "Risposta diretta del servizio";
       run.summary = answer;
-      this.store.transaction(() => {
-        this.store.put("conversation", conversation);
-        this.store.put("run", run);
-      });
+      persist();
       this.emit(run, "service.reply", "Risposta immediata senza inferenza.", { intent: intent.service });
       this.save(run);
       return structuredClone(run);
     }
-    this.store.transaction(() => {
-      this.store.put("conversation", conversation);
-      this.store.put("run", run);
-    });
+    persist();
     this.emit(run, "request.classified", intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
     if (workload && selection) this.emit(run, "request.model_preselected", "Modello scelto per il tipo di richiesta.", { workload, routeId, source: input.classifierWorkload ? "local-classifier" : "rules", policy: selection.policy });
     this.launch(user, run);
@@ -17189,20 +17233,22 @@ var Store = class {
   remove(kind, key2) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key2);
   }
+  conversationHasOpenRuns(conversation) {
+    return !!this.db.prepare(`SELECT 1 FROM entities
+            WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+              AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                   OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                              WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+            LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
+  }
   deleteConversation(user, conversationId) {
     this.transaction(() => {
       const conversation = this.own(user, "conversation", conversationId);
       const scope = [user.id, conversation.projectId, conversationId];
-      const open5 = this.db.prepare(`SELECT 1 FROM entities
-                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
-                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
-                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
-                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
-                LIMIT 1`).get(...scope);
-      assert(!open5, 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
+      assert(!this.conversationHasOpenRuns(conversation), 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
       this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
-      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft')
+      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
       this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
@@ -18326,7 +18372,7 @@ var Application = class {
     return {
       version: VERSION,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
-      workbenchFeatures: { serverExplorer: true, editorWorkspace: true, conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer" },
+      workbenchFeatures: { serverExplorer: true, editorWorkspace: true, conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
@@ -18957,6 +19003,7 @@ var Application = class {
         createdAt,
         updatedAt: createdAt,
         messages,
+        historyRevision: void 0,
         title: input.title === void 0 ? ("Ramo \xB7 " + parent.title).slice(0, 200) : str(input.title, "Titolo", 200),
         branch: { conversationId: parent.id, messageId, createdAt }
       };
@@ -19122,8 +19169,14 @@ var Application = class {
       json(res, 201, message);
       return;
     }
-    if (segments[1] === "conversations" && segments[3] === "messages" && method === "POST") {
+    if (segments[1] === "conversations" && segments.length === 4 && ["messages", "rewrite"].includes(segments[3]) && method === "POST") {
       const b = await body(req);
+      const rewrite = segments[3] === "rewrite" ? {
+        messageId: str(b.messageId, "Messaggio da modificare", 120),
+        expectedLastMessageId: str(b.expectedLastMessageId, "Ultimo messaggio osservato", 120),
+        expectedHistoryRevision: integer2(b.expectedHistoryRevision, -1, 0, Number.MAX_SAFE_INTEGER - 1)
+      } : void 0;
+      assert(!rewrite || rewrite.expectedHistoryRevision >= 0, 400, "INVALID", "Revisione della conversazione richiesta.");
       assert(b.mode === void 0 || b.mode === "auto" || b.mode === "chat" || b.mode === "mission", 400, "MODE", "Modalit\xE0 non valida.");
       const p = b.permissions === void 0 ? {} : object3(b.permissions);
       const workspaceIsolation = b.workspaceIsolation;
@@ -19131,7 +19184,8 @@ var Application = class {
       for (const field of ["write", "commands", "deploy"])
         assert(p[field] === void 0 || typeof p[field] === "boolean", 400, "INVALID", "Permesso non valido.");
       const mode = b.mode ?? "auto";
-      const attachmentIds = b.attachmentIds === void 0 ? [] : textList(b.attachmentIds, 12);
+      const original = rewrite && this.store.own(user, "conversation", key2).messages.find((message) => message.id === rewrite.messageId);
+      const attachmentIds = b.attachmentIds === void 0 ? original ? original.attachmentIds?.filter((key3) => this.store.get("artifact", key3)) ?? [] : [] : textList(b.attachmentIds, 12);
       let editorScope;
       if (b.editorScope !== void 0) {
         assert(typeof b.text === "string", 400, "INVALID", "Messaggio non valido.");
@@ -19194,7 +19248,8 @@ var Application = class {
         maxParallel: integer2(b.maxParallel, 3, 1, 16),
         parentRunId: b.parentRunId === void 0 ? void 0 : str(b.parentRunId, "Missione di origine", 120),
         workspaceIsolation,
-        editorScope
+        editorScope,
+        rewrite
       });
       json(res, 202, run);
       return;

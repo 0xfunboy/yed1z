@@ -39,7 +39,7 @@ module.exports = __toCommonJS(extension_exports);
 // web/transport-limits.ts
 function isConversationTransfer(method, path2) {
   if (typeof path2 !== "string") return false;
-  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path2) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(path2);
+  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path2) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path2);
 }
 function gatewayTimeoutMs(method, path2) {
   return isConversationTransfer(method, path2) ? 3e5 : 12e4;
@@ -688,7 +688,7 @@ var CommandView = class {
       if (method === "POST" && body && typeof body === "object" && !Array.isArray(body)) {
         const input = body;
         if (endpointPath === "/api/workbench/editor") body = { ...input, editor: await editorFolder(false).catch(() => void 0) ?? null };
-        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(endpointPath) && "editorScope" in input)
+        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && "editorScope" in input)
           body = { ...input, editorScope: await editorFolder(false).catch(() => void 0) ?? null };
       }
       if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
