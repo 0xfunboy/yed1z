@@ -1,0 +1,47 @@
+{
+  "browser": "158.0.8127.0",
+  "checks": [
+    {
+      "label": "Chromium 1366",
+      "visible": 12,
+      "hidden": 2,
+      "geometry": {
+        "size": 1366,
+        "screenHeight": 900,
+        "x": 403,
+        "y": 50.75,
+        "right": 963,
+        "bottom": 849.25
+      }
+    },
+    {
+      "label": "Chromium 480",
+      "visible": 12,
+      "hidden": 2,
+      "geometry": {
+        "size": 480,
+        "screenHeight": 900,
+        "x": 12,
+        "y": 33.484375,
+        "right": 468,
+        "bottom": 866.515625
+      }
+    },
+    {
+      "label": "Chromium 320",
+      "visible": 12,
+      "hidden": 2,
+      "geometry": {
+        "size": 320,
+        "screenHeight": 900,
+        "x": 12,
+        "y": 20,
+        "right": 308,
+        "bottom": 880
+      }
+    },
+    {
+      "label": "Auto made a local choice and completed a chat"
+    }
+  ]
+}

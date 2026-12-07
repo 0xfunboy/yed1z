@@ -1,0 +1,18 @@
+{
+  "editor": "VS Code 1.146 official server",
+  "checks": [
+    {
+      "label": "Microsoft VS Code 1.146",
+      "visible": 12,
+      "hidden": 2,
+      "geometry": {
+        "size": 297,
+        "screenHeight": 808,
+        "x": 12,
+        "y": 20,
+        "right": 285,
+        "bottom": 788
+      }
+    }
+  ]
+}

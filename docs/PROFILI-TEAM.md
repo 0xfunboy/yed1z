@@ -74,3 +74,29 @@ Il GGUF Q4_K_M per Qwen4 35B A3B occupa circa 36 GB su disco. Prima di
 usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
+
+## Consegna del 7 dicembre 2026
+
+Il runtime `cc33c10` è attivo nella Control Room. Nel catalogo del profilo
+verificato risultano tre fasce Codex e Hydrogen in Antigravity. Per attivare
+Claude manca una chiave Claude Console. Il download del GGUF è avviato
+con revisione e SHA-256 fissati. La produzione usa le regole del coordinator.
+
+Sono passati 772 test, build, smoke, 51 scenari Chromium e la prova mirata
+del picker a 320, 480 e 1366 px, oltre al test del VSIX nel workbench
+ufficiale VS Code 1.146. Il VSIX è installato sull’host SSH del Gateway.
+La prova del nuovo adapter Claude usa HTTP
+fixture con catalogo paginato, quote, effort e un giro di tool. L’API
+pubblica Qwen ha risposto in JSON e streaming con la credenziale
+autorizzata del proprietario, prima e dopo l’aggiornamento. I processi Gufo
+e bridge e le tre associazioni legacy di Cooper sono stati preservati.
+
+Il primo avvio è stato ripristinato dopo HTTP 403 al controllo pubblico
+da Python. La verifica ripetuta con il client del monitor ha attestato il
+nuovo digest. Per un rollback usare il drop-in salvato nel backup
+privato del coordinator, conservare lo stato corrente e verificare
+il digest precedente `ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71`
+e la risposta pubblica Qwen. Per ripristinare il VSIX usare la copia
+precedente conservata nel backup del rollout.
+
+[Manifest e prove](../release/manifest.json)

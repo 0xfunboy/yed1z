@@ -1,0 +1,22 @@
+{
+  "deployedAt": "2026-12-07T14:49:28.794390+01:00",
+  "artifactDigest": "2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
+  "previousDigest": "ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+  "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-profili-team/runtime/2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
+  "keysPreserved": true,
+  "cooperLegacyBindings": 3,
+  "configPreserved": true,
+  "qwenAndBridgeProcessesPreserved": true,
+  "profilesVisibleToOwner": {
+    "codex": [
+      "balanced",
+      "light",
+      "strong"
+    ],
+    "claude": [],
+    "antigravity": [
+      "light"
+    ]
+  },
+  "rollbackExecuted": false
+}

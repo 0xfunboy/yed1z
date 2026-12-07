@@ -1,6 +1,13 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 4 dicembre 2026 alle 23:26 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 14:49 Europe/Rome.**
+Runtime **cc33c10**. Web e VS Code propongono i profili leggero,
+bilanciato e forte per Codex, Claude e Antigravity, con scelta del
+modello per richiesta e coda locale fino a 120 secondi.
+Qwen per Copilot verificato sull’API pubblica dopo il rollout.
+[Uso, prove e rollback](docs/PROFILI-TEAM.md).
+
+**Aggiornamento precedente del 4 dicembre 2026 alle 23:26 Europe/Rome.**
 Il Gateway chiede a Qwen di mantenere la lingua della risposta anche in
 tabelle e riassunti dei tool, preservando codice e citazioni letterali.
 Verificati 767 test e otto richieste sull’API pubblica.

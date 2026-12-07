@@ -1,0 +1,31 @@
+{
+  "node": "v24.18.0",
+  "tests": {
+    "total": 772,
+    "passed": 772,
+    "failed": 0,
+    "skipped": 0
+  },
+  "architecture": true,
+  "typecheck": true,
+  "build": true,
+  "smoke": true,
+  "vsix": true,
+  "chromium": 51,
+  "curatedPickerViewportChecks": [
+    320,
+    480,
+    1366
+  ],
+  "firstRolloutRestoredPriorDigest": true,
+  "firstRolloutReason": "public HTTP health probe returned 403 with the Python client",
+  "classifierInProduction": "rules",
+  "qwen4Download": {
+    "status": "in-progress",
+    "quantization": "Q4_K_M",
+    "bytes": 36007915296,
+    "sha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
+    "sourceRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7"
+  },
+  "billing": "existing authorized profiles only"
+}

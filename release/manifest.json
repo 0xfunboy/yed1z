@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-04T11:28:06.529006+00:00",
-  "revision": "74d6e563c1ce1094b133eb38180ca24d78cd343e",
-  "qualificationRevision": "74d6e563c1ce1094b133eb38180ca24d78cd343e",
-  "sourceRevision": "84a5d55834b8879de251d41610e4513c21eb4071",
-  "sourceTree": "ebe87394b332b6e9596c56e35cd27314f5f83867",
+  "generatedAt": "2026-12-07T13:53:15.935770+00:00",
+  "revision": "cc33c105ac6535fb0017ebe940dc5442a0f01ebc",
+  "qualificationRevision": "cc33c105ac6535fb0017ebe940dc5442a0f01ebc",
+  "sourceRevision": "785f1675f2e3d3f1527226cc231d3efeed2c9ae5",
+  "sourceTree": "e0f78a8224c5d88eb86dd96030feeba5a364a8c5",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
+  "runtimeArtifactDigest": "2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "0b81617a3033626afd1f84713da5ff00f618d29b639047afe67642f47768e145",
-  "vsixBytes": 1501738,
+  "vsixSha256": "4d6aae2f287bdfee2dbfd854bb15095b7a9fc3b9cf9f7239002fbb6f546bc967",
+  "vsixBytes": 1503085,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -50,9 +50,10 @@
     }
   },
   "validation": {
+    "node": "v24.18.0",
     "tests": {
-      "total": 765,
-      "passed": 765,
+      "total": 772,
+      "passed": 772,
       "failed": 0,
       "skipped": 0
     },
@@ -61,11 +62,25 @@
     "build": true,
     "smoke": true,
     "vsix": true,
-    "vsixEntriesEqualToPrevious": 29,
+    "chromium": 51,
+    "curatedPickerViewportChecks": [
+      320,
+      480,
+      1366
+    ],
+    "firstRolloutRestoredPriorDigest": true,
+    "firstRolloutReason": "public HTTP health probe returned 403 with the Python client",
+    "classifierInProduction": "rules",
+    "qwen4Download": {
+      "status": "in-progress",
+      "quantization": "Q4_K_M",
+      "bytes": 36007915296,
+      "sha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
+      "sourceRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7"
+    },
+    "billing": "existing authorized profiles only",
     "publicInference": {
-      "origin": "https://inference.yed1z.ai",
-      "credentialScope": "authorized owner test key",
-      "qwenColdThenWarm": {
+      "before": {
         "model": "qwen38-uncensored-gufo",
         "catalogue": 200,
         "checks": [
@@ -73,93 +88,123 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 27323
+            "elapsedMs": 601
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 240
+            "elapsedMs": 446
           }
         ]
       },
-      "disconnectAndQueue": {
+      "after": {
         "model": "qwen38-uncensored-gufo",
-        "disconnectReceipt": "750af1bc-9a53-4231-b752-aa35c8e9d1f6",
-        "receiptImmediatelyAfterDisconnect": "running",
-        "receiptTerminal": "completed",
-        "sameGeneration": 8,
-        "subsequentRequest": 200,
-        "subsequentSseComplete": true,
-        "waitedMs": 15724,
-        "keepaliveSeen": true,
-        "uncertainRequests": 0
-      }
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 357
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 467
+          }
+        ]
+      },
+      "credentialScope": "authorized owner test key"
     },
-    "publicHealth": {
-      "runtimeArtifactDigest": "2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
-      "dashboardHttp": 200,
-      "controlRoomHttp": 200
+    "vscodeInstalled": {
+      "extension": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "installedFilesVerified": 27,
+      "vsixSha256": "4d6aae2f287bdfee2dbfd854bb15095b7a9fc3b9cf9f7239002fbb6f546bc967"
+    },
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "checks": [
+        {
+          "label": "Microsoft VS Code 1.146",
+          "visible": 12,
+          "hidden": 2,
+          "geometry": {
+            "size": 297,
+            "screenHeight": 808,
+            "x": 12,
+            "y": 20,
+            "right": 285,
+            "bottom": 788
+          }
+        }
+      ]
     }
   },
   "deployment": {
-    "at": "2026-12-04T12:25:39.131927+01:00",
-    "runtimeArtifactDigest": "2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
-    "priorArtifactDigest": "231cca7145388dbfd0fd0b91735ae4c5904dff988e225a7a3ba212ff195f302d",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-04-qwen-continuity/runtime/2a956e5e2875ed007c8bcc272792c5ef685264e53732df654cb90922e7b7957f",
-    "priorBridgeSha256": "a3da06d22ed3f7b4f42a4624daa811170851652945a60a24eac778c2072584d9",
-    "bridgeSha256": "5df5083e80be928c32576266bf4ceb87302602bb9d8a4475d9e7986077c3506a",
-    "nodeGenerationBefore": 7,
-    "nodeGenerationAfter": 8,
-    "cooperActiveLegacyBindings": 3,
-    "keyBindingsPreserved": true,
+    "deployedAt": "2026-12-07T14:49:28.794390+01:00",
+    "artifactDigest": "2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
+    "previousDigest": "ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-profili-team/runtime/2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
     "configPreserved": true,
-    "qwenWasInStandbyAtCutover": true,
-    "offlineBackupRetained": true,
-    "rollbackExecuted": false,
-    "service": "yed1z-control-room.service",
-    "nodeService": "yed1z-strix-admission.service"
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "74d6e563c1ce1094b133eb38180ca24d78cd343e",
+    "head": "cc33c105ac6535fb0017ebe940dc5442a0f01ebc",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/qwen-continuity-2026-12-04/check.log",
-    "release/evidence/qwen-continuity-2026-12-04/deploy.json",
-    "release/evidence/qwen-continuity-2026-12-04/public-disconnect.json",
-    "release/evidence/qwen-continuity-2026-12-04/public-final.json",
-    "release/evidence/qwen-continuity-2026-12-04/public-restored.json",
-    "release/evidence/qwen-continuity-2026-12-04/restore.json",
-    "release/evidence/qwen-continuity-2026-12-04/smoke.log",
-    "release/evidence/qwen-continuity-2026-12-04/targeted.log",
-    "release/evidence/qwen-continuity-2026-12-04/vsix.log"
+    "release/evidence/team-routing-2026-12-07/browser-smoke.json",
+    "release/evidence/team-routing-2026-12-07/deployed.json",
+    "release/evidence/team-routing-2026-12-07/editor-qa.json",
+    "release/evidence/team-routing-2026-12-07/installed-vsix.json",
+    "release/evidence/team-routing-2026-12-07/qwen-after.json",
+    "release/evidence/team-routing-2026-12-07/qwen-before.json",
+    "release/evidence/team-routing-2026-12-07/validation.json",
+    "release/evidence/team-routing-2026-12-07/web-qa.json"
   ],
-  "evidenceDirectory": "release/evidence/qwen-continuity-2026-12-04",
-  "operationalIncrement": "docs/CONTINUITA-QWEN-2026-12-04.md",
-  "handoff": "docs/CONTINUITA-QWEN-2026-12-04.md",
-  "verification": "docs/CONTINUITA-QWEN-2026-12-04.md#prove-in-produzione",
+  "evidenceDirectory": "release/evidence/team-routing-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md",
+  "handoff": "docs/PROFILI-TEAM.md",
+  "verification": "docs/PROFILI-TEAM.md#consegna-del-7-dicembre-2026",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "07df2e25a700ef8028b42be4f701dcf239ca0cae",
-    "sourceRevision": "66f7a738cfe0e574879a39d9d6d53dd00bb86838",
-    "runtimeArtifactDigest": "231cca7145388dbfd0fd0b91735ae4c5904dff988e225a7a3ba212ff195f302d",
-    "manifest": "release/history/qwen-prior-2026-12-04/manifest.json",
+    "revision": "f26e43634deb3900e9ab44233bf4d3651eec9f82",
+    "runtimeArtifactDigest": "ec33568c0295764f39c139955fad4e888a19290d21496e9381028d47194b9b71",
+    "evidence": "release/evidence/qwen-final-language-2026-12-04/live.json",
+    "olderManifest": "release/history/qwen-continuity-2026-12-04/manifest.json",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "74d6e563c1ce1094b133eb38180ca24d78cd343e",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47325116278",
+    "runtimeCommit": "cc33c105ac6535fb0017ebe940dc5442a0f01ebc",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47834654135",
     "conclusion": "success"
   },
   "limits": [
-    "Live API checks used the owner test key. Cooper’s three existing legacy key bindings were preserved and checked against production state.",
-    "The live test loaded Qwen from standby and exercised a queued request following a streaming disconnect. Cross-model contention was tested with fixtures.",
-    "Previous editor qualification remains attached to its own revision. The VSIX entries are byte-identical."
+    "Claude API was verified through an HTTP fixture. No Claude Console credential was configured in production.",
+    "Antigravity discovered Hydrogen for the inspected owner profile. Personal access remains fixed; availability depends on the subscription and runtime catalogue.",
+    "Qwen4 is downloading; production classification uses deterministic rules.",
+    "The live Qwen check used the owner credential and a warm engine. Existing Cooper bindings were verified without using his keys or restarting Gufo."
   ],
   "priorArchive": {
     "historical": true,
