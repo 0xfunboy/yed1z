@@ -116,7 +116,9 @@ export class ControlRoom {
   private historyCursor?: string | null;
   private historyLoading = false;
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
-  private autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
+  private autonomy = { maxIterations: 3, maxParallel: 3 };
+  private nextApproval?: { key: string; permissions: Run['permissions'] };
+  private inlineApprovalKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private customParallel = false;
   private accountLoginDialog?: HTMLDialogElement;
@@ -368,6 +370,12 @@ export class ControlRoom {
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
     this.q('#mission-settings').addEventListener('click', () => this.autonomyDialog());
+    this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
+      if (!this.operator || !this.project) return;
+      const automatic = (event.target as HTMLSelectElement).value === 'automatic';
+      this.nextApproval = { key:this.routingKey, permissions:{ write:automatic, commands:automatic, deploy:false } };
+      this.updateComposer();
+    });
     this.q('#context-info').addEventListener('click', () => { const task = this.currentRun?.tasks.findLast(item => item.context); if (task?.context) this.contextDialog(task.context); else void this.checkpointDialog().catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#export-conversation').addEventListener('click', () => { if (this.conversation) void this.fullChat(this.conversation).then(chat=>this.downloadJson(`${safeFilename(chat.title)}.json`,chat)).catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#user-action').addEventListener('click', () => { if (this.api.native) this.api.configure?.(); else if (this.data?.user.id === 'guest') this.showLogin(); else void this.logout(); });
@@ -459,6 +467,9 @@ export class ControlRoom {
   }
   private get canWrite(): boolean { return !!this.data && this.data.user.role !== 'viewer'; }
   private get operator(): boolean { return !!this.data && ['admin', 'operator'].includes(this.data.user.role); }
+  private get approvalPermissions(): Run['permissions'] {
+    return this.operator && this.nextApproval?.key === this.routingKey ? this.nextApproval.permissions : { write:false, commands:false, deploy:false };
+  }
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
   private provider(id?: string): Provider | undefined { return this.data?.providers.find(item => item.id === id); }
@@ -1302,6 +1313,11 @@ export class ControlRoom {
 
   private renderFleet(): void {
     const ribbon = this.q('#fleet-ribbon'); ribbon.replaceChildren();
+    if (!this.api.native) {
+      const online = this.data?.telemetry.filter(item => item.status === 'online').length ?? 0;
+      const summary = this.button(this.t`Cluster · ${online} online`, () => this.setView('infrastructure'), { className:'fleet-compact', icon:'chip' });
+      ribbon.append(summary);
+    }
     for (const node of this.data?.nodes ?? []) {
       const telemetry = this.data?.telemetry.find(item => item.nodeId === node.id);
       const gpuAt = telemetry?.metricObservedAt?.gpuPercent ?? telemetry?.observedAt;
@@ -1388,10 +1404,10 @@ export class ControlRoom {
   private renderMissionNavigation(): void {
     const host = this.q('#mission-navigation'), trail = this.q('#project-trail');
     const project = this.project, run = this.currentRun;
-    trail.replaceChildren(); trail.hidden = !project;
-    if (project) {
+    const label = run?.spec?.releaseProfile?.label ?? project?.releaseProfile?.label;
+    trail.replaceChildren(); trail.hidden = !project || !label && run?.mode !== 'mission';
+    if (project && !trail.hidden) {
       trail.append(this.el('strong', '', project.name));
-      const label = run?.spec?.releaseProfile?.label ?? project.releaseProfile?.label;
       if (label) trail.append(this.el('span', '', label));
       if (run?.mode === 'mission') trail.append(this.el('span', '', this.labels[run.status] ?? run.status));
     }
@@ -1771,13 +1787,15 @@ export class ControlRoom {
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value.length);
         if (blocker) throw new Error(blocker.text);
+        const approval = this.nextApproval;
         text.readOnly = true; this.sending = true; this.updateComposer();
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
           const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
-            ...this.turnSettings(), text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
+            ...this.turnSettings(intent.mode === 'mission'), text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
+          if (run.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
           this.customParallel = false;
@@ -1841,7 +1859,20 @@ export class ControlRoom {
     const route = this.route(this.routeId), provider = this.provider(route?.providerId), availability = this.availability(this.routeId, intent.mode === 'chat' && this.routing.strategy === 'pinned');
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
-    this.q<HTMLButtonElement>('#mission-settings').disabled = !this.operator;
+    const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), permissions = this.approvalPermissions;
+    const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
+    const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
+    this.q('#approval-control').hidden = !this.operator || !this.project || mode.value === 'chat' || guide;
+    this.q<HTMLButtonElement>('#mission-settings').disabled = !this.operator || !this.project || this.sending;
+    approvalMode.disabled = this.sending;
+    approvalMode.options[0]!.textContent = this.t('Manuale');
+    approvalMode.options[1]!.textContent = this.t('Automatica');
+    approvalMode.options[2]!.textContent = this.t('Personalizzata');
+    approvalMode.options[2]!.hidden = approveManually || approveAutomatically;
+    approvalMode.value = approveManually ? 'manual' : approveAutomatically ? 'automatic' : 'custom';
+    approvalMode.title = this.t('Approvazioni per la prossima missione');
+    this.q('#approval-label').textContent = this.t('Approvazioni');
+    this.q('#approval-mode-hint').textContent = approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
     mode.title = this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
     const automatic = this.automaticModel, modelLabel = this.q('#model-label');
     modelLabel.textContent = automatic ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
@@ -1866,8 +1897,10 @@ export class ControlRoom {
     if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
       if (mode.value === 'chat') {
         this.q('#composer-status').textContent = this.operator ? (this.english ? 'To change files or folders, select Auto or Team.' : 'Per modificare file o cartelle, seleziona Auto o Squadra.') : (this.english ? 'Changing the workspace requires a project operator.' : 'Per modificare il workspace serve un operatore del progetto.');
-      } else if (!this.autonomy.write) {
+      } else if (!permissions.write) {
         this.q('#composer-status').textContent = this.t('La squadra chiederà conferma prima di scrivere nel workspace.');
+      } else {
+        this.q('#composer-status').textContent = this.t('La prossima missione può scrivere nel workspace senza chiederti conferma.');
       }
     }
     if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === 'chat' && !this.activeMission) {
@@ -1881,6 +1914,7 @@ export class ControlRoom {
       next.replaceChildren(this.el('span', '', blocker.text));
       if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
+    this.renderInlineApprovals();
   }
 
   private requestIntent() {
@@ -2010,7 +2044,7 @@ export class ControlRoom {
     try {
       const access = await this.api.request<RunAccessView>('GET', `/api/runs/${encodeURIComponent(run.id)}/grants`);
       if (this.disposed || epoch !== this.identityEpoch || !this.data?.runs.some(item => item.id === run.id)) return;
-      this.runAccess.set(run.id, access); this.renderTeam(); if (this.view === 'journey') this.renderPage();
+      this.runAccess.set(run.id, access); this.renderTeam(); this.renderInlineApprovals(); if (this.view === 'journey') this.renderPage();
     } catch { /* Controls remain disabled until the server grants access. */ }
     finally { if (epoch === this.identityEpoch) this.runAccessLoading.delete(run.id); }
   }
@@ -2020,12 +2054,39 @@ export class ControlRoom {
     dialog.dataset.runAccess = run.id; const epoch = this.identityEpoch;
     renderRunAccess({ body, ui: this.viewControls(), api: this.api, run,
       current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some(item => item.id === run.id),
-      changed: access => { this.runAccess.set(run.id, access); this.renderTeam(); },
+      changed: access => { this.runAccess.set(run.id, access); this.renderTeam(); this.renderInlineApprovals(); },
     });
   }
 
-  private approvalElement(approval: Approval): HTMLElement {
-    const card = this.el('div', 'approval-card'); card.dataset.approvalId = approval.id; card.append(this.el('h3', '', approval.title), this.el('p', '', this.t`${approval.kind === 'release' ? this.t('Rilascio') : this.t('Azione')} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), this.el('pre', 'tool-code', approval.detail));
+  private renderInlineApprovals(): void {
+    const panel = this.q('#inline-approvals');
+    const approvals = this.data?.approvals.filter(item => this.canApproveInComposer(item)) ?? [];
+    panel.hidden = !approvals.length;
+    const key = JSON.stringify([this.identityEpoch, this.english, approvals.map(item => item.id)]);
+    if (key === this.inlineApprovalKey) return;
+    this.inlineApprovalKey = key;
+    panel.replaceChildren(...approvals.map(approval => this.approvalElement(approval, true)));
+  }
+
+  private canApproveInComposer(approval: Approval): boolean {
+    if (approval.status !== 'pending' || this.view !== 'control' || this.choosingNativeStart) return false;
+    const run = this.data?.runs.find(run => run.id === approval.runId && run.projectId === this.projectId &&
+      (run.conversationId === this.conversationId || run.id === this.runId));
+    const capability = ['release', 'promotion', 'cleanup'].includes(approval.kind) ? 'release' : 'approve';
+    return this.canControlRun(run, capability);
+  }
+
+  private approvalElement(approval: Approval, inline = false): HTMLElement {
+    const card = this.el('div', inline ? 'approval-card inline-approval' : 'approval-card'); card.dataset.approvalId = approval.id;
+    if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = 'true';
+    const detail = this.el('pre', 'tool-code', approval.detail);
+    if (inline) {
+      const disclosure = this.el('details');
+      disclosure.append(this.el('summary', '', approval.title), detail);
+      const copy = this.el('div', 'inline-approval-copy');
+      copy.append(this.el('strong', '', this.t('Serve approvazione')), disclosure);
+      card.append(copy);
+    } else card.append(this.el('h3', '', approval.title), this.el('p', '', this.t`${approval.kind === 'release' ? this.t('Rilascio') : this.t('Azione')} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
     const buttons = this.el('div', 'row'); for (const approved of [false, true]) buttons.append(this.button(approved ? this.t('Approva') : this.t('Nega'), async () => { await this.api.request('POST', `/api/approvals/${encodeURIComponent(approval.id)}`, { approved }); await this.refresh(); }, { className: `button small ${approved ? 'primary' : 'subtle'}`, disabled: !this.canWrite || (approval.kind === 'release' && !this.operator) })); card.append(buttons); return card;
   }
 
@@ -2047,7 +2108,7 @@ export class ControlRoom {
     if (view !== 'servers') this.sshPanel = undefined;
     this.view = view;
     this.q('#shell').classList.remove('sidebar-open');
-    this.syncNavigation(); this.syncView(); if (savePosition) this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
+    this.syncNavigation(); this.syncView(); this.renderInlineApprovals(); if (savePosition) this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
     if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
   }
   private syncView(): void {
@@ -3518,7 +3579,7 @@ export class ControlRoom {
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
-    this.autonomy = { write: false, commands: false, deploy: false, maxIterations: 3, maxParallel: 3 };
+    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined;
     this.nextWorkspaceIsolation = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     for (const id of ['history', 'messages', 'team-body', 'page-view', 'fleet-ribbon', 'task-detail', 'project-select', 'attachments-preview', 'activity-strip', 'composer-next']) this.q(`#${id}`).replaceChildren();
@@ -4160,10 +4221,14 @@ export class ControlRoom {
   }
 
   private autonomyDialog(): void {
+    if (!this.operator || !this.project) return;
+    const key = this.routingKey, permissions = this.approvalPermissions;
     const { dialog, body } = this.modal(this.t('Autonomia della prossima missione'), this.t('La squadra lavora entro questi limiti. Puoi intervenire in ogni momento.'));
-    const form = this.el('form'); const checks: Record<string, HTMLInputElement> = {};
-    for (const [id, label] of [['write', this.t('Autorizza modifiche nel workspace del progetto')], ['commands', this.t('Autorizza le ricette di comando configurate')], ['deploy', this.t('Consenti il percorso di rilascio configurato')]] as const) { const row = this.el('label', 'row fine-print'); const input = this.input('checkbox'); input.checked = this.autonomy[id]; if (id === 'deploy') input.disabled = !this.operator; checks[id] = input; row.append(input, this.document.createTextNode(label)); form.append(row); }
-    form.append(this.info(this.t('Le azioni non già autorizzate restano soggette a richiesta puntuale. Il rilascio viene valutato sui risultati delle verifiche e sulla ricetta configurata.')));
+    const form = this.el('form', 'autonomy-form'); const checks: Record<string, HTMLInputElement> = {};
+    const actions = this.el('fieldset', 'autonomy-actions');
+    actions.append(this.el('legend', '', this.t('Azioni con approvazione automatica')));
+    for (const [id, label] of [['write', this.t('Modifiche ai file del workspace')], ['commands', this.t('Ricette di comando configurate')], ['deploy', this.t('Rilascio dopo le verifiche')]] as const) { const row = this.el('label', 'check-row'); const input = this.input('checkbox'); input.checked = permissions[id]; checks[id] = input; row.append(input, this.document.createTextNode(label)); actions.append(row); }
+    form.append(actions);
     const teamLimits = this.data?.workbenchFeatures?.teamProfiles === true;
     const inheritedParallel = this.project?.teamProfile?.limits.maxParallel ?? 3;
     const inherit = this.input('checkbox'); inherit.checked = !this.customParallel;
@@ -4178,7 +4243,7 @@ export class ControlRoom {
     const isolation = this.select([{ value: '', label: this.t('Usa configurazione del progetto') }, { value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato') }], this.nextWorkspaceIsolation ?? '');
     if (local) form.append(this.field(this.t('Workspace della prossima missione'), isolation, this.t('L’isolamento usa un checkout Git dedicato sul target locale.')));
     const submit = this.el('button', 'button primary full', this.t('Usa questi limiti')); submit.type = 'submit'; form.append(submit); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); if(!form.reportValidity())return; this.autonomy = { write: checks.write!.checked, commands: checks.commands!.checked, deploy: this.operator && checks.deploy!.checked, maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) }; this.customParallel = !teamLimits || !inherit.checked; this.nextWorkspaceIsolation = local && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined; dialog.close(); this.toast(this.t('Limiti aggiornati per la prossima missione.')); });
+    form.addEventListener('submit', event => { event.preventDefault(); if(!form.reportValidity() || !this.operator || key !== this.routingKey)return; this.nextApproval = { key, permissions:{ write:checks.write!.checked, commands:checks.commands!.checked, deploy:checks.deploy!.checked } }; this.autonomy = { maxParallel:Number(parallel.value), maxIterations:Number(iterations.value) }; this.customParallel = !teamLimits || !inherit.checked; this.nextWorkspaceIsolation = local && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined; dialog.close(); this.updateComposer(); this.toast(this.t('Limiti aggiornati per la prossima missione.')); });
   }
 
   private async newConversation(): Promise<Conversation | undefined> {
@@ -4222,12 +4287,12 @@ export class ControlRoom {
     if (pending.length) { body.append(this.el('div', 'section-heading', 'Decisioni in attesa')); for (const approval of pending) body.append(this.approvalElement(approval)); }
   }
 
-  private turnSettings() {
+  private turnSettings(mission: boolean) {
     const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
     return {
       routeId: auto ? '' : this.routeId,
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
-      permissions: { write: autonomy.write, commands: autonomy.commands, deploy: autonomy.deploy },
+      permissions: mission ? this.approvalPermissions : { write:false, commands:false, deploy:false },
       maxIterations: autonomy.maxIterations,
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(this.editorWorkspaceEnabled ? { editorScope: null } : {})
@@ -4248,7 +4313,8 @@ export class ControlRoom {
     if (blocker) { blocker.action?.(); return; }
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
-    const settings = this.turnSettings();
+    const settings = this.turnSettings(intent.mode === 'mission');
+    const approval = this.nextApproval;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, ...this.personalPickerDraft() };
@@ -4274,10 +4340,12 @@ export class ControlRoom {
           if (epoch !== this.identityEpoch) return;
           if (viewing()) this.conversationId = conversation.id;
           thread = conversation.id;
+          if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
         }
         run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === 'steer' ? 'auto' : mode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) });
       }
       if (epoch !== this.identityEpoch) return;
+      if (run?.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;
       const draftKey = `${projectId}/${originalThread || 'new'}`;
       const draft = this.drafts.get(draftKey);

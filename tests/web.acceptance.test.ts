@@ -231,6 +231,41 @@ test('a queued dialog close does not take focus back from the next user control'
   assert.equal(dialog.isConnected,false);
 });
 
+test('quick approval is scoped to the next mission and a pending decision is actionable in the chat', async t => {
+  const api = new FixtureApi();
+  api.state.conversations.push({ ...api.state.conversations[0]!, id:'approval-other-thread', title:'Altra conversazione' });
+  const {root, dom, app, click, flush} = await setup(t, api);
+  const selector = root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  const choose = (value:string) => { selector.value = value; selector.dispatchEvent(new dom.window.Event('change')); };
+  assert.equal(selector.value,'manual');
+  choose('automatic');
+  click('.history-item[data-conversation-id="approval-other-thread"]');
+  assert.equal(selector.value,'manual');
+  click('.history-item[data-conversation-id="c1"]');
+  assert.equal(selector.value,'automatic');
+
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Crea la cartella di prova nel workspace.';
+  input.dispatchEvent(new dom.window.Event('input'));
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await flush();
+  const request = api.calls.find(call => call.path.endsWith('/messages'));
+  assert.deepEqual(request?.body.permissions,{write:true,commands:true,deploy:false});
+  assert.equal(selector.value,'manual');
+
+  api.state.approvals.push({id:'approval-fixture',ownerId:'u1',projectId:'p1',runId:'r1',taskId:'t2',kind:'write',title:'Crea cartella',detail:'cartella di prova',status:'pending',createdAt:'2026-12-01T10:00:00Z',expiresAt:'2027-01-01T10:00:00Z'});
+  await app.refresh();
+  const inline = root.querySelector<HTMLElement>('#inline-approvals')!;
+  assert.equal(inline.hidden,false);
+  assert.match(inline.textContent!,/Serve approvazione/u);
+  const allow = [...inline.querySelectorAll('button')].find(button=>button.textContent==='Approva')!;
+  allow.focus();
+  await app.refresh();
+  assert.equal(dom.window.document.activeElement,allow);
+  allow.click(); await flush();
+  assert.deepEqual(api.calls.find(call=>call.path==='/api/approvals/approval-fixture')?.body,{approved:true});
+});
+
 test('il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere', async t => {
   const api = new FixtureApi();
   api.state.models[0].contextWindow = 131072;

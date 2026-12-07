@@ -1116,5 +1116,20 @@
   "Recupera domanda": "Recover question",
   "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
   "Mantieni bozza": "Keep draft",
-  "Sostituisci bozza": "Replace draft"
+  "Sostituisci bozza": "Replace draft",
+  "Manuale": "Manual",
+  "Automatica": "Automatic",
+  "Personalizzata": "Custom",
+  "Approvazioni per la prossima missione": "Approvals for the next mission",
+  "Approvazioni": "Approvals",
+  "Ti chiede conferma per modifiche, comandi e rilasci.": "Ask before changes, commands and releases.",
+  "Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.": "For the next mission, approved file changes and command recipes run automatically. Confirm releases separately.",
+  "La prossima missione usa le autorizzazioni scelte nelle impostazioni.": "The next mission uses the permissions selected in settings.",
+  "La prossima missione può scrivere nel workspace senza chiederti conferma.": "The next mission can write to the workspace without prompting.",
+  "Serve approvazione": "Approval required",
+  "Azioni con approvazione automatica": "Actions approved automatically",
+  "Modifiche ai file del workspace": "Workspace file changes",
+  "Ricette di comando configurate": "Configured command recipes",
+  "Rilascio dopo le verifiche": "Release after verification",
+  "Cluster · {0} online": "Cluster · {0} online"
 }

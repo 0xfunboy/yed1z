@@ -4011,16 +4011,6 @@ textarea,
     padding: 6px;
     flex-wrap: wrap;
   }
-  .composer-tools .model-button {
-    max-width: calc(100% - 40px) !important;
-    order: -2;
-  }
-  .composer-tools select {
-    order: -1;
-    font-size: 10px;
-    max-width: 105px;
-    margin-left: auto;
-  }
   .routing-button {
     max-width: 135px;
     font-size: 9px;
@@ -5482,7 +5472,6 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .native-harness .composer-tools { padding: 4px 6px 7px; gap: 3px; display: flex; flex-wrap: wrap; }
 :root[data-theme] .native-harness .composer-tools .model-button { flex: 1 1 100px; min-width: 0; max-width: none; padding: 4px; font-size: 11px; }
 :root[data-theme] .native-harness #model-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-:root[data-theme] .native-harness #mode-select { max-width: 94px; min-height: 27px; padding: 3px 2px; font-size: 11px; }
 :root[data-theme] .native-harness .send { flex: 0 0 29px; width: 29px; height: 29px; min-height: 29px; margin-left: auto; }
 :root[data-theme] .native-harness .composer-caption { font-size: 9px; margin-top: 4px; }
 :root[data-theme] .native-harness .composer-caption .keyboard-hint { display: none; }
@@ -5525,8 +5514,6 @@ body:has(.native-harness) { padding: 0; }
 .native-binding-field select { width: 100%; font-size: 12px; padding: 6px; }
 .native-binding-feedback { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 360px) {
-  :root[data-theme] .native-harness .composer-tools .model-button { flex-basis: calc(100% - 36px); }
-  :root[data-theme] .native-harness #mode-select { margin-left: 31px; }
   :root[data-theme] .native-harness .work-nav { gap: 0 10px; }
 }
 @media (max-height: 480px) {

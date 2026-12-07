@@ -271,7 +271,7 @@ test('changing mission permissions inherits the team concurrency unless the oper
     const parallel=form.querySelector<HTMLInputElement>('[data-mission-parallel]')!;
     assert.equal(parallel.disabled,true);assert.equal(parallel.value,'16');
     form.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
-    if(custom){form.querySelector<HTMLInputElement>('.check-row input')!.click();parallel.value='4';}
+    if(custom){form.querySelector<HTMLInputElement>(':scope > .check-row input')!.click();parallel.value='4';}
     form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
     const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
     const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Implementa una pagina e verifica il risultato';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
