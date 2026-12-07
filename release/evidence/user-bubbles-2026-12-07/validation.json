@@ -1,0 +1,864 @@
+{
+  "sourceRevision": "7eb653ef61daecd49ecce2064bda820899207445",
+  "revision": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
+  "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+  "validation": {
+    "tests": {
+      "tests": 811,
+      "pass": 811,
+      "fail": 0,
+      "skipped": 0
+    },
+    "build": true,
+    "smoke": true,
+    "packaged": true,
+    "chromium": 52,
+    "browserErrors": [],
+    "chatLayout": {
+      "result": "pass",
+      "runtimeArtifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+      "vsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74",
+      "webCssSha256": "3a74e4d39e28aa9276b5176716fab4b07afe7efd00bf063bb627afd6f13a3cad",
+      "installedExtensionCssSha256": "3a74e4d39e28aa9276b5176716fab4b07afe7efd00bf063bb627afd6f13a3cad",
+      "chromium": "158.0.8127.0",
+      "officialVSCode": {
+        "version": "1.146.0",
+        "commit": "69047191fc427f2f92828279aae1d90d8eeda7ab",
+        "surface": "Installed extension webview in the official server workbench, resized with the sidebar sash."
+      },
+      "fixture": "Loopback candidate coordinator and private fixture identity. A local test completion emitted increments through the chat API and both clients observed the text growing.",
+      "testedLayouts": 9,
+      "checks": [
+        "Short user requests shrink to their content and have one line. Long prose and unbroken user input wrap at the smaller of 94% of the composer and 46 rem.",
+        "Each user bubble ends at the composer right edge. Every line of left-to-right text begins at the content left edge.",
+        "Short and long assistant responses, table and code responses, live streaming responses and service notices reach both composer edges.",
+        "Document, thread and bubbles have zero horizontal overflow; wide tables support internal horizontal scrolling on narrow screens."
+      ],
+      "screenshots": [
+        "web.png",
+        "vscode.png"
+      ],
+      "measurements": [
+        {
+          "host": "Web",
+          "outerWidth": 1440,
+          "surfaceWidth": 1440,
+          "track": 784,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 193.38,
+              "leftInset": 590.63,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 644,
+              "leftInset": 140,
+              "rightInset": 0,
+              "lines": 3,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 644,
+              "leftInset": 140,
+              "rightInset": 0,
+              "lines": 9,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 784,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 784,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 784,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 784,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 784,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 784,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 20,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 42
+        },
+        {
+          "host": "Web",
+          "outerWidth": 1024,
+          "surfaceWidth": 1024,
+          "track": 379.06,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 193.38,
+              "leftInset": 185.69,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 356.31,
+              "leftInset": 22.75,
+              "rightInset": 0,
+              "lines": 5,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 356.31,
+              "leftInset": 22.75,
+              "rightInset": 0,
+              "lines": 16,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 379.06,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 379.06,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 379.06,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 379.06,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 379.06,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 379.06,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 21,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 447
+        },
+        {
+          "host": "Web",
+          "outerWidth": 768,
+          "surfaceWidth": 768,
+          "track": 433.28,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 193.38,
+              "leftInset": 239.91,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 407.28,
+              "leftInset": 26,
+              "rightInset": 0,
+              "lines": 4,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 407.28,
+              "leftInset": 26,
+              "rightInset": 0,
+              "lines": 14,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 433.28,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 433.28,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 433.28,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 433.28,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 433.28,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 433.28,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 21,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 393
+        },
+        {
+          "host": "Web",
+          "outerWidth": 480,
+          "surfaceWidth": 480,
+          "track": 452,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 181.38,
+              "leftInset": 270.63,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 424.88,
+              "leftInset": 27.13,
+              "rightInset": 0,
+              "lines": 4,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 424.88,
+              "leftInset": 27.13,
+              "rightInset": 0,
+              "lines": 13,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 452,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 452,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 452,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 452,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 452,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 452,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 21,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 362
+        },
+        {
+          "host": "Web",
+          "outerWidth": 375,
+          "surfaceWidth": 375,
+          "track": 347,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 181.38,
+              "leftInset": 165.63,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 326.17,
+              "leftInset": 20.83,
+              "rightInset": 0,
+              "lines": 5,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 326.17,
+              "leftInset": 20.83,
+              "rightInset": 0,
+              "lines": 17,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 347,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 347,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 347,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 347,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 347,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 347,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 22,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 467
+        },
+        {
+          "host": "Web",
+          "outerWidth": 320,
+          "surfaceWidth": 320,
+          "track": 292,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 181.38,
+              "leftInset": 110.63,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 274.47,
+              "leftInset": 17.53,
+              "rightInset": 0,
+              "lines": 6,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 274.47,
+              "leftInset": 17.53,
+              "rightInset": 0,
+              "lines": 20,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 292,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 292,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 292,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 292,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 292,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 292,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 22,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 522
+        },
+        {
+          "host": "VSCode",
+          "outerWidth": 1440,
+          "surfaceWidth": 320,
+          "track": 300,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 182.83,
+              "leftInset": 117.17,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 282,
+              "leftInset": 18,
+              "rightInset": 0,
+              "lines": 6,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 282,
+              "leftInset": 18,
+              "rightInset": 0,
+              "lines": 18,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 300,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 300,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 300,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 300,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 300,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 300,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 42,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 458
+        },
+        {
+          "host": "VSCode",
+          "outerWidth": 1440,
+          "surfaceWidth": 480,
+          "track": 451.22,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 182.83,
+              "leftInset": 268.39,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 424.14,
+              "leftInset": 27.08,
+              "rightInset": 0,
+              "lines": 4,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 424.14,
+              "leftInset": 27.08,
+              "rightInset": 0,
+              "lines": 12,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 451.22,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 451.22,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 451.22,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 451.22,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 451.22,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 451.22,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 43,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 307
+        },
+        {
+          "host": "VSCode",
+          "outerWidth": 1440,
+          "surfaceWidth": 900,
+          "track": 860,
+          "rem": 14,
+          "users": {
+            "short": {
+              "width": 182.83,
+              "leftInset": 677.17,
+              "rightInset": 0,
+              "lines": 1,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "long": {
+              "width": 644,
+              "leftInset": 216,
+              "rightInset": 0,
+              "lines": 2,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            },
+            "unbroken": {
+              "width": 644,
+              "leftInset": 216,
+              "rightInset": 0,
+              "lines": 8,
+              "textAlign": "start",
+              "direction": "ltr",
+              "lineStartDelta": 0,
+              "glyphsWithin": true
+            }
+          },
+          "assistants": {
+            "short": {
+              "width": 860,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "long": {
+              "width": 860,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "table": {
+              "width": 860,
+              "leftInset": 0,
+              "rightInset": 0
+            },
+            "code": {
+              "width": 860,
+              "leftInset": 0,
+              "rightInset": 0
+            }
+          },
+          "service": {
+            "width": 860,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "serviceBorder": "dashed",
+          "streaming": {
+            "width": 860,
+            "leftInset": 0,
+            "rightInset": 0
+          },
+          "streamingCharacters": 45,
+          "bodyOverflow": 0,
+          "conversationOverflow": 0,
+          "bubbleOverflow": 0,
+          "tableScrollDistance": 0
+        }
+      ]
+    },
+    "productionWeb": {
+      "checkedAt": "2026-12-07T22:41:51.309Z",
+      "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+      "stylesheetSha256": "3a74e4d39e28aa9276b5176716fab4b07afe7efd00bf063bb627afd6f13a3cad",
+      "publicLogin": true,
+      "modelPicker": true,
+      "composerControlsVisible": true,
+      "layouts": [
+        {
+          "viewport": 1366,
+          "pageWidth": 1366,
+          "available": 710,
+          "assistant": 710,
+          "service": 710,
+          "shortUser": 62.796875,
+          "longUser": 644,
+          "maxUser": 644,
+          "right": 1040,
+          "shortRight": 1040,
+          "longRight": 1040,
+          "longWraps": true,
+          "live": {
+            "user": {
+              "count": 5,
+              "match": true
+            },
+            "assistant": {
+              "count": 5,
+              "match": true
+            },
+            "service": {
+              "count": 0,
+              "match": true
+            }
+          }
+        },
+        {
+          "viewport": 390,
+          "pageWidth": 390,
+          "available": 362,
+          "assistant": 362,
+          "service": 362,
+          "shortUser": 50.796875,
+          "longUser": 340.265625,
+          "maxUser": 340.28,
+          "right": 376,
+          "shortRight": 376,
+          "longRight": 376,
+          "longWraps": true,
+          "live": {
+            "user": {
+              "count": 5,
+              "match": true
+            },
+            "assistant": {
+              "count": 5,
+              "match": true
+            },
+            "service": {
+              "count": 0,
+              "match": true
+            }
+          }
+        }
+      ],
+      "dashboards": [
+        {
+          "path": "/",
+          "status": 200
+        },
+        {
+          "path": "/cockpit",
+          "status": 200
+        }
+      ],
+      "clientErrors": []
+    },
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "host": "01-EVO-X3",
+      "extensionFilesComparedByteForByte": 26,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "vsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74"
+    },
+    "qwenWithOwnerKey": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": 200,
+      "checks": [
+        {
+          "stream": true,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 157
+        },
+        {
+          "stream": false,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 192
+        }
+      ]
+    }
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-07-chat-width/runtime/79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
+    "previousDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-user-bubbles/runtime/e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+    "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+    "previousVsixSha256": "9027f382b8237cf9326ac948d07ac5939e5fd121225497286cabadc66302da3a",
+    "oldDropSha256": "784546845047ad0c26dbd79bf2803f37375cb68e07717482c0915a214664837c",
+    "newDropSha256": "6075955e5850f5f4293a0098ba2f108856ca82a32698dadd767423d40a6ab50b",
+    "vsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74",
+    "deployedAt": "2026-12-07T23:41:45.215666+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47936522722,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47936522722"
+  }
+}

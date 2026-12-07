@@ -1,6 +1,9 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 23:35 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 23:41 Europe/Rome.**
+Runtime **4923e6f**. Le richieste utente sono compatte e allineate a destra, mentre le risposte dei modelli occupano tutta la colonna di lettura sul Web e nel pannello VS Code. [Guida e schermate](docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat) · [Misure e collaudo](release/evidence/user-bubbles-2026-12-07/validation.json). Per il ripristino il backup privato `user-bubbles-*` conserva il drop-in precedente e il relativo VSIX.
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 23:35 Europe/Rome.**
 Runtime **ddc7de0**. Le risposte dei modelli occupano una colonna più stretta sul sito e nel pannello VS Code. Per Antigravity il profilo attivo espone Hydrogen con quattro effort. [Guida e schermate](docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat) · [Misure e collaudo](release/evidence/chat-width-2026-12-07/validation.json). Per il ripristino il backup privato `chat-width-*` conserva il drop-in precedente e il relativo VSIX.
 
 **Aggiornamento precedente del 7 dicembre 2026 alle 21:55 Europe/Rome.**

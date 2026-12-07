@@ -597,6 +597,6 @@ Per ripristinare questa distribuzione, il backup privato `model-layout-*` conser
 
 ## Leggere le risposte nella chat
 
-La bolla del modello è allineata a sinistra e usa al massimo il 94% dello spazio per i messaggi, con un limite di 46 rem sui monitor grandi. Il testo mantiene la stessa larghezza durante lo streaming. Le tabelle ampie scorrono orizzontalmente dentro il messaggio. [Esempio Web](../release/evidence/chat-width-2026-12-07/web.png) · [Esempio in VS Code](../release/evidence/chat-width-2026-12-07/vscode.png).
+I tuoi messaggi compaiono a destra. Una domanda breve occupa lo spazio del suo contenuto. Per una richiesta lunga, la bolla arriva al 94% della colonna fino a un massimo di 46 rem, poi il testo va a capo. Le risposte dell’orchestratore occupano tutta la colonna, anche durante lo streaming. Le tabelle ampie scorrono dentro il messaggio. [Esempio Web](../release/evidence/user-bubbles-2026-12-07/web.png) · [Esempio in VS Code](../release/evidence/user-bubbles-2026-12-07/vscode.png).
 
 Per aggiungere un profilo Antigravity apri **Account e connessioni → Antigravity → Aggiungi account** e completa il login Google. Il gateway aggiorna il catalogo della connessione e propone Hydrogen, Carbon e Neon quando la CLI ufficiale li espone. Google assegna Carbon e Neon ai profili Google AI Pro idonei, Ultra ed Enterprise. In yed1z puoi anche collegare **Gemini API** con la sua chiave e il suo catalogo. [Modelli e piani Antigravity](https://antigravity.google/docs/models/).
