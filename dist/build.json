@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "e61ebf32cc5e8b1c46f6e1bd0181ffd140322922b832201fbd315422017293cc"
+      "sha256": "24f3b4fc5b35c0e335ffaf0c68990a21660fba38a2fa2d18524263ed5903ed5d"
     },
     {
       "name": "web/style.css",
-      "bytes": 208224,
-      "sha256": "cfd6bb0ae7d29e0a401464014a993f3bbf424297745b5eefe0c3bd4bee93a01d"
+      "bytes": 208279,
+      "sha256": "3a74e4d39e28aa9276b5176716fab4b07afe7efd00bf063bb627afd6f13a3cad"
     }
   ],
-  "artifactDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
+  "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
