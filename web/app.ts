@@ -1,5 +1,6 @@
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi, type HostContext } from './api.ts';
+import { quotaWindowLabel } from '../src/account-routing-policy.ts';
 import { renderMarkdown } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
@@ -3251,7 +3252,20 @@ export class ControlRoom {
   private quotaElement(account: Account): HTMLElement {
     const element = this.el('div', 'quota-meter'); const quota = account.quota;
     if (!quota) { element.append(this.el('p', 'fine-print', this.t('Quota: non comunicata dal provider'))); return element; }
-    if (quota.windows?.length) for (const window of quota.windows) { const label = this.el('div', 'meter-label'); label.append(this.el('span', '', window.label), this.el('span', 'mono', window.usedPercent === undefined ? '—' : this.t`${this.value(Math.max(0, 100 - window.usedPercent), '%')} disponibile`)); element.append(label, this.progress(window.usedPercent === undefined ? undefined : 100 - window.usedPercent)); if (window.resetAt) element.append(this.el('p', 'fine-print', `Reset ${this.relativeTime(window.resetAt)}`)); }
+    for (const window of quota.windows ?? []) {
+      const observedAt = window.observedAt ?? quota.observedAt;
+      const expired = window.resetAt && Date.parse(window.resetAt) <= Date.now();
+      const remaining = expired || window.usedPercent === undefined ? undefined : Math.max(0, 100 - window.usedPercent);
+      const label = this.el('div', 'meter-label');
+      label.append(this.el('span', '', quotaWindowLabel(window, this.english ? 'en' : 'it')),
+        this.el('span', 'mono', remaining === undefined ? this.t('Quota ignota') : this.t`${this.value(remaining, '%')} disponibile`));
+      element.append(label, this.progress(remaining));
+      if (window.resetAt) {
+        const reset = this.el('p', 'fine-print', `Reset ${this.dateTime(window.resetAt)}`);
+        reset.title = this.t`Osservata ${this.relativeTime(observedAt)}`;
+        element.append(reset);
+      }
+    }
     if (quota.remainingRequests !== undefined) element.append(this.el('p', 'fine-print', this.t`${this.formatNumber(quota.remainingRequests)} richieste residue`));
     if (quota.remainingTokens !== undefined) element.append(this.el('p', 'fine-print', this.t`${this.formatNumber(quota.remainingTokens)} token residui`));
     if (quota.cooldownUntil) element.append(this.el('p', 'fine-print', this.t`Nuovo tentativo ${this.relativeTime(quota.cooldownUntil)}`));
@@ -3546,7 +3560,7 @@ export class ControlRoom {
         if (!current()) return;
         const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
         const policy: RoutingDraft = pinned ? {strategy:'pinned',fallbackRouteIds:[]} : automatic
-          ? {...pendingPolicy,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
+          ? {...pendingPolicy,strategy:'auto',accountSelection:pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
           : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
         if (this.data?.teamModels) policy.intentRouting = false;
         if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {}),...this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id)))});
@@ -3725,7 +3739,7 @@ export class ControlRoom {
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
           if (!current()) return;
-          const policy: RoutingDraft = { strategy:'auto', accountSelection:'same-model', intentRouting:true, fallbackRouteIds:[] };
+          const policy: RoutingDraft = { ...pendingPolicy, strategy:'auto', accountSelection:pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model', intentRouting:true, fallbackRouteIds:[...pendingPolicy.fallbackRouteIds] };
           if (defaultCheck.checked && this.project && this.canWrite) {
             const saved = await this.api.request<Project>('PATCH', `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
             if (!current() || this.project?.id !== saved.id) return;
@@ -4023,7 +4037,7 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const routeId = auto ? '' : this.routeId, routing = auto
-      ? { ...this.routing, strategy:'auto' as const, intentRouting:true, accountSelection:'same-model' as const, fallbackRouteIds:[] }
+      ? { ...this.routing, strategy:'auto' as const, intentRouting:true, accountSelection:this.routing.fallbackRouteIds.length ? undefined : 'same-model' as const }
       : this.routing, autonomy = this.autonomy;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, ...this.personalPickerDraft() };

@@ -62,6 +62,7 @@
   "Risorsa occupata": "Resource busy",
   "Scegli modello per la conversazione": "Select the conversation model",
   "Se il modello è occupato": "When the model is busy",
+  "Quota ignota": "Unknown quota",
   "Usa un’alternativa autorizzata disponibile": "Use an available authorized alternative",
   "Attendi il modello selezionato": "Wait for the selected model",
   "Instradamento quando il modello è occupato": "Routing when the model is busy",

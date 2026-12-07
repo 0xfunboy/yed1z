@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Application } from '../src/server.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
-import { complete as completeHttp } from '../src/adapters/index.ts';
+import { AdapterError, complete as completeHttp } from '../src/adapters/index.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import type { Account, Bootstrap, Conversation, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
@@ -98,6 +98,42 @@ test('team Auto selects a model for each request and preserves the explicit choi
     assert.equal(direct.status, 200);
     assert.equal(f.calls.at(-1)?.model.id, local.model);
     assert.equal(classifications, 2);
+});
+
+test('team Auto keeps approved alternatives and never replays partial output', async t => {
+    const f = await fixture(t, { complete: async request => {
+        if (request.model.id === 'gemini-4-hydrogen') {
+            throw new AdapterError('This model is currently experiencing high demand', 502);
+        }
+        request.onText('Answer from the approved alternative');
+        return answer('Answer from the approved alternative');
+    } });
+    const original = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model: 'gemini-4-hydrogen' });
+    const alternative = f.app.store.put<ModelRoute>('model', { ...original, id: id('mdl'), model: 'gemini-3.8-flash' });
+    const thread = await f.api('/api/conversations', { projectId: f.project.id, intentRouting: true });
+    assert.equal(thread.status, 201);
+    const send = () => f.send(thread.data, { mode: 'chat', text: 'Proponi il layout frontend della pagina iniziale',
+        routing: { strategy: 'auto', intentRouting: true, fallbackRouteIds: [alternative.id] } });
+    const submitted = await send();
+    assert.equal(submitted.status, 202);
+    const completed = await f.done(submitted.data);
+    assert.equal(completed.status, 'succeeded');
+    assert.deepEqual(completed.routing?.fallbackRouteIds, [alternative.id]);
+    assert.deepEqual(f.calls.map(request => request.model.id), [original.model, alternative.model]);
+    assert.equal(completed.tasks[0].routing?.chosenRouteId, alternative.id);
+    // Use a clean catalogue for the second probe so cooldown does not hide
+    // whether the already streamed answer can lead to another dispatch.
+    const next = await fixture(t, { complete: async request => {
+        request.onText('A partial answer');
+        throw new AdapterError('This model is currently experiencing high demand', 502);
+    } });
+    next.app.store.put<ModelRoute>('model', { ...next.routes['alternate-provider'], model: original.model });
+    const secondThread = await next.api('/api/conversations', { projectId: next.project.id, intentRouting: true });
+    const second = await next.send(secondThread.data, { mode: 'chat', text: 'Proponi il layout frontend della pagina iniziale',
+        routing: { strategy: 'auto', intentRouting: true, fallbackRouteIds: [next.routes['primary-provider'].id] } });
+    assert.equal(second.status, 202);
+    assert.equal((await next.done(second.data)).status, 'interrupted');
+    assert.deepEqual(next.calls.map(request => request.model.id), [original.model]);
 });
 
 test('team Auto prefers the exact resident local model on a shared engine', async t => {

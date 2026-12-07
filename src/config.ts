@@ -45,6 +45,7 @@ export interface Config {
     gitOrigins?: string[];
     defaultEmbeddingProviderId?: string;
     isolatedAntigravityText?: boolean;
+    requireConfiguredTargetGrants?: boolean;
     defaultChatModel?: string;
     inferenceListener?: { port: number; defaultChatModel: string };
     bind: string;
@@ -91,6 +92,7 @@ export function loadConfig(file: string): Config {
         });
     }
     assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
+    assert(cfg.requireConfiguredTargetGrants === undefined || typeof cfg.requireConfiguredTargetGrants === 'boolean', 400, 'CONFIG', 'requireConfiguredTargetGrants deve essere booleano.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     if (cfg.inferenceListener !== undefined) {
         const listener = object(cfg.inferenceListener);

@@ -155,6 +155,7 @@ export interface Quota {
         windowMinutes?: number;
         usedPercent?: number;
         resetAt?: string;
+        observedAt?: string;
     }>;
     source: 'provider' | 'rate-limit';
     observationSource?: 'provider-headers' | 'official-runtime';

@@ -70,6 +70,35 @@ occupa i gruppi fisici necessari. La chat del team può attendere fino a
 120 secondi con il valore predefinito. **Annulla attesa e scegli modello**
 recupera il testo e gli allegati, lasciando a te la scelta di reinviare.
 
+Nel picker puoi aprire **Se il modello è occupato**, selezionare le
+alternative e poi scegliere **Modello automatico**. Auto conserva questa
+scelta. Se il primo endpoint segnala saturazione o quota esaurita prima
+di testo, ragionamento, chiamate o effetti, il coordinator può tentare
+una di quelle rotte e registra il cambio. Una risposta parziale resta
+disponibile per decidere come continuare.
+
+## Finestre di quota
+
+Nelle schede account, una sessione da 300 minuti appare come **5 ore** e
+una da 10.080 minuti come **1 settimana**. Il coordinator conserva il
+timestamp e la prossima scadenza per ogni finestra ricevuta. Su Codex il
+runtime ufficiale può comunicare una sola finestra in un aggiornamento.
+Le altre conservano il proprio timestamp fino alla scadenza. La soglia
+applicata alla selezione considera tutte le finestre pertinenti osservate.
+
+La CLI Antigravity espone le quote di abbonamento in `/usage`. La lettura
+`agy usage --json` con il profilo isolato di produzione ha richiesto un
+login per quella modalità. Il coordinator mostra quota ignota quando la
+CLI non fornisce una misura utilizzabile. Claude Console comunica limiti
+API di richieste e token. Le finestre 5 ore e 1 settimana del piano Claude
+appartengono alla sessione Claude Code, che richiede una connessione
+autorizzata specifica.
+
+[Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) ·
+[Antigravity CLI /usage](https://antigravity.google/docs/cli/commands/usage/) ·
+[Finestre Claude](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) ·
+[Limiti Claude Console](https://platform.claude.com/docs/en/api/rate-limits).
+
 L’API ingress usata da Copilot mantiene il modello richiesto dal client,
 la chiave e il protocollo esistenti. La selezione per intento riguarda
 le conversazioni dell’harness.

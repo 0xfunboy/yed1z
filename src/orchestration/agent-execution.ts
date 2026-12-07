@@ -376,9 +376,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (capacity) this.catalog.markSaturated(route.id);
                 const failure = capacity ? modelCapacityError() : error;
                 if (!startedHttp || (!capacity && observation?.status !== 429) || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === 'pinned' || (!family && run.routing?.strategy !== 'auto')) || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw failure;
-                exhaustedAccounts.add(account.id);
+                if (observation?.status === 429) exhaustedAccounts.add(account.id);
                 const original = this.store.require<ModelRoute>('model', initialRouteId);
-                const available = new Set(this.catalog.models(user).filter(model => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
+                const available = new Set(this.catalog.models(user).filter(model => model.id !== route.id && !this.catalog.isSaturated(model.id) && !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map(model => model.id));
                 const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter(model => {
                     const kind = this.store.require<Provider>('provider', model.providerId).kind;
                     return kind !== 'antigravity' && kind !== 'codex';

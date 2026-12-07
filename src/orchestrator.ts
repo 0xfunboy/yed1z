@@ -155,8 +155,9 @@ export class Orchestrator {
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const routeId = chosen ? chosen.id : manualRouteId;
         const route = chosen || manualRoute;
+        const alternatives = resolvedRouting.fallbackRouteIds.filter(id => id !== routeId);
         const routing = intent.service ? undefined : chosen
-            ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: 'same-model' as const, fallbackRouteIds: [] }
+            ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: alternatives.length ? undefined : 'same-model' as const, fallbackRouteIds: alternatives }
             : resolvedRouting;
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');

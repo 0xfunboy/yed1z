@@ -1,6 +1,6 @@
 import type { Account, AccountRoutingPolicy, Bootstrap, ModelRoute } from '../src/contracts.ts';
 import { modelIdentity, modelPresentation, localModel } from '../src/model-identity.ts';
-import { routeQuotaSignal } from '../src/account-routing-policy.ts';
+import { quotaWindowLabel, routeQuotaSignal } from '../src/account-routing-policy.ts';
 import type { ClientApi } from './api.ts';
 
 export function renderAccountRoutingSettings(container: HTMLElement, api: ClientApi, state: () => Bootstrap, refresh: () => Promise<void>, language: 'it'|'en') {
@@ -107,6 +107,12 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             const facts=el('dl','account-policy-facts');
             function fact(name:string,value:string){facts.append(el('dt','',name),el('dd','',value));}
             fact(t('Quota del provider','Provider quota'),evidence+(quota?.observedAt ? ' · '+date(quota.observedAt) : ''));
+            for (const window of quota?.windows ?? []) {
+                const reset = window.resetAt && Date.parse(window.resetAt) > Date.now() ? window.resetAt : undefined;
+                const remaining = window.usedPercent === undefined || window.resetAt && !reset
+                    ? t('Quota ignota','Unknown quota') : quotaAmount(100-window.usedPercent,'percent');
+                fact(quotaWindowLabel(window,language),remaining+(reset ? t(' · reset ',' · resets ')+date(reset) : ''));
+            }
             for (const counter of data.routeAvailability?.find(item => item.routeId === route.id)?.credit ?? []) {
                 const units = counter.dimension === 'remainingRequests' ? t('Richieste','Requests')
                     : counter.dimension === 'remainingTokens' ? t('Token','Tokens') : t('Token del progetto','Project tokens');

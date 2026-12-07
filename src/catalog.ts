@@ -162,7 +162,9 @@ export class Catalog {
         const accounts = this.store.all<Account>('account');
         return accounts.filter(account => this.canUseAccount(user,account)).map(account => {
             const quota = this.effectiveQuota(account, accounts);
-            const status = account.status === 'ready' && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now() ? 'cooldown' : account.status;
+            const cooldownUntil = Date.parse(quota?.cooldownUntil ?? '');
+            const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'
+                : account.status === 'cooldown' && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? 'ready' : account.status;
             const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
             return { ...published, quota, status, ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel } : {}) };
         });
@@ -258,6 +260,8 @@ export class Catalog {
         // An actual rate-limit error still warrants a bounded cooldown.
         if ((!Number.isFinite(observed) || observed > at + 1000) && observation.state !== 'limited') return;
         const observedAt = Number.isFinite(observed) && observed <= at + 1000 ? observed : at;
+        const current = this.store.require<Account>('account', account.id);
+        const previous = current.quota;
         let q: Quota = { observedAt: new Date(observedAt).toISOString(), source: observation.state === 'limited' ? 'rate-limit' : 'provider', observationSource: observation.source === 'unknown' ? undefined : observation.source };
         // Each dimension has its own observation, order and reset. Preserve
         // surviving siblings when only one counter is returned.
@@ -269,15 +273,25 @@ export class Catalog {
         const retry = observation.retryAfterMs;
         if (retry !== undefined && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 86_400_000)
             q.cooldownUntil = new Date(observedAt + retry).toISOString();
-        if (observation.buckets?.length)
-            q.windows = observation.buckets.flatMap(bucket => bucket.windows.map(window => ({
+        if (previous?.windows?.length || observation.buckets?.length) {
+            const reported = (observation.buckets ?? []).flatMap(bucket => bucket.windows.map(window => ({
                 label: `${bucket.label} · ${window.name}`,
                 bucketId: bucket.id,
                 windowName: window.name,
                 windowMinutes: window.windowMinutes,
+                observedAt: q.observedAt,
                 usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
                 ...(window.resetsAt && window.resetsAt < 8_640_000_000_000 ? { resetAt: new Date(window.resetsAt * 1000).toISOString() } : {}),
             })));
+            const key = (window: NonNullable<Quota['windows']>[number]) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
+            const windows = new Map((previous?.windows ?? []).filter(window => !window.resetAt || Date.parse(window.resetAt) > at)
+                .map(window => [key(window), { ...window, observedAt: window.observedAt ?? previous!.observedAt }]));
+            for (const window of reported) {
+                const old = windows.get(key(window));
+                if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(key(window), window);
+            }
+            if (windows.size) q.windows = [...windows.values()].slice(0, 256);
+        }
         const exhausted = q.windows?.filter(w => (w.usedPercent ?? 0) >= 100 && w.resetAt).map(w => Date.parse(w.resetAt!)) ?? [];
         for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]] as const)
             if (amount === 0 && reset) exhausted.push(Date.parse(reset));
@@ -286,8 +300,6 @@ export class Catalog {
             q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
         if (observation.state === 'limited' && !q.cooldownUntil)
             q.cooldownUntil = new Date(observedAt + 60000).toISOString();
-        const current = this.store.require<Account>('account', account.id);
-        const previous = current.quota;
         // Responses can finish out of order. Never restore old positive balances
         // or let an in-flight successful response clear a live provider cooldown.
         const activeCooldown = Math.max(Date.parse(previous?.cooldownUntil ?? '') || 0, Date.parse(q.cooldownUntil ?? '') || 0);

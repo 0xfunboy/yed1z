@@ -45,6 +45,21 @@ test('SSH import is metadata only, preserves first-match rules and never execute
     assert.throws(()=>previewSshImport('-----BEGIN OPENSSH PRIVATE KEY-----'));
 });
 
+test('configured target grants preserve existing project access and fence new bindings',async t=>{
+    const f=await fixture(t);
+    const workbench=new WorkbenchServers(f.store,{...f.config,requireConfiguredTargetGrants:true});
+    const p=f.project();p.targetId='local';p.workspace='repo';f.store.put('project',p);
+    assert.equal(workbench.canBrowseTarget(f.other.user,'local'),false);
+    assert.equal(workbench.canBrowseTarget(f.owner.user,'local'),true);
+    assert.equal(workbench.canUseTarget(f.owner.user,'local'),false);
+    assert.equal(workbench.canUseTarget(f.viewer.user,'local'),false);
+    assert.equal((await workbench.projectFiles(f.owner.user,p.id,'main.ts',undefined,true) as WorkspaceFile).content,'export const answer = 42;\n');
+    assert.equal((await f.grant({developerIds:[f.other.user.id]})).status,200);
+    assert.equal(workbench.canUseTarget(f.owner.user,'local'),true);
+    assert.equal(workbench.canUseTarget(f.other.user,'local'),true);
+    assert.equal(workbench.canUseTarget(f.viewer.user,'local'),false);
+});
+
 test('HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants',async t=>{
     const f=await fixture(t),server='/api/workbench/servers/configured%3Alocal';
     assert.equal((await f.api(f.owner.token,server+'/tree')).status,404);

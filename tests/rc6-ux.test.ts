@@ -224,21 +224,21 @@ test('model picker groups API and personal profiles without creating a pool; can
   assert.equal(sent.body.routeId,'hydrogen-personal-second');assert.equal(sent.body.routing.strategy,'pinned');assert.deepEqual(sent.body.routing.fallbackRouteIds,[]);
 });
 
-test('the explicit API choice returns to same-model automatic routing without losing authorized alternatives and limits', async t => {
-  const api=personalModelFixture();api.state.projects[0]!.routing={strategy:'pinned',fallbackRouteIds:['remote'],optimization:'least-cost',maxWaitMs:1200};
+test('the explicit API choice preserves authorized alternatives and sends a valid routing policy', async t => {
+  const api=personalModelFixture();api.state.projects[0]!.routing={strategy:'pinned',fallbackRouteIds:['qwen'],optimization:'least-cost',maxWaitMs:1200};
   const {root,click,buttonText,flush,dom}=await setup(t,api);
   const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   click('#model-picker');click('.model-choice-dialog .model-option');
   assert.equal(root.querySelector<HTMLButtonElement>('[data-access-route-id="hydrogen-personal-second"]')!.disabled,true);
   assert.match(root.querySelector('.model-access-dialog')!.textContent!,/non disponibile per missioni/);
   click('[data-access-route-id="remote"]');await flush();
-  click('#model-picker');assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
+  click('#model-picker');assert.match(root.querySelector('.model-policy-summary')!.textContent!,/alternative autorizzate/);
   buttonText('Applica regole al modello attuale').click();await flush();
   mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
   const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
-  assert.equal(sent.body.routeId,'remote');assert.equal(sent.body.routing.strategy,'auto');assert.equal(sent.body.routing.accountSelection,'same-model');assert.equal(sent.body.routing.optimization,'least-cost');assert.equal(sent.body.routing.maxWaitMs,1200);assert.deepEqual(sent.body.routing.fallbackRouteIds,['remote']);
+  assert.equal(sent.body.routeId,'remote');assert.equal(sent.body.routing.strategy,'auto');assert.equal(sent.body.routing.accountSelection,undefined);assert.equal(sent.body.routing.optimization,'least-cost');assert.equal(sent.body.routing.maxWaitMs,1200);assert.deepEqual(sent.body.routing.fallbackRouteIds,['qwen']);
 });
 
 test('mixed model availability reflects the usable API pool while busy personal profiles remain explicit', async t => {

@@ -242,6 +242,24 @@ test('every routing strategy respects exhausted balances and the configured acco
     await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: route.id, purpose: 'chat', strategy: 'pinned', signal: signal(), maxWaitMs: 0 }), code('QUOTA'));
 });
 
+test('a short subscription observation keeps the independent exhausted weekly window', async t => {
+    const f = await fixture(t), route = f.routes.cloud;
+    const account = f.store.require<Account>('account', route.accountId);
+    const fiveHours = Math.floor(Date.now()/1000)+3600, week = fiveHours+3*86400;
+    const window = (name: string, windowMinutes: number, usedPercent: number, resetsAt: number) => ({
+        name, windowMinutes, usedPercent, remainingPercent: 100-usedPercent, resetsAt
+    });
+    f.catalog.quota(account,{state:'limited',source:'official-runtime',observedAt:now(),buckets:[{id:'codex',label:'Codex',
+        windows:[window('primary',300,50,fiveHours),window('secondary',10080,100,week)]}]});
+    f.catalog.quota(account,{state:'known',source:'official-runtime',observedAt:now(),buckets:[{id:'codex',label:'Codex',
+        windows:[window('primary',300,20,fiveHours)]}]});
+    const quota=f.store.require<Account>('account',account.id).quota!;
+    assert.deepEqual(quota.windows?.map(w=>[w.windowMinutes,w.usedPercent]),[[300,20],[10080,100]]);
+    assert.ok(quota.windows?.every(w=>w.observedAt));
+    assert.equal(quota.cooldownUntil,new Date(week*1000).toISOString());
+    await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:route.id,purpose:'chat',strategy:'auto',signal:signal(),maxWaitMs:0}),code('QUOTA'));
+});
+
 test('explicit Auto never promotes invalid or future quota timestamps over a fresh account', async t => {
     const f = await fixture(t), selected = f.routes.cloud, base = f.store.require<Account>('account', selected.accountId);
     const second = f.store.put<Account>('account', { ...base, id: 'future-account', label: 'Second' });

@@ -71,10 +71,12 @@ export class WorkbenchServers {
      * configured target policy stays compatible; a shared project authorizes
      * its own folder, never a fresh project elsewhere on the private server. */
     canUseTarget(user:User,targetId:string|undefined):boolean {
-        if(!targetId||!this.store.all<{id:string;target:{id:string}}>('workbench-target').some(record=>record.target.id===targetId))return true;
+        if(!targetId)return true;
+        const provisioned=this.store.all<{id:string;target:{id:string}}>('workbench-target').some(record=>record.target.id===targetId);
+        if(!provisioned&&!this.config.requireConfiguredTargetGrants)return true;
         if(user.id==='guest')return false;
         const actor=this.actor(user);if(actor.role==='admin')return true;
-        return this.records().some(record=>record.targetId===targetId&&record.state!=='archived'&&this.usable(actor,record));
+        return this.records().some(record=>record.targetId===targetId&&(provisioned||record.id==='configured:'+targetId)&&record.state!=='archived'&&this.usable(actor,record));
     }
     assertCanUseTarget(user:User,targetId:string|undefined):void {assert(this.canUseTarget(user,targetId),403,'SERVER_USE','Questo server privato richiede una delega developer per assegnare nuovi progetti.');}
     canBrowseTarget(user:User,targetId:string):boolean {
