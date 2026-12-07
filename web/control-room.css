@@ -27,7 +27,6 @@
 
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 8px; }
-:root[data-theme] .workbench-shell .wb-window-title { color: var(--muted); font-weight: 500; }
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell :is(.topbar-actions, .topbar-workflows) { align-items: center; gap: 6px; }
 :root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) {
@@ -261,3 +260,21 @@
   :root[data-theme] .control-room-shell .composer textarea { min-height: 44px; max-height: 70px; }
   :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
 }
+
+.model-choice-group { display: grid; min-width: 0; gap: 2px; }
+.model-choice-group-heading, .catalog-coverage {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem;
+}
+.model-choice-group-heading {
+  min-height: 28px; margin-block-start: 4px; padding: 3px .7rem;
+  color: var(--text); background: var(--raised); border-block-end: 1px solid var(--room-divider);
+}
+.model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; }
+.model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
+.catalog-heading { flex-wrap: wrap; }
+.catalog-heading h2 { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.catalog-heading .inference-origin { margin-inline-start: auto; }
+.catalog-coverage { padding: .55rem .85rem; color: var(--muted); font-size: .8rem; }
+.catalog-coverage button { margin-inline-start: auto; }
+.model-choice-group-heading .inference-origin { margin-inline-start: auto; }
+.catalog-shared-model { margin: 0; padding: 8px 15px 2px; color: var(--text); font-size: .88rem; }

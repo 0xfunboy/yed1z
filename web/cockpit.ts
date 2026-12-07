@@ -1,3 +1,4 @@
+import { createIcon } from './ui/icons.ts';
 import type { Appearance, NetworkLink, NodeConfig, Telemetry } from '../src/contracts.ts';
 import { createAppearance } from './appearance.ts';
 type Engine = { id: string; label: string; nodeIds: string[]; status: string; switchable: boolean; canStop?: boolean };
@@ -16,7 +17,7 @@ const theme = field('theme') as HTMLButtonElement;
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 const appearance = createAppearance(window, () => {
     const nextLight = document.documentElement.dataset.theme === 'dark';
-    theme.textContent = nextLight ? '☀' : '☾';
+    theme.replaceChildren(createIcon(document, nextLight ? 'sun' : 'moon'));
     theme.title = nextLight ? 'Attiva il tema chiaro' : 'Attiva il tema scuro';
     theme.setAttribute('aria-label',theme.title);
 });

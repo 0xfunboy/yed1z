@@ -28,7 +28,6 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
   };
   const dialog = (title: string, description: string) => {
     const result = openDialog(root, { title, description, closeLabel: t('Chiudi', 'Close'), className: 'native-binding-dialog' });
-    const close = result.dialog.querySelector<HTMLButtonElement>('.dialog-header button')!; close.textContent = '×';
     dialogs.add(result.dialog); result.dialog.addEventListener('close', () => dialogs.delete(result.dialog), { once: true }); return result;
   };
 

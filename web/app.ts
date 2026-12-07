@@ -36,7 +36,8 @@ import { ProjectJourney } from './project-journey.ts';
 import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestId } from './project-developers.ts';
 import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
 import { providerAccessNotice } from './provider-access.ts';
-import { catalogSource, inferenceOrigin, type InferenceOrigin } from './catalog-source.ts';
+import { catalogSource, inferenceOrigin, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
+import { createIcon, type IconName } from './ui/icons.ts';
 import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { mountNativeHarness } from './native-harness.ts';
@@ -65,7 +66,7 @@ interface UsageRow { account?: string | null; route?: string | null; requests: n
 interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; connectionChecks?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
 const labels: Record<string, string> = { queued: 'In coda', planning: 'Pianificazione', executing: 'In esecuzione', reviewing: 'Revisione', verifying: 'Verifica', awaiting_release: 'Pronto al rilascio', deploying: 'Rilascio in corso', succeeded: 'Completato', failed: 'Errore', paused: 'In pausa', cancelled: 'Annullato', interrupted: 'Interrotto', blocked: 'Bloccato', running: 'Al lavoro', online: 'Online', offline: 'Offline', stale: 'Dato non recente', unknown: 'Non rilevato', ready: 'Disponibile', cooldown: 'In attesa quota', approved: 'Approvata', candidate: 'Da confermare', retired: 'Archiviata', pending: 'Da approvare', denied: 'Negata', expired: 'Scaduta' };
 const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'Sviluppatore', researcher: 'Ricercatore', reviewer: 'Revisore', tester: 'Verificatore', release: 'Release', admin: 'Amministratore', operator: 'Operatore', member: 'Membro', viewer: 'Osservatore' };
-const paths: Record<string, string> = { copy: 'M8 8h13v13H8zM16 5V2H2v14h3', grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', activity: 'M2 12h4l3-8 5 16 3-8h5', layers: 'm12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6', plug: 'M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', rocket: 'M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01', plus: 'M12 5v14M5 12h14', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5', moon: 'M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z', close: 'm6 6 12 12M6 18 18 6', menu: 'M4 6h16M4 12h16M4 18h16', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6M12 9v12', arrow: 'M5 12h14m-6-6 6 6-6 6', refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16', server: 'M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6', chip: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', cloud: 'M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8', code: 'm8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', check: 'm5 12 4 4L19 6', checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12', file: 'M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6', upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5', download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5', search: 'M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', logout: 'M9 3H3v18h6M9 12h13m-4-4 4 4-4 4', paperclip: 'm8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9', pause: 'M7 4v16M17 4v16', play: 'm6 3 15 9-15 9z', stop: 'M5 5h14v14H5z', edit: 'm15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7', info: 'M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z', terminal: 'm4 5 6 7-6 7M12 19h8', share: 'M6 12h12M12 6v12M6 3h.01M18 3h.01', shield: 'm12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6', appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18' };
+
 
 export function mountApp(root: HTMLElement, api: ClientApi): ControlRoom { return new ControlRoom(root, api); }
 
@@ -258,7 +259,7 @@ export class ControlRoom {
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T { const node = this.root.querySelector<T>(selector); if (!node) throw new Error(`UI node missing: ${selector}`); return node; }
   private el<K extends ElementTag>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] { const node = this.document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
-  private icon(name: string): SVGSVGElement { const svg = this.document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); const path = this.document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', paths[name] ?? paths.info!); svg.append(path); return svg; }
+  private icon(name: IconName): SVGSVGElement { return createIcon(this.document, name); }
   private inferenceBadge(origin: InferenceOrigin, compact = false): HTMLElement {
     const badge = this.el('span', 'inference-origin' + (compact ? ' inference-origin-compact' : ''));
     badge.dataset.inferenceOrigin = origin;
@@ -269,7 +270,7 @@ export class ControlRoom {
       this.el('span', compact ? 'sr-only' : '', label));
     return badge;
   }
-  private button(label: string, action: () => void | Promise<void>, options: { className?: string; icon?: string; disabled?: boolean; title?: string } = {}): HTMLButtonElement { const button = this.el('button', options.className ?? 'button', label); button.type = 'button'; if (options.icon) button.prepend(this.icon(options.icon)); if (options.disabled) button.disabled = true; if (options.title) { button.title = options.title; if (!label) button.setAttribute('aria-label', options.title); } button.addEventListener('click', () => { void this.perform(button, action); }); return button; }
+  private button(label: string, action: () => void | Promise<void>, options: { className?: string; icon?: IconName; disabled?: boolean; title?: string } = {}): HTMLButtonElement { const button = this.el('button', options.className ?? 'button', label); button.type = 'button'; if (options.icon) button.prepend(this.icon(options.icon)); if (options.disabled) button.disabled = true; if (options.title) { button.title = options.title; if (!label) button.setAttribute('aria-label', options.title); } button.addEventListener('click', () => { void this.perform(button, action); }); return button; }
   private pill(status: string, text?: string): HTMLElement { return this.el('span', `pill ${statusTone(status)}`, text ?? this.labels[status] ?? status); }
   private field(label: string, input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, note?: string): HTMLElement {
     const field = this.el('div', 'form-field');
@@ -298,13 +299,18 @@ export class ControlRoom {
   private agentViewControls(): AgentViewControls { return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels }; }
 
   private installIcons(): void {
-    const ids: Record<string, string> = { 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'user-action': this.api.native ? 'settings' : 'logout', 'mobile-menu': 'menu', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'web-search':'search', 'mission-settings': 'settings', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'shield', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
+    const ids: Record<string, IconName> = { 'user-action': this.api.native ? 'plug' : 'login', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'mobile-menu': 'menu', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'web-search': 'globe', 'mission-settings': 'sliders', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
+    if (this.api.native) {
+      this.q('#native-new-conversation').replaceChildren(this.icon('plus'));
+      this.q('#native-actions summary').replaceChildren(this.icon('more'));
+      this.q('#native-conversations').append(this.icon('down'));
+    } else this.q('#wb-collapse-sidebar').replaceChildren(this.icon('chevron'));
     this.q('#team-title').prepend(this.icon('people'));
-    const navigation: Record<View, string> = { control: 'grid', journey: 'layers', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'chip', manual: 'info' };
+    const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'code', servers: 'remote', manual: 'info' };
     for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
     this.root.querySelector('#wb-project-setup')?.prepend(this.icon('settings'));
-    this.root.querySelector('#wb-workspace-setup')?.prepend(this.icon('file'));
+    this.root.querySelector('#wb-workspace-setup')?.prepend(this.icon('folder'));
     this.q('#model-picker').append(this.icon('down'));
     this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
     this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
@@ -1199,7 +1205,10 @@ export class ControlRoom {
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
     this.q('#user-avatar').textContent = isGuest ? '⚡' : initials(this.data.user.name);
-    this.q('#user-action').setAttribute('aria-label', this.api.native ? this.t('Configura gateway VS Code') : isGuest ? this.t('Accedi') : this.t('Esci'));
+    const userAction = this.q('#user-action');
+    const actionIcon = this.api.native ? 'plug' : isGuest ? 'login' : 'logout';
+    if (userAction.firstElementChild?.getAttribute('data-icon') !== actionIcon) userAction.replaceChildren(this.icon(actionIcon));
+    userAction.setAttribute('aria-label', this.api.native ? this.t('Configura gateway VS Code') : isGuest ? this.t('Accedi') : this.t('Esci'));
     this.q('#user-action').title = this.api.native ? this.t('Configura gateway VS Code') : isGuest ? this.t('Accedi alla control room') : this.t('Esci');
     this.q('#breadcrumb').textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t('infrastruttura cluster') : this.t('il tuo workspace'))}`;
     this.q<HTMLButtonElement>('#quick-connect').disabled = !isGuest && !this.canWrite;
@@ -1336,7 +1345,7 @@ export class ControlRoom {
     copy.append(this.el('strong','',label));
     if (context) copy.append(this.el('code','',context.directory ?? (this.english ? 'No execution directory configured' : 'Cartella di esecuzione non configurata')));
     strip.append(copy,this.button(this.english ? 'Server and directory' : 'Server e cartella',()=>this.api.native
-      ? this.setView('workspace') : this.projectDialog(this.project,'execution'),{icon:'settings'}));
+      ? this.setView('workspace') : this.projectDialog(this.project,'execution'),{icon:'folder'}));
   }
 
   private renderConnection(): void {
@@ -1440,8 +1449,7 @@ export class ControlRoom {
     const label = run?.spec?.releaseProfile?.label ?? project?.releaseProfile?.label;
     trail.replaceChildren(); trail.hidden = !project || !label && run?.mode !== 'mission';
     if (project && !trail.hidden) {
-      trail.append(this.el('strong', '', project.name));
-      if (label) trail.append(this.el('span', '', label));
+      if (label) trail.append(this.el('strong', '', label));
       if (run?.mode === 'mission') trail.append(this.el('span', '', this.labels[run.status] ?? run.status));
     }
     const opened = new Set([...host.querySelectorAll<HTMLDetailsElement>('details[open]')].map(item => item.dataset.rc));
@@ -1639,7 +1647,7 @@ export class ControlRoom {
       welcome.append(this.el('h2', '', this.project?.name ?? this.t('Il tuo primo progetto')));
       welcome.append(this.el('p', '', this.project ? this.t('Scrivi una domanda o descrivi il lavoro da fare.') : this.t('Riunisci conversazioni, fonti e missioni in un progetto.')));
       const starters = this.el('div', 'welcome-grid');
-      for (const entry of [{ title: this.t('Costruiamo una funzionalità'), text: this.t('Definisci il risultato e i criteri di verifica.'), icon: 'code', prompt: this.t('Voglio realizzare una nuova funzionalità in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.') }, { title: this.t('Analizziamo il progetto'), text: this.t('Comprendi il codice, trova ciò che manca.'), icon: 'layers', prompt: this.t('Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.') }, { title: this.t('Risolviamo un problema'), text: this.t('Diagnosi, correzione e test di regressione.'), icon: 'activity', prompt: this.t('Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.') }, { title: this.t('Prepariamo una consegna'), text: this.t('Revisione, evidenze e rilascio controllato.'), icon: 'rocket', prompt: this.t('Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.') }]) {
+      for (const entry of [{ title: this.t('Costruiamo una funzionalità'), text: this.t('Definisci il risultato e i criteri di verifica.'), icon: 'code', prompt: this.t('Voglio realizzare una nuova funzionalità in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.') }, { title: this.t('Analizziamo il progetto'), text: this.t('Comprendi il codice, trova ciò che manca.'), icon: 'layers', prompt: this.t('Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.') }, { title: this.t('Risolviamo un problema'), text: this.t('Diagnosi, correzione e test di regressione.'), icon: 'activity', prompt: this.t('Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.') }, { title: this.t('Prepariamo una consegna'), text: this.t('Revisione, evidenze e rilascio controllato.'), icon: 'rocket', prompt: this.t('Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.') }] as const) {
         if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
         const button = this.el('button', 'starter'); button.type = 'button'; const copy = this.el('span'); copy.append(this.el('strong', '', entry.title), this.el('small', '', entry.text)); button.append(this.icon(entry.icon), copy); button.addEventListener('click', () => { this.q<HTMLTextAreaElement>('#message-input').value = entry.prompt; this.q('#message-input').focus(); this.updateComposer(); }); starters.append(button);
       }
@@ -2527,7 +2535,7 @@ export class ControlRoom {
       const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter(run => [run.goal, ...run.tasks.map(task => task.label), ...this.data!.artifacts.filter(item => item.runId === run.id).map(item => item.name)].join(' ').toLocaleLowerCase().includes(query));
       if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
       const section = this.el('section', `journey-thread${conversation.branch ? ' branch' : ''}`);
-      const title = this.button('', () => this.selectConversation(conversation), { className: 'text-button thread-title', icon: conversation.branch ? 'layers' : 'book', title: conversation.title });
+      const title = this.button('', () => this.selectConversation(conversation), { className: 'text-button thread-title', icon: conversation.branch ? 'git' : 'conversations', title: conversation.title });
       title.append(this.el('span', 'journey-thread-title', conversation.title));
       section.append(title);
       if (conversation.branch) { const parent = conversations.find(item => item.id === conversation.branch?.conversationId); if (parent) section.append(this.el('small', '', this.t`Ramo da ${parent.title}`)); }
@@ -2835,7 +2843,12 @@ export class ControlRoom {
   }
 
   private pageIntro(title: string, subtitle: string, eyebrow: string, action?: HTMLButtonElement): HTMLElement {
-    const intro = this.el('header', 'page-intro'); const copy = this.el('div'); copy.append(this.el('div', 'eyebrow', eyebrow), this.el('h2', '', title), this.el('p', '', subtitle)); intro.append(copy); if (action) intro.append(action); return intro;
+    const intro = this.el('header', 'page-intro'), copy = this.el('div');
+    if (title !== this.q('#page-title').textContent) copy.append(this.el('div', 'eyebrow', eyebrow), this.el('h2', '', title));
+    copy.append(this.el('p', '', subtitle));
+    intro.append(copy);
+    if (action) intro.append(action);
+    return intro;
   }
 
   private renderInfrastructure(page: HTMLElement): void {
@@ -3088,73 +3101,94 @@ export class ControlRoom {
     } finally { this.discovering.delete(account.id); if (this.identityEpoch === epoch) this.renderPage(); }
   }
 
+  private modelSectionHeading(section: ModelSection, catalog = false): HTMLElement {
+    const header = this.el('header',catalog ? 'catalog-heading' : 'model-choice-group-heading');
+    header.append(this.el(catalog ? 'h2' : 'h3','',section.title));
+    if (section.nodes) header.append(this.el('span','model-group-nodes',section.nodes));
+    return header;
+  }
+
   private renderCatalog(page: HTMLElement): void {
     const data = this.data!, guest = data.user.id === 'guest';
     const providers = new Map(data.providers.map(p => [p.id, p]));
-    const family = (m: ModelRoute) => catalogSource(providers.get(m.providerId), data.nodes);
+    const directory = modelDirectory(data, this.english);
+    const sourceOf = (m: ModelRoute) => catalogSource(providers.get(m.providerId), data.nodes);
     const routes = data.models.filter(m => !m.archived && this.modelOnTeamPicker(m) && providers.has(m.providerId) && (guest || this.account(m.accountId)));
-    const heading = this.pageIntro(this.t('Catalogo modelli'), guest ? this.t('Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.') : this.t('Scegli il modello e l’account per una chat o assegna il modello a un agente del progetto.'), this.t('INFERENZA'),
+    const heading = this.pageIntro(this.t('Catalogo modelli'), guest ? this.t('Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.') : this.english ? 'Choose a model for your project.' : 'Scegli un modello per il progetto.', this.t('INFERENZA'),
       this.button(guest ? this.t('Accedi') : this.t('Gestisci account'), () => guest ? this.showLogin() : this.setView('connections'), { icon: guest ? 'shield' : 'plug' }));
     page.append(heading);
     const toolbar = this.el('div','catalog-toolbar');
     const search = this.input('search', this.catalogQuery, this.t('Cerca nome, ID, account o capacità'));
     search.id = 'catalog-search'; search.setAttribute('aria-label', this.t('Cerca nel catalogo modelli'));
     search.addEventListener('input', () => { this.catalogQuery = search.value; this.renderPage(); });
-    const families = Array.from(new Set(routes.map(family))).sort((a,b) => a.localeCompare(b));
+    const families = Array.from(new Set(routes.map(sourceOf))).sort((a,b) => a.localeCompare(b));
     const filter = this.select([{value:'',label:this.t('Tutte le fonti')}, ...families.map(value => ({value,label:value}))],this.catalogFamily);
     filter.id = 'catalog-source'; filter.setAttribute('aria-label',this.t('Filtra per fonte'));
     filter.addEventListener('change', () => { this.catalogFamily = filter.value; this.renderPage(); });
     toolbar.append(search,filter,this.button(this.t('Guida ai modelli'), () => this.openGuide('models'), {icon:'book',className:'button subtle'}));
     page.append(toolbar);
     const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-    const groups = new Map<string,ModelRoute[]>();
-    for (const model of routes) {
-      const name = family(model);
-      const origin = inferenceOrigin(providers.get(model.providerId));
-      const text = [name,model.label,model.model,model.id,model.providerId,providers.get(model.providerId)?.label,this.account(model.accountId)?.label,
+    const filtered = routes.filter(model => {
+      const provider = providers.get(model.providerId), source = sourceOf(model);
+      const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
+      const text = [source,section.title,section.nodes,model.label,model.model,model.id,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
         origin, origin === 'local' ? this.t('Locale') : '', ...model.capabilities].join(' ').toLocaleLowerCase();
-      if ((this.catalogFamily && name !== this.catalogFamily) || !words.every(word => text.includes(word))) continue;
-      const group = groups.get(name) ?? []; group.push(model); groups.set(name,group);
-    }
-    const count = Array.from(groups.values()).reduce((total, group) => total + group.length, 0);
-    const summary = this.el('div','catalog-summary',this.t`${count} collegamenti modello/account · ${groups.size} fonti`);
+      return (!this.catalogFamily || source === this.catalogFamily) && words.every(word => text.includes(word));
+    });
+    const groups = directory.group(filtered.sort((a,b) => a.label.localeCompare(b.label)), route => route);
+    const identities = new Set(filtered.map(model => modelIdentity(model,providers.get(model.providerId)!)));
+    const summary = this.el('div','catalog-summary', identities.size === 1 ? this.t('1 modello') : this.t`${identities.size} modelli`);
     summary.setAttribute('role','status'); page.append(summary);
-    if (!count) {
+    if (!guest && !words.length && !this.catalogFamily && !groups.some(group => group.section.id === 'claude')) {
+      const empty = this.el('section','catalog-group catalog-empty-source'); empty.dataset.modelSection = 'claude';
+      empty.append(this.modelSectionHeading({id:'claude',title:'Claude',order:0},true));
+      const line = this.el('div','catalog-coverage',this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.');
+      const connection = data.providers.find(provider => provider.kind === 'anthropic' && provider.enabled);
+      if (this.canWrite && (this.operator || connection))
+        line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, 'anthropic'), {className:'button small',icon:'plug'}));
+      empty.append(line); page.append(empty);
+    }
+    if (!filtered.length) {
       page.append(this.info(routes.length ? this.t('Nessuna corrispondenza. Cambia ricerca o fonte.') : this.t('Collega un account e aggiorna il suo catalogo per vedere i modelli.')));
       if (routes.length) page.append(this.button(this.t('Azzera filtri'), () => { this.catalogQuery=''; this.catalogFamily=''; this.renderPage(); }));
-      return;
     }
-    for (const [source, models] of groups) {
-      const section = this.el('section','catalog-group'), head = this.el('header','catalog-heading');
+    for (const {section: group, items:models} of groups) {
+      const section = this.el('section','catalog-group'); section.dataset.modelSection = group.id;
+      const head = this.modelSectionHeading(group,true);
       const origins = new Set(models.map(model => inferenceOrigin(providers.get(model.providerId))));
-      head.append(this.el('h3','',source));
       if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
-      const byAccount = new Map<string,ModelRoute[]>();
-      for (const model of models) { const list = byAccount.get(model.accountId) ?? []; list.push(model); byAccount.set(model.accountId,list); }
-      for (const [accountId, list] of byAccount) {
-        const account = this.account(accountId);
-        if (account) {
-          const row = this.el('div','catalog-account');
-          row.append(this.el('strong','',account.label),this.el('span','',account.shared ? this.t('condiviso') : account.ownerId === data.user.id ? this.t('personale') : this.t('delegato')));
-          if (account.catalogObservedAt) row.append(this.el('time','',this.dateTime(account.catalogObservedAt)));
-          const provider = providers.get(account.providerId);
-          if (this.canWrite && account.ownerId === data.user.id && (!['codex','antigravity'].includes(provider?.kind ?? '') || this.operator))
-            row.append(this.button(this.t('Aggiorna catalogo'), () => this.refreshCatalog(account), {className:'text-button',icon:'refresh',disabled:this.discovering.has(accountId)}));
-          section.append(row);
+      const modelsById = new Map<string, ModelRoute[]>();
+      for (const model of models) {
+        const key = modelIdentity(model,providers.get(model.providerId)!);
+        const members = modelsById.get(key);
+        if (members) members.push(model); else modelsById.set(key,[model]);
+      }
+      for (const members of modelsById.values()) {
+        const multiple = members.length > 1;
+        if (multiple) {
+          const label = modelPresentation(members[0]!,providers.get(members[0]!.providerId)!).label;
+          const name = this.el('h3','catalog-shared-model',sectionModelLabel(label,group,sourceOf(members[0]!)));
+          name.title = members[0]!.model; section.append(name);
         }
-        for (const model of list.sort((a,b) => a.label.localeCompare(b.label))) {
+        for (const model of members) {
+          const provider = providers.get(model.providerId)!, account = this.account(model.accountId);
           const row = this.el('article','catalog-route'); row.dataset.catalogRoute = model.id;
-          const what = this.el('div','catalog-name'); what.append(this.el('strong','',model.label),this.el('code','',model.model));
+          const what = this.el('div','catalog-name');
+          const origin = inferenceOrigin(provider);
+          const provenance = origin === 'local' ? provider.inferenceDevice?.toUpperCase() : sourceOf(model);
+          const byline = [provenance?.toLowerCase() === group.title.toLowerCase() ? undefined : provenance, multiple ? account?.label : undefined].filter(Boolean).join(' · ');
+          const title = this.el('strong','',multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model,provider).label,group,sourceOf(model)));
+          title.title = model.model;
+          what.append(title);
+          if (!multiple && byline) what.append(this.el('span','catalog-provenance',byline));
           const facts = this.el('div','catalog-facts');
-          if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(providers.get(model.providerId))));
+          if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(provider)));
           const profile = data.teamModels?.[model.id];
           if (profile) facts.append(this.el('span','role-tag',this.teamModelDetail(profile)));
           if (model.contextWindow) facts.append(this.el('span','',this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
           for (const cap of model.capabilities) facts.append(this.el('span','',cap));
-          const provider = providers.get(model.providerId);
           const acp = provider?.kind === 'antigravity';
-          if (acp) facts.append(this.el('span','role-tag',this.t('Sviluppatore')));
           const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== 'missing' && account?.status !== 'error';
           const available = this.availability(model.id);
           if (!model.enabled || model.discoveryStatus === 'missing' || provider?.enabled === false || account?.status === 'error') facts.append(this.pill('unknown',this.t('Non disponibile')));
@@ -3163,7 +3197,7 @@ export class ControlRoom {
           if (!guest) {
             actions.append(this.button(this.t('Dettagli'), () => this.modelSettingsDialog(model), {className:'button small subtle'}));
             if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
-              if (acp && this.canConfigureTeam() && this.routeCompatible(model)) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
+              if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
               if (this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
             } else if (this.canWrite && !this.project) actions.append(this.button(this.t('Crea un progetto'), () => this.projectDialog(), {className:'text-button'}));
             else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t('Configura workspace locale'), () => this.setView('workspace'), {className:'text-button'}));
@@ -3172,6 +3206,28 @@ export class ControlRoom {
         }
       }
       page.append(section);
+    }
+    const accounts = data.accounts.filter(account => providers.get(account.providerId)?.kind === 'antigravity' &&
+      providers.get(account.providerId)?.enabled && account.status === 'ready' && !account.accessIssue);
+    if (data.teamModels && accounts.length && !words.length && (!this.catalogFamily || this.catalogFamily === 'Antigravity')) {
+      const accountIds = new Set(accounts.map(account => account.id));
+      const tiers = new Set(routes.filter(route => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== 'missing').map(route => data.teamModels![route.id]?.tier).filter(Boolean));
+      const missing = (['strong','balanced','light'] as const).filter(tier => !tiers.has(tier));
+      if (missing.length) {
+        const labels = this.english ? {light:'light',balanced:'balanced',strong:'strong'} : {light:'leggero',balanced:'bilanciato',strong:'forte'};
+        const names = missing.map(tier => labels[tier]).join(', ');
+        const reported = new Set(data.models.filter(route => accountIds.has(route.accountId) && route.discoveryStatus === 'present').map(route => route.model));
+        const count = accounts.every(account => account.catalogObservedAt)
+          ? (this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? 'model' : 'models'}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? 'modello distinto' : 'modelli distinti'}.`) : '';
+        const line = this.el('aside','catalog-coverage',this.english
+          ? `Antigravity · ${tiers.size}/3 team tiers.${count} Missing: ${names}.`
+          : `Antigravity · ${tiers.size}/3 fasce del team.${count} Fasce mancanti: ${names}.`);
+        line.dataset.antigravityCoverage = String(tiers.size);
+        line.append(this.button(this.english ? 'View accounts' : 'Vedi account', () => { this.accountSearch = 'Antigravity'; this.setView('connections'); }, {className:'text-button'}));
+        const related = filtered.find(route => accountIds.has(route.accountId));
+        const section = related && [...page.querySelectorAll<HTMLElement>('.catalog-group')].find(item => item.dataset.modelSection === directory.sectionFor(related).id);
+        (section || page).append(line);
+      }
     }
   }
 
@@ -3593,7 +3649,7 @@ export class ControlRoom {
   private info(text: string): HTMLElement { const info = this.el('div', 'info-card'); info.append(this.icon('info'), this.el('p', '', text)); return info; }
 
   private modal(title: string, description = '', className = ''): { dialog: HTMLDialogElement; body: HTMLElement } {
-    return openDialog(this.root, { title, description, className, closeLabel: this.t('Chiudi'), closeIcon: this.icon('close') });
+    return openDialog(this.root, { title, description, className, closeLabel: this.t('Chiudi') });
   }
 
   private showLogin(): void {
@@ -3971,13 +4027,14 @@ export class ControlRoom {
       const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
       const scroll = list.scrollTop;
       const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const directory = modelDirectory(this.data, this.english);
       const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter(route => this.modelOnTeamPicker(route));
       const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === 'write' : task?.role === 'coder';
       if (accountId) {
         const account = this.account(accountId), provider = this.provider(account?.providerId);
         const historyOpen = list.querySelector<HTMLDetailsElement>('.account-catalog-history')?.open ?? false;
         const catalogue = source.filter(route => route.accountId === accountId).map(model => ({ model, ...modelPresentation(model, provider ?? {id:model.providerId,kind:'openai-compatible'}) }))
-          .filter(item => words.every(word => [item.label,item.model.model,...item.tags,inferenceOrigin(provider),
+          .filter(item => words.every(word => [item.label,item.model.model,...item.tags,inferenceOrigin(provider),directory.sectionFor(item.model).title,directory.sectionFor(item.model).nodes,provider?.inferenceDevice,
             inferenceOrigin(provider) === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase().includes(word)))
           .sort((a,b) => b.tier-a.tier || a.label.localeCompare(b.label));
         const selectable = (model: ModelRoute) => !accountModelReason(model) && this.usableRoute(model,taskWrites,!task);
@@ -4002,7 +4059,6 @@ export class ControlRoom {
           option.disabled=selectionPending || !(canActivate || selectable(model)); option.setAttribute('aria-pressed',String(selected));
           if (canActivate) option.dataset.activateRouteId=model.id;
           const text=this.el('span','model-choice-text'), head=this.el('span','model-choice-head'), tags=this.el('span','model-choice-tags');
-          tags.append(this.inferenceBadge(inferenceOrigin(provider)));
           for (const tag of item.tags.filter(tag => tag !== 'LOCAL')) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
           head.append(this.el('strong','model-choice-name',item.label),tags); text.append(head);
           const profile = this.data?.teamModels?.[model.id];
@@ -4016,7 +4072,13 @@ export class ControlRoom {
           option.append(text); option.addEventListener('click',()=>{if(!option.disabled)selectModel(model,option,error,undefined,false,canActivate);});
           return option;
         };
-        for (const item of registered) list.append(row(item));
+        for (const {section,items} of directory.group(registered,item => item.model)) {
+          const group = this.el('section','model-choice-group'); group.dataset.modelSection = section.id;
+          const heading = this.modelSectionHeading(section);
+          heading.append(this.inferenceBadge(inferenceOrigin(provider))); group.append(heading);
+          for (const item of items) group.append(row(item));
+          list.append(group);
+        }
         if (historical.length) {
           const history=this.el('details','account-catalog-history'); history.open=historyOpen || !!words.length;
           history.append(this.el('summary','fine-print',this.english?`${historical.length} models absent from the latest catalogue`:`${historical.length} modelli non presenti nell’ultimo catalogo`));
@@ -4042,15 +4104,11 @@ export class ControlRoom {
         : modelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,!task).map(choice=>({...choice,accessChoices:[choice]})))
         .map(choice => ({ ...choice, origins: new Set(choice.ids.map(id => originsByRoute.get(id) ?? 'endpoint')) }))
         .filter(choice => {
-          const keywords = [choice.label, choice.keywords, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
+          const section = directory.sectionFor(choice.model);
+          const keywords = [choice.label, choice.keywords, section.title, section.nodes, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
         });
       summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
-      const alternateCuda = this.el('details', 'account-catalog-history cuda-model-alternatives');
-      alternateCuda.open = list.querySelector<HTMLDetailsElement>('.cuda-model-alternatives')?.open ?? false;
-      alternateCuda.append(this.el('summary','fine-print',this.english ? 'More RTX 3090 models' : 'Altri modelli RTX 3090'));
-      const curateCuda = !this.data.teamModels && !task && !providerFilter && !originFilter && !words.length &&
-        choices.some(choice => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === 'cuda-glm');
       list.replaceChildren();
       if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
         const option = this.el('button', 'model-option team-auto-option' + (this.automaticModel ? ' selected' : ''));
@@ -4059,9 +4117,14 @@ export class ControlRoom {
         description.append(this.el('strong', 'model-choice-name', this.t('Modello automatico')),
           this.el('small', 'model-choice-detail', this.t('Sceglie un modello autorizzato in base alla richiesta.')));
         const base = this.route(this.data.conversationDefaults?.preferredRouteId);
-        if (base) description.append(this.el('small', 'model-choice-detail', this.t`Conversazioni · base ${base.label}`));
         const planner = this.route(this.data.defaultMissionPlannerRouteId);
-        if (planner) description.append(this.el('small', 'model-choice-detail', this.t`Pianificazione missioni · preferito ${planner.label}`));
+        const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model &&
+          base.mayaAbliteration?.baseModel === planner.mayaAbliteration?.baseModel;
+        if (sameDefault) description.append(this.el('small','model-choice-detail',this.english ? `Chat and planning · ${base.label}` : `Chat e pianificazione · ${base.label}`));
+        else {
+          if (base) description.append(this.el('small', 'model-choice-detail', this.t`Conversazioni · base ${base.label}`));
+          if (planner) description.append(this.el('small', 'model-choice-detail', this.t`Pianificazione missioni · preferito ${planner.label}`));
+        }
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
           if (!current()) return;
@@ -4075,67 +4138,74 @@ export class ControlRoom {
         }); });
         list.append(option);
       }
-      for (const choice of choices) {
-        const model = choice.model;
-        const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
-        const needsAccessChoice=!task && !accountId && personalChoices.length>0;
-        const automaticChoices=choice.accessChoices.filter(item=>!personalChoices.includes(item));
-        const selected = Boolean(selectedId && choice.ids.includes(selectedId));
-        const option = this.el('button','model-option' + (selected ? ' selected' : ''));
-        option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
-        const chatAccess = needsAccessChoice && this.requestIntent().mode !== 'mission';
-        option.setAttribute('aria-pressed',String(selected)); option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
-        const text = this.el('span','model-choice-text');
-        const title = this.el('strong','model-choice-name',choice.label);
-        const tags = this.el('span','model-choice-tags');
-        for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
-        for (const tag of choice.tags.filter(tag => tag !== 'LOCAL')) {
-          const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag);
-          if (tag === 'SOTA' || tag === 'FAST') chip.title=this.t('Categoria del catalogo, non una misura di qualità o velocità. Il router usa soltanto le stime esplicite disponibili.');
-          tags.append(chip);
+      for (const {section,items} of directory.group(choices,choice => choice.model)) {
+        const group = this.el('section','model-choice-group'); group.dataset.modelSection = section.id;
+        const heading = this.modelSectionHeading(section);
+        const sectionOrigins = new Set(items.flatMap(item => [...item.origins]));
+        if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value!));
+        group.append(heading); list.append(group);
+        for (const choice of items) {
+          const model = choice.model;
+          const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
+          const needsAccessChoice=!task && !accountId && personalChoices.length>0;
+          const automaticChoices=choice.accessChoices.filter(item=>!personalChoices.includes(item));
+          const selected = Boolean(selectedId && choice.ids.includes(selectedId));
+          const option = this.el('button','model-option' + (selected ? ' selected' : ''));
+          option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
+          const chatAccess = needsAccessChoice && this.requestIntent().mode !== 'mission';
+          option.setAttribute('aria-pressed',String(selected)); option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
+          const text = this.el('span','model-choice-text');
+          const title = this.el('strong','model-choice-name',sectionModelLabel(choice.label,section,catalogSource(this.provider(model.providerId),this.data.nodes)));
+          const tags = this.el('span','model-choice-tags');
+          if (sectionOrigins.size > 1) for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
+          for (const tag of choice.tags.filter(tag => tag !== 'LOCAL')) {
+            const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag);
+            if (tag === 'SOTA' || tag === 'FAST') chip.title=this.t('Categoria del catalogo, non una misura di qualità o velocità. Il router usa soltanto le stime esplicite disponibili.');
+            tags.append(chip);
+          }
+          const head = this.el('span','model-choice-head');head.append(title,tags);
+          const detail = this.el('small','model-choice-detail');
+          const facts: string[] = [];
+          const provenance = new Set(choice.ids.map(id => {
+            const provider = this.provider(this.route(id)?.providerId);
+            return inferenceOrigin(provider) === 'local' ? provider?.inferenceDevice?.toUpperCase() : catalogSource(provider, this.data!.nodes);
+          }));
+          for (const label of provenance) if (label && label.toLowerCase() !== section.title.toLowerCase()) facts.push(label);
+          const profile = this.data.teamModels?.[model.id];
+          if (profile) facts.push(this.teamModelDetail(profile));
+          if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
+          else if(needsAccessChoice) {
+            const automaticAccounts=automaticChoices.reduce((sum,item)=>sum+item.eligibleAccounts,0);
+            if(automaticAccounts)facts.push(this.english?`${automaticAccounts} automatic accounts`:`${automaticAccounts} account automatici`);
+            const profiles = personalChoices.length === 1 ? (this.english ? '1 personal profile' : '1 profilo personale') : (this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`);
+            facts.push(profiles);
+            if (personalChoices.some(item=>item.archivedCatalogueEntry)) facts.push(this.english?'activation required':'da attivare');
+            const current=personalChoices.find(item=>item.ids.includes(this.routeId));
+            if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
+            if(choice.busy)facts.push(this.t('Occupato'));
+          } else {
+            if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? 'Personal access · fixed account' : 'Accesso personale · account fisso');
+            facts.push(choice.eligibleAccounts === 1 ? this.t('1 account abilitato') : this.t`${choice.eligibleAccounts} account abilitati`);
+            if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
+            if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
+            if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
+            if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t('Quota in attesa'));
+            if (choice.busy) facts.push(this.t('Occupato'));
+            if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
+          }
+          const report = needsAccessChoice ? undefined : this.availability(model.id,!task);
+          if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
+          detail.textContent = facts.join(' · ');
+          text.append(head,detail); option.append(text);
+          if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
+          option.addEventListener('click', () => {
+            if (option.disabled) return;
+            if(needsAccessChoice)chooseAccess(choice.label,choice.accessChoices,option);
+            else selectModel(model,option);
+          });
+          group.append(option);
         }
-        const head = this.el('span','model-choice-head');head.append(title,tags);
-        const detail = this.el('small','model-choice-detail');
-        const facts: string[] = [];
-        const profile = this.data.teamModels?.[model.id];
-        if (profile) facts.push(this.teamModelDetail(profile));
-        if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
-        else if(needsAccessChoice) {
-          const automaticAccounts=automaticChoices.reduce((sum,item)=>sum+item.eligibleAccounts,0);
-          if(automaticAccounts)facts.push(this.english?`${automaticAccounts} automatic accounts`:`${automaticAccounts} account automatici`);
-          const profiles = personalChoices.length === 1 ? (this.english ? '1 personal profile' : '1 profilo personale') : (this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`);
-          facts.push(profiles);
-          if (personalChoices.some(item=>item.archivedCatalogueEntry)) facts.push(this.english?'activation required':'da attivare');
-          const current=personalChoices.find(item=>item.ids.includes(this.routeId));
-          if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
-          if(choice.busy)facts.push(this.t('Occupato'));
-        } else {
-          if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? 'Personal access · fixed account' : 'Accesso personale · account fisso');
-          facts.push(choice.eligibleAccounts === 1 ? this.t('1 account abilitato') : this.t`${choice.eligibleAccounts} account abilitati`);
-          if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
-          if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
-          if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
-          if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t('Quota in attesa'));
-          if (choice.busy) facts.push(this.t('Occupato'));
-          if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
-        }
-        const report = needsAccessChoice ? undefined : this.availability(model.id,!task);
-        if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
-        detail.textContent = facts.join(' · ');
-        text.append(head,detail); option.append(text);
-        if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
-        option.addEventListener('click', () => {
-          if (option.disabled) return;
-          if(needsAccessChoice)chooseAccess(choice.label,choice.accessChoices,option);
-          else selectModel(model,option);
-        });
-        const secondary = curateCuda && !selected && choice.ids.every(id => {
-          const provider = this.route(id)?.providerId;
-          return provider === 'cuda-deepseek' || provider === 'cuda-qwen';
-        });
-        (secondary ? alternateCuda : list).append(option);
       }
-      if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
       if (!choices.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
@@ -4170,12 +4240,12 @@ export class ControlRoom {
     render();search.focus();
   }
 
-  private connectionDialog(existing?: Provider): void {
+  private connectionDialog(existing?: Provider, initialPreset?: 'anthropic'): void {
     if (!this.data || !this.canWrite) return;
     const title = existing
       ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
     const { dialog, body } = this.modal(title, undefined, 'connection-dialog');
-    mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing,
+    mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, initialPreset,
       canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes('embedding') && !(model.effectiveCapabilities ?? model.capabilities).includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {
         await this.refresh();
@@ -4189,6 +4259,10 @@ export class ControlRoom {
 
   private modelSettingsDialog(model: ModelRoute): void {
     const { dialog, body } = this.modal(model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
+    const identity = this.el('p','catalog-provenance');
+    identity.append(this.el('code','',model.model));
+    if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? ' · Supported effort: ' : ' · Livelli di ragionamento disponibili: ') + model.supportedReasoningEfforts.join(', ')));
+    body.append(identity);
     const health = this.el('div');
     const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
     drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);

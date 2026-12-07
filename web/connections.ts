@@ -7,7 +7,7 @@ import { readinessElement } from './readiness.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 
 interface WizardOptions {
-  body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account;
+  body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account; initialPreset?: 'anthropic';
   connected(result: ConnectResult, selectedRoute?: string): Promise<void>;
   canUse(model: ModelRoute, provider: Provider): boolean;
   login(accountId: string, fallback?: { command?: string; docsUrl?: string }): Promise<void>;
@@ -53,7 +53,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     button.append(element('span', 'provider-mark', preset.mark), copy); button.setAttribute('aria-pressed', 'false');
     button.addEventListener('click', () => { choice.value = preset.id; apply(); }); choices.append(button);
   }
-  choice.value = options.existing ? `existing:${options.existing.id}` : operator ? 'codex' : choice.options[0]?.value ?? '';
+  choice.value = options.existing ? `existing:${options.existing.id}` : operator ? options.initialPreset ?? 'codex' : choice.options[0]?.value ?? '';
   const selected = element('div', 'connect-selected');
   const existingChoices = element('details', 'advanced existing-connections');
   existingChoices.append(element('summary', '', t('Usa una connessione già configurata')), field(t('Connessione'), choice));

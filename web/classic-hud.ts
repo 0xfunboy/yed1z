@@ -1,8 +1,28 @@
+import { createIcon } from './ui/icons.ts';
 import type { Telemetry } from '../src/contracts.ts';
 
 /** Public instruments use only coordinator observations. Times stay attached to their readings. */
 type Language = 'it' | 'en';
 type Source = 'harness' | 'api';
+/** Match the credential control to its next action on opening, toggling or changing language. */
+export function operatorDialogIcons(doc: Document, language: Language, visible: boolean): void {
+  const input = doc.querySelector<HTMLInputElement>('#admin-key-input');
+  const visibility = doc.getElementById('btn-toggle-key-eye');
+  const close = doc.querySelector<HTMLButtonElement>('.modal-close-btn');
+  if (input && visibility) {
+    input.type = visible ? 'text' : 'password';
+    const label = language === 'it' ? visible ? 'Nascondi chiave' : 'Mostra chiave' : visible ? 'Hide key' : 'Show key';
+    visibility.title = label;
+    visibility.setAttribute('aria-label', label);
+    visibility.replaceChildren(createIcon(doc, visible ? 'eyeOff' : 'eye'));
+  }
+  if (close) {
+    close.title = language === 'it' ? 'Chiudi (Esc)' : 'Close (Esc)';
+    close.setAttribute('aria-label', close.title);
+    if (!close.firstElementChild) close.replaceChildren(createIcon(doc, 'close'));
+  }
+}
+
 type NumericField = 'decode_tps' | 'prefill_tps' | 'ttft_ms';
 interface Sample extends Partial<Record<NumericField, number | null>> { created: string; source?: Source }
 interface NodeReading {

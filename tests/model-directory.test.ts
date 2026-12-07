@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { teamModelProfiles } from '../src/shared/team-models.ts';
+import { FixtureApi, now, setup } from './fixtures/control-room.ts';
+
+const groups = (node: ParentNode) => [...node.querySelectorAll<HTMLElement>('[data-model-section]')].map(section => section.dataset.modelSection);
+for (const native of [false, true]) test(`Claude, installed hosts and cloud share the same ordered catalogue and picker in ${native ? 'VS Code' : 'Web'}`,async t => {
+  const api = new FixtureApi(); api.native = native;
+  const [cluster,cloud] = api.state.providers;
+  const route=api.state.models[0]!, remote=api.state.models[1]!;
+  // Only the resource group reveals both physical Strix nodes.
+  cluster!.nodeIds = []; route.nodeIds = [];
+  api.state.providers.push({...cluster!,id:'cpu',label:'CPU',resourceGroupIds:[],inferenceHostNodeIds:['cuda'],inferenceDevice:'cpu'});
+  api.state.accounts.push({...api.state.accounts[0]!, id:'cpu-account',providerId:'cpu'});
+  api.state.models.push({...route,id:'cpu-route',providerId:'cpu',accountId:'cpu-account',model:'cpu-qwen',label:'Qwen CPU',resourceGroupIds:[]});
+  api.state.models.push({...remote,id:'claude-route',model:'claude-sonnet-5-5',label:'Sonnet'});
+  api.state.teamModels=teamModelProfiles(api.state.models,api.state.providers);
+  api.state.conversationDefaults={preferredRouteId:'qwen'};
+  api.state.defaultMissionPlannerRouteId='qwen';
+  const ui = await setup(t,api);
+  ui.click('[data-view="models"]');
+  const expected=['claude','local:["strix01","strix02"]','local:["cuda"]','gemini'];
+  assert.deepEqual(groups(ui.root),expected);
+  assert.match(ui.root.querySelector('[data-model-section="claude"]')!.textContent!,new RegExp(cloud!.label));
+  assert.match(ui.root.querySelector('.model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
+  assert.match(ui.root.querySelector('[data-catalog-route="cpu-route"] .catalog-provenance')!.textContent!,/CPU/);
+  ui.click('[data-view="control"]');ui.click('#model-picker');
+  const dialog=ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  assert.deepEqual(groups(dialog),expected);
+  const automatic=dialog.querySelector('[data-model-key="team-auto"]')!;
+  assert.match(automatic.textContent!,/Chat e pianificazione/);
+  assert.equal(automatic.textContent!.split(route.label).length-1,1);
+
+  assert.match(dialog.querySelector('[data-route-id="claude-route"]')!.textContent!,/GemRouter/);
+  assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.textContent!,/CPU/);
+  const search=dialog.querySelector<HTMLInputElement>('input[type=search]')!;
+  search.value='02-EVO-X3'; search.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.deepEqual(groups(dialog),['local:["strix01","strix02"]']);
+  assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
+});
+
+test('missing Claude opens its own enrollment and Antigravity reports only observed IDs and team slots',async t => {
+  const api=new FixtureApi();
+  api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:true,isolatedAntigravityText:true};
+  api.state.providers.push({...api.state.providers[1]!,id:'agy',kind:'antigravity',tag:undefined,label:'AG profile'});
+  api.state.accounts.push({...api.state.accounts[1]!,id:'p1-native',providerId:'agy',catalogObservedAt:now,accessPolicy:{
+    version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,rotate:false,delegate:false},reason:'personal'}});
+  api.state.models.push({...api.state.models[1]!,accountId:'p1-native',providerId:'agy',id:'h',model:'gemini-4-hydrogen',label:'Hydrogen',discoveryStatus:'present',supportedReasoningEfforts:['low','medium','high','xhigh']});
+  api.state.teamModels=teamModelProfiles(api.state.models,api.state.providers);
+  const ui=await setup(t,api); ui.click('[data-view="models"]');
+  assert.equal(groups(ui.root)[0],'claude');
+  assert.equal(ui.root.querySelector('[data-model-section="claude"] [data-catalog-route]'),null);
+  const coverage=ui.root.querySelector('[data-antigravity-coverage="1"]')!;
+  assert.match(coverage.textContent!,/1\/3.*1 modello distinto.*forte, bilanciato/);
+  const model=ui.root.querySelector('[data-catalog-route="h"]')!;
+  assert.doesNotMatch(model.textContent!,/Sviluppatore|Usa come sviluppatore/);
+  ui.buttonText('Dettagli',model).click(); assert.match(ui.root.querySelector('dialog')!.textContent!,/low, medium, high, xhigh/);
+  ui.root.querySelector<HTMLDialogElement>('dialog')!.close();
+  ui.buttonText('Collega Claude').click();
+  assert.equal(ui.root.querySelector('[data-preset="anthropic"]')?.getAttribute('aria-pressed'),'true');
+  assert.equal(api.calls.some(call=>call.method==='POST' && call.path==='/api/connections'),false);
+});

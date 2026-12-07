@@ -30,7 +30,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const meta = ui.el('header', 'message-meta');
   const avatar = ui.el('span', 'message-avatar');
   avatar.setAttribute('aria-hidden', 'true');
-  if (request) avatar.append(ui.icon('people'));
+  if (request) avatar.append(ui.icon('person'));
   else avatar.textContent = 'y';
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
@@ -137,7 +137,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     article.append(files);
   }
-  if (ui.share) article.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Share with project' : 'Condividi nel progetto', ui.share, { className: 'text-button message-share', icon: 'people' }));
+  if (ui.share) article.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Share with project' : 'Condividi nel progetto', ui.share, { className: 'text-button message-share', icon: 'share' }));
   if (message.metrics) article.append(renderMetrics(message.metrics, ui));
   if (message.runId) {
     const run = ui.run;

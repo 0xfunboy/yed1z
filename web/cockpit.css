@@ -30,7 +30,8 @@ header { border-bottom: 1px solid var(--line); background: var(--panel); padding
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 header a { display: inline-flex; align-items: center; min-height: 34px; }
 header a small { margin-inline-start: .25em; }
-header #theme { width: 34px; height: 34px; padding: 0; font: 21px/1 system-ui,sans-serif; }
+header #theme { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
+header #theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 header a:first-child { margin-inline-end: auto; font-weight: 700; }
 header span { color: var(--accent); }
 a { color: var(--accent); text-underline-offset: 3px; }

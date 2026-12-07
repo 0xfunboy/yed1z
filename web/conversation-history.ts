@@ -1,3 +1,4 @@
+import { createIcon } from './ui/icons.ts';
 import type { Conversation } from '../src/contracts.ts';
 
 interface Row {
@@ -81,7 +82,7 @@ export class ConversationHistory {
     const title = doc.createElement('strong'); title.className = 'truncate';
     const detail = doc.createElement('small'); open.append(title, detail);
     const options = doc.createElement('button'); options.type = 'button'; options.className = 'history-options';
-    options.dataset.conversationOptions = id; options.textContent = '⋯'; options.setAttribute('aria-haspopup', 'dialog');
+    options.dataset.conversationOptions = id; options.append(createIcon(doc, 'more')); options.setAttribute('aria-haspopup', 'dialog');
     open.addEventListener('click', () => { this.hide(); this.activate(id); });
     open.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') this.show(open); });
     open.addEventListener('pointerleave', () => this.leave());

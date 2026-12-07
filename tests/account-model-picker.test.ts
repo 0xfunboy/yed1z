@@ -61,8 +61,8 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
     assert.equal(dialog.querySelector(`[data-route-id="${family}-3"]`),null);
   }
   assert.match(dialog.textContent!,/Leggero · Ragionamento low/);
-  assert.equal(dialog.querySelector('[data-route-id="qwen"] [data-inference-origin="local"]')?.textContent,'Locale');
-  assert.equal(dialog.querySelector('[data-route-id="codex-0"] [data-inference-origin="cloud"]')?.textContent,'Cloud');
+  assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest('[data-model-section]')?.querySelector('[data-inference-origin="local"]')?.textContent,'Locale');
+  assert.equal(dialog.querySelector('[data-route-id="codex-0"]')?.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent,'Cloud');
   ui.click('[data-origin-filter="local"]');
   assert.equal(dialog.querySelector('[data-origin-filter="local"]')?.getAttribute('aria-pressed'),'true');
   assert.ok(dialog.querySelector('[data-route-id="qwen"]'));

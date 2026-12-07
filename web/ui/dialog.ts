@@ -1,9 +1,10 @@
+import { createIcon } from './icons.ts';
+
 interface DialogOptions {
   title: string;
   description?: string;
   className?: string;
   closeLabel: string;
-  closeIcon?: SVGSVGElement;
 }
 
 let sequence = 0;
@@ -25,7 +26,7 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
   }
   const close = document.createElement('button'); close.type = 'button'; close.className = 'icon-button';
   close.title = options.closeLabel; close.setAttribute('aria-label', options.closeLabel);
-  if (options.closeIcon) close.append(options.closeIcon);
+  close.append(createIcon(document, 'close'));
   close.addEventListener('click', () => dialog.close());
   header.append(copy, close);
   const body = document.createElement('div'); body.className = 'dialog-body';

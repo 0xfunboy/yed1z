@@ -1111,7 +1111,9 @@ test('catalogo ospite mostra i modelli del monitor senza richiedere liste accoun
   api.state.user.id='guest'; api.state.user.role='viewer'; api.state.accounts=[]; api.state.projects=[];
   api.state.models=[{...api.state.models[0]!,accountId:'public'}];
   const {root} = await setup(t,api,win=>{win.location.hash='view=models';});
-  assert.match(root.querySelector('#page-view')!.textContent!,/Qwen · Dual Strix/);
+  const group = root.querySelector('[data-catalog-route="qwen"]')!.closest('[data-model-section]')!;
+  assert.equal(group.querySelector('.catalog-heading h2')?.textContent,'Dual Strix');
+  assert.equal(group.querySelector('.catalog-name strong')?.textContent,'Qwen');
   assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Usa in chat|Aggiorna catalogo/);
   assert.equal(root.querySelector('dialog'),null);
 });
@@ -1217,7 +1219,7 @@ test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi
   const search = dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='local nsfw';search.dispatchEvent(new dom.window.Event('input'));
   assert.equal(dialog.querySelectorAll('.model-option').length,1); assert.equal(dialog.querySelector('.model-option')?.getAttribute('data-route-id'),'glm-abliterated');
-  assert.equal(dialog.querySelector('.model-option [data-inference-origin="local"]')?.textContent,'Locale');
+  assert.equal(dialog.querySelector('.model-option')?.closest('[data-model-section]')?.querySelector('[data-inference-origin="local"]')?.textContent,'Locale');
   assert.deepEqual(Array.from(dialog.querySelectorAll('.model-choice-tag')).map(el=>el.textContent),['FAST','NSFW']);
   search.value='sonnet';search.dispatchEvent(new dom.window.Event('input'));
   dialog.querySelector<HTMLButtonElement>('.model-option')!.click(); await flush();

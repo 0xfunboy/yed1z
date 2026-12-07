@@ -1,3 +1,4 @@
+import { createIcon, type IconName } from './ui/icons.ts';
 import { translator } from './language.ts';
 import type { Bootstrap, Project, Run } from '../src/contracts.ts';
 
@@ -59,18 +60,18 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
     compact.append(model); section.append(compact); return section;
   }
   const flow = create('div', 'activity-flow');
-  const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: string }> = [
-    { id: 'knowledge', index: '01', label: 'KNOWLEDGE', value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: '▤' },
-    { id: 'orchestrator', index: '02', label: t('ORCHESTRATORE'), value: options.serviceReply ? t('Risposta del servizio') : waiting ? t('Attende una risorsa') : run ? run.mode === 'chat' ? t('Risposta diretta') : t('Coordina la squadra') : t('In ascolto'), detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: '◈' },
-    { id: 'models', index: '03', label: t('INFERENZA'), value: serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: serviceWork ? 'Coordinator' : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: '⬡' },
-    { id: 'team', index: '04', label: t('AGENTI'), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t('Su richiesta'), detail: run?.mode === 'chat' ? t('Chat diretta, senza pianificazione') : t('Dipendenze e controllo dei task'), state: active && running ? 'live' : '', glyph: '⌘' },
-    { id: 'evidence', index: '05', label: t('EVIDENZE'), value: evidence.length ? t`${evidence.filter(item => item.ok).length}/${evidence.length} positive` : t('Nessuna verifica'), detail: run?.releasedAt ? t('Rilascio registrato') : t('Test, review e risultati reali'), state: run?.status === 'verifying' || run?.status === 'deploying' ? 'live' : '', glyph: '✓' },
+  const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: IconName }> = [
+    { id: 'knowledge', index: '01', label: t('Conoscenza').toLocaleUpperCase(document.documentElement.lang || 'it'), value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: 'book' },
+    { id: 'orchestrator', index: '02', label: t('ORCHESTRATORE'), value: options.serviceReply ? t('Risposta del servizio') : waiting ? t('Attende una risorsa') : run ? run.mode === 'chat' ? t('Risposta diretta') : t('Coordina la squadra') : t('In ascolto'), detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: 'layers' },
+    { id: 'models', index: '03', label: t('INFERENZA'), value: serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: serviceWork ? 'Coordinator' : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: 'chip' },
+    { id: 'team', index: '04', label: t('AGENTI'), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t('Su richiesta'), detail: run?.mode === 'chat' ? t('Chat diretta, senza pianificazione') : t('Dipendenze e controllo dei task'), state: active && running ? 'live' : '', glyph: 'people' },
+    { id: 'evidence', index: '05', label: t('EVIDENZE'), value: evidence.length ? t`${evidence.filter(item => item.ok).length}/${evidence.length} positive` : t('Nessuna verifica'), detail: run?.releasedAt ? t('Rilascio registrato') : t('Test, review e risultati reali'), state: run?.status === 'verifying' || run?.status === 'deploying' ? 'live' : '', glyph: 'checkSquare' },
   ];
   for (const node of nodes) {
     const button = create('button', `activity-node ${node.state}`);
     button.type = 'button'; button.dataset.activityNode = node.id;
     const label = create('span', 'activity-node-label', node.label); label.prepend(create('span', 'activity-index', node.index));
-    const symbol = create('span', 'activity-glyph', node.glyph); symbol.setAttribute('aria-hidden', 'true');
+    const symbol = create('span', 'activity-glyph'); symbol.append(createIcon(document, node.glyph));
     const copy = create('span', 'activity-copy'); copy.append(create('strong', '', node.value), create('small', '', node.detail));
     button.append(label, symbol, copy);
     button.addEventListener('click', () => options.onSelect(node.id));

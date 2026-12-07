@@ -1,3 +1,4 @@
+import { createIcon, type IconName } from './ui/icons.ts';
 import type { ClientApi } from './api.ts';
 import type { Bootstrap, Project } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
@@ -24,17 +25,7 @@ export interface Workbench {
 type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
 type Layout = { sidebar: number; inspector: number; collapsed: boolean; inspectorHidden: boolean; activity: Activity };
 const layoutKey = 'yed1z.workbench.layout.v1';
-const icons: Record<Activity | 'left' | 'right' | 'refresh' | 'folder' | 'file' | 'close' | 'copy' | 'more' | 'chevron', string> = {
-  explorer: 'M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10',
-  git: 'M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
-  remote: 'M3 3h18v13H3z M8 21h8 M12 16v5 M6 7l3 3-3 3 M12 12h5',
-  settings: 'M10 2h4l.5 3 2 1.2 2.8-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.8-1-2 1.2-.5 3h-4l-.5-3-2-1.2-2.8 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.8 1 2-1.2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  chevron: 'M9 5l7 7-7 7',
-  conversations: 'M3 4h18v13H9l-6 4z M7 8h10 M7 12h7',
-  left: 'M4 4h16v16H4z M9 4v16', right: 'M4 4h16v16H4z M15 4v16',
-  more: 'M5 12h.2 M12 12h.2 M19 12h.2',
-  refresh: 'M20 9a8 8 0 1 0 0 6 M20 3v6h-6', folder: 'M3 5h6l2 2h10v13H3z', file: 'M5 3h9l5 5v13H5z M14 3v5h5', close: 'M6 6l12 12 M6 18L18 6', copy: 'M8 8h12v13H8z M4 16H2V2h12v2',
-};
+
 
 /** Shared authenticated workbench. Paths and editor metadata are never execution authority. */
 export function mountWorkbench(root: HTMLElement, api: ClientApi, options: WorkbenchOptions): Workbench {
@@ -45,15 +36,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string): HTMLElementTagNameMap[K] => {
     const element = doc.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element;
   };
-  const svg = (name: keyof typeof icons) => {
-    const node = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true');
-    node.innerHTML = `<path d="${icons[name]}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`; return node;
-  };
-  const button = (label: string, action: () => void, icon?: keyof typeof icons) => {
+  const svg = (name: IconName) => createIcon(doc, name);
+  const button = (label: string, action: () => void, icon?: IconName) => {
     const node = el('button', undefined, 'wb-button'); node.type = 'button'; node.title = label; node.setAttribute('aria-label', label);
     if (icon) node.append(svg(icon)); node.append(el('span', label)); node.addEventListener('click', action); return node;
   };
-  const iconButton = (label: string, action: () => void, icon: keyof typeof icons) => { const node = button(label, action, icon); node.classList.add('wb-icon-button'); return node; };
+  const iconButton = (label: string, action: () => void, icon: IconName) => { const node = button(label, action, icon); node.classList.add('wb-icon-button'); return node; };
   let data: Bootstrap | undefined, project: Project | undefined, currentView = 'control', identity = '', epoch = 0, paneRevision = 0, fileRequest = 0, disposed = false;
   let directory: DirectoryListing | undefined;
   const expandedFolders = new Set<string>();
@@ -82,7 +70,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const info = (parent: HTMLElement, message: string) => parent.append(el('p', message, 'wb-help'));
   const error = (parent: HTMLElement, reason: unknown) => { const message = el('p', reason instanceof Error ? reason.message : String(reason), 'wb-error'); message.setAttribute('role', 'alert'); parent.append(message); };
   const dialog = (title: string, description?: string) => {
-    const result = openDialog(root, { title, description, className: 'wb-dialog', closeLabel: t('Chiudi', 'Close'), closeIcon: svg('close') });
+    const result = openDialog(root, { title, description, className: 'wb-dialog', closeLabel: t('Chiudi', 'Close') });
     dialogs.add(result.dialog); result.dialog.addEventListener('close', () => dialogs.delete(result.dialog), { once: true }); return result;
   };
   const copy = async (text: string) => {
@@ -128,19 +116,38 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       details.addEventListener('keydown', event => { const items = [...list.querySelectorAll<HTMLButtonElement>('button')]; if (event.key === 'Escape') { details.open = false; summary.focus(); event.preventDefault(); } if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); details.open = true; const at = items.indexOf(doc.activeElement as HTMLButtonElement); items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } });
       menu.append(details);
     }
-    menu.append(el('span', project?.name ?? 'yed1z', 'wb-window-title'), iconButton(t('Pannello laterale', 'Primary sidebar'), () => { layout.collapsed = !layout.collapsed; applyLayout(); saveLayout(); }, 'left'), iconButton(t('Squadra', 'Team inspector'), toggleInspector, 'right'));
+    const sidebar = iconButton(t('Pannello laterale', 'Primary sidebar'), () => {
+      if (win.innerWidth <= 720) q('#mobile-menu').click();
+      else { layout.collapsed = !layout.collapsed; applyLayout(); saveLayout(); }
+    }, 'left');
+    sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
+    const inspector = iconButton(t('Squadra', 'Team inspector'), toggleInspector, 'right');
+    inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
+    menu.append(sidebar, inspector);
+    updatePanelToggles();
     lastChromeKey = chromeKey(); renderStatus();
+  }
+  function updatePanelToggles() {
+    q('#wb-toggle-sidebar')?.setAttribute('aria-expanded', String(win.innerWidth <= 720 ? shell.classList.contains('sidebar-open') : !layout.collapsed));
+    q('#wb-toggle-team')?.setAttribute('aria-expanded', String(currentView === 'control' && (win.innerWidth <= 1020 ? shell.classList.contains('team-open') : !layout.inspectorHidden)));
   }
   function renderStatus() {
     const status = q('#wb-statusbar'); status.replaceChildren();
-    const context = data?.executionContexts?.find(item => item.projectId === project?.id);
     const target = data?.targets.find(item => item.id === project?.targetId);
     const remote = button(target ? `${target.kind === 'ssh' ? 'SSH' : t('Locale', 'Local')} · ${target.label}` : t('Seleziona server', 'Select server'), () => activate('remote'), 'remote'); remote.classList.add('wb-remote-status'); status.append(remote);
     const path = button(projectPath() || t('Nessuna cartella associata', 'No folder bound'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'); path.classList.add('wb-path-status'); path.title = projectPath() || path.title; status.append(path);
-    if (context) status.append(el('span', t('Cartella del coordinator', 'Coordinator workspace'), 'wb-status-detail'));
-    status.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)), el('span', data?.version ?? '', 'wb-status-version'));
+    status.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
   }
-  function toggleInspector() { if (win.innerWidth <= 1020) { q(shell.classList.contains('team-open') ? '#close-team' : '#show-team').click(); } else { layout.inspectorHidden = !layout.inspectorHidden; applyLayout(); saveLayout(); } }
+  function toggleInspector() {
+    const opening = currentView !== 'control';
+    if (opening) options.navigate('control');
+    if (win.innerWidth <= 1020) {
+      q(!opening && shell.classList.contains('team-open') ? '#close-team' : '#show-team').click();
+    } else {
+      layout.inspectorHidden = !opening && !layout.inspectorHidden;
+      applyLayout(); saveLayout();
+    }
+  }
   function renderActivity() {
     ++paneRevision;
     shell.dataset.wbActivity = layout.activity;
@@ -642,7 +649,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   q('#wb-project-setup')?.addEventListener('click', options.configureProject);
   q('#wb-workspace-setup')?.addEventListener('click', () => { void openFolderPicker({ projectId: project?.id }); });
   q('#wb-collapse-sidebar').addEventListener('click', () => { if (win.innerWidth <= 720) q('#close-navigation').click(); else { layout.collapsed = true; applyLayout(); saveLayout(); } });
-  const overlayObserver = new win.MutationObserver(() => { const overlay = (win.innerWidth <= 720 && shell.classList.contains('sidebar-open')) || (win.innerWidth <= 1020 && shell.classList.contains('team-open')); for (const id of ['#wb-menubar', '#wb-activitybar', '#wb-statusbar']) q(id).inert = overlay; });
+  const overlayObserver = new win.MutationObserver(() => { updatePanelToggles(); const overlay = (win.innerWidth <= 720 && shell.classList.contains('sidebar-open')) || (win.innerWidth <= 1020 && shell.classList.contains('team-open')); for (const id of ['#wb-menubar', '#wb-activitybar', '#wb-statusbar']) q(id).inert = overlay; });
+  win.addEventListener('resize', updatePanelToggles); cleanups.push(() => win.removeEventListener('resize', updatePanelToggles));
   overlayObserver.observe(shell, { attributes: true, attributeFilter: ['class'] });
   const languageObserver = new win.MutationObserver(() => { renderChrome(); renderActivity(); }); languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] });
   const keyboard = (event: KeyboardEvent) => { if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'e') { event.preventDefault(); activate('explorer'); } if (event.ctrlKey && event.key.toLowerCase() === 'b' && !event.shiftKey) { event.preventDefault(); layout.collapsed = !layout.collapsed; applyLayout(); saveLayout(); } };
@@ -662,7 +670,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (areaChanged) layout.activity = area;
       if ((currentView !== 'control' || currentConversationId !== conversationId) && currentFile) showFile(undefined);
       currentConversationId = conversationId;
-      if (lastChromeKey !== chromeKey()) renderChrome(); if (changed || openServers || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
+      if (lastChromeKey !== chromeKey()) renderChrome(); else updatePanelToggles(); if (changed || openServers || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
     },
     clear() { ++epoch; ++paneRevision; closeContext?.(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); overlayObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
