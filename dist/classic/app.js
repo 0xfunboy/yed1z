@@ -181,6 +181,7 @@ function applyLanguage(lang) {
   });
 
   updateThemeButton();
+  ClassicHud.operatorDialogIcons(document, lang, document.getElementById('admin-key-input')?.type === 'text');
   if (lastTelemetry) updateHUD(lastTelemetry);
 
   // Dynamic status updates
@@ -907,6 +908,7 @@ function openAdminModal(pendingAction = null) {
   }
   if (input) {
     input.value = '';
+    ClassicHud.operatorDialogIcons(document, currentLang, false);
   }
   if (overlay) {
     overlay.style.display = 'flex';
@@ -926,16 +928,7 @@ function closeAdminModal() {
 
 function toggleKeyVisibility() {
   const input = document.getElementById('admin-key-input');
-  const eyeBtn = document.getElementById('btn-toggle-key-eye');
-  if (input) {
-    if (input.type === 'password') {
-      input.type = 'text';
-      if (eyeBtn) eyeBtn.textContent = '🔒';
-    } else {
-      input.type = 'password';
-      if (eyeBtn) eyeBtn.textContent = '👁️';
-    }
-  }
+  if (input) ClassicHud.operatorDialogIcons(document, currentLang, input.type === 'password');
 }
 
 async function submitAdminAuth() {

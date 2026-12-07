@@ -1673,6 +1673,8 @@ body:not(.crt-active) .crt-overlay {
   transition: color 0.15s ease;
 }
 
+.modal-close-btn, .modal-visibility-btn { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; }
+.modal-close-btn .icon, .modal-visibility-btn .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .modal-close-btn:hover {
   color: var(--neon-red);
 }

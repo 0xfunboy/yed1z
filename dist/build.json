@@ -7,8 +7,8 @@
     },
     {
       "name": "classic/app.js",
-      "bytes": 40813,
-      "sha256": "58ac2923c3a15fe034819fbfdd0300df0448cc9c18fba0065a429d6974766710"
+      "bytes": 40791,
+      "sha256": "3b27ab35d93f5d933dd6b0659b51baea8f8f48d39a0676e3a81b1d6716027e7c"
     },
     {
       "name": "classic/assets/strix_halo_die_schematic.jpg",
@@ -22,23 +22,23 @@
     },
     {
       "name": "classic/hud.js",
-      "bytes": 18346,
-      "sha256": "a03f8b40c4ed48e20c6d377fadacac6b0f8bbcacc7c6d90a598319dc6a6ce4ea"
+      "bytes": 23392,
+      "sha256": "4e820fc108a5441fe24a0e8ba7b85b0d3ceb4c7f70eb2702627c1222272db296"
     },
     {
       "name": "classic/index.html",
-      "bytes": 38876,
-      "sha256": "4f8b8e024a80689314ae0962ed8c72daaf9798f77601498910328644cbea76b8"
+      "bytes": 38962,
+      "sha256": "f987c1862a2e2af9ca85f8330d5a3c013916cc3ca8a01941a689b81b0ffd00a4"
     },
     {
       "name": "classic/style.css",
-      "bytes": 43883,
-      "sha256": "c87b989996fe4b24b9e633de89c2482377e754ea9b0a108ea62089785c363ff6"
+      "bytes": 44188,
+      "sha256": "7002d6034aa6b446c8c3d9eb27bfcd2fa5a51e04c37d6540737634ab5152ecbd"
     },
     {
       "name": "cli.mjs",
-      "bytes": 463649,
-      "sha256": "716096a694979d0b80385c1d0b0ffbc5e84fdefaf830ec4c45aa6e9bbcb0ab82"
+      "bytes": 465002,
+      "sha256": "fd950f1ecb3175192efacd8595e2cf192f09519b40af5eaa21ab046e5be65d40"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 1184626,
-      "sha256": "9b5d95f110d3a25968d5c8400f955c6c2e653087061f2eec0af500319906ff52"
+      "bytes": 1185936,
+      "sha256": "1dba2ccffddbd2748852b02e26244bc3d9390c8295e9bdedf17e7158ae06e6c9"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,23 +97,23 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1012433,
-      "sha256": "47a8831c4091b7e95519be4c25ad174b4f856c39426867c638ef50466ea6db7c"
+      "bytes": 1023460,
+      "sha256": "eb399b583ef8b924a6fce8d208d98c3cdc05f7d7574ad080b0d33715b7b6d562"
     },
     {
       "name": "web/cockpit.css",
-      "bytes": 5059,
-      "sha256": "ecb83ad1ca1b52955a47773205f10313f06f850392225e726506b6fafb61ee33"
+      "bytes": 5216,
+      "sha256": "13536d8a1211671da8ec70f5e4dfe08f5ae4323c5d4fab3c650a5ec239a65e54"
     },
     {
       "name": "web/cockpit.html",
-      "bytes": 1326,
-      "sha256": "a2f083f377122cfdbbe6b4c38841d6416e8aeefcb2878d7039a48592ff1ee5f7"
+      "bytes": 1323,
+      "sha256": "5ff425a368a01fae3cacb7e86ec683cad8badb656d512ececba1f7778d276aa1"
     },
     {
       "name": "web/cockpit.js",
-      "bytes": 10493,
-      "sha256": "05d704e4f107b8cb72c1c17b33007ebc07687204e0618b8b0ac50a24a0fbfdcd"
+      "bytes": 14636,
+      "sha256": "39a444341a7362d1ba207d9986bae64acbb6b3adf32604681fc2d8790ee76005"
     },
     {
       "name": "web/favicon.svg",
@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "b2453f4323a712a542fa765520b0787aa951153adbf43c99c71c8372b1cc2d9a"
+      "sha256": "2d9529d1450facd3606bdc476366b30b1c2f311861a32ca9f8fac10ce95d6831"
     },
     {
       "name": "web/style.css",
-      "bytes": 207237,
-      "sha256": "a80de1ecc5910f33b093d6bf449bba9adf46a34ce058279a7220c9c28f0fd3dd"
+      "bytes": 208196,
+      "sha256": "a7de3b4ed5f9c5503bd4762a8926aceab5b8fab8d13c6df97632dd33d6ba41ac"
     }
   ],
-  "artifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+  "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

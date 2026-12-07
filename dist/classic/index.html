@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=c87b989996fe4b24">
+  <link rel="stylesheet" href="/static/style.css?v=7002d6034aa6b446">
 </head>
 <body class="crt-active">
   <!-- CRT Phosphor Scanline & Shadow Mask Overlay -->
@@ -781,7 +781,7 @@
           <span class="modal-status-pip blink"></span>
           <span class="modal-title-text" data-i18n="modal_title">SYSTEM OVERRIDE // ADMIN AUTHENTICATION</span>
         </div>
-        <button class="modal-close-btn" onclick="closeAdminModal()" title="Close (Esc)">&times;</button>
+        <button type="button" class="modal-close-btn" onclick="closeAdminModal()" aria-label="Chiudi (Esc)" title="Chiudi (Esc)"></button>
       </div>
 
       <div class="modal-body-content">
@@ -799,7 +799,7 @@
             <div class="modal-input-container">
               <span class="modal-input-prefix">&gt;</span>
               <input type="password" id="admin-key-input" class="modal-input-field" placeholder="sk-yed..." autocomplete="off" spellcheck="false" required>
-              <button type="button" class="modal-visibility-btn" id="btn-toggle-key-eye" onclick="toggleKeyVisibility()" title="Show/Hide Key">👁️</button>
+              <button type="button" class="modal-visibility-btn" id="btn-toggle-key-eye" onclick="toggleKeyVisibility()" aria-controls="admin-key-input" aria-label="Mostra chiave" title="Mostra chiave"></button>
             </div>
           </div>
 
@@ -818,7 +818,7 @@
     </div>
   </div>
 
-  <script src="/static/hud.js?v=a03f8b40c4ed48e2"></script>
-  <script src="/static/app.js?v=58ac2923c3a15fe0"></script>
+  <script src="/static/hud.js?v=4e820fc108a5441f"></script>
+  <script src="/static/app.js?v=3b27ab35d93f5d93"></script>
 </body>
 </html>

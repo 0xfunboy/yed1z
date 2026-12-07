@@ -144,6 +144,9 @@ summary:focus-visible {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+#wb-collapse-sidebar .icon { transform: rotate(180deg); }
+.native-thread-button > .icon, .native-actions > summary > .icon { display: block; width: 15px; height: 15px; flex: none; }
+.activity-glyph > .icon { display: block; width: 1em; height: 1em; }
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -4736,7 +4739,7 @@ textarea,
 .history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; margin-block-end: 3px; }
 .history-row .history-item { min-width: 0; margin: 0; }
 .history-row .history-item strong { display: block; }
-.history-options { align-self: center; width: 32px; min-height: 32px; color: var(--muted); font: 700 20px/1 var(--mono); border-radius: 4px; }
+.history-options { display: inline-grid; place-items: center; padding: 0; align-self: center; width: 32px; min-height: 32px; color: var(--muted); font: 700 20px/1 var(--mono); border-radius: 4px; }
 .history-options:hover, .history-options:focus-visible { background: var(--raised); color: var(--cyan); }
 .history-title-tooltip { position: fixed; z-index: 99; max-width: min(30rem, calc(100vw - 16px)); padding: 8px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 18px #0005; font: 500 .8rem/1.45 var(--sans, sans-serif); white-space: normal; overflow-wrap: anywhere; }
 .history-title-tooltip[hidden] { display: none; }
@@ -5215,7 +5218,7 @@ button.activity-compact-model:hover { color:var(--text); }
 :root[data-theme] .workbench-shell .sidebar-footer .avatar { width: 26px; height: 26px; }
 .wb-menubar { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 1px; padding: 0 7px; border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; z-index: 35; }
 .wb-mark { width: 26px; flex: 0 0 26px; color: var(--accent); font-weight: 700; font-size: 18px; line-height: 1; }
-.wb-window-title { flex: 1; text-align: center; font-size: 11px; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 12px; }
+#wb-toggle-sidebar { margin-inline-start: auto; }
 .wb-menu { position: relative; flex-shrink: 0; font-size: 11px; }
 .wb-menu > summary { padding: 5px 7px; cursor: pointer; list-style: none; border-radius: 3px; }
 .wb-menu > summary::-webkit-details-marker { display: none; }
@@ -5263,7 +5266,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-statusbar .wb-button svg { width: 13px; height: 13px; flex-basis: 13px; }
 .wb-remote-status { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); max-width: 32%; }
 .wb-path-status { flex: 1; min-width: 0; justify-content: flex-start; }
-.wb-status-version, .wb-status-detail { align-self: center; white-space: nowrap; opacity: .65; padding-right: 7px; }
 .wb-sash { position: absolute; top: 0; bottom: 0; right: 0; width: 4px; z-index: 30; cursor: col-resize; touch-action: none; }
 .wb-sash:hover, .wb-sash:focus { background: var(--accent); outline: none; }
 .wb-inspector-sash { left: 0; right: auto; }
@@ -5318,12 +5320,10 @@ button.activity-compact-model:hover { color:var(--text); }
   .wb-menu > summary { padding: 5px 5px; font-size: 10px; }
   .wb-menu:nth-of-type(2), .wb-menu:nth-of-type(4), .wb-menu:nth-of-type(5) { display: none; }
   .wb-menu-items { position: fixed; top: 29px; left: 4px; max-width: calc(100vw - 8px); }
-  .wb-window-title { text-align: right; padding: 0 3px; font-size: 10px; }
   .wb-menubar > .wb-icon-button { width: 25px; flex: 0 0 25px; }
   .wb-statusbar { gap: 2px; }
   .wb-statusbar .wb-button { font-size: 9px; padding: 2px 4px; gap: 3px; }
   .wb-remote-status { max-width: 36%; }
-  .wb-status-version { display: none; }
   .wb-sash { display: none; }
   :root[data-theme] .workbench-shell .topbar { padding: 7px 10px; }
   :root[data-theme] .workbench-shell .conversation-heading { padding: 10px 12px; }
@@ -5790,7 +5790,6 @@ body:has(.native-harness) { padding: 0; }
 
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 8px; }
-:root[data-theme] .workbench-shell .wb-window-title { color: var(--muted); font-weight: 500; }
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell :is(.topbar-actions, .topbar-workflows) { align-items: center; gap: 6px; }
 :root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) {
@@ -6024,6 +6023,24 @@ body:has(.native-harness) { padding: 0; }
   :root[data-theme] .control-room-shell .composer textarea { min-height: 44px; max-height: 70px; }
   :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
 }
+
+.model-choice-group { display: grid; min-width: 0; gap: 2px; }
+.model-choice-group-heading, .catalog-coverage {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem;
+}
+.model-choice-group-heading {
+  min-height: 28px; margin-block-start: 4px; padding: 3px .7rem;
+  color: var(--text); background: var(--raised); border-block-end: 1px solid var(--room-divider);
+}
+.model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; }
+.model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
+.catalog-heading { flex-wrap: wrap; }
+.catalog-heading h2 { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.catalog-heading .inference-origin { margin-inline-start: auto; }
+.catalog-coverage { padding: .55rem .85rem; color: var(--muted); font-size: .8rem; }
+.catalog-coverage button { margin-inline-start: auto; }
+.model-choice-group-heading .inference-origin { margin-inline-start: auto; }
+.catalog-shared-model { margin: 0; padding: 8px 15px 2px; color: var(--text); font-size: .88rem; }
 
 .control-room-shell .composer-commands {
   max-height: min(28dvh, 156px);

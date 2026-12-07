@@ -1678,6 +1678,78 @@
     parent.append(document2.createTextNode(text.slice(previous)));
   }
 
+  // web/ui/icons.ts
+  var paths = {
+    activity: "M2 12h4l3-8 5 16 3-8h5",
+    appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18",
+    arrow: "M5 12h14m-6-6 6 6-6 6",
+    book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z",
+    check: "m5 12 4 4L19 6",
+    checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12",
+    chevron: "M9 5l7 7-7 7",
+    chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4",
+    close: "m6 6 12 12M6 18 18 6",
+    cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z",
+    code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18",
+    conversations: "M3 4h18v13H9l-6 4z M7 8h10 M7 12h7",
+    copy: "M8 8h13v13H8zM16 5V2H2v14h3",
+    down: "m6 9 6 6 6-6",
+    download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5",
+    edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z",
+    explorer: "M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10",
+    eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    eyeOff: "M3 3l18 18 M10 5.2c6-1.6 12 6.8 12 6.8s-1.1 2-3.1 3.8 M6.2 6.5A25 25 0 0 0 2 12s4 7 10 7a11 11 0 0 0 4.6-1.2 M9.5 10.1a3 3 0 0 0 4.4 4.4",
+    file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6",
+    folder: "M3 5h6l2 2h10v13H3z",
+    git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
+    globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20z",
+    grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+    layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6",
+    left: "M4 4h16v16H4z M9 4v16",
+    login: "M14 3h7v18h-7 M2 12h13m-4-4 4 4-4 4",
+    logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4",
+    menu: "M4 6h16M4 12h16M4 18h16",
+    moon: "M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z",
+    more: "M5 12h.2 M12 12h.2 M19 12h.2",
+    paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9",
+    pause: "M7 4v16M17 4v16",
+    people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8",
+    person: "M19 21v-2a7 5 0 0 0-14 0v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+    play: "m6 3 15 9-15 9z",
+    plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5",
+    plus: "M12 5v14M5 12h14",
+    refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16",
+    remote: "M3 3h18v13H3z M8 21h8 M12 16v5 M6 7l3 3-3 3 M12 12h5",
+    right: "M4 4h16v16H4z M15 4v16",
+    rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01",
+    search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
+    server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6",
+    settings: "M10 2h4l.5 3 2 1.2 2.8-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.8-1-2 1.2-.5 3h-4l-.5-3-2-1.2-2.8 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.8 1 2-1.2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    share: "M8 11l8-5M8 13l8 5 M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6",
+    sliders: "M3 6h4m4 0h10M3 17h10m4 0h4 M9 3v6m6 5v6",
+    stop: "M5 5h14v14H5z",
+    sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
+    terminal: "m4 5 6 7-6 7M12 19h8",
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+    up: "m6 15 6-6 6 6M12 9v12",
+    upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"
+  };
+  function createIcon(document2, name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document2.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("data-icon", name);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const path = document2.createElementNS(ns, "path");
+    path.setAttribute("d", paths[name]);
+    svg.append(path);
+    return svg;
+  }
+
   // web/activity.ts
   var working = /* @__PURE__ */ new Set(["planning", "executing", "reviewing", "verifying", "deploying"]);
   var phases = {
@@ -1738,11 +1810,11 @@
     }
     const flow = create("div", "activity-flow");
     const nodes = [
-      { id: "knowledge", index: "01", label: "KNOWLEDGE", value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? "linked" : "", glyph: "\u25A4" },
-      { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run ? run.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "\u25C8" },
-      { id: "models", index: "03", label: t("INFERENZA"), value: serviceWork ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: serviceWork ? "Coordinator" : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "\u2B21" },
-      { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t("Su richiesta"), detail: run?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "\u2318" },
-      { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "\u2713" }
+      { id: "knowledge", index: "01", label: t("Conoscenza").toLocaleUpperCase(document2.documentElement.lang || "it"), value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? "linked" : "", glyph: "book" },
+      { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run ? run.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "layers" },
+      { id: "models", index: "03", label: t("INFERENZA"), value: serviceWork ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: serviceWork ? "Coordinator" : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "chip" },
+      { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t("Su richiesta"), detail: run?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "people" },
+      { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "checkSquare" }
     ];
     for (const node of nodes) {
       const button = create("button", `activity-node ${node.state}`);
@@ -1750,8 +1822,8 @@
       button.dataset.activityNode = node.id;
       const label = create("span", "activity-node-label", node.label);
       label.prepend(create("span", "activity-index", node.index));
-      const symbol = create("span", "activity-glyph", node.glyph);
-      symbol.setAttribute("aria-hidden", "true");
+      const symbol = create("span", "activity-glyph");
+      symbol.append(createIcon(document2, node.glyph));
       const copy = create("span", "activity-copy");
       copy.append(create("strong", "", node.value), create("small", "", node.detail));
       button.append(label, symbol, copy);
@@ -1899,7 +1971,7 @@
       });
       choices.append(button);
     }
-    choice.value = options.existing ? `existing:${options.existing.id}` : operator ? "codex" : choice.options[0]?.value ?? "";
+    choice.value = options.existing ? `existing:${options.existing.id}` : operator ? options.initialPreset ?? "codex" : choice.options[0]?.value ?? "";
     const selected = element("div", "connect-selected");
     const existingChoices = element("details", "advanced existing-connections");
     existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
@@ -2661,7 +2733,7 @@
         c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
         c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable.")
       ],
-      check: c("La discovery mostra il catalogo dell\u2019identit\xE0 in uso. Se il runtime segnala \u201Cmodello corrente\u201D, riapri la verifica dopo il login e controlla ci\xF2 che la CLI espone.", "Discovery reports the active identity\u2019s catalog. If the runtime reports \u201Ccurrent model\u201D, verify again after login and check what the CLI exposes.")
+      check: c("Il catalogo segue il profilo connesso. Se Antigravity espone Hydrogen con pi\xF9 livelli di ragionamento, vedrai un solo modello e i suoi livelli. Le altre fasce diventano disponibili quando il profilo espone un modello compatibile.", "The catalog follows the connected profile. If Antigravity offers Hydrogen at several reasoning levels, you see one model with its levels. Other tiers become available when the profile offers a matching model.")
     },
     {
       id: "routing",
@@ -2674,6 +2746,7 @@
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
       summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il picker propone fino a tre profili per Codex, Claude e Antigravity, oltre ai modelli locali.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker offers up to three profiles for Codex, Claude and Antigravity alongside local models."),
       steps: [
+        c("Nel Catalogo modelli trovi prima Claude, poi i modelli locali divisi per macchina. Dual Strix elenca entrambi i nodi. Apri Dettagli per vedere i livelli di ragionamento comunicati dal provider.", "The model catalog shows Claude first, then local models grouped by machine. Dual Strix lists both nodes. Open Details to see the reasoning levels reported by the provider."),
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0, riserva minima e una stima percentuale con scadenza. Un limite del provider resta vincolante.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. With Edit rule the owner can set a priority, minimum reserve and an expiring percentage estimate. Provider limits still apply."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
@@ -4310,7 +4383,7 @@
       options.type = "button";
       options.className = "history-options";
       options.dataset.conversationOptions = id;
-      options.textContent = "\u22EF";
+      options.append(createIcon(doc, "more"));
       options.setAttribute("aria-haspopup", "dialog");
       open.addEventListener("click", () => {
         this.hide();
@@ -5100,6 +5173,63 @@
     if (cuda) return cuda.label;
     return provider.label;
   }
+  function sectionModelLabel(label, section, source) {
+    const split = label.lastIndexOf(" \xB7 ");
+    if (split < 1) return label;
+    const suffix = label.slice(split + 3).trim().toLowerCase();
+    return [section.title, source].some((name) => name.trim().toLowerCase() === suffix) ? label.slice(0, split) : label;
+  }
+  function modelDirectory(data, english) {
+    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
+    const nodes = new Map(data.nodes.map((node) => [node.id, node]));
+    const resources = new Map(data.resourceGroups.map((group2) => [group2.id, group2.nodeIds]));
+    const entries = /* @__PURE__ */ new Map();
+    for (const route of data.models) {
+      const provider = providers.get(route.providerId);
+      if (!provider) continue;
+      const id = route.model.toLowerCase();
+      let section;
+      if (inferenceOrigin(provider) === "local") {
+        const explicitHosts = provider.inferenceHostNodeIds;
+        const ids = explicitHosts?.length ? [...new Set(explicitHosts)].sort() : [.../* @__PURE__ */ new Set([
+          ...route.nodeIds,
+          ...provider.nodeIds,
+          ...[...route.resourceGroupIds, ...provider.resourceGroupIds].flatMap((group2) => resources.get(group2) ?? [])
+        ])].sort();
+        const names = ids.map((id2) => nodes.get(id2)?.label ?? id2).join(" + ");
+        const dualStrix = ids.length === 2 && ids.every((id2) => nodes.get(id2)?.kind === "strix");
+        section = { id: "local:" + JSON.stringify(ids), order: 1, title: dualStrix ? "Dual Strix" : names || (english ? "Unassigned machine" : "Macchina non indicata"), nodes: dualStrix ? names : void 0 };
+      } else if (/(?:^|\/)claude(?:[-. :]|$)/.test(id) || provider.kind === "anthropic") {
+        section = { id: "claude", title: "Claude", order: 0 };
+      } else if (/(?:^|\/)gpt(?:[-. :]|$)/.test(id) || provider.kind === "codex") {
+        section = { id: "gpt", title: "GPT", order: 2 };
+      } else if (/(?:^|\/)gemini(?:[-. :]|$)/.test(id)) {
+        section = { id: "gemini", title: "Gemini", order: 2 };
+      } else if (/(?:^|\/)gemma(?:[-. :]|$)/.test(id)) {
+        section = { id: "gemma", title: "Gemma", order: 2 };
+      } else section = { id: "provider:" + provider.id, title: provider.label, order: 3 };
+      entries.set(route.id, section);
+    }
+    function sectionFor(route) {
+      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
+    }
+    function group(items, getRoute) {
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const item of items) {
+        const section = sectionFor(getRoute(item));
+        const group2 = groups2.get(section.id);
+        if (group2) group2.items.push(item);
+        else groups2.set(section.id, { section, items: [item] });
+      }
+      const tier = (route) => {
+        const profile = data.teamModels?.[route.id];
+        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
+      };
+      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
+      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
+    }
+    return { sectionFor, group };
+  }
 
   // web/ui/shell.ts
   function controlRoomShell(messageLimit, native = false) {
@@ -5107,11 +5237,11 @@
     const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
     const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
     const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
-    const nativeToolbar = `<header class="topbar native-toolbar"><div class="native-project-strip"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button>${projectPicker}${newProject}<details class="native-actions" id="native-actions"><summary aria-label="Azioni progetto" title="Azioni progetto">\u22EF</summary><div class="native-actions-menu"><div id="native-workspace-actions"></div><div class="native-settings-actions">${workflows}<button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button></div><div class="native-appearance-actions">${appearance}</div></div></details></div><div class="native-thread-strip"><button type="button" id="native-conversations" class="native-thread-button" aria-controls="navigation-sidebar"><span id="native-conversation-title">Conversazioni</span><span aria-hidden="true">\u2304</span></button><button type="button" id="native-new-conversation" class="icon-button" aria-label="Nuova conversazione" title="Nuova conversazione">+</button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div><div class="native-page-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div><small id="project-workspace" class="project-workspace sr-only"></small><details class="native-context" id="native-context"><summary id="native-context-label">Contesto di esecuzione</summary><div class="native-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details></header>`;
+    const nativeToolbar = `<header class="topbar native-toolbar"><div class="native-project-strip"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button>${projectPicker}${newProject}<details class="native-actions" id="native-actions"><summary aria-label="Azioni progetto" title="Azioni progetto"></summary><div class="native-actions-menu"><div id="native-workspace-actions"></div><div class="native-settings-actions">${workflows}<button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button></div><div class="native-appearance-actions">${appearance}</div></div></details></div><div class="native-thread-strip"><button type="button" id="native-conversations" class="native-thread-button" aria-controls="navigation-sidebar"><span id="native-conversation-title">Conversazioni</span></button><button type="button" id="native-new-conversation" class="icon-button" aria-label="Nuova conversazione" title="Nuova conversazione"></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div><div class="native-page-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div><small id="project-workspace" class="project-workspace sr-only"></small><details class="native-context" id="native-context"><summary id="native-context-label">Contesto di esecuzione</summary><div class="native-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details></header>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell control-room-shell ${native ? "native-harness" : "workbench-shell"}" id="shell">${native ? "" : '<header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav>'}<aside class="sidebar" aria-label="Progetti e conversazioni">
       <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span></div>
-      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale">\u2039</button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button>${native ? '<button class="nav-item" data-view="workspace">Progetto ed editor</button>' : '<button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button>'}<button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
+      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale"></button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button>${native ? '<button class="nav-item" data-view="workspace">Progetto ed editor</button>' : '<button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button>'}<button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
       <div id="${native ? "native-history" : "wb-conversations"}" class="${native ? "native-history" : "wb-conversations"}" ${native ? 'role="tabpanel" aria-labelledby="native-tab-conversations"' : ""}><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div>${native ? "" : '<div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div>'}</aside>
@@ -5124,7 +5254,7 @@
       <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti">${native ? "" : '<div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div>'}<header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div><p id="team-subtitle">Agenti, modelli e avanzamento in tempo reale.</p></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main>${native ? "" : '<footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer>'}</div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti">${native ? "" : '<div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div>'}<header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main>${native ? "" : '<footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer>'}</div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
   // web/ui/dialog.ts
@@ -5154,7 +5284,7 @@
     close.className = "icon-button";
     close.title = options.closeLabel;
     close.setAttribute("aria-label", options.closeLabel);
-    if (options.closeIcon) close.append(options.closeIcon);
+    close.append(createIcon(document2, "close"));
     close.addEventListener("click", () => dialog.close());
     header.append(copy, close);
     const body = document2.createElement("div");
@@ -5174,22 +5304,6 @@
 
   // web/workbench.ts
   var layoutKey = "yed1z.workbench.layout.v1";
-  var icons = {
-    explorer: "M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10",
-    git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
-    remote: "M3 3h18v13H3z M8 21h8 M12 16v5 M6 7l3 3-3 3 M12 12h5",
-    settings: "M10 2h4l.5 3 2 1.2 2.8-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.8-1-2 1.2-.5 3h-4l-.5-3-2-1.2-2.8 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.8 1 2-1.2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
-    chevron: "M9 5l7 7-7 7",
-    conversations: "M3 4h18v13H9l-6 4z M7 8h10 M7 12h7",
-    left: "M4 4h16v16H4z M9 4v16",
-    right: "M4 4h16v16H4z M15 4v16",
-    more: "M5 12h.2 M12 12h.2 M19 12h.2",
-    refresh: "M20 9a8 8 0 1 0 0 6 M20 3v6h-6",
-    folder: "M3 5h6l2 2h10v13H3z",
-    file: "M5 3h9l5 5v13H5z M14 3v5h5",
-    close: "M6 6l12 12 M6 18L18 6",
-    copy: "M8 8h12v13H8z M4 16H2V2h12v2"
-  };
   function mountWorkbench(root, api, options) {
     const doc = root.ownerDocument, win = doc.defaultView;
     const q = (selector) => root.querySelector(selector);
@@ -5201,13 +5315,7 @@
       if (className) element.className = className;
       return element;
     };
-    const svg = (name) => {
-      const node = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-      node.setAttribute("viewBox", "0 0 24 24");
-      node.setAttribute("aria-hidden", "true");
-      node.innerHTML = `<path d="${icons[name]}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`;
-      return node;
-    };
+    const svg = (name) => createIcon(doc, name);
     const button = (label, action, icon) => {
       const node = el("button", void 0, "wb-button");
       node.type = "button";
@@ -5265,7 +5373,7 @@
       parent.append(message);
     };
     const dialog = (title, description) => {
-      const result = openDialog(root, { title, description, className: "wb-dialog", closeLabel: t("Chiudi", "Close"), closeIcon: svg("close") });
+      const result = openDialog(root, { title, description, className: "wb-dialog", closeLabel: t("Chiudi", "Close") });
       dialogs.add(result.dialog);
       result.dialog.addEventListener("close", () => dialogs.delete(result.dialog), { once: true });
       return result;
@@ -5376,18 +5484,31 @@
         });
         menu.append(details);
       }
-      menu.append(el("span", project?.name ?? "yed1z", "wb-window-title"), iconButton(t("Pannello laterale", "Primary sidebar"), () => {
-        layout.collapsed = !layout.collapsed;
-        applyLayout();
-        saveLayout();
-      }, "left"), iconButton(t("Squadra", "Team inspector"), toggleInspector, "right"));
+      const sidebar = iconButton(t("Pannello laterale", "Primary sidebar"), () => {
+        if (win.innerWidth <= 720) q("#mobile-menu").click();
+        else {
+          layout.collapsed = !layout.collapsed;
+          applyLayout();
+          saveLayout();
+        }
+      }, "left");
+      sidebar.id = "wb-toggle-sidebar";
+      sidebar.setAttribute("aria-controls", "navigation-sidebar");
+      const inspector = iconButton(t("Squadra", "Team inspector"), toggleInspector, "right");
+      inspector.id = "wb-toggle-team";
+      inspector.setAttribute("aria-controls", "agent-drawer");
+      menu.append(sidebar, inspector);
+      updatePanelToggles();
       lastChromeKey = chromeKey();
       renderStatus();
+    }
+    function updatePanelToggles() {
+      q("#wb-toggle-sidebar")?.setAttribute("aria-expanded", String(win.innerWidth <= 720 ? shell.classList.contains("sidebar-open") : !layout.collapsed));
+      q("#wb-toggle-team")?.setAttribute("aria-expanded", String(currentView === "control" && (win.innerWidth <= 1020 ? shell.classList.contains("team-open") : !layout.inspectorHidden)));
     }
     function renderStatus() {
       const status = q("#wb-statusbar");
       status.replaceChildren();
-      const context = data?.executionContexts?.find((item) => item.projectId === project?.id);
       const target = data?.targets.find((item) => item.id === project?.targetId);
       const remote = button(target ? `${target.kind === "ssh" ? "SSH" : t("Locale", "Local")} \xB7 ${target.label}` : t("Seleziona server", "Select server"), () => activate("remote"), "remote");
       remote.classList.add("wb-remote-status");
@@ -5398,14 +5519,15 @@
       path.classList.add("wb-path-status");
       path.title = projectPath() || path.title;
       status.append(path);
-      if (context) status.append(el("span", t("Cartella del coordinator", "Coordinator workspace"), "wb-status-detail"));
-      status.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)), el("span", data?.version ?? "", "wb-status-version"));
+      status.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
     }
     function toggleInspector() {
+      const opening = currentView !== "control";
+      if (opening) options.navigate("control");
       if (win.innerWidth <= 1020) {
-        q(shell.classList.contains("team-open") ? "#close-team" : "#show-team").click();
+        q(!opening && shell.classList.contains("team-open") ? "#close-team" : "#show-team").click();
       } else {
-        layout.inspectorHidden = !layout.inspectorHidden;
+        layout.inspectorHidden = !opening && !layout.inspectorHidden;
         applyLayout();
         saveLayout();
       }
@@ -6551,9 +6673,12 @@
       }
     });
     const overlayObserver = new win.MutationObserver(() => {
+      updatePanelToggles();
       const overlay = win.innerWidth <= 720 && shell.classList.contains("sidebar-open") || win.innerWidth <= 1020 && shell.classList.contains("team-open");
       for (const id of ["#wb-menubar", "#wb-activitybar", "#wb-statusbar"]) q(id).inert = overlay;
     });
+    win.addEventListener("resize", updatePanelToggles);
+    cleanups.push(() => win.removeEventListener("resize", updatePanelToggles));
     overlayObserver.observe(shell, { attributes: true, attributeFilter: ["class"] });
     const languageObserver = new win.MutationObserver(() => {
       renderChrome();
@@ -6599,6 +6724,7 @@
         if ((currentView !== "control" || currentConversationId !== conversationId) && currentFile) showFile(void 0);
         currentConversationId = conversationId;
         if (lastChromeKey !== chromeKey()) renderChrome();
+        else updatePanelToggles();
         if (changed || openServers || areaChanged || !panel.childNodes.length) {
           directory = void 0;
           renderActivity();
@@ -6671,8 +6797,6 @@
     };
     const dialog = (title, description) => {
       const result = openDialog(root, { title, description, closeLabel: t("Chiudi", "Close"), className: "native-binding-dialog" });
-      const close = result.dialog.querySelector(".dialog-header button");
-      close.textContent = "\xD7";
       dialogs.add(result.dialog);
       result.dialog.addEventListener("close", () => dialogs.delete(result.dialog), { once: true });
       return result;
@@ -7021,7 +7145,7 @@
     const meta = ui.el("header", "message-meta");
     const avatar = ui.el("span", "message-avatar");
     avatar.setAttribute("aria-hidden", "true");
-    if (request) avatar.append(ui.icon("people"));
+    if (request) avatar.append(ui.icon("person"));
     else avatar.textContent = "y";
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
@@ -7149,7 +7273,7 @@
       }
       article.append(files);
     }
-    if (ui.share) article.append(ui.button(ui.document.documentElement.lang === "en" ? "Share with project" : "Condividi nel progetto", ui.share, { className: "text-button message-share", icon: "people" }));
+    if (ui.share) article.append(ui.button(ui.document.documentElement.lang === "en" ? "Share with project" : "Condividi nel progetto", ui.share, { className: "text-button message-share", icon: "share" }));
     if (message.metrics) article.append(renderMetrics(message.metrics, ui));
     if (message.runId) {
       const run = ui.run;
@@ -8326,7 +8450,6 @@
   var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "infrastructure", "servers", "manual"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
-  var paths = { copy: "M8 8h13v13H8zM16 5V2H2v14h3", grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", activity: "M2 12h4l3-8 5 16 3-8h5", layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6", plug: "M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5", rocket: "M14 4c3-2 6-2 6-2s0 3-2 6l-6 6-5-5zM8 8l-4 1-2 4 5-1M14 14l-1 5-4 2 1-6M5 16l-2 5 5-2M14 6h.01", plus: "M12 5v14M5 12h14", sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5", moon: "M20.8 13a8.5 8.5 0 0 1-9.9-9.9A9 9 0 1 0 20.8 13z", close: "m6 6 12 12M6 18 18 6", menu: "M4 6h16M4 12h16M4 18h16", down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6M12 9v12", arrow: "M5 12h14m-6-6 6 6-6 6", refresh: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18A8 8 0 0 1 5 16", server: "M4 3h16v7H4zM4 14h16v7H4zM7 6h.01M7 17h.01M11 6h6M11 17h6", chip: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", cloud: "M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 0 10z", people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8", code: "m8 6-6 6 6 6M16 6l6 6-6 6M14 3l-4 18", check: "m5 12 4 4L19 6", checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12", file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6", upload: "M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5", download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5", search: "M21 21l-6-6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4", paperclip: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9M6 15l9-9", pause: "M7 4v16M17 4v16", play: "m6 3 15 9-15 9z", stop: "M5 5h14v14H5z", edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z", terminal: "m4 5 6 7-6 7M12 19h8", share: "M6 12h12M12 6v12M6 3h.01M18 3h.01", shield: "m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM8 12l3 3 5-6", appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18" };
   function mountApp(root, api) {
     return new ControlRoom(root, api);
   }
@@ -8571,14 +8694,7 @@
       return node;
     }
     icon(name) {
-      const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("class", "icon");
-      svg.setAttribute("aria-hidden", "true");
-      const path = this.document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", paths[name] ?? paths.info);
-      svg.append(path);
-      return svg;
+      return createIcon(this.document, name);
     }
     inferenceBadge(origin, compact = false) {
       const badge = this.el("span", "inference-origin" + (compact ? " inference-origin-compact" : ""));
@@ -8658,13 +8774,18 @@
       return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
-      const ids = { "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "user-action": this.api.native ? "settings" : "logout", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "search", "mission-settings": "settings", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "shield", "quick-connect": "plug", "appearance-settings": "appearance" };
+      const ids = { "user-action": this.api.native ? "plug" : "login", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
+      if (this.api.native) {
+        this.q("#native-new-conversation").replaceChildren(this.icon("plus"));
+        this.q("#native-actions summary").replaceChildren(this.icon("more"));
+        this.q("#native-conversations").append(this.icon("down"));
+      } else this.q("#wb-collapse-sidebar").replaceChildren(this.icon("chevron"));
       this.q("#team-title").prepend(this.icon("people"));
-      const navigation = { control: "grid", journey: "layers", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "chip", manual: "info" };
+      const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "remote", manual: "info" };
       for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
       this.root.querySelector("#wb-project-setup")?.prepend(this.icon("settings"));
-      this.root.querySelector("#wb-workspace-setup")?.prepend(this.icon("file"));
+      this.root.querySelector("#wb-workspace-setup")?.prepend(this.icon("folder"));
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
       this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
@@ -9849,7 +9970,10 @@
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
       this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
-      this.q("#user-action").setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
+      const userAction = this.q("#user-action");
+      const actionIcon = this.api.native ? "plug" : isGuest ? "login" : "logout";
+      if (userAction.firstElementChild?.getAttribute("data-icon") !== actionIcon) userAction.replaceChildren(this.icon(actionIcon));
+      userAction.setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
       this.q("#user-action").title = this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi alla control room") : this.t("Esci");
       this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"))}`;
       this.q("#quick-connect").disabled = !isGuest && !this.canWrite;
@@ -10028,7 +10152,7 @@
       copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
       copy.append(this.el("strong", "", label));
       if (context) copy.append(this.el("code", "", context.directory ?? (this.english ? "No execution directory configured" : "Cartella di esecuzione non configurata")));
-      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"), { icon: "settings" }));
+      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"), { icon: "folder" }));
     }
     renderConnection() {
       const target = this.q("#connection-state");
@@ -10154,8 +10278,7 @@
       trail.replaceChildren();
       trail.hidden = !project || !label && run?.mode !== "mission";
       if (project && !trail.hidden) {
-        trail.append(this.el("strong", "", project.name));
-        if (label) trail.append(this.el("span", "", label));
+        if (label) trail.append(this.el("strong", "", label));
         if (run?.mode === "mission") trail.append(this.el("span", "", this.labels[run.status] ?? run.status));
       }
       const opened = new Set([...host.querySelectorAll("details[open]")].map((item) => item.dataset.rc));
@@ -11567,7 +11690,7 @@
         const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter((run) => [run.goal, ...run.tasks.map((task) => task.label), ...this.data.artifacts.filter((item) => item.runId === run.id).map((item) => item.name)].join(" ").toLocaleLowerCase().includes(query));
         if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
         const section = this.el("section", `journey-thread${conversation.branch ? " branch" : ""}`);
-        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "layers" : "book", title: conversation.title });
+        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "git" : "conversations", title: conversation.title });
         title.append(this.el("span", "journey-thread-title", conversation.title));
         section.append(title);
         if (conversation.branch) {
@@ -11969,9 +12092,9 @@
       anchor.focus();
     }
     pageIntro(title, subtitle, eyebrow, action) {
-      const intro = this.el("header", "page-intro");
-      const copy = this.el("div");
-      copy.append(this.el("div", "eyebrow", eyebrow), this.el("h2", "", title), this.el("p", "", subtitle));
+      const intro = this.el("header", "page-intro"), copy = this.el("div");
+      if (title !== this.q("#page-title").textContent) copy.append(this.el("div", "eyebrow", eyebrow), this.el("h2", "", title));
+      copy.append(this.el("p", "", subtitle));
       intro.append(copy);
       if (action) intro.append(action);
       return intro;
@@ -12337,14 +12460,21 @@
         if (this.identityEpoch === epoch) this.renderPage();
       }
     }
+    modelSectionHeading(section, catalog = false) {
+      const header = this.el("header", catalog ? "catalog-heading" : "model-choice-group-heading");
+      header.append(this.el(catalog ? "h2" : "h3", "", section.title));
+      if (section.nodes) header.append(this.el("span", "model-group-nodes", section.nodes));
+      return header;
+    }
     renderCatalog(page) {
       const data = this.data, guest = data.user.id === "guest";
       const providers = new Map(data.providers.map((p) => [p.id, p]));
-      const family = (m) => catalogSource(providers.get(m.providerId), data.nodes);
+      const directory = modelDirectory(data, this.english);
+      const sourceOf = (m) => catalogSource(providers.get(m.providerId), data.nodes);
       const routes = data.models.filter((m) => !m.archived && this.modelOnTeamPicker(m) && providers.has(m.providerId) && (guest || this.account(m.accountId)));
       const heading = this.pageIntro(
         this.t("Catalogo modelli"),
-        guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.t("Scegli il modello e l\u2019account per una chat o assegna il modello a un agente del progetto."),
+        guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.english ? "Choose a model for your project." : "Scegli un modello per il progetto.",
         this.t("INFERENZA"),
         this.button(guest ? this.t("Accedi") : this.t("Gestisci account"), () => guest ? this.showLogin() : this.setView("connections"), { icon: guest ? "shield" : "plug" })
       );
@@ -12357,7 +12487,7 @@
         this.catalogQuery = search.value;
         this.renderPage();
       });
-      const families = Array.from(new Set(routes.map(family))).sort((a, b) => a.localeCompare(b));
+      const families = Array.from(new Set(routes.map(sourceOf))).sort((a, b) => a.localeCompare(b));
       const filter = this.select([{ value: "", label: this.t("Tutte le fonti") }, ...families.map((value) => ({ value, label: value }))], this.catalogFamily);
       filter.id = "catalog-source";
       filter.setAttribute("aria-label", this.t("Filtra per fonte"));
@@ -12368,77 +12498,91 @@
       toolbar.append(search, filter, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
       page.append(toolbar);
       const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-      const groups2 = /* @__PURE__ */ new Map();
-      for (const model of routes) {
-        const name = family(model);
-        const origin = inferenceOrigin(providers.get(model.providerId));
+      const filtered = routes.filter((model) => {
+        const provider = providers.get(model.providerId), source = sourceOf(model);
+        const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
         const text = [
-          name,
+          source,
+          section.title,
+          section.nodes,
           model.label,
           model.model,
           model.id,
           model.providerId,
-          providers.get(model.providerId)?.label,
+          provider?.label,
+          provider?.inferenceDevice,
           this.account(model.accountId)?.label,
           origin,
           origin === "local" ? this.t("Locale") : "",
           ...model.capabilities
         ].join(" ").toLocaleLowerCase();
-        if (this.catalogFamily && name !== this.catalogFamily || !words.every((word) => text.includes(word))) continue;
-        const group = groups2.get(name) ?? [];
-        group.push(model);
-        groups2.set(name, group);
-      }
-      const count = Array.from(groups2.values()).reduce((total, group) => total + group.length, 0);
-      const summary = this.el("div", "catalog-summary", this.t`${count} collegamenti modello/account · ${groups2.size} fonti`);
+        return (!this.catalogFamily || source === this.catalogFamily) && words.every((word) => text.includes(word));
+      });
+      const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
+      const identities = new Set(filtered.map((model) => modelIdentity(model, providers.get(model.providerId))));
+      const summary = this.el("div", "catalog-summary", identities.size === 1 ? this.t("1 modello") : this.t`${identities.size} modelli`);
       summary.setAttribute("role", "status");
       page.append(summary);
-      if (!count) {
+      if (!guest && !words.length && !this.catalogFamily && !groups2.some((group) => group.section.id === "claude")) {
+        const empty = this.el("section", "catalog-group catalog-empty-source");
+        empty.dataset.modelSection = "claude";
+        empty.append(this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true));
+        const line = this.el("div", "catalog-coverage", this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
+        const connection = data.providers.find((provider) => provider.kind === "anthropic" && provider.enabled);
+        if (this.canWrite && (this.operator || connection))
+          line.append(this.button(this.english ? "Connect Claude" : "Collega Claude", () => this.connectionDialog(connection, "anthropic"), { className: "button small", icon: "plug" }));
+        empty.append(line);
+        page.append(empty);
+      }
+      if (!filtered.length) {
         page.append(this.info(routes.length ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
         if (routes.length) page.append(this.button(this.t("Azzera filtri"), () => {
           this.catalogQuery = "";
           this.catalogFamily = "";
           this.renderPage();
         }));
-        return;
       }
-      for (const [source, models] of groups2) {
-        const section = this.el("section", "catalog-group"), head = this.el("header", "catalog-heading");
+      for (const { section: group, items: models } of groups2) {
+        const section = this.el("section", "catalog-group");
+        section.dataset.modelSection = group.id;
+        const head = this.modelSectionHeading(group, true);
         const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
-        head.append(this.el("h3", "", source));
         if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
         section.append(head);
-        const byAccount = /* @__PURE__ */ new Map();
+        const modelsById = /* @__PURE__ */ new Map();
         for (const model of models) {
-          const list = byAccount.get(model.accountId) ?? [];
-          list.push(model);
-          byAccount.set(model.accountId, list);
+          const key = modelIdentity(model, providers.get(model.providerId));
+          const members = modelsById.get(key);
+          if (members) members.push(model);
+          else modelsById.set(key, [model]);
         }
-        for (const [accountId, list] of byAccount) {
-          const account = this.account(accountId);
-          if (account) {
-            const row = this.el("div", "catalog-account");
-            row.append(this.el("strong", "", account.label), this.el("span", "", account.shared ? this.t("condiviso") : account.ownerId === data.user.id ? this.t("personale") : this.t("delegato")));
-            if (account.catalogObservedAt) row.append(this.el("time", "", this.dateTime(account.catalogObservedAt)));
-            const provider = providers.get(account.providerId);
-            if (this.canWrite && account.ownerId === data.user.id && (!["codex", "antigravity"].includes(provider?.kind ?? "") || this.operator))
-              row.append(this.button(this.t("Aggiorna catalogo"), () => this.refreshCatalog(account), { className: "text-button", icon: "refresh", disabled: this.discovering.has(accountId) }));
-            section.append(row);
+        for (const members of modelsById.values()) {
+          const multiple = members.length > 1;
+          if (multiple) {
+            const label = modelPresentation(members[0], providers.get(members[0].providerId)).label;
+            const name = this.el("h3", "catalog-shared-model", sectionModelLabel(label, group, sourceOf(members[0])));
+            name.title = members[0].model;
+            section.append(name);
           }
-          for (const model of list.sort((a, b) => a.label.localeCompare(b.label))) {
+          for (const model of members) {
+            const provider = providers.get(model.providerId), account = this.account(model.accountId);
             const row = this.el("article", "catalog-route");
             row.dataset.catalogRoute = model.id;
             const what = this.el("div", "catalog-name");
-            what.append(this.el("strong", "", model.label), this.el("code", "", model.model));
+            const origin = inferenceOrigin(provider);
+            const provenance = origin === "local" ? provider.inferenceDevice?.toUpperCase() : sourceOf(model);
+            const byline = [provenance?.toLowerCase() === group.title.toLowerCase() ? void 0 : provenance, multiple ? account?.label : void 0].filter(Boolean).join(" \xB7 ");
+            const title = this.el("strong", "", multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model, provider).label, group, sourceOf(model)));
+            title.title = model.model;
+            what.append(title);
+            if (!multiple && byline) what.append(this.el("span", "catalog-provenance", byline));
             const facts = this.el("div", "catalog-facts");
-            if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(providers.get(model.providerId))));
+            if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(provider)));
             const profile = data.teamModels?.[model.id];
             if (profile) facts.append(this.el("span", "role-tag", this.teamModelDetail(profile)));
             if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
             for (const cap of model.capabilities) facts.append(this.el("span", "", cap));
-            const provider = providers.get(model.providerId);
             const acp = provider?.kind === "antigravity";
-            if (acp) facts.append(this.el("span", "role-tag", this.t("Sviluppatore")));
             const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== "missing" && account?.status !== "error";
             const available = this.availability(model.id);
             if (!model.enabled || model.discoveryStatus === "missing" || provider?.enabled === false || account?.status === "error") facts.append(this.pill("unknown", this.t("Non disponibile")));
@@ -12447,7 +12591,7 @@
             if (!guest) {
               actions.append(this.button(this.t("Dettagli"), () => this.modelSettingsDialog(model), { className: "button small subtle" }));
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
-                if (acp && this.canConfigureTeam() && this.routeCompatible(model)) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
+                if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
                 if (this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
               } else if (this.canWrite && !this.project) actions.append(this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
@@ -12458,6 +12602,27 @@
           }
         }
         page.append(section);
+      }
+      const accounts = data.accounts.filter((account) => providers.get(account.providerId)?.kind === "antigravity" && providers.get(account.providerId)?.enabled && account.status === "ready" && !account.accessIssue);
+      if (data.teamModels && accounts.length && !words.length && (!this.catalogFamily || this.catalogFamily === "Antigravity")) {
+        const accountIds = new Set(accounts.map((account) => account.id));
+        const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
+        const missing = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
+        if (missing.length) {
+          const labels2 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
+          const names = missing.map((tier) => labels2[tier]).join(", ");
+          const reported = new Set(data.models.filter((route) => accountIds.has(route.accountId) && route.discoveryStatus === "present").map((route) => route.model));
+          const count = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
+          const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count} Fasce mancanti: ${names}.`);
+          line.dataset.antigravityCoverage = String(tiers.size);
+          line.append(this.button(this.english ? "View accounts" : "Vedi account", () => {
+            this.accountSearch = "Antigravity";
+            this.setView("connections");
+          }, { className: "text-button" }));
+          const related = filtered.find((route) => accountIds.has(route.accountId));
+          const section = related && [...page.querySelectorAll(".catalog-group")].find((item) => item.dataset.modelSection === directory.sectionFor(related).id);
+          (section || page).append(line);
+        }
       }
     }
     taskPoolChoices(role, targetId) {
@@ -13060,7 +13225,7 @@
       return info;
     }
     modal(title, description = "", className = "") {
-      return openDialog(this.root, { title, description, className, closeLabel: this.t("Chiudi"), closeIcon: this.icon("close") });
+      return openDialog(this.root, { title, description, className, closeLabel: this.t("Chiudi") });
     }
     showLogin() {
       if (this.loginDialog?.isConnected) return;
@@ -13654,6 +13819,7 @@
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = list.scrollTop;
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+        const directory = modelDirectory(this.data, this.english);
         const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter((route) => this.modelOnTeamPicker(route));
         const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
         if (accountId) {
@@ -13664,6 +13830,9 @@
             item.model.model,
             ...item.tags,
             inferenceOrigin(provider),
+            directory.sectionFor(item.model).title,
+            directory.sectionFor(item.model).nodes,
+            provider?.inferenceDevice,
             inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
           ].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
           const selectable = (model) => !accountModelReason(model) && this.usableRoute(model, taskWrites, !task);
@@ -13687,7 +13856,6 @@
             option.setAttribute("aria-pressed", String(selected));
             if (canActivate) option.dataset.activateRouteId = model.id;
             const text = this.el("span", "model-choice-text"), head = this.el("span", "model-choice-head"), tags = this.el("span", "model-choice-tags");
-            tags.append(this.inferenceBadge(inferenceOrigin(provider)));
             for (const tag of item.tags.filter((tag2) => tag2 !== "LOCAL")) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
@@ -13705,7 +13873,15 @@
             });
             return option;
           };
-          for (const item of registered) list.append(row(item));
+          for (const { section, items } of directory.group(registered, (item) => item.model)) {
+            const group = this.el("section", "model-choice-group");
+            group.dataset.modelSection = section.id;
+            const heading = this.modelSectionHeading(section);
+            heading.append(this.inferenceBadge(inferenceOrigin(provider)));
+            group.append(heading);
+            for (const item of items) group.append(row(item));
+            list.append(group);
+          }
           if (historical.length) {
             const history = this.el("details", "account-catalog-history");
             history.open = historyOpen || !!words.length;
@@ -13726,14 +13902,11 @@
         }) : [];
         const originsByRoute = new Map([...routes, ...archivedPersonal].map((route) => [route.id, inferenceOrigin(this.provider(route.providerId))]));
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
-          const keywords = [choice.label, choice.keywords, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+          const section = directory.sectionFor(choice.model);
+          const keywords = [choice.label, choice.keywords, section.title, section.nodes, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
         });
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
-        const alternateCuda = this.el("details", "account-catalog-history cuda-model-alternatives");
-        alternateCuda.open = list.querySelector(".cuda-model-alternatives")?.open ?? false;
-        alternateCuda.append(this.el("summary", "fine-print", this.english ? "More RTX 3090 models" : "Altri modelli RTX 3090"));
-        const curateCuda = !this.data.teamModels && !task && !providerFilter && !originFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
         list.replaceChildren();
         if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
@@ -13746,9 +13919,13 @@
             this.el("small", "model-choice-detail", this.t("Sceglie un modello autorizzato in base alla richiesta."))
           );
           const base = this.route(this.data.conversationDefaults?.preferredRouteId);
-          if (base) description.append(this.el("small", "model-choice-detail", this.t`Conversazioni · base ${base.label}`));
           const planner = this.route(this.data.defaultMissionPlannerRouteId);
-          if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${planner.label}`));
+          const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model && base.mayaAbliteration?.baseModel === planner.mayaAbliteration?.baseModel;
+          if (sameDefault) description.append(this.el("small", "model-choice-detail", this.english ? `Chat and planning \xB7 ${base.label}` : `Chat e pianificazione \xB7 ${base.label}`));
+          else {
+            if (base) description.append(this.el("small", "model-choice-detail", this.t`Conversazioni · base ${base.label}`));
+            if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${planner.label}`));
+          }
           option.append(description);
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
@@ -13767,76 +13944,85 @@
           });
           list.append(option);
         }
-        for (const choice of choices) {
-          const model = choice.model;
-          const personalChoices = choice.accessChoices.filter((item) => this.account(item.model.accountId)?.accessPolicy?.permissions.rotate === false);
-          const needsAccessChoice = !task && !accountId && personalChoices.length > 0;
-          const automaticChoices = choice.accessChoices.filter((item) => !personalChoices.includes(item));
-          const selected = Boolean(selectedId && choice.ids.includes(selectedId));
-          const option = this.el("button", "model-option" + (selected ? " selected" : ""));
-          option.type = "button";
-          option.dataset.modelKey = choice.key;
-          option.dataset.routeId = model.id;
-          const chatAccess = needsAccessChoice && this.requestIntent().mode !== "mission";
-          option.setAttribute("aria-pressed", String(selected));
-          option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
-          const text = this.el("span", "model-choice-text");
-          const title = this.el("strong", "model-choice-name", choice.label);
-          const tags = this.el("span", "model-choice-tags");
-          for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
-          for (const tag of choice.tags.filter((tag2) => tag2 !== "LOCAL")) {
-            const chip = this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag);
-            if (tag === "SOTA" || tag === "FAST") chip.title = this.t("Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.");
-            tags.append(chip);
+        for (const { section, items } of directory.group(choices, (choice) => choice.model)) {
+          const group = this.el("section", "model-choice-group");
+          group.dataset.modelSection = section.id;
+          const heading = this.modelSectionHeading(section);
+          const sectionOrigins = new Set(items.flatMap((item) => [...item.origins]));
+          if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value));
+          group.append(heading);
+          list.append(group);
+          for (const choice of items) {
+            const model = choice.model;
+            const personalChoices = choice.accessChoices.filter((item) => this.account(item.model.accountId)?.accessPolicy?.permissions.rotate === false);
+            const needsAccessChoice = !task && !accountId && personalChoices.length > 0;
+            const automaticChoices = choice.accessChoices.filter((item) => !personalChoices.includes(item));
+            const selected = Boolean(selectedId && choice.ids.includes(selectedId));
+            const option = this.el("button", "model-option" + (selected ? " selected" : ""));
+            option.type = "button";
+            option.dataset.modelKey = choice.key;
+            option.dataset.routeId = model.id;
+            const chatAccess = needsAccessChoice && this.requestIntent().mode !== "mission";
+            option.setAttribute("aria-pressed", String(selected));
+            option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
+            const text = this.el("span", "model-choice-text");
+            const title = this.el("strong", "model-choice-name", sectionModelLabel(choice.label, section, catalogSource(this.provider(model.providerId), this.data.nodes)));
+            const tags = this.el("span", "model-choice-tags");
+            if (sectionOrigins.size > 1) for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
+            for (const tag of choice.tags.filter((tag2) => tag2 !== "LOCAL")) {
+              const chip = this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag);
+              if (tag === "SOTA" || tag === "FAST") chip.title = this.t("Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.");
+              tags.append(chip);
+            }
+            const head = this.el("span", "model-choice-head");
+            head.append(title, tags);
+            const detail = this.el("small", "model-choice-detail");
+            const facts = [];
+            const provenance = new Set(choice.ids.map((id) => {
+              const provider = this.provider(this.route(id)?.providerId);
+              return inferenceOrigin(provider) === "local" ? provider?.inferenceDevice?.toUpperCase() : catalogSource(provider, this.data.nodes);
+            }));
+            for (const label of provenance) if (label && label.toLowerCase() !== section.title.toLowerCase()) facts.push(label);
+            const profile = this.data.teamModels?.[model.id];
+            if (profile) facts.push(this.teamModelDetail(profile));
+            if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
+            else if (needsAccessChoice) {
+              const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
+              if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
+              const profiles = personalChoices.length === 1 ? this.english ? "1 personal profile" : "1 profilo personale" : this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`;
+              facts.push(profiles);
+              if (personalChoices.some((item) => item.archivedCatalogueEntry)) facts.push(this.english ? "activation required" : "da attivare");
+              const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
+              if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
+              if (choice.busy) facts.push(this.t("Occupato"));
+            } else {
+              if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
+              facts.push(choice.eligibleAccounts === 1 ? this.t("1 account abilitato") : this.t`${choice.eligibleAccounts} account abilitati`);
+              if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
+              if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
+              if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
+              if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t("Quota in attesa"));
+              if (choice.busy) facts.push(this.t("Occupato"));
+              if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
+            }
+            const report = needsAccessChoice ? void 0 : this.availability(model.id, !task);
+            if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
+            detail.textContent = facts.join(" \xB7 ");
+            text.append(head, detail);
+            option.append(text);
+            if (selected) {
+              const check = this.el("span", "check");
+              check.append(this.icon("check"));
+              option.append(check);
+            }
+            option.addEventListener("click", () => {
+              if (option.disabled) return;
+              if (needsAccessChoice) chooseAccess(choice.label, choice.accessChoices, option);
+              else selectModel(model, option);
+            });
+            group.append(option);
           }
-          const head = this.el("span", "model-choice-head");
-          head.append(title, tags);
-          const detail = this.el("small", "model-choice-detail");
-          const facts = [];
-          const profile = this.data.teamModels?.[model.id];
-          if (profile) facts.push(this.teamModelDetail(profile));
-          if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
-          else if (needsAccessChoice) {
-            const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
-            if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
-            const profiles = personalChoices.length === 1 ? this.english ? "1 personal profile" : "1 profilo personale" : this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`;
-            facts.push(profiles);
-            if (personalChoices.some((item) => item.archivedCatalogueEntry)) facts.push(this.english ? "activation required" : "da attivare");
-            const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
-            if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
-            if (choice.busy) facts.push(this.t("Occupato"));
-          } else {
-            if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
-            facts.push(choice.eligibleAccounts === 1 ? this.t("1 account abilitato") : this.t`${choice.eligibleAccounts} account abilitati`);
-            if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
-            if (choice.manualAvailable) facts.push(this.t`${choice.manualAvailable} con quota dichiarata`);
-            if (choice.unreported) facts.push(this.t`${choice.unreported} con quota ignota`);
-            if (choice.eligibleAccounts && !choice.unreported && !choice.observedAvailable && !choice.manualAvailable) facts.push(this.t("Quota in attesa"));
-            if (choice.busy) facts.push(this.t("Occupato"));
-            if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
-          }
-          const report = needsAccessChoice ? void 0 : this.availability(model.id, !task);
-          if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
-          detail.textContent = facts.join(" \xB7 ");
-          text.append(head, detail);
-          option.append(text);
-          if (selected) {
-            const check = this.el("span", "check");
-            check.append(this.icon("check"));
-            option.append(check);
-          }
-          option.addEventListener("click", () => {
-            if (option.disabled) return;
-            if (needsAccessChoice) chooseAccess(choice.label, choice.accessChoices, option);
-            else selectModel(model, option);
-          });
-          const secondary = curateCuda && !selected && choice.ids.every((id) => {
-            const provider = this.route(id)?.providerId;
-            return provider === "cuda-deepseek" || provider === "cuda-qwen";
-          });
-          (secondary ? alternateCuda : list).append(option);
         }
-        if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
         if (!choices.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
@@ -13889,7 +14075,7 @@
       render();
       search.focus();
     }
-    connectionDialog(existing) {
+    connectionDialog(existing, initialPreset) {
       if (!this.data || !this.canWrite) return;
       const title = existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
       const { dialog, body } = this.modal(title, void 0, "connection-dialog");
@@ -13899,6 +14085,7 @@
         api: this.api,
         data: this.data,
         existing,
+        initialPreset,
         canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true),
         connected: async (result, routeId) => {
           await this.refresh();
@@ -13917,6 +14104,10 @@
     }
     modelSettingsDialog(model) {
       const { dialog, body } = this.modal(model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."));
+      const identity = this.el("p", "catalog-provenance");
+      identity.append(this.el("code", "", model.model));
+      if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? " \xB7 Supported effort: " : " \xB7 Livelli di ragionamento disponibili: ") + model.supportedReasoningEfforts.join(", ")));
+      body.append(identity);
       const health = this.el("div");
       const drawHealth = (value) => {
         health.replaceChildren();

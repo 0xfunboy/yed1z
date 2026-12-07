@@ -3294,19 +3294,29 @@ var CodexBackend = class {
   }
 };
 
+// src/adapters/vendor/backends/acp-options.ts
+function acpSelector(configs, category) {
+  const selects = configs.filter((option) => option.type === "select");
+  return selects.find((option) => option.category === category) ?? selects.find((option) => option.category == null && option.id === category);
+}
+function acpChoices(options, depth = 0) {
+  if (!Array.isArray(options) || depth > 4) return [];
+  const choices = [];
+  for (const raw of options.slice(0, 500)) {
+    const row = record2(raw);
+    if (typeof row.value === "string") choices.push(row);
+    else choices.push(...acpChoices(row.options, depth + 1).slice(0, 500 - choices.length));
+    if (choices.length === 500) break;
+  }
+  return choices;
+}
+
 // src/adapters/vendor/backends/antigravity.ts
 function permissionKind(value2) {
   if (value2 === "execute") return "command";
   if (value2 === "edit" || value2 === "delete" || value2 === "move") return "write";
   if (value2 === "fetch") return "network";
   return "other";
-}
-function selectValues(options) {
-  if (!Array.isArray(options)) return [];
-  return options.flatMap((entry) => {
-    const option = record2(entry);
-    return typeof option.value === "string" ? [option.value] : selectValues(option.options);
-  });
 }
 var AntigravityBackend = class {
   options;
@@ -3410,8 +3420,8 @@ var AntigravityBackend = class {
       if (!sessionId) throw new Error("Antigravity did not return an ACP session ID.");
       const options = await this.setModel(rpc, setup, sessionId, request.profile.model.trim(), signal);
       const effort = request.profile.reasoningEffort;
-      const thinking = options.find((option) => option.category === "thought_level" && option.type === "select");
-      if (effort && thinking && selectValues(thinking.options).includes(effort) && thinking.currentValue !== effort) {
+      const thinking = acpSelector(options, "thought_level");
+      if (effort && thinking && acpChoices(thinking.options).some((option) => option.value === effort) && thinking.currentValue !== effort) {
         const result2 = record2(await rpc.request("session/set_config_option", { sessionId, configId: thinking.id, value: effort }, { signal }));
         const updated = Array.isArray(result2.configOptions) ? result2.configOptions.map(record2).find((option) => option.id === thinking.id) : void 0;
         if (updated?.currentValue !== effort) throw new Error("Antigravity did not confirm the requested reasoning effort.");
@@ -3451,9 +3461,9 @@ var AntigravityBackend = class {
   async setModel(rpc, setup, sessionId, model, signal) {
     const configs = Array.isArray(setup.configOptions) ? setup.configOptions.map(record2) : [];
     if (!model || model === "current" || model === "default") return configs;
-    const config2 = configs.find((option) => option.category === "model" && option.type === "select");
+    const config2 = acpSelector(configs, "model");
     if (config2) {
-      if (!selectValues(config2.options).includes(model)) {
+      if (!acpChoices(config2.options).some((option) => option.value === model)) {
         throw new Error('The selected model is not offered to this Antigravity ACP client. Choose a model in the official CLI or use "current".');
       }
       if (config2.currentValue === model) return configs;
@@ -3619,18 +3629,17 @@ async function inspectAntigravity(options) {
       const key2 = cleanLabel(id2);
       if (key2 && models.size < 500) models.set(key2, { id: key2, label: cleanLabel(name, key2), capabilities: ["chat", "tools"], capabilitySource: "provider" });
     };
-    const collect2 = (rows, depth = 0) => {
-      if (!Array.isArray(rows) || depth > 4) return;
-      for (const raw of rows.slice(0, 500)) {
-        const row = record2(raw);
-        if (typeof row.value === "string") add(row.value, row.name);
-        else collect2(row.options, depth + 1);
-      }
-    };
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record2);
-    for (const config2 of configs.filter((option) => option.category === "model" && option.type === "select")) collect2(config2.options);
+    const modelSelector = acpSelector(configs, "model");
+    for (const option of acpChoices(modelSelector?.options)) add(option.value, option.name);
+    const currentModel = models.get(cleanLabel(modelSelector?.currentValue));
+    if (currentModel) {
+      const offered = new Set(acpChoices(acpSelector(configs, "thought_level")?.options).map((option) => option.value));
+      const efforts2 = ["low", "medium", "high", "xhigh", "max"].filter((level) => offered.has(level));
+      if (efforts2.length) currentModel.supportedReasoningEfforts = efforts2;
+    }
     const legacy2 = record2(session.models);
-    if (!models.size) for (const raw of (Array.isArray(legacy2.availableModels) ? legacy2.availableModels : []).slice(0, 500)) {
+    if (!modelSelector) for (const raw of (Array.isArray(legacy2.availableModels) ? legacy2.availableModels : []).slice(0, 500)) {
       const row = record2(raw);
       add(row.modelId, row.name);
     }
@@ -7175,6 +7184,11 @@ function loadConfig(file) {
       }
     }
     for (const model of p.models ?? []) if (model.routingEstimate !== void 0) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+    if (p.inferenceHostNodeIds !== void 0) {
+      p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
+      assert(p.inferenceHostNodeIds.every((id2) => nodes.has(id2)), 400, "CONFIG", "Nodo di inferenza non configurato.");
+    }
+    assert(p.inferenceDevice === void 0 || p.inferenceDevice === "cpu" || p.inferenceDevice === "gpu", 400, "CONFIG", "Dispositivo di inferenza non valido.");
     p.nodeIds = textList(p.nodeIds);
     p.resourceGroupIds = textList(p.resourceGroupIds);
     assert(p.nodeIds.every((n) => nodes.has(n)) && p.resourceGroupIds.every((g) => groups.has(g)), 400, "CONFIG", "Risorse provider non valide.");
@@ -8148,9 +8162,9 @@ var Catalog = class {
     const isAuthenticated = !("authenticated" in result2) || result2.authenticated === true;
     const models = this.store.transaction(() => {
       if (isAuthenticated) {
-        for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put("model", { ...old, discoveryStatus: "missing", enabled: false });
+        for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put("model", { ...old, supportedReasoningEfforts: void 0, discoveryStatus: "missing", enabled: false });
       } else {
-        for (const old of known) this.store.put("model", { ...old, discoveryStatus: "unverified", enabled: false });
+        for (const old of known) this.store.put("model", { ...old, supportedReasoningEfforts: void 0, discoveryStatus: "unverified", enabled: false });
       }
       if (result2.models.length) {
         return result2.models.map((m) => {
@@ -8158,7 +8172,7 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label2 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label2, model: m.id, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label2, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
@@ -15414,6 +15428,8 @@ function publicBootstrap(version, config2, catalog, store) {
     kind: p.kind,
     tag: p.tag,
     nodeIds: p.nodeIds,
+    inferenceHostNodeIds: p.inferenceHostNodeIds,
+    inferenceDevice: p.inferenceDevice,
     resourceGroupIds: p.resourceGroupIds,
     enabled: p.enabled,
     ownerId: "public",
@@ -18600,8 +18616,8 @@ var Application = class {
     const ids = new Set(projects.map((p) => p.id));
     const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map((a) => a.providerId));
     const providers = this.store.all("provider").filter((p) => p.ownerId === user.id || providerIds.has(p.id)).map((p) => {
-      const { env, command, args: args2, ...publicProvider2 } = p;
-      return publicProvider2;
+      const { env, command, args: args2, inferenceHostNodeIds, ...publicProvider2 } = p;
+      return inferenceHostNodeIds ? { ...publicProvider2, inferenceHostNodeIds: inferenceHostNodeIds.filter((id2) => this.workbench.canBrowseNode(user, id2)) } : publicProvider2;
     });
     const models = this.catalog.models(user);
     const chatDefault = this.config.defaultConversationModel;
