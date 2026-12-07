@@ -17,13 +17,13 @@ import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
 import { fileChange } from '../delivery.ts';
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { canonicalToolArguments } from './structured-output.ts';
-import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS } from './policy.ts';
+import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, READ_TOOLS, TEAM_TOOLS, WRITE_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
-import { teamReasoningEffort } from '../shared/team-models.ts';
+import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-models.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -85,6 +85,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 user, projectId: run.projectId, accessUse: run.mode === 'chat' ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
+                preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
                 ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
                 automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
@@ -96,7 +97,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
                 minimumContextTokens: estimateTokens(task.instruction) + 1500,
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
-                maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? 120000 : run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
+                maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? LOCAL_QUEUE_MS : run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
                     run.phase = wait.positionKnown === false
@@ -180,7 +181,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             });
             if (run.mode === 'chat') {
                 const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32_768;
-                chatTimeoutMs = longContext ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
+                chatTimeoutMs = longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel)
+                    ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
                 if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
             }
             this.assertCurrentInputs(user, conversation, assembled.report, run);

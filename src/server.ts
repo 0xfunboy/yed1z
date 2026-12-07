@@ -39,7 +39,7 @@ import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
 import { classifyRequest } from './intent.ts';
 import { IntentClassifier } from './intent-classifier.ts';
-import { conversationIntentRouting, teamModelProfiles } from './shared/team-models.ts';
+import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamModelProfiles } from './shared/team-models.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -213,6 +213,10 @@ export class Application {
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
         const providers = this.store.all<Provider>('provider').filter(p => p.ownerId === user.id || providerIds.has(p.id)).map(p => { const { env, command, args, ...publicProvider } = p; return publicProvider; });
         const models = this.catalog.models(user);
+        const chatDefault = this.config.defaultConversationModel;
+        const chatRoute = chatDefault && models.find(route => matchesConfiguredModel(route, chatDefault) && route.enabled && !route.archived &&
+            accounts.some(account => account.id === route.accountId && account.accessPolicy?.permissions.interactive !== false &&
+                account.accessPolicy?.permissions.rotate !== false));
         const preferred = this.config.defaultMissionPlanner;
         const planner = preferred && models.find(route => route.providerId === preferred.providerId && route.model === preferred.model &&
             route.enabled && !route.archived && route.capabilities.includes('tools') &&
@@ -234,6 +238,7 @@ export class Application {
             accounts,
             models,
             teamModels: teamModelProfiles(models, providers),
+            ...(chatDefault && { conversationDefaults: { preferredRouteId: chatRoute?.id } }),
             defaultMissionPlannerRouteId: planner?.id,
             connectionHealth: new ConnectionHealth(this.catalog).list(user),
             nodes: this.config.nodes.filter(n=>this.workbench.canBrowseNode(user,n.id)).map(n => { const { telemetry, ...visible } = n; return visible; }),
@@ -962,7 +967,8 @@ export class Application {
             if (this.config.intentClassifier && !b.routeId && typeof b.text === 'string') {
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
-                const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation, project.routing?.intentRouting));
+                const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
+                    projectConversationIntentRouting(project.routing, Boolean(this.config.defaultConversationModel))));
                 const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
                 if (auto && !intent.service && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
                     const disconnected = new AbortController();

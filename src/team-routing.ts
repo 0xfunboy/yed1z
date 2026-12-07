@@ -1,8 +1,8 @@
 import type { Catalog } from './catalog.ts';
 import type { ModelRoute, Project, Provider, RoutingPreferences, User } from './contracts.ts';
-import { estimateTokens } from './context.ts';
+import { estimateTokens, promptTokenBudget } from './context.ts';
 import { RouteRouter } from './routing.ts';
-import { teamModelProfiles, teamProvider, type TeamModelProfile, type TeamWorkload } from './shared/team-models.ts';
+import { matchesConfiguredModel, teamModelProfiles, teamProvider, type TeamModelProfile, type TeamWorkload } from './shared/team-models.ts';
 
 function preference(route: ModelRoute, provider: Provider, profile: TeamModelProfile | undefined, workload: TeamWorkload): number {
     const local = provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama';
@@ -22,19 +22,30 @@ function preference(route: ModelRoute, provider: Provider, profile: TeamModelPro
 /** Match intent before dispatch. The existing router remains responsible for
  * the account, quota reservation, atomic leases and any later admission race. */
 export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, models: ModelRoute[], text: string,
-    workload: TeamWorkload, mission: boolean, routing: RoutingPreferences, engineReady: (providerId: string) => boolean): ModelRoute | undefined {
+    workload: TeamWorkload, mission: boolean, routing: RoutingPreferences, engineReady: (providerId: string) => boolean):
+    { route: ModelRoute; fallbackRouteIds: string[]; policy?: 'conversation-default' } | undefined {
     const accounts = catalog.accounts(user);
     const providers = catalog.store.all<Provider>('provider');
     const profiles = teamModelProfiles(models, providers);
     const planner = mission ? catalog.config.defaultMissionPlanner : undefined;
+    const chatDefault = mission ? undefined : catalog.config.defaultConversationModel;
+    const approved = new Set(routing.fallbackRouteIds);
+    const promptTokens = estimateTokens(text) + 1500;
+    const isDefault = (route: ModelRoute) => matchesConfiguredModel(route, chatDefault);
+    const chatEligible = (route: ModelRoute) => {
+        const window = route.contextWindow ?? 16384;
+        return (isDefault(route) || approved.has(route.id)) &&
+            promptTokens <= promptTokenBudget(window, Math.min(4096, route.maxOutputTokens ?? 4096, Math.floor(window / 3)));
+    };
+    const candidates = chatDefault ? models.filter(chatEligible) : models;
     const expectedModels = new Map(catalog.config.providers.map(provider => [provider.id, provider.activation?.expectedModel]));
     const availability = new Map(new RouteRouter(catalog).availability(user, {
         purpose: mission ? 'primary' : 'chat', accessUse: mission ? 'orchestration' : 'interactive',
         accessAccountRotation: true, ownCodexOnly: true, requiredCapabilities: mission ? ['tools'] : [],
         nativeAllowed: catalog.config.targets.some(target => target.id === project.targetId && target.kind === 'local'),
-        minimumQualityTier: routing.minimumQualityTier, minimumContextTokens: estimateTokens(text) + 1500
+        minimumQualityTier: routing.minimumQualityTier, minimumContextTokens: promptTokens
     }).map(entry => [entry.routeId, entry.status]));
-    const curated = models.flatMap(route => {
+    const curated = candidates.flatMap(route => {
         const provider = providers.find(p => p.id === route.providerId);
         const account = accounts.find(a => a.id === route.accountId);
         const profile = profiles[route.id];
@@ -48,10 +59,23 @@ export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, 
         // A provider can publish several models. The readiness check observes
         // the exact ID configured for its lifecycle, even on a shared endpoint.
         const resident = expectedModels.get(provider.id) === route.model && engineReady(provider.id);
-        const preferred = planner?.providerId === route.providerId && planner.model === route.model;
-        return [{ route, rank: preferred ? -1 : preference(route, provider, profile, workload), busy: status === 'busy', resident }];
+        const preferred = matchesConfiguredModel(route, planner);
+        const baseRank = preference(route, provider, profile, workload);
+        const specialist = status !== 'busy' && (workload === 'frontend' && baseRank === 0 ||
+            workload === 'coding' && profile?.tier === 'balanced' || workload === 'deep' && profile?.tier === 'strong');
+        const rank = preferred || chatDefault && specialist ? -2 : chatDefault && isDefault(route) ? -1 : baseRank;
+        return [{ route, rank, busy: status === 'busy', resident }];
     });
-    return curated.sort((a, b) => a.rank - b.rank ||
+    const selected = curated.sort((a, b) => a.rank - b.rank ||
         Number(a.busy) - Number(b.busy) || Number(b.resident) - Number(a.resident) ||
         a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
+    if (!selected) return;
+    const admitted = new Set(curated.map(candidate => candidate.route.id));
+    const defaultAlternative = chatDefault && !isDefault(selected) ? curated.find(candidate => isDefault(candidate.route))?.route.id : undefined;
+    const alternatives = defaultAlternative ? [defaultAlternative, ...routing.fallbackRouteIds] : routing.fallbackRouteIds;
+    return {
+        route: selected,
+        fallbackRouteIds: [...new Set(alternatives.filter(id => id !== selected.id && (!chatDefault || admitted.has(id))))],
+        ...(chatDefault ? { policy: 'conversation-default' as const } : {})
+    };
 }

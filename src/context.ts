@@ -4,6 +4,7 @@ import type { Retrieved } from './knowledge.ts';
 import { AppError } from './util.ts';
 export interface ContextMessage { role: 'system' | 'user' | 'assistant'; content: string; }
 export const estimateTokens = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 3) + 8;
+export const promptTokenBudget = (contextWindow: number, reservedTokens: number) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
 export interface ContextInput {
     project: Project;
     goal: string;
@@ -36,7 +37,7 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
     const reservedTools = input.reservedToolTokens ?? 0;
     if (!Number.isSafeInteger(reservedTools) || reservedTools < 0) throw new AppError(400, 'CONTEXT', 'Budget degli strumenti non valido.');
-    const budget = Math.max(1, Math.floor(window * 0.85) - reserved - reservedTools);
+    const budget = promptTokenBudget(window, reserved + reservedTools);
     const sources: ContextSource[] = [], messages: ContextMessage[] = [];
     let used = 0;
     const add = (id: string, kind: ContextSource['kind'], title: string, text: string, role: ContextMessage['role'], mandatory = false, identity?: Pick<ContextSource, 'revision' | 'sha256' | 'citation'>) => {

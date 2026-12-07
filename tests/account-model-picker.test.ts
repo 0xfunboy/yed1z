@@ -49,6 +49,7 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   }
   api.state.teamModels = teamModelProfiles(api.state.models, api.state.providers);
   assert.equal(Object.keys(api.state.teamModels).length,9);
+  api.state.conversationDefaults = {preferredRouteId:'qwen'};
   api.state.projects[0]!.routing = {strategy:'auto', intentRouting:true, fallbackRouteIds:[]};
   const ui = await setup(t, api);
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
@@ -75,6 +76,16 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   await ui.flush();
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
   assert.equal(ui.root.querySelector('#model-picker [data-inference-origin]'),null);
+  ui.click('#model-picker');
+  ui.click('[data-route-id="qwen"]');
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
+  ui.click(native ? '#native-new-conversation' : '#new-conversation');
+  await ui.flush();
+  const created = api.calls.find(call => call.method === 'POST' && call.path === '/api/conversations');
+  assert.equal(created?.body.intentRouting,true);
+  assert.equal(created?.body.routeId,undefined);
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
 });
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {
   ui.click('[data-view="connections"]');

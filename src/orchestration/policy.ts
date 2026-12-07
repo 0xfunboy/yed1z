@@ -3,3 +3,4 @@ export const uncertainCodes = new Set(['REMOTE_UNCERTAIN', 'NATIVE_UNCERTAIN', '
 export const MAX_QUOTA_RESELECTIONS = 2;
 export const SHORT_CHAT_HTTP_MS = 90_000;
 export const LONG_CHAT_HTTP_MS = 600_000;
+export const LOCAL_QUEUE_MS = 120_000;

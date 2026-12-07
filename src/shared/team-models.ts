@@ -1,4 +1,4 @@
-import type { Conversation, ModelRoute, Provider } from '../contracts.ts';
+import type { Conversation, ModelRoute, Provider, RoutingPreferences } from '../contracts.ts';
 
 export type TeamProvider = 'codex' | 'claude' | 'antigravity';
 export type TeamTier = 'light' | 'balanced' | 'strong';
@@ -75,6 +75,16 @@ export function teamModelProfiles(models: ModelRoute[], providers: Provider[]): 
 
 export type TeamWorkload = 'quick' | 'frontend' | 'coding' | 'deep' | 'general';
 export const teamWorkloads: readonly TeamWorkload[] = ['quick', 'frontend', 'coding', 'deep', 'general'];
+
+export function matchesConfiguredModel(route: Pick<ModelRoute, 'providerId' | 'model'> | undefined,
+    configured: Pick<ModelRoute, 'providerId' | 'model'> | undefined): boolean {
+    return !!route && !!configured && route.providerId === configured.providerId && route.model === configured.model;
+}
+
+export function projectConversationIntentRouting(routing?: Pick<RoutingPreferences, 'strategy' | 'intentRouting'>, teamDefault = false): boolean | undefined {
+    if (routing?.strategy === 'pinned') return false;
+    return routing?.intentRouting ?? (teamDefault ? true : undefined);
+}
 
 export function conversationIntentRouting(conversation: Pick<Conversation, 'routeId' | 'intentRouting'> | undefined, projectDefault?: boolean): boolean | undefined {
     return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);

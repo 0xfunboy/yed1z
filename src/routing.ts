@@ -40,6 +40,7 @@ export interface RoutingRequest extends RouteRequirements {
     /** Trusted project context for fair scheduling; not a client-supplied grant. */
     projectId?: string;
     preferredRouteId: string;
+    preferPrimaryWhenFree?: boolean;
     /** Keep the original model profile when reselecting after an upstream quota error. */
     originalRouteId?: string;
     /** Explicit user/project-approved pool. Never expanded to all visible models. */
@@ -276,7 +277,9 @@ export class RouteRouter {
         let lastFailure: AppError | undefined;
         let requireFullPreflight = false;
         const excluded = new Set<string>();
-        const order = (entries: Candidate[]) => orderCandidates(entries, { ...request, strategy, family }, candidate => this.describe(candidate).status, entry => {
+        const order = (entries: Candidate[]) => orderCandidates(entries, {
+            ...request, strategy, family, preferAvailableRouteId: request.preferPrimaryWhenFree ? request.preferredRouteId : undefined
+        }, candidate => this.describe(candidate).status, entry => {
             const configured = this.catalog.config.providers.find(provider => provider.id === entry.provider.id);
             const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : undefined;
             return observation?.status === 'available' && observation.residentModel === entry.route.model;

@@ -7,6 +7,7 @@ import type { Candidate } from './candidate.ts';
 interface CandidateOrder {
     strategy: 'auto' | 'pinned';
     family: boolean;
+    preferAvailableRouteId?: string;
     optimization?: 'ordered' | 'least-cost' | 'fastest';
     inputTokensEstimate?: number;
     outputTokensEstimate?: number;
@@ -66,6 +67,10 @@ export function orderCandidates(candidates: Candidate[], request: CandidateOrder
         for (const items of equivalent.values()) {
             const byBudget = items.slice().sort((a, b) => b.budget - a.budget);
             items.forEach((item, i) => { eligible[item.index] = byBudget[i].entry; });
+        }
+        if (request.preferAvailableRouteId && (!optimization || optimization === 'ordered')) {
+            const preferred = eligible.findIndex(candidate => candidate.route.id === request.preferAvailableRouteId && rank(candidate) < 2);
+            if (preferred > 0) eligible.unshift(...eligible.splice(preferred, 1));
         }
     }
     return eligible;

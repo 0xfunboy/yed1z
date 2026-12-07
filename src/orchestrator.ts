@@ -7,7 +7,7 @@ import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
-import { uncertainCodes, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
+import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
 import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
@@ -23,7 +23,7 @@ import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery, type ServiceIntent } from './intent.ts';
-import { conversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
+import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
@@ -120,7 +120,8 @@ export class Orchestrator {
         const models = this.catalog.models(user);
         let defaultRouting = storedProject.routing;
         const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : undefined;
-        if (conversation.accountSelection && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {
+        const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
+        if (conversation.accountSelection && !inheritsTeamPolicy && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {
             defaultRouting = conversation.accountSelection === 'pinned'
                 ? {strategy:'pinned', fallbackRouteIds:[]}
                 : {...storedProject.routing, strategy:'auto', accountSelection:'same-model', fallbackRouteIds:[]};
@@ -141,7 +142,8 @@ export class Orchestrator {
         const manualRouteId = input.routeId || savedRouteId || project.routes.primary || '';
         const manualRoute = models.find(model => model.id === manualRouteId);
         const intentRouting = !input.routeId && input.routing?.strategy !== 'pinned' &&
-            (input.routing?.intentRouting ?? conversationIntentRouting(conversation, resolvedRouting.intentRouting) ?? false);
+            (input.routing?.intentRouting ?? conversationIntentRouting(conversation,
+                projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
@@ -151,13 +153,13 @@ export class Orchestrator {
             assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
         }
         const workload = intentRouting && !intent.service ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
-        const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
+        const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
+        const chosen = selection ? selection.route : undefined;
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const routeId = chosen ? chosen.id : manualRouteId;
         const route = chosen || manualRoute;
-        const alternatives = resolvedRouting.fallbackRouteIds.filter(id => id !== routeId);
-        const routing = intent.service ? undefined : chosen
-            ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: alternatives.length ? undefined : 'same-model' as const, fallbackRouteIds: alternatives }
+        const routing = intent.service ? undefined : selection
+            ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }
             : resolvedRouting;
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
@@ -228,7 +230,7 @@ export class Orchestrator {
         }
         this.store.transaction(() => { this.store.put('conversation', conversation); this.store.put('run', run); });
         this.emit(run, 'request.classified', intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
-        if (workload) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules' });
+        if (workload && selection) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules', policy: selection.policy });
         this.launch(user, run);
         return structuredClone(run);
     }
@@ -352,8 +354,12 @@ export class Orchestrator {
         const started = Date.now();
         const active = this.active.get(run.id);
         const abort = () => active?.controller.abort(new Error(run.mode === 'chat' ? 'Tempo massimo della chat superato. Le parti ricevute sono conservate.' : 'Missione oltre la durata massima configurata.'));
-        let deadline = setTimeout(abort, run.mode === 'chat' ? 120_000 : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
-        if (active && run.mode === 'chat') {
+        const teamDefault = this.config.defaultConversationModel;
+        const usesTeamChatBudget = run.mode === 'chat' && teamDefault && (run.routing?.intentRouting === true ||
+            matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
+        const chatBudget = usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS) : 120_000;
+        let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
+        if (active && run.mode === 'chat' && !usesTeamChatBudget) {
             active.extendChatDeadline = () => {
                 // Keep one absolute deadline for routing, inference and quota retries.
                 const budget = LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? 0);

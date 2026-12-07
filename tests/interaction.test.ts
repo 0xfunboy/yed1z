@@ -23,12 +23,12 @@ async function http(t: test.TestContext, listener: RequestListener) {
     t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
     const address = server.address(); assert.ok(address && typeof address !== 'string'); return 'http://127.0.0.1:' + address.port;
 }
-async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier']; defaultMissionPlanner?: Config['defaultMissionPlanner']; providers?: Config['providers'] } = {}) {
+async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier']; defaultConversationModel?: Config['defaultConversationModel']; defaultMissionPlanner?: Config['defaultMissionPlanner']; providers?: Config['providers'] } = {}) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-interaction-')), workspace = path.join(root, 'workspace'); await mkdir(workspace);
     const calls: InferenceRequest[] = [];
     const config: Config = {
         ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true,
-        intentClassifier: options.intentClassifier, defaultMissionPlanner: options.defaultMissionPlanner,
+        intentClassifier: options.intentClassifier, defaultConversationModel: options.defaultConversationModel, defaultMissionPlanner: options.defaultMissionPlanner,
         nodes: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node, kind: 'server', host: 'private-host-' + node, capabilities: ['inference', 'execution'] })),
         resourceGroups: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node + ' resource', nodeIds: [node], capacity: 1 })),
         providers: options.providers ?? (options.models === false ? [] : [
@@ -137,6 +137,76 @@ test('Auto uses the configured local planner for missions and respects explicit 
     f.app.store.put('model', { ...planner, enabled: false });
     assert.equal((await f.api('/api/bootstrap')).data.defaultMissionPlannerRouteId, undefined);
     assert.equal((await submit('mission')).routeId, hydrogen.id);
+});
+
+test('the team conversation default starts locally and uses only approved specialists that fit the request', async t => {
+    const f = await fixture(t, { defaultConversationModel: {providerId:'primary-provider', model:'qwen4-35b-a3b-uncensored'} });
+    const primary = f.app.store.put<ModelRoute>('model', { ...f.routes['primary-provider'], model:'qwen4-35b-a3b-uncensored' });
+    const specialist = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model:'gemini-4-hydrogen', contextWindow:131072 });
+    const account = f.app.store.require<Account>('account',primary.accountId);
+    f.app.store.put('account', {...account, status:'unknown'});
+    const cooper = f.app.store.createUser('Cooper', 'operator');
+    const math = f.app.store.createUser('Math', 'operator');
+    const project = {...f.project, memberIds:[cooper.user.id,math.user.id], routes:{...f.project.routes,primary:specialist.id}};
+    f.app.store.put('project',project);
+    const thread = async (token: string, routeId?: string) => {
+        const created = await f.api('/api/conversations',{projectId:project.id, routeId},token);
+        assert.equal(created.status,201);
+        return created.data as Conversation;
+    };
+    const ask = async (conversation: Conversation, token: string, text: string) => {
+        const sent = await f.api('/api/conversations/'+conversation.id+'/messages',{mode:'chat',text},token);
+        assert.equal(sent.status,202,JSON.stringify(sent.data));
+        const run = await f.done(sent.data);
+        assert.equal(run.status,'succeeded',run.error);
+        return run;
+    };
+    for (const actor of [f.owner,cooper,math]) {
+        const boot = await f.api('/api/bootstrap',undefined,actor.token);
+        assert.equal(boot.data.conversationDefaults.preferredRouteId,primary.id);
+        const chat = await thread(actor.token);
+        // A visible specialist and a legacy project primary are insufficient to
+        // send a new Auto conversation to a cloud route.
+        const run = await ask(chat,actor.token,'Proponi il layout frontend della pagina iniziale.');
+        assert.equal(run.tasks[0]?.routeId,primary.id);
+        assert.deepEqual(run.routing?.fallbackRouteIds,[]);
+    }
+    const waiting = await thread(math.token);
+    const release = await f.app.scheduler.acquire(['primary'], AbortSignal.timeout(5000));
+    try {
+        const before = f.calls.length;
+        const sent = await f.api('/api/conversations/'+waiting.id+'/messages',{mode:'chat',text:'Spiega il contratto della coda.'},math.token);
+        assert.equal(sent.status,202);
+        const until = Date.now()+2000;
+        let run = f.app.store.require<Run>('run',sent.data.id);
+        while (Date.now()<until && !run.phase.startsWith('Attesa modello')) {
+            await new Promise(resolve=>setTimeout(resolve,10));
+            run = f.app.store.require<Run>('run',sent.data.id);
+        }
+        assert.match(run.phase,/^Attesa modello/);
+        assert.equal(f.calls.length,before);
+        release();
+        assert.equal((await f.done(run)).tasks[0]?.routeId,primary.id);
+    } finally { release(); }
+    const auto = await thread(f.owner.token);
+    await ask(auto,f.owner.token,'Perché il cielo è blu?');
+    f.app.store.put('project',{...project,routing:{strategy:'auto',fallbackRouteIds:[specialist.id]}});
+    const normal = await ask(auto,f.owner.token,'Spiega la differenza tra un byte e un bit.');
+    assert.equal(normal.tasks[0]?.routeId,primary.id);
+    assert.deepEqual(normal.routing?.fallbackRouteIds,[specialist.id]);
+    assert.equal(f.calls.at(-1)?.timeoutMs,600_000);
+    const frontend = await ask(auto,f.owner.token,'Proponi il layout frontend della pagina iniziale.');
+    assert.equal(frontend.tasks[0]?.routeId,specialist.id);
+    assert.deepEqual(frontend.routing?.fallbackRouteIds,[primary.id]);
+    assert.equal(f.calls.at(-1)?.timeoutMs,90_000);
+    const long = await ask(auto,f.owner.token,'Riassumi il materiale seguente. ' + 'a'.repeat(85000));
+    assert.equal(long.tasks[0]?.routeId,specialist.id);
+    assert.deepEqual(long.routing?.fallbackRouteIds,[]);
+    const fixed = await thread(f.owner.token,specialist.id);
+    assert.equal((await ask(fixed,f.owner.token,'Spiega la differenza tra un byte e un bit.')).tasks[0]?.routeId,specialist.id);
+    const before = f.calls.length;
+    await ask(auto,f.owner.token,'ciao');
+    assert.equal(f.calls.length,before);
 });
 
 test('team Auto keeps approved alternatives and never replays partial output', async t => {

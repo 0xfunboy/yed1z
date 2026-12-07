@@ -47,6 +47,8 @@ export interface Config {
     isolatedAntigravityText?: boolean;
     requireConfiguredTargetGrants?: boolean;
     defaultChatModel?: string;
+    /** Team default for harness conversations. The public inference API has its own default. */
+    defaultConversationModel?: { providerId: string; model: string };
     /** Preferred route for automatic mission planning; explicit choices take precedence. */
     defaultMissionPlanner?: { providerId: string; model: string };
     inferenceListener?: { port: number; defaultChatModel: string };
@@ -96,11 +98,12 @@ export function loadConfig(file: string): Config {
     assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
     assert(cfg.requireConfiguredTargetGrants === undefined || typeof cfg.requireConfiguredTargetGrants === 'boolean', 400, 'CONFIG', 'requireConfiguredTargetGrants deve essere booleano.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
-    if (cfg.defaultMissionPlanner !== undefined) {
-        const planner = object(cfg.defaultMissionPlanner);
-        cfg.defaultMissionPlanner = {
-            providerId: str(planner.providerId, 'Provider orchestratore predefinito', 200).trim(),
-            model: str(planner.model, 'Modello orchestratore predefinito', 200).trim()
+    for (const key of ['defaultConversationModel', 'defaultMissionPlanner'] as const) {
+        if (cfg[key] === undefined) continue;
+        const preferred = object(cfg[key]);
+        cfg[key] = {
+            providerId: str(preferred.providerId, 'Provider preferito', 200).trim(),
+            model: str(preferred.model, 'Modello preferito', 200).trim()
         };
     }
     if (cfg.inferenceListener !== undefined) {
