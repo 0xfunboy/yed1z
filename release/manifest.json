@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T15:18:29.011713+00:00",
-  "revision": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
-  "qualificationRevision": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
-  "sourceRevision": "1741c5ec817c2f16e307206fc08221f6e22d7bec",
-  "sourceTree": "f7c20328559ef2fb5b89d2bb5ce27e1a82dabf15",
+  "generatedAt": "2026-12-07T15:59:46.221172+00:00",
+  "revision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+  "qualificationRevision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+  "sourceRevision": "80dc157abb297da9adeda67555487f043c88c80d",
+  "sourceTree": "c8b1e7082a5fe4a192d813ae6793cd2f056b0637",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+  "runtimeArtifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "8cad85d34857c4c65e89b636dae7ae03197d2ced82f6d0283206255ce6d3bc3a",
-  "vsixBytes": 1503618,
+  "vsixSha256": "6ecfb7b3716f61ae2da59526df0b416f1d5fde3da5aa7f7aa1bc9dd488e568df",
+  "vsixBytes": 1505128,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -68,47 +68,73 @@
     "smoke": true,
     "vsix": true,
     "chromium": 51,
-    "curatedPickerViewportChecks": [
-      320,
-      480,
-      1366
-    ],
-    "classifierInProduction": "rules",
-    "qwen4Download": {
-      "status": "downloaded-and-checksum-verified",
-      "quantization": "Q4_K_M",
-      "bytes": 36007915296,
-      "sha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
-      "sourceRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
-      "verifiedAt": "2026-12-07T14:33:13.386255+00:00",
-      "productionClassifier": "rules"
-    },
-    "billing": "existing authorized profiles only",
-    "publicInference": {
-      "after": {
-        "model": "qwen38-uncensored-gufo",
-        "catalogue": 200,
-        "checks": [
-          {
-            "stream": true,
-            "status": 200,
-            "terminal": true,
-            "elapsedMs": 153
-          },
-          {
-            "stream": false,
-            "status": 200,
-            "terminal": true,
-            "elapsedMs": 206
-          }
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "browserOriginChecks": [
+      {
+        "label": "Chromium 1366",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 1366,
+          "screenHeight": 900,
+          "x": 403,
+          "y": 30.953125,
+          "right": 963,
+          "bottom": 869.046875
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 480",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 480,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 468,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 320",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 320,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 308,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Auto made a local choice and completed a chat",
+        "actualResponseOrigin": "local"
+      },
+      {
+        "label": "models",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      },
+      {
+        "label": "connections",
+        "origins": [
+          "cloud",
+          "local"
         ]
       }
-    },
-    "vscodeInstalled": {
-      "extension": "funboy.haloforge",
-      "version": "1.0.0-rc.6",
-      "installedFilesVerified": 27,
-      "vsixSha256": "4d6aae2f287bdfee2dbfd854bb15095b7a9fc3b9cf9f7239002fbb6f546bc967"
+    ],
+    "visualFixtureViewports": {
+      "dark": 1024,
+      "light": 320
     },
     "officialVSCode": {
       "editor": "VS Code 1.146 official server",
@@ -124,63 +150,97 @@
             "y": 20,
             "right": 285,
             "bottom": 788
-          }
+          },
+          "keyboardOriginFilters": true
+        },
+        {
+          "label": "Native composer",
+          "selectedOrigin": "local"
         }
       ]
     },
-    "teamAutoLive": {
-      "projectDefaultsApplied": true,
-      "visibleTargets": 1,
-      "state": "succeeded",
-      "actual": "glm-5.3-flash",
-      "initial": "gemini-4-hydrogen",
-      "approvedRoutesKept": true,
-      "assistantDelivered": true,
-      "testChatRemoved": true
+    "vscodeInstalled": {
+      "extension": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "installedFilesVerified": 27,
+      "vsixSha256": "6ecfb7b3716f61ae2da59526df0b416f1d5fde3da5aa7f7aa1bc9dd488e568df"
     },
-    "nativeQuotaSources": {
-      "codex": "provider",
-      "antigravity": "unknown"
+    "publicWeb": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "dashboard": 200,
+          "telemetry": 200
+        },
+        {
+          "width": 1366,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 480,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 320,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "view": "models",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        },
+        {
+          "view": "connections",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        }
+      ],
+      "errors": []
     },
-    "remoteVSCode": {
-      "startedAt": "2026-12-07T15:16:15.923Z",
-      "target": "02-evo-x3-tb",
-      "surface": "Microsoft VS Code Server web workbench plus workspace extension host on the remote machine, local Chromium, SSH forward and reverse coordinator forward.",
-      "vsixSha256": "8cad85d34857c4c65e89b636dae7ae03197d2ced82f6d0283206255ce6d3bc3a",
-      "extension": {
-        "version": "1.0.0-rc.6",
-        "editorVersion": "1.146.0",
-        "remoteAuthority": "127.0.0.1:33501",
-        "commands": [
-          "haloforge.open",
-          "yed1z.configure",
-          "haloforge.addSelection",
-          "yed1z.openPortal"
+    "publicInference": {
+      "after": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 197
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 225
+          }
         ]
       },
-      "remoteHostname": "02-EVO-X3",
-      "panelWidth": 290,
-      "remoteCoordinatorLogin": true,
-      "ok": true,
-      "finishedAt": "2026-12-07T15:16:26.022Z"
-    },
-    "quotaWindows": {
-      "codex": "weekly observed in the production profile; preservation of independent 300-minute and 10080-minute windows tested",
-      "antigravity": "isolated usage command required authentication, provider quota unknown",
-      "claude": "Console API counters supported; production Console key and authenticated subscription runtime unavailable"
+      "credential": "owner",
+      "engine": "resident"
     }
   },
   "deployment": {
-    "deployedAt": "2026-12-07T16:14:53.761281+01:00",
-    "artifactDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
-    "previousDigest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-team-quote/runtime/b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "deployedAt": "2026-12-07T16:58:02.063000+01:00",
+    "artifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "previousDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-cloud-locale/runtime/e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "configChanges": {
-      "requireConfiguredTargetGrants": true
-    },
-    "mathSeesOnlyItsProjectTarget": true,
+    "configPreserved": true,
     "qwenAndBridgeProcessesPreserved": true,
     "profilesVisibleToOwner": {
       "codex": [
@@ -197,38 +257,37 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "cc33c105ac6535fb0017ebe940dc5442a0f01ebc",
+    "head": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/team-quotas-2026-12-07/validation.json"
+    "release/evidence/cloud-locale-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/team-quotas-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#aggiornamento-team-e-quote",
+  "evidenceDirectory": "release/evidence/cloud-locale-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#origine-dellinferenza",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#aggiornamento-team-e-quote",
+  "verification": "docs/PROFILI-TEAM.md#origine-dellinferenza",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "7411bc4e26fbedb154062921fb066f24df838f1a",
-    "runtimeArtifactDigest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
-    "evidenceDirectory": "release/evidence/team-audit-2026-12-07",
+    "revision": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
+    "runtimeArtifactDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "evidenceDirectory": "release/evidence/team-quotas-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47851596657",
-    "conclusion": "success"
+    "runtimeCommit": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47860446759"
   },
   "limits": [
-    "The active Anthropic adapter uses Claude Console API counters. Claude subscription telemetry requires an authenticated official subscription runtime.",
-    "Antigravity CLI returned an authentication requirement for the isolated usage command. Antigravity quota remains unknown when the runtime publishes no valid observation.",
-    "GemRouter Hydrogen still returns upstream capacity errors. The approved live fallback on the shared project completed on GLM-5.3 Flash.",
-    "Production intent classification uses the built-in rules. The Qwen4 GGUF hash is verified.",
+    "The origin label describes inference placement independently of the workspace. A generic endpoint is unclassified unless configured with an explicit origin.",
+    "Auto response origin was tested in a fixture. The public web checks inspected configuration and presentation without generating on cloud accounts.",
     "Production Qwen checks used the owner credential and a warm engine. Three active Cooper bindings and the Gufo and Strix bridge processes were preserved.",
-    "Remote VS Code login was tested on Strix02. Application deployment and isolated parallel SSH writers were outside this test."
+    "The official VS Code host used fixture data for this increment. The previous qualification records the remote SSH editor and subscription runtime checks."
   ],
   "priorArchive": {
     "historical": true,

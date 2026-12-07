@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 16:14 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 16:58 Europe/Rome.**
+Runtime **982af2e**. Cloud e Locale sono riconoscibili nel selettore modelli,
+nel catalogo, nelle connessioni e nelle risposte. Il VSIX è aggiornato
+sull’host SSH del Gateway. Ricaricare le finestre aperte con **Developer:
+Reload Window**. [Uso, collaudo e rollback](docs/PROFILI-TEAM.md#origine-dellinferenza).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 16:14 Europe/Rome.**
 Runtime **c5aaa36**. Auto conserva le alternative approvate. Quote 5 ore e
 1 settimana sono mostrate e mantenute separatamente quando osservate.
 Math partecipa al progetto condiviso e vede il suo server. GemRouter è

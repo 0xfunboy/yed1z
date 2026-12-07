@@ -1,0 +1,211 @@
+{
+  "sourceRevision": "80dc157abb297da9adeda67555487f043c88c80d",
+  "revision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+  "artifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 777,
+      "passed": 777,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "browserOriginChecks": [
+      {
+        "label": "Chromium 1366",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 1366,
+          "screenHeight": 900,
+          "x": 403,
+          "y": 30.953125,
+          "right": 963,
+          "bottom": 869.046875
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 480",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 480,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 468,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 320",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 320,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 308,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Auto made a local choice and completed a chat",
+        "actualResponseOrigin": "local"
+      },
+      {
+        "label": "models",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      },
+      {
+        "label": "connections",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      }
+    ],
+    "visualFixtureViewports": {
+      "dark": 1024,
+      "light": 320
+    },
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "checks": [
+        {
+          "label": "Microsoft VS Code 1.146",
+          "visible": 12,
+          "hidden": 2,
+          "geometry": {
+            "size": 297,
+            "screenHeight": 808,
+            "x": 12,
+            "y": 20,
+            "right": 285,
+            "bottom": 788
+          },
+          "keyboardOriginFilters": true
+        },
+        {
+          "label": "Native composer",
+          "selectedOrigin": "local"
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "extension": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "installedFilesVerified": 27,
+      "vsixSha256": "6ecfb7b3716f61ae2da59526df0b416f1d5fde3da5aa7f7aa1bc9dd488e568df"
+    },
+    "publicWeb": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "dashboard": 200,
+          "telemetry": 200
+        },
+        {
+          "width": 1366,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 480,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 320,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "view": "models",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        },
+        {
+          "view": "connections",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        }
+      ],
+      "errors": []
+    },
+    "publicInference": {
+      "after": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 197
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 225
+          }
+        ]
+      },
+      "credential": "owner",
+      "engine": "resident"
+    }
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T16:58:02.063000+01:00",
+    "artifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "previousDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-cloud-locale/runtime/e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47860446759"
+  }
+}

@@ -129,9 +129,33 @@ usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
 
+## Origine dell’inferenza
+
+Il selettore modelli di Web e VS Code offre **Tutti**, **Cloud** e **Locale**.
+Cloud ha l’icona della nuvola, Locale quella del chip. Catalogo e connessioni
+mostrano la stessa origine. Un endpoint generico resta **Endpoint** finché
+la sua origine non è dichiarata. La cartella di lavoro può essere su una
+macchina diversa dal modello. Con **Modello automatico** la risposta indica
+la fonte registrata dal coordinator per quel turno.
+
+Il runtime `982af2e` è online dal 7 dicembre 2026 alle 16:58 Europe/Rome.
+Sono passati 777 test, build, smoke, confezione VSIX e 51 scenari Chromium.
+I filtri sono stati provati con tastiera a 320, 480 e 1366 px, nel sito
+pubblico e nel workbench VS Code 1.146 ufficiale. Il nuovo VSIX è installato
+sull’host SSH del Gateway. La prova di generazione Auto e della sua
+etichetta usa una fixture. Il collaudo live ha verificato l’API pubblica
+Qwen su modello residente con la chiave del titolare, in JSON e SSE. Le
+tre associazioni di Cooper sono state preservate.
+
+Per ripristinare il runtime precedente, usare il drop-in del backup privato
+`cloud-locale-20261207T165802`, conservando stato e journal correnti. Verificare
+il digest `b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc`
+e la risposta pubblica Qwen. Il backup include anche il VSIX precedente.
+[Dati del collaudo](../release/evidence/cloud-locale-2026-12-07/validation.json).
+
 ## Aggiornamento team e quote
 
-Il runtime `c5aaa36` è attivo dal 7 dicembre 2026 alle 16:14 Europe/Rome.
+Il runtime `c5aaa36` fu attivato il 7 dicembre 2026 alle 16:14 Europe/Rome.
 Math ha un’identità personale e partecipa a «Il mio progetto» con Cooper.
 Entrambi hanno una delega nominativa GemRouter. Auto ha due alternative
 autorizzate di progetto, GLM-5.3 Flash e Gemini 3.8 Flash. La chat live di
