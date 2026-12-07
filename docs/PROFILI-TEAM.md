@@ -145,7 +145,9 @@ cartelle, l’amministratore può concedere lettura o uso del server in
 Il candidato ha superato 777 test, build, smoke, confezione VSIX,
 51 scenari Chromium e il picker nel workbench ufficiale VS Code. Lo stesso
 VSIX è stato installato sull’host e provato nel workbench reale via SSH
-su Strix02. L’API Qwen ha risposto in JSON e streaming con la chiave del
+su Strix02. Una cartella canary sullo stesso nodo ha verificato il rifiuto
+della scrittura senza approvazione, una scrittura approvata, la ricetta
+di verifica byte per byte e la ricevuta del runner. L’API Qwen ha risposto in JSON e streaming con la chiave del
 titolare, con tre associazioni legacy di Cooper e processi Gufo/bridge
 preservati. Le prove Qwen live hanno usato il modello residente.
 

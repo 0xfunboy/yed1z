@@ -121,5 +121,14 @@
     "codex": "weekly observed in the production profile; preservation of independent 300-minute and 10080-minute windows tested",
     "antigravity": "isolated usage command required authentication, provider quota unknown",
     "claude": "Console API counters supported; production Console key and authenticated subscription runtime unavailable"
+  },
+  "remoteRunner": {
+    "ok": true,
+    "target": "02-evo-x3-tb",
+    "readIdentity": true,
+    "unapprovedWriterDenied": true,
+    "authorizedWriter": true,
+    "verificationPassed": true,
+    "receipt": true
   }
 }
