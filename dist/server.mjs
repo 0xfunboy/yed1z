@@ -11610,6 +11610,9 @@ function teamModelProfiles(models, providers) {
   return profiles;
 }
 var teamWorkloads2 = ["quick", "frontend", "coding", "deep", "general"];
+function conversationIntentRouting(conversation, projectDefault) {
+  return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
+}
 function teamWorkload(text2, mission) {
   const value2 = text2.normalize("NFKC").toLowerCase();
   if (/\b(architettur\w*|architect\w*|migration|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*)\b/u.test(value2)) return "deep";
@@ -13457,7 +13460,7 @@ var Orchestrator = class {
     const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
     const manualRouteId = input.routeId || savedRouteId || project.routes.primary || "";
     const manualRoute = models.find((model) => model.id === manualRouteId);
-    const intentRouting = !input.routeId && input.routing?.strategy !== "pinned" && (input.routing?.intentRouting ?? conversation.intentRouting ?? resolvedRouting.intentRouting ?? false);
+    const intentRouting = !input.routeId && input.routing?.strategy !== "pinned" && (input.routing?.intentRouting ?? conversationIntentRouting(conversation, resolvedRouting.intentRouting) ?? false);
     const text2 = str(input.text, "Messaggio", conversationMessageChars(intentRouting ? void 0 : manualRoute?.contextWindow));
     const intent = classifyRequest(text2, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
@@ -19057,7 +19060,7 @@ var Application = class {
       if (this.config.intentClassifier && !b.routeId && typeof b.text === "string") {
         const conversation = this.store.own(user, "conversation", key2);
         const project = this.store.projectFor(user, conversation.projectId);
-        const auto = routing?.intentRouting ?? conversation.intentRouting ?? project.routing?.intentRouting;
+        const auto = routing?.strategy !== "pinned" && (routing?.intentRouting ?? conversationIntentRouting(conversation, project.routing?.intentRouting));
         const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
         if (auto && !intent.service && user.role !== "viewer" && (intent.mode === "chat" || ["admin", "operator"].includes(user.role))) {
           const disconnected = new AbortController();

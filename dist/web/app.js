@@ -2304,6 +2304,9 @@
     if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
     if (provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
   }
+  function conversationIntentRouting(conversation, projectDefault) {
+    return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
+  }
 
   // web/drafts.ts
   var content = (draft) => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...draft.routing && { routing: structuredClone(draft.routing) } });
@@ -8658,7 +8661,7 @@
       if (!this.data?.teamModels || this.shortcutProvider) return false;
       const explicit = this.routingOverrides.get(this.routingKey);
       if (explicit) return explicit.intentRouting === true;
-      return this.conversation?.intentRouting ?? this.project?.routing?.intentRouting ?? (!this.conversation?.routeId && !this.project?.routes.primary);
+      return conversationIntentRouting(this.conversation, this.project?.routing?.intentRouting) ?? !this.project?.routes.primary;
     }
     modelOnTeamPicker(route) {
       return !this.data?.teamModels || !teamProvider(this.provider(route.providerId), route.model) || !!this.data.teamModels[route.id];
