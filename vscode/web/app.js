@@ -16,6 +16,8 @@
   var en_default = {
     "Modello automatico": "Automatic model",
     "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
+    "Conversazioni \xB7 base {0}": "Conversations \xB7 default {0}",
+    "Modello di base \xB7 {0}": "Default model \xB7 {0}",
     "Pianificazione missioni \xB7 preferito {0}": "Preferred mission planner \xB7 {0}",
     "Annulla attesa e scegli modello": "Leave queue and choose model",
     "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",
@@ -2303,6 +2305,10 @@
   function teamProvider(provider, model) {
     if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
     if (provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+  }
+  function projectConversationIntentRouting(routing, teamDefault = false) {
+    if (routing?.strategy === "pinned") return false;
+    return routing?.intentRouting ?? (teamDefault ? true : void 0);
   }
   function conversationIntentRouting(conversation, projectDefault) {
     return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
@@ -8652,7 +8658,8 @@
       const explicit = this.routingOverrides.get(this.routingKey);
       if (explicit) return explicit;
       if (this.conversation?.accountSelection === "pinned") return { strategy: "pinned", fallbackRouteIds: [] };
-      if (this.conversation?.accountSelection === "same-model") return { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+      if (this.conversation?.accountSelection === "same-model" && (!this.data?.conversationDefaults || this.conversation?.intentRouting !== true))
+        return { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
       const configured = this.project?.routing;
       if (configured && (configured.strategy === "pinned" || configured.fallbackRouteIds.length)) return configured;
       return { ...configured, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
@@ -8661,7 +8668,10 @@
       if (!this.data?.teamModels || this.shortcutProvider) return false;
       const explicit = this.routingOverrides.get(this.routingKey);
       if (explicit) return explicit.intentRouting === true;
-      return conversationIntentRouting(this.conversation, this.project?.routing?.intentRouting) ?? !this.project?.routes.primary;
+      return conversationIntentRouting(this.conversation, projectConversationIntentRouting(
+        this.project?.routing,
+        Boolean(this.data.conversationDefaults)
+      )) ?? !this.project?.routes.primary;
     }
     modelOnTeamPicker(route) {
       return !this.data?.teamModels || !teamProvider(this.provider(route.providerId), route.model) || !!this.data.teamModels[route.id];
@@ -10305,6 +10315,10 @@
         } else if (!this.autonomy.write) {
           this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
         }
+      }
+      if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
+        const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
+        if (base) this.q("#composer-status").textContent = this.t`Modello di base · ${base.label}`;
       }
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
@@ -13143,6 +13157,8 @@
             this.el("strong", "model-choice-name", this.t("Modello automatico")),
             this.el("small", "model-choice-detail", this.t("Sceglie un modello autorizzato in base alla richiesta."))
           );
+          const base = this.route(this.data.conversationDefaults?.preferredRouteId);
+          if (base) description.append(this.el("small", "model-choice-detail", this.t`Conversazioni · base ${base.label}`));
           const planner = this.route(this.data.defaultMissionPlannerRouteId);
           if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${planner.label}`));
           option.append(description);
@@ -13557,8 +13573,10 @@
     async newConversation() {
       if (!this.projectId || !this.canWrite || this.creatingConversation) return;
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
-      const auto = this.automaticModel || !!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false;
-      const routeId = auto ? "" : this.routeId, routing = this.routing;
+      const inheritsTeamDefault = !!this.data?.conversationDefaults && !this.shortcutProvider;
+      const auto = inheritsTeamDefault ? projectConversationIntentRouting(this.project?.routing, true) === true : this.automaticModel || !!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false;
+      const routeId = auto ? "" : inheritsTeamDefault ? this.project?.routes.primary : this.routeId;
+      const routing = inheritsTeamDefault ? this.project?.routing : this.routing;
       const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId;
       this.saveDraft();
       this.creatingConversation = true;
@@ -13567,7 +13585,7 @@
           projectId,
           routeId: routeId || void 0,
           ...auto ? { intentRouting: true } : {},
-          ...routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {}
+          ...routeId ? { accountSelection: routing?.strategy === "pinned" ? "pinned" : routing?.accountSelection } : {}
         });
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (!viewing()) {

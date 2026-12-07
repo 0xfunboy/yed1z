@@ -7031,11 +7031,12 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
-  if (cfg.defaultMissionPlanner !== void 0) {
-    const planner = object3(cfg.defaultMissionPlanner);
-    cfg.defaultMissionPlanner = {
-      providerId: str(planner.providerId, "Provider orchestratore predefinito", 200).trim(),
-      model: str(planner.model, "Modello orchestratore predefinito", 200).trim()
+  for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
+    if (cfg[key2] === void 0) continue;
+    const preferred = object3(cfg[key2]);
+    cfg[key2] = {
+      providerId: str(preferred.providerId, "Provider preferito", 200).trim(),
+      model: str(preferred.model, "Modello preferito", 200).trim()
     };
   }
   if (cfg.inferenceListener !== void 0) {
@@ -7200,6 +7201,10 @@ function orderCandidates(candidates2, request, availability, isResident) {
       items.forEach((item, i) => {
         eligible[item.index] = byBudget[i].entry;
       });
+    }
+    if (request.preferAvailableRouteId && (!optimization || optimization === "ordered")) {
+      const preferred = eligible.findIndex((candidate) => candidate.route.id === request.preferAvailableRouteId && rank(candidate) < 2);
+      if (preferred > 0) eligible.unshift(...eligible.splice(preferred, 1));
     }
   }
   return eligible;
@@ -7505,7 +7510,12 @@ var RouteRouter = class {
     let lastFailure;
     let requireFullPreflight = false;
     const excluded2 = /* @__PURE__ */ new Set();
-    const order2 = (entries) => orderCandidates(entries, { ...request, strategy, family }, (candidate) => this.describe(candidate).status, (entry) => {
+    const order2 = (entries) => orderCandidates(entries, {
+      ...request,
+      strategy,
+      family,
+      preferAvailableRouteId: request.preferPrimaryWhenFree ? request.preferredRouteId : void 0
+    }, (candidate) => this.describe(candidate).status, (entry) => {
       const configured = this.catalog.config.providers.find((provider) => provider.id === entry.provider.id);
       const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
       return observation?.status === "available" && observation.residentModel === entry.route.model;
@@ -9980,6 +9990,7 @@ var uncertainCodes = /* @__PURE__ */ new Set(["REMOTE_UNCERTAIN", "NATIVE_UNCERT
 var MAX_QUOTA_RESELECTIONS = 2;
 var SHORT_CHAT_HTTP_MS = 9e4;
 var LONG_CHAT_HTTP_MS = 6e5;
+var LOCAL_QUEUE_MS = 12e4;
 
 // src/team-profile.ts
 var READ_TOOLS = ["list_files", "read_file", "search_files", "query_typescript"];
@@ -10714,6 +10725,7 @@ function executeTeamTool(user, run, task, name, args2) {
 
 // src/context.ts
 var estimateTokens = (text2) => Math.ceil(Buffer.byteLength(text2, "utf8") / 3) + 8;
+var promptTokenBudget = (contextWindow, reservedTokens) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
 function historyDigest(history2) {
   return sha256(JSON.stringify(history2.filter((message) => message.status !== "streaming").map((message) => [message.id, message.role, sha256(message.text)])));
 }
@@ -10740,7 +10752,7 @@ function compileContext(input) {
   const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
   const reservedTools = input.reservedToolTokens ?? 0;
   if (!Number.isSafeInteger(reservedTools) || reservedTools < 0) throw new AppError(400, "CONTEXT", "Budget degli strumenti non valido.");
-  const budget = Math.max(1, Math.floor(window * 0.85) - reserved - reservedTools);
+  const budget = promptTokenBudget(window, reserved + reservedTools);
   const sources = [], messages = [];
   let used = 0;
   const add = (id2, kind, title, text2, role, mandatory = false, identity) => {
@@ -11610,6 +11622,13 @@ function teamModelProfiles(models, providers) {
   return profiles;
 }
 var teamWorkloads2 = ["quick", "frontend", "coding", "deep", "general"];
+function matchesConfiguredModel(route, configured) {
+  return !!route && !!configured && route.providerId === configured.providerId && route.model === configured.model;
+}
+function projectConversationIntentRouting(routing, teamDefault = false) {
+  if (routing?.strategy === "pinned") return false;
+  return routing?.intentRouting ?? (teamDefault ? true : void 0);
+}
 function conversationIntentRouting(conversation, projectDefault) {
   return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
 }
@@ -11690,6 +11709,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText) 
         accessUse: run.mode === "chat" ? "interactive" : "orchestration",
         preferredRouteId,
         waitForExternal: true,
+        preferPrimaryWhenFree: !httpAlternatives && run.mode === "chat" && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
         ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
         automaticSwitch: run.mode !== "chat" && ["coder", "researcher", "reviewer"].includes(task.role) && task.accountSelection !== "pinned" || run.routing?.strategy === "auto" && !family,
         originalRouteId: initialRouteId,
@@ -11706,7 +11726,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText) 
         creditTokens: Math.max(1, estimateTokens(task.instruction)),
         minimumContextTokens: estimateTokens(task.instruction) + 1500,
         priority: run.mode === "chat" ? "interactive" : "normal",
-        maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? 12e4 : run.mode === "chat" ? 8e3 : 3e4),
+        maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? LOCAL_QUEUE_MS : run.mode === "chat" ? 8e3 : 3e4),
         signal: admissionSignal,
         onQueued: (wait2) => {
           task.status = "queued";
@@ -11801,7 +11821,7 @@ ${task.instruction}`,
       });
       if (run.mode === "chat") {
         const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32768;
-        chatTimeoutMs = longContext ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
+        chatTimeoutMs = longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel) ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
         if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
       }
       this.assertCurrentInputs(user, conversation, assembled.report, run);
@@ -12220,6 +12240,15 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
   const providers = catalog.store.all("provider");
   const profiles = teamModelProfiles(models, providers);
   const planner = mission ? catalog.config.defaultMissionPlanner : void 0;
+  const chatDefault = mission ? void 0 : catalog.config.defaultConversationModel;
+  const approved = new Set(routing.fallbackRouteIds);
+  const promptTokens = estimateTokens(text2) + 1500;
+  const isDefault = (route) => matchesConfiguredModel(route, chatDefault);
+  const chatEligible = (route) => {
+    const window = route.contextWindow ?? 16384;
+    return (isDefault(route) || approved.has(route.id)) && promptTokens <= promptTokenBudget(window, Math.min(4096, route.maxOutputTokens ?? 4096, Math.floor(window / 3)));
+  };
+  const candidates2 = chatDefault ? models.filter(chatEligible) : models;
   const expectedModels = new Map(catalog.config.providers.map((provider) => [provider.id, provider.activation?.expectedModel]));
   const availability = new Map(new RouteRouter(catalog).availability(user, {
     purpose: mission ? "primary" : "chat",
@@ -12229,9 +12258,9 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
     requiredCapabilities: mission ? ["tools"] : [],
     nativeAllowed: catalog.config.targets.some((target) => target.id === project.targetId && target.kind === "local"),
     minimumQualityTier: routing.minimumQualityTier,
-    minimumContextTokens: estimateTokens(text2) + 1500
+    minimumContextTokens: promptTokens
   }).map((entry) => [entry.routeId, entry.status]));
-  const curated = models.flatMap((route) => {
+  const curated = candidates2.flatMap((route) => {
     const provider = providers.find((p) => p.id === route.providerId);
     const account = accounts.find((a) => a.id === route.accountId);
     const profile2 = profiles[route.id];
@@ -12241,10 +12270,22 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
     if (provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready")) return [];
     if (provider.kind === "antigravity") return [];
     const resident = expectedModels.get(provider.id) === route.model && engineReady(provider.id);
-    const preferred = planner?.providerId === route.providerId && planner.model === route.model;
-    return [{ route, rank: preferred ? -1 : preference(route, provider, profile2, workload), busy: status === "busy", resident }];
+    const preferred = matchesConfiguredModel(route, planner);
+    const baseRank = preference(route, provider, profile2, workload);
+    const specialist = status !== "busy" && (workload === "frontend" && baseRank === 0 || workload === "coding" && profile2?.tier === "balanced" || workload === "deep" && profile2?.tier === "strong");
+    const rank = preferred || chatDefault && specialist ? -2 : chatDefault && isDefault(route) ? -1 : baseRank;
+    return [{ route, rank, busy: status === "busy", resident }];
   });
-  return curated.sort((a, b) => a.rank - b.rank || Number(a.busy) - Number(b.busy) || Number(b.resident) - Number(a.resident) || a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
+  const selected = curated.sort((a, b) => a.rank - b.rank || Number(a.busy) - Number(b.busy) || Number(b.resident) - Number(a.resident) || a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
+  if (!selected) return;
+  const admitted = new Set(curated.map((candidate) => candidate.route.id));
+  const defaultAlternative = chatDefault && !isDefault(selected) ? curated.find((candidate) => isDefault(candidate.route))?.route.id : void 0;
+  const alternatives = defaultAlternative ? [defaultAlternative, ...routing.fallbackRouteIds] : routing.fallbackRouteIds;
+  return {
+    route: selected,
+    fallbackRouteIds: [...new Set(alternatives.filter((id2) => id2 !== selected.id && (!chatDefault || admitted.has(id2))))],
+    ...chatDefault ? { policy: "conversation-default" } : {}
+  };
 }
 
 // src/request-policy.ts
@@ -13435,7 +13476,8 @@ var Orchestrator = class {
     const models = this.catalog.models(user);
     let defaultRouting = storedProject.routing;
     const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : void 0;
-    if (conversation.accountSelection && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {
+    const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
+    if (conversation.accountSelection && !inheritsTeamPolicy && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {
       defaultRouting = conversation.accountSelection === "pinned" ? { strategy: "pinned", fallbackRouteIds: [] } : { ...storedProject.routing, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
     }
     const resolvedRouting = routingPreferences(user, this.catalog, input.routing, defaultRouting);
@@ -13460,7 +13502,10 @@ var Orchestrator = class {
     const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
     const manualRouteId = input.routeId || savedRouteId || project.routes.primary || "";
     const manualRoute = models.find((model) => model.id === manualRouteId);
-    const intentRouting = !input.routeId && input.routing?.strategy !== "pinned" && (input.routing?.intentRouting ?? conversationIntentRouting(conversation, resolvedRouting.intentRouting) ?? false);
+    const intentRouting = !input.routeId && input.routing?.strategy !== "pinned" && (input.routing?.intentRouting ?? conversationIntentRouting(
+      conversation,
+      projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))
+    ) ?? false);
     const text2 = str(input.text, "Messaggio", conversationMessageChars(intentRouting ? void 0 : manualRoute?.contextWindow));
     const intent = classifyRequest(text2, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
@@ -13470,12 +13515,12 @@ var Orchestrator = class {
       assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
     }
     const workload = intentRouting && !intent.service ? input.classifierWorkload ?? teamWorkload(text2, intent.mode === "mission") : void 0;
-    const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
+    const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
+    const chosen = selection ? selection.route : void 0;
     assert(!workload || chosen, 409, "MODEL_REQUIRED", "Nessun modello autorizzato \xE8 disponibile per questa richiesta. Scegli un modello o collega un account.");
     const routeId = chosen ? chosen.id : manualRouteId;
     const route = chosen || manualRoute;
-    const alternatives = resolvedRouting.fallbackRouteIds.filter((id2) => id2 !== routeId);
-    const routing = intent.service ? void 0 : chosen ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: alternatives.length ? void 0 : "same-model", fallbackRouteIds: alternatives } : resolvedRouting;
+    const routing = intent.service ? void 0 : selection ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: selection.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: selection.fallbackRouteIds } : resolvedRouting;
     if (!intent.service) {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
@@ -13567,7 +13612,7 @@ var Orchestrator = class {
       this.store.put("run", run);
     });
     this.emit(run, "request.classified", intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
-    if (workload) this.emit(run, "request.model_preselected", "Modello scelto per il tipo di richiesta.", { workload, routeId, source: input.classifierWorkload ? "local-classifier" : "rules" });
+    if (workload && selection) this.emit(run, "request.model_preselected", "Modello scelto per il tipo di richiesta.", { workload, routeId, source: input.classifierWorkload ? "local-classifier" : "rules", policy: selection.policy });
     this.launch(user, run);
     return structuredClone(run);
   }
@@ -13712,8 +13757,11 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     const started = Date.now();
     const active5 = this.active.get(run.id);
     const abort = () => active5?.controller.abort(new Error(run.mode === "chat" ? "Tempo massimo della chat superato. Le parti ricevute sono conservate." : "Missione oltre la durata massima configurata."));
-    let deadline = setTimeout(abort, run.mode === "chat" ? 12e4 : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
-    if (active5 && run.mode === "chat") {
+    const teamDefault = this.config.defaultConversationModel;
+    const usesTeamChatBudget = run.mode === "chat" && teamDefault && (run.routing?.intentRouting === true || matchesConfiguredModel(this.store.get("model", run.routeId), teamDefault));
+    const chatBudget = usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(3e4, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS) : 12e4;
+    let deadline = setTimeout(abort, run.mode === "chat" ? chatBudget : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
+    if (active5 && run.mode === "chat" && !usesTeamChatBudget) {
       active5.extendChatDeadline = () => {
         const budget = LONG_CHAT_HTTP_MS + Math.max(3e4, run.routing?.maxWaitMs ?? 0);
         clearTimeout(deadline);
@@ -18216,6 +18264,8 @@ var Application = class {
       return publicProvider2;
     });
     const models = this.catalog.models(user);
+    const chatDefault = this.config.defaultConversationModel;
+    const chatRoute = chatDefault && models.find((route) => matchesConfiguredModel(route, chatDefault) && route.enabled && !route.archived && accounts.some((account) => account.id === route.accountId && account.accessPolicy?.permissions.interactive !== false && account.accessPolicy?.permissions.rotate !== false));
     const preferred = this.config.defaultMissionPlanner;
     const planner = preferred && models.find((route) => route.providerId === preferred.providerId && route.model === preferred.model && route.enabled && !route.archived && route.capabilities.includes("tools") && accounts.some((account) => account.id === route.accountId && account.accessPolicy?.permissions.orchestrate !== false));
     const archive = compact ? archiveIndex(this.store, user, limit, selected || this.store.get("ui-position", "position_" + user.id)?.conversationId) : void 0;
@@ -18234,6 +18284,7 @@ var Application = class {
       accounts,
       models,
       teamModels: teamModelProfiles(models, providers),
+      ...chatDefault && { conversationDefaults: { preferredRouteId: chatRoute?.id } },
       defaultMissionPlannerRouteId: planner?.id,
       connectionHealth: new ConnectionHealth(this.catalog).list(user),
       nodes: this.config.nodes.filter((n) => this.workbench.canBrowseNode(user, n.id)).map((n) => {
@@ -19060,7 +19111,10 @@ var Application = class {
       if (this.config.intentClassifier && !b.routeId && typeof b.text === "string") {
         const conversation = this.store.own(user, "conversation", key2);
         const project = this.store.projectFor(user, conversation.projectId);
-        const auto = routing?.strategy !== "pinned" && (routing?.intentRouting ?? conversationIntentRouting(conversation, project.routing?.intentRouting));
+        const auto = routing?.strategy !== "pinned" && (routing?.intentRouting ?? conversationIntentRouting(
+          conversation,
+          projectConversationIntentRouting(project.routing, Boolean(this.config.defaultConversationModel))
+        ));
         const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
         if (auto && !intent.service && user.role !== "viewer" && (intent.mode === "chat" || ["admin", "operator"].includes(user.role))) {
           const disconnected = new AbortController();

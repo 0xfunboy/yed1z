@@ -5835,11 +5835,12 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
-  if (cfg.defaultMissionPlanner !== void 0) {
-    const planner = object3(cfg.defaultMissionPlanner);
-    cfg.defaultMissionPlanner = {
-      providerId: str(planner.providerId, "Provider orchestratore predefinito", 200).trim(),
-      model: str(planner.model, "Modello orchestratore predefinito", 200).trim()
+  for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
+    if (cfg[key2] === void 0) continue;
+    const preferred = object3(cfg[key2]);
+    cfg[key2] = {
+      providerId: str(preferred.providerId, "Provider preferito", 200).trim(),
+      model: str(preferred.model, "Modello preferito", 200).trim()
     };
   }
   if (cfg.inferenceListener !== void 0) {
@@ -6004,6 +6005,10 @@ function orderCandidates(candidates, request, availability, isResident) {
       items.forEach((item, i) => {
         eligible[item.index] = byBudget[i].entry;
       });
+    }
+    if (request.preferAvailableRouteId && (!optimization || optimization === "ordered")) {
+      const preferred = eligible.findIndex((candidate) => candidate.route.id === request.preferAvailableRouteId && rank(candidate) < 2);
+      if (preferred > 0) eligible.unshift(...eligible.splice(preferred, 1));
     }
   }
   return eligible;
@@ -6300,7 +6305,12 @@ var RouteRouter = class {
     let lastFailure;
     let requireFullPreflight = false;
     const excluded2 = /* @__PURE__ */ new Set();
-    const order = (entries) => orderCandidates(entries, { ...request, strategy, family }, (candidate) => this.describe(candidate).status, (entry) => {
+    const order = (entries) => orderCandidates(entries, {
+      ...request,
+      strategy,
+      family,
+      preferAvailableRouteId: request.preferPrimaryWhenFree ? request.preferredRouteId : void 0
+    }, (candidate) => this.describe(candidate).status, (entry) => {
       const configured = this.catalog.config.providers.find((provider) => provider.id === entry.provider.id);
       const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
       return observation?.status === "available" && observation.residentModel === entry.route.model;
