@@ -52,6 +52,9 @@ export function renderMarkdown(document: Document, text: string): DocumentFragme
       }
       const scroll = document.createElement('div');
       scroll.className = 'message-table-scroll';
+      scroll.tabIndex = 0;
+      scroll.setAttribute('role', 'group');
+      scroll.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'Table' : 'Tabella');
       scroll.append(table);
       fragment.append(scroll);
       continue;
@@ -61,6 +64,31 @@ export function renderMarkdown(document: Document, text: string): DocumentFragme
     inline(document, paragraph, body.join('\n')); fragment.append(paragraph);
   }
   return fragment;
+}
+
+/** Repainting a streamed reply replaces its tables. Keep the reader at the same column. */
+export function replaceMessagePreservingTables(current: HTMLElement, replacement: HTMLElement): void {
+  const positions: { viewport: HTMLElement; left: number; focus?: HTMLElement }[] = [];
+  const nextTables = replacement.querySelectorAll<HTMLElement>('.message-table-scroll');
+  const active = current.ownerDocument.activeElement;
+  for (const [index, previous] of current.querySelectorAll<HTMLElement>('.message-table-scroll').entries()) {
+    const focused = previous.contains(active);
+    if (!previous.scrollLeft && !focused) continue;
+    const viewport = nextTables[index];
+    if (!viewport || !previous.querySelector('thead')?.isEqualNode(viewport.querySelector('thead'))) continue;
+    let focus = focused ? viewport : undefined;
+    if (focused && active?.tagName === 'A') {
+      const links = Array.from(previous.querySelectorAll('a'));
+      const target = viewport.querySelectorAll('a')[links.findIndex(link => link === active)];
+      if (target?.getAttribute('href') === active.getAttribute('href')) focus = target;
+    }
+    positions.push({ viewport, left: previous.scrollLeft, focus });
+  }
+  current.replaceWith(replacement);
+  for (const { viewport, left, focus } of positions) {
+    focus?.focus({ preventScroll: true });
+    viewport.scrollLeft = left;
+  }
 }
 
 const blockStart = /^(?:```|#{1,4}\s|>\s|[-*+]\s|\d+[.)]\s)/;

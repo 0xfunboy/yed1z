@@ -145,7 +145,11 @@ try {
     const conversation = application.store.put<Conversation>('conversation', { id: 'qa-conversation', ownerId: user.id, projectId: project.id, title: 'RC2 · continuità del progetto e consegna',
         createdAt: now(), updatedAt: now(), messages: [
             { id: 'qa-user-message', role: 'user', text: 'Controlliamo la consegna del modulo condiviso senza confondere le release candidate.', createdAt: now(), status: 'complete' },
-            { id: 'qa-assistant-message', role: 'assistant', text: 'Questa è una **fixture di interfaccia**. Nessun test sul cluster è dichiarato.\n\n```text\nartifactDigest: sha256:' + '0123456789abcdef'.repeat(8) + '\n```', createdAt: now(), status: 'complete', source: 'service', actions:[{title:'Azione di esempio per QA',detail:'Output sintetico, nessun comando eseguito.',status:'completed'}] }
+            { id: 'qa-assistant-message', role: 'assistant', text: [
+                'Questa è una **fixture di interfaccia**. Nessun test sul cluster è dichiarato.',
+                '| Ambiente | Componente | Aggiornamento | Versione | Esito |\n|---|---|---|---:|:---:|\n| Locale | Catalogo | Sincronizzazione completata | 2 | Pronto |',
+                '```text\nartifactDigest: sha256:' + '0123456789abcdef'.repeat(8) + '\n```',
+            ].join('\n\n'), createdAt: now(), status: 'complete', source: 'service', actions:[{title:'Azione di esempio per QA',detail:'Output sintetico, nessun comando eseguito.',status:'completed'}] }
         ] });
     application.store.transaction(() => {
         for (let index = 0; index < 205; index++) {
@@ -333,6 +337,31 @@ try {
                 `Model reply should span the composer: ${JSON.stringify(bubbles)}`);
             assert.ok(Math.abs(prompt.right - composer.right) <= 1 && prompt.width <= composer.width * 0.95,
                 `User prompt should be narrower and right-aligned: ${JSON.stringify(bubbles)}`);
+            const alignment = await page.evaluate(() => {
+                const mark = document.querySelector('.wb-mark')!.getBoundingClientRect();
+                const glyph = document.querySelector('.wb-mark svg path')!.getBoundingClientRect();
+                const selects = [...document.querySelectorAll<HTMLSelectElement>('.composer-choice select')];
+                return {
+                    markOffsetX: (glyph.left + glyph.right - mark.left - mark.right) / 2,
+                    markOffsetY: (glyph.top + glyph.bottom - mark.top - mark.bottom) / 2,
+                    selectAlignment: selects.filter(select => getComputedStyle(select).appearance === 'base-select')
+                        .map(select => getComputedStyle(select).alignItems),
+                };
+            });
+            assert.ok(Math.abs(alignment.markOffsetX) <= 1 && Math.abs(alignment.markOffsetY) <= 1,
+                `Workbench mark off center: ${JSON.stringify(alignment)}`);
+            for (const axis of alignment.selectAlignment) assert.equal(axis, 'center');
+            const table = await page.locator('[data-message-id="qa-assistant-message"] .message-table-scroll').evaluate((wrapper: HTMLElement) => ({
+                visible: wrapper.clientWidth,
+                content: wrapper.scrollWidth,
+                headerLines: [...wrapper.querySelectorAll('th')].map(cell => {
+                    const range = document.createRange();
+                    range.selectNodeContents(cell);
+                    return range.getClientRects().length;
+                }),
+            }));
+            assert.deepEqual(table.headerLines, [1, 1, 1, 1, 1]);
+            if (width === 320) assert.ok(table.content > table.visible, 'Wide table should scroll inside the reply');
             for (const selector of ['#message-input', '#send']) {
                 assert.ok(await page.locator(selector).isVisible(), `${selector} hidden`);
                 const box = await page.locator(selector).boundingBox();

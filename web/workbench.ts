@@ -100,7 +100,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
       }
     }
-    const menu = q('#wb-menubar'); menu.replaceChildren(el('span', 'y', 'wb-mark'));
+    const menu = q('#wb-menubar');
+    const mark = el('span', undefined, 'wb-mark');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', 'yed1z');
+    mark.append(svg('brand'));
+    menu.replaceChildren(mark);
     const menus: Array<[string, Array<[string, () => void]>]> = [
       ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click()]]],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }], [t('Impostazioni progetto', 'Project settings'), options.configureProject]]],

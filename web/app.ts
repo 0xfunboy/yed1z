@@ -1,7 +1,7 @@
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi, type HostContext } from './api.ts';
 import { quotaWindowLabel } from '../src/account-routing-policy.ts';
-import { renderMarkdown } from './markdown.ts';
+import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
 import { mountConnectionWizard } from './connections.ts';
@@ -1662,7 +1662,9 @@ export class ControlRoom {
           run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
-          rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
+          const element = this.messageElement(message);
+          if (rendered) replaceMessagePreservingTables(rendered.element, element);
+          rendered = { key, element }; this.renderedMessages.set(message.id, rendered);
         }
         next.push(rendered.element);
       }
