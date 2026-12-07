@@ -760,6 +760,7 @@ export interface ProjectExecutionContext {
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
+    defaultMissionPlannerRouteId?: string;
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];

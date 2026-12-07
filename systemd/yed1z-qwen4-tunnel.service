@@ -1,0 +1,12 @@
+[Unit]
+Description=yed1z Qwen4 · private SSH transport to aireward CPU
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o IdentityAgent=none -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=8 -L 127.0.0.1:18780:127.0.0.1:18780 aireward-llm
+Restart=always
+RestartSec=4
+
+[Install]
+WantedBy=default.target

@@ -213,6 +213,10 @@ export class Application {
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
         const providers = this.store.all<Provider>('provider').filter(p => p.ownerId === user.id || providerIds.has(p.id)).map(p => { const { env, command, args, ...publicProvider } = p; return publicProvider; });
         const models = this.catalog.models(user);
+        const preferred = this.config.defaultMissionPlanner;
+        const planner = preferred && models.find(route => route.providerId === preferred.providerId && route.model === preferred.model &&
+            route.enabled && !route.archived && route.capabilities.includes('tools') &&
+            accounts.some(account => account.id === route.accountId && account.accessPolicy?.permissions.orchestrate !== false));
         const archive=compact ? archiveIndex(this.store,user,limit,selected || this.store.get<{id:string;conversationId?:string}>('ui-position','position_'+user.id)?.conversationId) : undefined;
         const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
         return {
@@ -230,6 +234,7 @@ export class Application {
             accounts,
             models,
             teamModels: teamModelProfiles(models, providers),
+            defaultMissionPlannerRouteId: planner?.id,
             connectionHealth: new ConnectionHealth(this.catalog).list(user),
             nodes: this.config.nodes.filter(n=>this.workbench.canBrowseNode(user,n.id)).map(n => { const { telemetry, ...visible } = n; return visible; }),
             links: this.catalog.measuredLinks().filter(link=>this.workbench.canBrowseNode(user,link.from)&&this.workbench.canBrowseNode(user,link.to)),

@@ -1,0 +1,21 @@
+[Unit]
+Description=yed1z Qwen4 35B A3B · aireward CPU inference
+After=network.target
+
+[Service]
+WorkingDirectory=%h/.local/share/yed1z-qwen4
+Environment=LD_LIBRARY_PATH=%h/.local/share/yed1z-qwen4/runtime/llama-b13046
+ExecStart=%h/.local/share/yed1z-qwen4/runtime/llama-b13046/llama-server --model models/Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf --alias qwen4-35b-a3b-uncensored --host 127.0.0.1 --port 18780 --api-key-file api.key --ctx-size 32768 --parallel 1 --n-gpu-layers 0 --threads 10 --threads-batch 12 --lazy-mode auto --reasoning off --no-webui --no-webui-mcp-proxy
+Restart=on-failure
+RestartSec=8
+Nice=5
+CPUQuota=1000%
+MemoryHigh=27G
+MemoryMax=32G
+MemorySwapMax=0
+OOMScoreAdjust=500
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

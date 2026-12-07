@@ -33,6 +33,7 @@ const classifications: Record<string, Classification> = {
     'gpt-oss-120b-medium': {tier:7,label:'GPT-OSS 120B (Medium)'},
     'gemini-3.8-flash': {tier:7,label:'Gemini 3.8 Flash'},
     'deepseek-v4.1-flash': {tier:7}, 'glm-5.3-flash': {tier:7}, 'glm-5.3-flash-abliterated': {tier:7},
+    'qwen4-35b-a3b-uncensored': {tier:8, label:'Qwen4 35B A3B Uncensored'},
     'qwen38-uncensored-gufo': {tier:6,fast:true}, 'qwen3.8-flash-next-iq3_s': {tier:6},
     'gemma-4-31b-it': {tier:5,label:'Gemma 4 31B IT'}, 'gemini-2.5-flash': {tier:4,label:'Gemini 2.5 Flash'}
 };

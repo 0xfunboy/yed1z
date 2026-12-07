@@ -2,8 +2,7 @@ import type { Artifact, ChatMessage, Run } from '../../src/contracts.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 
-export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'pill' | 'time' | 'value' | 'formatNumber'> {
-  userName: string;
+export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
   modelLabel?: string;
   accountLabel?: string;
   inferenceBadge?: HTMLElement;
@@ -20,14 +19,32 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
 /** Presentation receives already-authorized actions. It cannot choose a project,
  * target or provider, and never interprets provider output as HTML. */
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
-  const article = ui.el('article', `message ${message.role} ${message.status === 'streaming' ? 'pending' : ''}`); article.dataset.messageId = message.id;
-  const meta = ui.el('div', 'message-meta'); meta.append(ui.el('span', 'message-avatar', message.role === 'user' ? initials(ui.userName) : 'y'), ui.el('strong', '', message.role === 'user' ? ui.userName : message.role === 'system' ? ui.t('Progetto') : message.source === 'service' ? ui.t('Servizio yed1z') : ui.t('Orchestratore')));
-  if (message.source === 'service') meta.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
-  if (message.routeId) {
-    meta.append(ui.el('span', 'message-model truncate', [ui.modelLabel ?? ui.t('Modello precedente'), ui.accountLabel].filter(Boolean).join(' · ')));
-    if (ui.inferenceBadge) meta.append(ui.inferenceBadge);
+  const request = message.role === 'user';
+  const service = message.source === 'service';
+  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio yed1z') : ui.t('Orchestratore');
+  const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
+  article.dataset.messageId = message.id;
+  article.setAttribute('aria-label', label);
+  const meta = ui.el('header', 'message-meta');
+  const avatar = ui.el('span', 'message-avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  if (request) avatar.append(ui.icon('people'));
+  else avatar.textContent = 'y';
+  const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
+  timestamp.dateTime = message.createdAt;
+  meta.append(avatar, ui.el('strong', '', label), timestamp);
+  article.append(meta);
+  if (message.role === 'assistant' && (service || message.routeId)) {
+    const route = ui.el('div', 'message-route');
+    if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
+    else {
+      const label = [ui.modelLabel ?? ui.t('Modello precedente'), ui.accountLabel].filter(Boolean).join(' · ');
+      const name = ui.el('span', 'message-model', label);
+      route.append(name);
+      if (ui.inferenceBadge) route.append(ui.inferenceBadge);
+    }
+    article.append(route);
   }
-  meta.append(ui.el('time', 'timestamp', ui.time(message.createdAt))); article.append(meta);
   if (message.actions?.length) {
     const details = ui.el('details', 'message-actions');
     const summary = ui.el('summary', 'actions-summary');
@@ -78,8 +95,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const run = ui.run;
     if (run) {
       const row = ui.el('div', 'response-metrics');
-      const label = run.mode === 'chat' && run.status === 'succeeded' ? ui.t('Risposta ricevuta') : `${run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività')} · ${ui.labels[run.status]}`;
-      row.append(ui.button(label, () => ui.openRun(run), { className: 'context-chip', icon: 'people' }));
+      const label = run.mode === 'chat' && run.status === 'succeeded'
+        ? request ? ui.t('Apri attività') : ui.t('Risposta ricevuta')
+        : `${run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività')} · ${ui.labels[run.status]}`;
+      row.append(ui.button(label, () => ui.openRun(run), { className: 'context-chip message-activity', icon: 'activity' }));
       article.append(row);
     }
   }
@@ -117,5 +136,3 @@ function renderMetrics(metrics: ChatMessage['metrics'], ui: MessageViewContext):
   details.append(more); row.append(details);
   return row;
 }
-
-function initials(name: string): string { return name.trim().split(/\s+/).slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'y'; }

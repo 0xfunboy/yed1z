@@ -1593,7 +1593,7 @@ export class ControlRoom {
       if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
       for (const message of conversation.messages.slice(-this.messageLimit)) {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
-        const key = JSON.stringify([message, this.document.documentElement.lang, this.data?.user.name, this.canWrite,
+        const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
           run?.mode, run?.status, run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
@@ -1715,7 +1715,7 @@ export class ControlRoom {
       this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== 'streaming' && message.role !== 'system'
       ? () => this.shareMessage(project, chat, message) : undefined;
     return renderMessage(message, {
-      ...this.viewControls(), userName: this.data!.user.name,
+      ...this.viewControls(),
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
       inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : undefined,
@@ -3795,6 +3795,8 @@ export class ControlRoom {
         const description = this.el('span', 'model-choice-text');
         description.append(this.el('strong', 'model-choice-name', this.t('Modello automatico')),
           this.el('small', 'model-choice-detail', this.t('Sceglie un modello autorizzato in base alla richiesta.')));
+        const planner = this.route(this.data.defaultMissionPlannerRouteId);
+        if (planner) description.append(this.el('small', 'model-choice-detail', this.t`Pianificazione missioni · preferito ${planner.label}`));
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
           if (!current()) return;

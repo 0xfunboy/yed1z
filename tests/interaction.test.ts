@@ -23,11 +23,12 @@ async function http(t: test.TestContext, listener: RequestListener) {
     t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
     const address = server.address(); assert.ok(address && typeof address !== 'string'); return 'http://127.0.0.1:' + address.port;
 }
-async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier']; providers?: Config['providers'] } = {}) {
+async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier']; defaultMissionPlanner?: Config['defaultMissionPlanner']; providers?: Config['providers'] } = {}) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-interaction-')), workspace = path.join(root, 'workspace'); await mkdir(workspace);
     const calls: InferenceRequest[] = [];
     const config: Config = {
-        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true, intentClassifier: options.intentClassifier,
+        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true,
+        intentClassifier: options.intentClassifier, defaultMissionPlanner: options.defaultMissionPlanner,
         nodes: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node, kind: 'server', host: 'private-host-' + node, capabilities: ['inference', 'execution'] })),
         resourceGroups: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node + ' resource', nodeIds: [node], capacity: 1 })),
         providers: options.providers ?? (options.models === false ? [] : [
@@ -98,6 +99,37 @@ test('team Auto selects a model for each request and preserves the explicit choi
     assert.equal(direct.status, 200);
     assert.equal(f.calls.at(-1)?.model.id, local.model);
     assert.equal(classifications, 2);
+});
+
+test('Auto uses the configured local planner for missions and respects explicit selections and availability', async t => {
+    const f = await fixture(t, {
+        defaultMissionPlanner: { providerId: 'primary-provider', model: 'primary-model' },
+        complete: async request => {
+            const text = request.messages.some(message => typeof message.content === 'string' && message.content.includes('Return JSON only:'))
+                ? JSON.stringify({ tasks: [{ id: 'check', title: 'Inspect fixture', role: 'researcher', instruction: 'Report the observable state.', dependsOn: [] }] })
+                : 'Fixture response';
+            request.onText(text);
+            return answer(text);
+        }
+    });
+    const planner = f.routes['primary-provider'];
+    const hydrogen = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model: 'gemini-4-hydrogen' });
+    assert.equal((await f.api('/api/bootstrap')).data.defaultMissionPlannerRouteId, planner.id);
+    const submit = async (mode: 'chat' | 'mission', routeId?: string) => {
+        const created = await f.api('/api/conversations', { projectId: f.project.id, intentRouting: true });
+        assert.equal(created.status, 201);
+        const sent = await f.send(created.data, { mode, text: 'Analizza il layout frontend della fixture.', routeId });
+        assert.equal(sent.status, 202, JSON.stringify(sent.data));
+        return f.done(sent.data);
+    };
+    const automatic = await submit('mission');
+    assert.equal(automatic.routeId, planner.id);
+    assert.equal(f.calls[0]?.model.id, planner.model);
+    assert.equal((await submit('chat')).routeId, hydrogen.id);
+    assert.equal((await submit('mission', hydrogen.id)).routeId, hydrogen.id);
+    f.app.store.put('model', { ...planner, enabled: false });
+    assert.equal((await f.api('/api/bootstrap')).data.defaultMissionPlannerRouteId, undefined);
+    assert.equal((await submit('mission')).routeId, hydrogen.id);
 });
 
 test('team Auto keeps approved alternatives and never replays partial output', async t => {

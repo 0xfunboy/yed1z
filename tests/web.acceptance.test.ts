@@ -650,8 +650,16 @@ test('gli ospiti usano le preferenze esistenti del cockpit senza modificare il c
 });
 
 test('le risposte deterministiche sono etichettate come servizio e non come inferenza del modello', async t => {
-  const api = new FixtureApi(); const message = api.state.conversations[0]!.messages[1]!; message.source = 'service'; message.routeId = undefined; message.metrics = undefined;
-  const { root } = await setup(t, api);
+  const api = new FixtureApi(), [question, message] = api.state.conversations[0]!.messages;
+  question!.routeId = 'qwen';
+  const { root, app } = await setup(t, api);
+  const request = root.querySelector('[data-message-id="m1"]')!;
+  assert.equal(request.getAttribute('aria-label'), 'Richiesta');
+  assert.equal(request.querySelector('.message-model'), null);
+  assert.equal(root.querySelector('[data-message-id="m2"]')?.getAttribute('aria-label'), 'Orchestratore');
+  assert.equal(root.querySelector('[data-message-id="m2"] .message-route [data-inference-origin="local"]')?.textContent, 'Locale');
+  Object.assign(message!, { source: 'service', routeId: undefined, metrics: undefined });
+  await app.refresh();
   const response = root.querySelector('[data-message-id="m2"]')!;
   assert.match(response.textContent!, /Servizio yed1z/); assert.match(response.textContent!, /Nessuna inferenza/);
   assert.equal(response.querySelector('.message-model'), null); assert.equal(response.querySelector('.response-metrics'), null);

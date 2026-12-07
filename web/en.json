@@ -1,6 +1,7 @@
 {
   "Modello automatico": "Automatic model",
   "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
+  "Pianificazione missioni · preferito {0}": "Preferred mission planner · {0}",
   "Annulla attesa e scegli modello": "Leave queue and choose model",
   "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",
   "Il modello è ancora occupato": "The model is still busy",
@@ -61,6 +62,7 @@
   "{0} · Attesa {1}": "{0} · Wait {1}",
   "Risorsa occupata": "Resource busy",
   "Scegli modello per la conversazione": "Select the conversation model",
+  "Richiesta": "Request",
   "Se il modello è occupato": "When the model is busy",
   "Quota ignota": "Unknown quota",
   "Usa un’alternativa autorizzata disponibile": "Use an available authorized alternative",
@@ -388,6 +390,7 @@
   "Per creare file nel workspace serve un operatore del progetto.": "A project operator can create files in the workspace.",
   "La squadra chiederà conferma prima di scrivere nel workspace.": "The team will ask for approval before writing to the workspace.",
   "Risposta ricevuta": "Reply received",
+  "Apri attività": "Open activity",
   "File non più disponibile": "File no longer available",
   "Scarica {0}": "Download {0}",
   "File consegnati": "Delivered files",
