@@ -1011,6 +1011,13 @@
     "Cerca nel catalogo modelli": "Search the model catalog",
     "Tutte le fonti": "All sources",
     "Filtra per fonte": "Filter by source",
+    "Origine del modello": "Model origin",
+    Tutti: "All",
+    Locale: "Local",
+    "Inferenza su risorse locali": "Inference runs on local resources",
+    "Inferenza su un provider cloud": "Inference runs on a cloud provider",
+    "Origine dell\u2019inferenza non dichiarata": "Inference location is unspecified",
+    "Nessun modello corrisponde alla ricerca o al filtro.": "No models match the search or filter.",
     "Guida ai modelli": "Model guide",
     "{0} collegamenti modello/account \xB7 {1} fonti": "{0} model/account connections \xB7 {1} sources",
     "Nessuna corrispondenza. Cambia ricerca o fonte.": "No matches. Change the search or source.",
@@ -4961,12 +4968,19 @@
   };
 
   // web/catalog-source.ts
+  function inferenceOrigin(provider) {
+    if (!provider) return "endpoint";
+    if (["gemrouter", "codex", "antigravity"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (localModel(provider)) return "local";
+    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+    return "endpoint";
+  }
   function catalogSource(provider, nodes) {
     if (!provider) return "";
     if (provider.kind === "antigravity") return "Antigravity";
     if (provider.kind === "codex") return "Codex";
     if (provider.tag === "gemrouter") return "GemRouter";
-    const hardware = nodes.filter((node) => provider.nodeIds.includes(node.id));
+    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
     if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
     const cuda = hardware.find((node) => node.kind === "cuda");
     if (cuda) return cuda.label;
@@ -6885,6 +6899,7 @@
     if (message.source === "service") meta.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
     if (message.routeId) {
       meta.append(ui.el("span", "message-model truncate", [ui.modelLabel ?? ui.t("Modello precedente"), ui.accountLabel].filter(Boolean).join(" \xB7 ")));
+      if (ui.inferenceBadge) meta.append(ui.inferenceBadge);
     }
     meta.append(ui.el("time", "timestamp", ui.time(message.createdAt)));
     article.append(meta);
@@ -8218,6 +8233,17 @@
       path.setAttribute("d", paths[name] ?? paths.info);
       svg.append(path);
       return svg;
+    }
+    inferenceBadge(origin, compact = false) {
+      const badge = this.el("span", "inference-origin" + (compact ? " inference-origin-compact" : ""));
+      badge.dataset.inferenceOrigin = origin;
+      const label = origin === "local" ? this.t("Locale") : origin === "cloud" ? "Cloud" : "Endpoint";
+      badge.title = origin === "local" ? this.t("Inferenza su risorse locali") : origin === "cloud" ? this.t("Inferenza su un provider cloud") : this.t("Origine dell\u2019inferenza non dichiarata");
+      badge.append(
+        this.icon(origin === "local" ? "chip" : origin === "cloud" ? "cloud" : "plug"),
+        this.el("span", compact ? "sr-only" : "", label)
+      );
+      return badge;
     }
     button(label, action, options = {}) {
       const button = this.el("button", options.className ?? "button", label);
@@ -10021,6 +10047,7 @@
             this.data?.workbenchFeatures?.projectJourney,
             route?.label,
             this.account(route?.accountId)?.label,
+            inferenceOrigin(this.provider(route?.providerId)),
             run?.mode,
             run?.status,
             run?.error,
@@ -10162,6 +10189,7 @@
         userName: this.data.user.name,
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
+        inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
         artifacts: this.data?.artifacts ?? [],
         run: this.data?.runs.find((item) => item.id === message.runId),
         labels: this.labels,
@@ -10233,7 +10261,18 @@
       const blocker = this.composerBlocker(intent, guide);
       this.q("#mission-settings").disabled = !this.operator;
       mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
-      this.q("#model-label").textContent = this.automaticModel ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
+      const automatic = this.automaticModel, modelLabel = this.q("#model-label");
+      modelLabel.textContent = automatic ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
+      const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
+      const badge = this.q("#model-picker").querySelector(".inference-origin");
+      if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
+        badge?.remove();
+        if (currentOrigin) {
+          const indicator = this.inferenceBadge(currentOrigin, true);
+          indicator.lang = this.document.documentElement.lang;
+          modelLabel.before(indicator);
+        }
+      }
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
@@ -11715,7 +11754,19 @@
       const groups2 = /* @__PURE__ */ new Map();
       for (const model of routes) {
         const name = family(model);
-        const text = [name, model.label, model.model, model.id, model.providerId, this.provider(model.providerId)?.label, this.account(model.accountId)?.label, ...model.capabilities].join(" ").toLocaleLowerCase();
+        const origin = inferenceOrigin(providers.get(model.providerId));
+        const text = [
+          name,
+          model.label,
+          model.model,
+          model.id,
+          model.providerId,
+          providers.get(model.providerId)?.label,
+          this.account(model.accountId)?.label,
+          origin,
+          origin === "local" ? this.t("Locale") : "",
+          ...model.capabilities
+        ].join(" ").toLocaleLowerCase();
         if (this.catalogFamily && name !== this.catalogFamily || !words.every((word) => text.includes(word))) continue;
         const group = groups2.get(name) ?? [];
         group.push(model);
@@ -11736,7 +11787,9 @@
       }
       for (const [source, models] of groups2) {
         const section = this.el("section", "catalog-group"), head = this.el("header", "catalog-heading");
-        head.append(this.icon(models.some((m) => this.provider(m.providerId)?.tag === "local" || this.provider(m.providerId)?.tag === "cluster") ? "chip" : "cloud"), this.el("h3", "", source));
+        const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
+        head.append(this.el("h3", "", source));
+        if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
         section.append(head);
         const byAccount = /* @__PURE__ */ new Map();
         for (const model of models) {
@@ -11761,6 +11814,7 @@
             const what = this.el("div", "catalog-name");
             what.append(this.el("strong", "", model.label), this.el("code", "", model.model));
             const facts = this.el("div", "catalog-facts");
+            if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(providers.get(model.providerId))));
             const profile = data.teamModels?.[model.id];
             if (profile) facts.append(this.el("span", "role-tag", this.teamModelDetail(profile)));
             if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
@@ -12019,14 +12073,15 @@
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
       for (const provider of this.data.providers) {
-        const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl].join(" ").toLocaleLowerCase();
+        const origin = inferenceOrigin(provider);
+        const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
         const providerAccounts = this.data.accounts.filter((item) => item.providerId === provider.id);
         const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
-        const card = this.el("article", "card connection-card");
-        const heading = this.el("div", "row");
-        const copy = this.el("div", "grow");
-        copy.append(this.el("h3", "", provider.label), this.el("p", "provider-kind", `${provider.tag === "gemrouter" ? "GemRouter \xB7 " : ""}${provider.kind}`));
+        const card = this.el("article", "card connection-card"), heading = this.el("div", "row"), copy = this.el("div", "grow");
+        const source = this.el("p", "provider-kind");
+        source.append(this.inferenceBadge(origin), this.el("span", "", provider.kind));
+        copy.append(this.el("h3", "", provider.label), source);
         heading.append(this.el("div", "provider-logo", initials2(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
         for (const account of accounts) {
@@ -12796,6 +12851,24 @@
       const search = this.input("search", "", this.t("Cerca per modello o tag"));
       search.setAttribute("aria-label", this.t("Cerca per modello o tag"));
       searchWrap.append(search);
+      let originFilter = "";
+      if (!accountId && !providerFilter) {
+        const filters = this.el("div", "model-origin-filter");
+        filters.setAttribute("role", "group");
+        filters.setAttribute("aria-label", this.t("Origine del modello"));
+        for (const [value, label, icon] of [["", this.t("Tutti"), void 0], ["cloud", "Cloud", "cloud"], ["local", this.t("Locale"), "chip"]]) {
+          const filter = this.button(label, () => {
+            originFilter = value;
+            for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === filter));
+            list.scrollTop = 0;
+            render();
+          }, { icon });
+          filter.dataset.originFilter = value || "all";
+          filter.setAttribute("aria-pressed", String(value === originFilter));
+          filters.append(filter);
+        }
+        searchWrap.append(filters);
+      }
       const list = this.el("div", "model-options");
       const footer = this.el("div", "model-choice-footer");
       let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...this.routing, fallbackRouteIds: [...this.routing.fallbackRouteIds] };
@@ -12967,7 +13040,13 @@
         if (accountId) {
           const account = this.account(accountId), provider = this.provider(account?.providerId);
           const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
-          const catalogue = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [item.label, item.model.model, ...item.tags].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
+          const catalogue = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [
+            item.label,
+            item.model.model,
+            ...item.tags,
+            inferenceOrigin(provider),
+            inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
+          ].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
           const selectable = (model) => !accountModelReason(model) && this.usableRoute(model, taskWrites, !task);
           const present = catalogue.filter((item) => item.model.discoveryStatus === "present");
           const historical = catalogue.filter((item) => item.model.discoveryStatus === "missing");
@@ -12989,7 +13068,8 @@
             option.setAttribute("aria-pressed", String(selected));
             if (canActivate) option.dataset.activateRouteId = model.id;
             const text = this.el("span", "model-choice-text"), head = this.el("span", "model-choice-head"), tags = this.el("span", "model-choice-tags");
-            for (const tag of item.tags) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
+            tags.append(this.inferenceBadge(inferenceOrigin(provider)));
+            for (const tag of item.tags.filter((tag2) => tag2 !== "LOCAL")) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
@@ -13025,14 +13105,18 @@
           const account = this.account(route.accountId);
           return route.archived && route.discoveryStatus === "present" && account?.ownerId === this.data?.user.id && account?.status === "ready" && !account.accessIssue && account.accessPolicy?.permissions.rotate === false && this.provider(route.providerId)?.enabled;
         }) : [];
-        const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).filter((choice) => words.every((word) => (choice.label.toLowerCase() + " " + choice.keywords).includes(word)));
+        const originsByRoute = new Map([...routes, ...archivedPersonal].map((route) => [route.id, inferenceOrigin(this.provider(route.providerId))]));
+        const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
+          const keywords = [choice.label, choice.keywords, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+          return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
+        });
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
         const alternateCuda = this.el("details", "account-catalog-history cuda-model-alternatives");
         alternateCuda.open = list.querySelector(".cuda-model-alternatives")?.open ?? false;
         alternateCuda.append(this.el("summary", "fine-print", this.english ? "More RTX 3090 models" : "Altri modelli RTX 3090"));
-        const curateCuda = !this.data.teamModels && !task && !providerFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
+        const curateCuda = !this.data.teamModels && !task && !providerFilter && !originFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
         list.replaceChildren();
-        if (!task && !accountId && !providerFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
+        if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
           option.type = "button";
           option.dataset.modelKey = "team-auto";
@@ -13076,7 +13160,8 @@
           const text = this.el("span", "model-choice-text");
           const title = this.el("strong", "model-choice-name", choice.label);
           const tags = this.el("span", "model-choice-tags");
-          for (const tag of choice.tags) {
+          for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
+          for (const tag of choice.tags.filter((tag2) => tag2 !== "LOCAL")) {
             const chip = this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag);
             if (tag === "SOTA" || tag === "FAST") chip.title = this.t("Categoria del catalogo, non una misura di qualit\xE0 o velocit\xE0. Il router usa soltanto le stime esplicite disponibili.");
             tags.append(chip);
@@ -13129,7 +13214,7 @@
           (secondary ? alternateCuda : list).append(option);
         }
         if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
-        if (!choices.length) list.append(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (!choices.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
           if (this.editorWorkspaceEnabled && !this.editorProjectMatch) hint.append(" ", this.button(this.english ? "Use open folder" : "Usa la cartella aperta", () => {
