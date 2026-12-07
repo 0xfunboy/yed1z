@@ -14,6 +14,12 @@
 
   // web/en.json
   var en_default = {
+    "Modello automatico": "Automatic model",
+    "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
+    "Annulla attesa e scegli modello": "Leave queue and choose model",
+    "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",
+    "Il modello \xE8 ancora occupato": "The model is still busy",
+    "Chiave Claude Console": "Claude Console API key",
     "Progetto ed editor": "Project and editor",
     "In coda": "Queued",
     Pianificazione: "Planning",
@@ -1700,6 +1706,7 @@
       { id: "antigravity", label: "Antigravity", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
       { id: "openai", label: "OpenAI API", detail: t("Basta la tua API key"), mark: "OAI", url: "https://api.openai.com/v1" },
       { id: "gemini", label: "Gemini API", detail: t("Basta la tua API key"), mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
+      { id: "anthropic", label: "Claude API", detail: t("Chiave Claude Console"), mark: "CL", url: "https://api.anthropic.com/v1" },
       { id: "ollama", label: "Ollama", detail: t("Modelli sulla tua rete"), mark: "OL", url: "http://127.0.0.1:11434" },
       { id: "lmstudio", label: "LM Studio", detail: t("Modelli sulla tua rete"), mark: "LM", url: "http://127.0.0.1:1234/v1" },
       { id: "gemrouter", label: "GemRouter", detail: t("Un altro fornitore di inferenza"), mark: "GR", url: "" },
@@ -1860,7 +1867,7 @@
       if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
       url.value = existing?.baseUrl ?? preset?.url ?? "";
       url.required = !native && !existing;
-      urlField.hidden = native || !!existing || ["openai", "gemini"].includes(choice.value);
+      urlField.hidden = native || !!existing || ["openai", "gemini", "anthropic"].includes(choice.value);
       secretField.hidden = native;
       shared.disabled = native;
       shared.checked = !native && repairing?.shared === true;
@@ -2237,6 +2244,12 @@
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
   }
 
+  // src/shared/team-models.ts
+  function teamProvider(provider, model) {
+    if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
+    if (provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+  }
+
   // web/drafts.ts
   var content = (draft) => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...draft.routing && { routing: structuredClone(draft.routing) } });
   var same = (a, b) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
@@ -2495,7 +2508,7 @@
       destination: "connections",
       action: c("Controlla account e accesso", "Review accounts and access"),
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
-      summary: c("La chat sceglie il modello. Il coordinator assegna un profilo autorizzato fra quelli disponibili. Il picker conserva le regole e permette di autorizzare alternative per la finestra corrente.", "Choose the model in chat. The coordinator assigns an eligible account. The picker preserves routing rules and lets you authorize alternatives for the current window."),
+      summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il picker propone fino a tre profili per Codex, Claude e Antigravity, oltre ai modelli locali.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker offers up to three profiles for Codex, Claude and Antigravity alongside local models."),
       steps: [
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0, riserva minima e una stima percentuale con scadenza. Un limite del provider resta vincolante.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. With Edit rule the owner can set a priority, minimum reserve and an expiring percentage estimate. Provider limits still apply."),
@@ -6884,9 +6897,10 @@
     article.append(body);
     if (failed) {
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
+      const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const notice = ui.el("div", "chat-failure");
       notice.append(
-        ui.el("strong", "", capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
+        ui.el("strong", "", queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
         ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.error || ui.t("Puoi recuperare la domanda e riprovare."))
       );
       if (ui.recover) notice.append(ui.button(ui.t("Scegli modello e recupera domanda"), ui.recover, { className: "button small", icon: "chip" }));
@@ -8581,6 +8595,19 @@
       if (configured && (configured.strategy === "pinned" || configured.fallbackRouteIds.length)) return configured;
       return { ...configured, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
     }
+    get automaticModel() {
+      if (!this.data?.teamModels || this.shortcutProvider) return false;
+      const explicit = this.routingOverrides.get(this.routingKey);
+      if (explicit) return explicit.intentRouting === true;
+      return this.conversation?.intentRouting ?? this.project?.routing?.intentRouting ?? (!this.conversation?.routeId && !this.project?.routes.primary);
+    }
+    modelOnTeamPicker(route) {
+      return !this.data?.teamModels || !teamProvider(this.provider(route.providerId), route.model) || !!this.data.teamModels[route.id];
+    }
+    teamModelDetail(profile) {
+      const tier = this.english ? { light: "Light", balanced: "Balanced", strong: "Strong" } : { light: "Leggero", balanced: "Bilanciato", strong: "Forte" };
+      return `${tier[profile.tier]} \xB7 ${this.english ? "Effort" : "Ragionamento"} ${profile.effort}`;
+    }
     groupedOptions(routes, preferred) {
       if (!this.data) return [];
       return modelChoices(this.data, routes, () => true, preferred).map((choice) => ({ value: choice.model.id, label: choice.label }));
@@ -10111,28 +10138,7 @@
     messageElement(message) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
-      const recover = original && this.canWrite && !this.activeChat ? () => {
-        const input = this.q("#message-input");
-        const restore = () => {
-          input.value = original.text;
-          this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
-          input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
-          this.renderAttachments();
-          this.modelDialog();
-        };
-        if (input.value.trim() || this.selectedAttachments.length) {
-          const { dialog, body } = this.modal(this.t("Recupera domanda"), this.t("Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente."));
-          body.append(
-            this.button(this.t("Mantieni bozza"), () => dialog.close()),
-            this.button(this.t("Sostituisci bozza"), () => {
-              dialog.close();
-              restore();
-            }, { className: "button primary" })
-          );
-        } else {
-          restore();
-        }
-      } : void 0;
+      const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
@@ -10148,6 +10154,40 @@
         share,
         recover
       });
+    }
+    recoverChatRequest(original) {
+      const input = this.q("#message-input");
+      const restore = () => {
+        input.value = original.text;
+        this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
+        input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
+        this.renderAttachments();
+        this.modelDialog();
+      };
+      if (input.value.trim() || this.selectedAttachments.length) {
+        const { dialog, body } = this.modal(this.t("Recupera domanda"), this.t("Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente."));
+        body.append(
+          this.button(this.t("Mantieni bozza"), () => dialog.close()),
+          this.button(this.t("Sostituisci bozza"), () => {
+            dialog.close();
+            restore();
+          }, { className: "button primary" })
+        );
+      } else {
+        restore();
+      }
+    }
+    async changeQueuedChatModel(run) {
+      const scope = this.routingKey, epoch = this.identityEpoch;
+      const request = this.conversation?.messages.find((message) => message.id === run.sourceMessageId && message.role === "user");
+      if (!request || !this.activeChat?.tasks.some((task) => task.status === "queued")) return;
+      try {
+        await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cancel`, this.controlRevision(run));
+        await this.refresh();
+        if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request);
+      } catch (error) {
+        this.showBanner(this.errorMessage(error), true);
+      }
     }
     updateComposer() {
       const input = this.q("#message-input");
@@ -10172,11 +10212,11 @@
       const active = this.activeChat ?? this.activeMission;
       const guide = mode.value === "steer" && !service;
       const route = this.route(this.routeId), provider = this.provider(route?.providerId), availability = this.availability(this.routeId, intent.mode === "chat" && this.routing.strategy === "pinned");
-      input.maxLength = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
+      input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
       this.q("#mission-settings").disabled = !this.operator;
       mode.title = this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
-      this.q("#model-label").textContent = route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
+      this.q("#model-label").textContent = this.automaticModel ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
@@ -10227,7 +10267,7 @@
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
       } };
-      const maxChars = guide ? 12e3 : conversationMessageChars(route?.contextWindow);
+      const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       if (this.q("#message-input").value.length > maxChars)
         return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
       if (this.shortcutProvider) {
@@ -10248,6 +10288,18 @@
           label: this.english ? "Use open folder" : "Usa la cartella aperta",
           action: () => this.openEditorProject()
         };
+      }
+      if (intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {
+        const active = this.activeChat;
+        return { text: active.phase, label: this.t("Annulla attesa e scegli modello"), action: () => {
+          void this.changeQueuedChatModel(active);
+        } };
+      }
+      if (this.automaticModel && this.data?.models.some((model) => this.modelOnTeamPicker(model) && this.usableRoute(model))) {
+        if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
+        if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
+        if (intent.mode === "mission" && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: this.t("Scegli dove eseguire la missione e quali verifiche eseguire."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
+        return;
       }
       if (this.routeId && (!route || !this.usableRoute(route))) return { text: this.t("Il modello selezionato non \xE8 disponibile in questa conversazione."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
       if (!route || !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
@@ -11616,7 +11668,7 @@
       const data = this.data, guest = data.user.id === "guest";
       const providers = new Map(data.providers.map((p) => [p.id, p]));
       const family = (m) => catalogSource(providers.get(m.providerId), data.nodes);
-      const routes = data.models.filter((m) => !m.archived && providers.has(m.providerId) && (guest || this.account(m.accountId)));
+      const routes = data.models.filter((m) => !m.archived && this.modelOnTeamPicker(m) && providers.has(m.providerId) && (guest || this.account(m.accountId)));
       const heading = this.pageIntro(
         this.t("Catalogo modelli"),
         guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.t("Scegli il modello e l\u2019account per una chat o assegna il modello a un agente del progetto."),
@@ -11692,6 +11744,8 @@
             const what = this.el("div", "catalog-name");
             what.append(this.el("strong", "", model.label), this.el("code", "", model.model));
             const facts = this.el("div", "catalog-facts");
+            const profile = data.teamModels?.[model.id];
+            if (profile) facts.append(this.el("span", "role-tag", this.teamModelDetail(profile)));
             if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
             for (const cap of model.capabilities) facts.append(this.el("span", "", cap));
             const provider = providers.get(model.providerId);
@@ -11722,7 +11776,7 @@
       if (!this.data) return [];
       const local = this.data.targets.some((target) => target.id === targetId && target.kind === "local");
       const routes = this.data.models.filter((route) => {
-        if (!this.usableRoute(route, role === "coder", false) || this.account(route.accountId)?.status === "error") return false;
+        if (!this.modelOnTeamPicker(route) || !this.usableRoute(route, role === "coder", false) || this.account(route.accountId)?.status === "error") return false;
         const kind = this.provider(route.providerId)?.kind;
         const native = kind === "codex" || kind === "antigravity";
         if (native) return local && !["", "current", "default"].includes(route.model.toLowerCase());
@@ -12770,6 +12824,7 @@
           if (!current()) return;
           const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
           const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+          if (this.data?.teamModels) policy.intentRouting = false;
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
           else {
             if (defaultCheck.checked && this.project && this.canWrite) {
@@ -12880,7 +12935,7 @@
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = list.scrollTop;
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-        const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
+        const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter((route) => this.modelOnTeamPicker(route));
         const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
         if (accountId) {
           const account = this.account(accountId), provider = this.provider(account?.providerId);
@@ -12910,7 +12965,9 @@
             for (const tag of item.tags) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
+            const profile = this.data?.teamModels?.[model.id];
             const facts = [reason || (inactive ? this.english ? "Disabled in yed1z \xB7 reported by the provider" : "Disattivato in yed1z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            if (profile) facts.unshift(this.teamModelDetail(profile));
             if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
             const availability = this.availability(model.id, !task);
             if (!inactive && !reason && (availability?.status === "busy" || availability?.status === "cooldown")) facts.push(availability.reason);
@@ -12946,8 +13003,36 @@
         const alternateCuda = this.el("details", "account-catalog-history cuda-model-alternatives");
         alternateCuda.open = list.querySelector(".cuda-model-alternatives")?.open ?? false;
         alternateCuda.append(this.el("summary", "fine-print", this.english ? "More RTX 3090 models" : "Altri modelli RTX 3090"));
-        const curateCuda = !task && !providerFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
+        const curateCuda = !this.data.teamModels && !task && !providerFilter && !words.length && choices.some((choice) => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === "cuda-glm");
         list.replaceChildren();
+        if (!task && !accountId && !providerFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
+          const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
+          option.type = "button";
+          option.dataset.modelKey = "team-auto";
+          option.setAttribute("aria-pressed", String(this.automaticModel));
+          const description = this.el("span", "model-choice-text");
+          description.append(
+            this.el("strong", "model-choice-name", this.t("Modello automatico")),
+            this.el("small", "model-choice-detail", this.t("Sceglie un modello autorizzato in base alla richiesta."))
+          );
+          option.append(description);
+          option.addEventListener("click", () => {
+            void this.formAction(option, error, async () => {
+              if (!current()) return;
+              const policy = { strategy: "auto", accountSelection: "same-model", intentRouting: true, fallbackRouteIds: [] };
+              if (defaultCheck.checked && this.project && this.canWrite) {
+                const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
+                if (!current() || this.project?.id !== saved.id) return;
+                this.project.routing = saved.routing;
+              }
+              this.routingOverrides.set(this.routingKey, policy);
+              this.saveDraft();
+              dialog.close();
+              this.updateComposer();
+            });
+          });
+          list.append(option);
+        }
         for (const choice of choices) {
           const model = choice.model;
           const personalChoices = choice.accessChoices.filter((item) => this.account(item.model.accountId)?.accessPolicy?.permissions.rotate === false);
@@ -12973,6 +13058,8 @@
           head.append(title, tags);
           const detail = this.el("small", "model-choice-detail");
           const facts = [];
+          const profile = this.data.teamModels?.[model.id];
+          if (profile) facts.push(this.teamModelDetail(profile));
           if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
           else if (needsAccessChoice) {
             const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
@@ -13339,7 +13426,8 @@
     async newConversation() {
       if (!this.projectId || !this.canWrite || this.creatingConversation) return;
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
-      const routeId = this.routeId, routing = this.routing;
+      const auto = this.automaticModel || !!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false;
+      const routeId = auto ? "" : this.routeId, routing = this.routing;
       const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId;
       this.saveDraft();
       this.creatingConversation = true;
@@ -13347,6 +13435,7 @@
         const conversation = await this.api.request("POST", "/api/conversations", {
           projectId,
           routeId: routeId || void 0,
+          ...auto ? { intentRouting: true } : {},
           ...routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {}
         });
         if (this.disposed || epoch !== this.identityEpoch) return;
@@ -13417,9 +13506,10 @@
         return;
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
-      const routeId = this.routeId, routing = this.routing, autonomy = this.autonomy;
+      const auto = this.automaticModel;
+      const routeId = auto ? "" : this.routeId, routing = auto ? { ...this.routing, strategy: "auto", intentRouting: true, accountSelection: "same-model", fallbackRouteIds: [] } : this.routing, autonomy = this.autonomy;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
-      const sentDraft = { text: input.value, attachmentIds, routeId, ...this.personalPickerDraft() };
+      const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
       this.saveDraft();
       const branch = this.conversation?.branch;
       let parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message) => message.id === branch.messageId)?.runId;
@@ -13439,7 +13529,7 @@
         if (steer) await this.api.request("POST", `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
         else {
           if (!thread) {
-            const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId, ...routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {} });
+            const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId, ...auto ? { intentRouting: true } : routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {} });
             if (epoch !== this.identityEpoch) return;
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
@@ -13460,7 +13550,7 @@
         await this.draftSync?.consume(draftKey, sentDraft);
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
-          if (input.value === sentDraft.text && this.routeId === routeId && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
+          if (input.value === sentDraft.text && this.routeId === sentDraft.routeId && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
             input.value = "";
             this.selectedAttachments = [];
           }

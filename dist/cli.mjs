@@ -391,12 +391,12 @@ function ipv4Forbidden(bytes) {
   return a === 0 || a >= 224 || a === 169 && b === 254 || a === 100 && b === 100 && c === 100 && d === 200;
 }
 function ipv6Bytes(address) {
-  let text2 = address.toLowerCase();
-  if (text2.includes(".")) {
-    const tail2 = text2.slice(text2.lastIndexOf(":") + 1).split(".").map(Number);
-    text2 = text2.slice(0, text2.lastIndexOf(":") + 1) + (tail2[0] << 8 | tail2[1]).toString(16) + ":" + (tail2[2] << 8 | tail2[3]).toString(16);
+  let text3 = address.toLowerCase();
+  if (text3.includes(".")) {
+    const tail2 = text3.slice(text3.lastIndexOf(":") + 1).split(".").map(Number);
+    text3 = text3.slice(0, text3.lastIndexOf(":") + 1) + (tail2[0] << 8 | tail2[1]).toString(16) + ":" + (tail2[2] << 8 | tail2[3]).toString(16);
   }
-  const [left, right] = text2.split("::");
+  const [left, right] = text3.split("::");
   const head = left ? left.split(":") : [], tail = right ? right.split(":") : [];
   const fields = right !== void 0 ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
   return fields.flatMap((field) => {
@@ -547,10 +547,14 @@ function observedLimits(headers2, at = Date.now()) {
     ["tokens", "remainingTokens", "tokenResetAt"],
     ["project-tokens", "remainingProjectTokens", "projectTokenResetAt"]
   ]) {
-    const remaining = count(headers2.get("x-ratelimit-remaining-" + suffix) ?? (suffix === "requests" ? headers2.get("ratelimit-remaining") : null));
+    const remaining = count(headers2.get("x-ratelimit-remaining-" + suffix) ?? headers2.get("anthropic-ratelimit-" + suffix + "-remaining") ?? (suffix === "requests" ? headers2.get("ratelimit-remaining") : null));
     if (remaining !== void 0) result2[remainingKey] = remaining;
     const reset = duration(headers2.get("x-ratelimit-reset-" + suffix));
     if (reset !== void 0) result2[resetKey] = new Date(at + reset).toISOString();
+    else {
+      const absolute = Date.parse(headers2.get("anthropic-ratelimit-" + suffix + "-reset") ?? "");
+      if (Number.isFinite(absolute) && Math.abs(absolute - at) <= MAX_DELAY) result2[resetKey] = new Date(absolute).toISOString();
+    }
   }
   const retry = headers2.get("retry-after");
   if (retry?.trim()) {
@@ -602,12 +606,12 @@ function providerAccessFailure(error) {
   const details = error;
   const code = typeof details.providerCode === "string" ? details.providerCode : typeof details.code === "string" ? details.code : "";
   if (["PROVIDER_ACCESS_POLICY", "PROVIDER_SUSPENDED", "PROVIDER_AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND"].includes(code)) return;
-  const text2 = `${code} ${typeof details.message === "string" ? details.message.slice(0, 8192) : ""}`;
-  if (/\b(?:service[_ -]disabled|account[_ -]suspended)\b|\b(?:account|service)\s+(?:has been\s+|is\s+)?(?:disabled|suspended)\b/i.test(text2))
+  const text3 = `${code} ${typeof details.message === "string" ? details.message.slice(0, 8192) : ""}`;
+  if (/\b(?:service[_ -]disabled|account[_ -]suspended)\b|\b(?:account|service)\s+(?:has been\s+|is\s+)?(?:disabled|suspended)\b/i.test(text3))
     return { kind: "service-disabled", code: "SERVICE_DISABLED", message: "Il provider ha disabilitato o sospeso l\u2019accesso. Connessione in quarantena; nessuna rotazione automatica. Verifica lo stato con il provider." };
-  if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text2))
+  if (/\b(?:tos[_ -]violation|terms[_ -](?:restricted|violation)|terms[_ -]of[_ -]service[_ -]violation)\b|\b(?:violation|breach|violat(?:es|ing|ion of))\b.{0,80}\bterms of (?:service|use)\b|\bterms of (?:service|use)\b.{0,80}\b(?:violat\w*|breach)\b/i.test(text3))
     return { kind: "terms-restricted", code: "TERMS_RESTRICTED", message: "Il provider ha segnalato una restrizione delle condizioni di accesso. Connessione in quarantena; nessun retry o passaggio automatico ad altri account." };
-  if (details.status === 401 || details.upstreamStatus === 401 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text2))
+  if (details.status === 401 || details.upstreamStatus === 401 || /\b(?:authentication[_ -]required|invalid[_ -](?:api[_ -]key|credentials|grant)|unauthenticated|unauthorized|login required)\b/i.test(text3))
     return { kind: "authentication", code: "AUTHENTICATION_REQUIRED", message: "Il provider ha rifiutato l\u2019autenticazione di questo account. Ripara la credenziale o completa il login ufficiale." };
 }
 function isAccessQuarantined(account) {
@@ -620,7 +624,7 @@ var count2 = (value2) => typeof value2 === "number" && Number.isFinite(value2) &
 var integer = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 var cleanLabel = (value2, fallback = "") => typeof value2 === "string" ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 300) : fallback;
 function baseURL(connection) {
-  const fallback = connection.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : connection.kind === "openai-responses" ? "https://api.openai.com/v1" : void 0;
+  const fallback = connection.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : connection.kind === "anthropic" ? "https://api.anthropic.com/v1" : connection.kind === "openai-responses" ? "https://api.openai.com/v1" : void 0;
   let url2;
   try {
     url2 = new URL(connection.baseUrl ?? fallback ?? "");
@@ -634,12 +638,13 @@ function baseURL(connection) {
 function endpoint(connection, suffix) {
   const url2 = baseURL(connection);
   if (connection.kind === "ollama") url2.pathname = url2.pathname.replace(/\/(?:api|v1)$/, "");
-  else url2.pathname = url2.pathname.replace(/\/(?:chat\/completions|responses|embeddings)$/, "");
+  else url2.pathname = url2.pathname.replace(/\/(?:chat\/completions|responses|embeddings|messages)$/, "");
   url2.pathname = url2.pathname.replace(/\/$/, "") + suffix;
   return url2;
 }
 function headers(connection, secret) {
   const result2 = new Headers({ "content-type": "application/json", accept: "application/json" });
+  if (connection.kind === "anthropic") result2.set("anthropic-version", "2026-10-21");
   if (secret) result2.set(connection.kind === "gemini" ? "x-goog-api-key" : "authorization", connection.kind === "gemini" ? secret : `Bearer ${secret}`);
   return result2;
 }
@@ -676,13 +681,13 @@ var AdapterError = class extends Error {
   }
 };
 async function responseError(response, signal, quota, prefix = "Provider") {
-  let text2 = "";
+  let text3 = "";
   try {
-    text2 = await readBoundedText(response, signal, 16 * 1024);
+    text3 = await readBoundedText(response, signal, 16 * 1024);
   } catch {
     signal.throwIfAborted();
   }
-  const access2 = providerAccessFailure({ status: response.status, message: text2 });
+  const access2 = providerAccessFailure({ status: response.status, message: text3 });
   return new AdapterError(access2?.message ?? `${prefix} returned HTTP ${response.status}.`, response.status, quota, access2?.code);
 }
 async function readBoundedText(response, signal, max) {
@@ -711,9 +716,9 @@ async function readBoundedText(response, signal, max) {
   }
 }
 async function readJSON(response, signal, max = 16 * 1024 * 1024) {
-  const text2 = await readBoundedText(response, signal, max);
+  const text3 = await readBoundedText(response, signal, max);
   try {
-    return JSON.parse(text2);
+    return JSON.parse(text3);
   } catch {
     throw new AdapterError("Provider returned malformed JSON.", response.status);
   }
@@ -888,7 +893,7 @@ async function completeOllama(request) {
     await response.body.cancel();
     throw new AdapterError("Ollama returned an unsupported content type.");
   }
-  let text2 = "", terminal;
+  let text3 = "", terminal;
   const calls = [];
   for await (const line of lines(response.body, signal)) {
     let chunk;
@@ -901,8 +906,8 @@ async function completeOllama(request) {
     const message = record(chunk.message);
     if (typeof message.content === "string" && message.content) {
       first ??= performance3.now();
-      text2 += message.content;
-      if (text2.length > 4 * 1024 * 1024) throw new AdapterError("Ollama output exceeds the size limit.");
+      text3 += message.content;
+      if (text3.length > 4 * 1024 * 1024) throw new AdapterError("Ollama output exceeds the size limit.");
       request.onText(message.content);
     }
     for (const raw of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
@@ -935,7 +940,7 @@ async function completeOllama(request) {
     metrics.decodeTokensPerSecond = outputTokens / (decode / 1e9);
     metrics.sources.decode = "engine";
   }
-  return { text: text2, toolCalls: calls, usage: usage2, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
+  return { text: text3, toolCalls: calls, usage: usage2, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
 }
 
 // src/adapters/vendor/providers/http.ts
@@ -1016,6 +1021,115 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
   }
 }
 
+// src/adapters/vendor/providers/claude.ts
+var object = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+var text = (value2) => typeof value2 === "string" ? value2 : "";
+var count3 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : 0;
+function claudeBody(request, history2) {
+  const system = [];
+  const messages = [];
+  for (const message of history2) {
+    if (message.role === "system") {
+      system.push(message.content);
+      continue;
+    }
+    const role = message.role === "assistant" ? "assistant" : "user";
+    const parts = message.role === "tool" ? [{ type: "tool_result", tool_use_id: message.toolCallId, content: message.content }] : message.providerMetadata?.items ?? (message.contentParts ?? [{ type: "text", text: message.content }]).map((part) => {
+      if (part.type === "text") return { type: "text", text: part.text };
+      const url2 = part.image_url.url;
+      const image = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/u.exec(url2);
+      if (image) return { type: "image", source: { type: "base64", media_type: image[1], data: image[2] } };
+      if (!url2.startsWith("https://")) throw new Error("Claude richiede un\u2019immagine HTTPS o base64 supportata.");
+      return { type: "image", source: { type: "url", url: url2 } };
+    }).filter((part) => part.type !== "text" || part.text);
+    if (!parts.length) continue;
+    const previous = messages.at(-1);
+    if (previous?.role === role) previous.content.push(...parts);
+    else messages.push({ role, content: [...parts] });
+  }
+  const profile2 = request.profile;
+  const body = { model: profile2.model, stream: true, messages, max_tokens: profile2.maxOutputTokens ?? 4096 };
+  if (system.length) body.system = system.join("\n\n");
+  if (request.tools.length) body.tools = request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
+  if (profile2.toolChoice && request.tools.length) body.tool_choice = typeof profile2.toolChoice === "string" ? { type: profile2.toolChoice === "required" ? "any" : profile2.toolChoice } : { type: "tool", name: profile2.toolChoice.function.name };
+  if (profile2.reasoningEffort && ["low", "medium", "high"].includes(profile2.reasoningEffort)) {
+    body.output_config = { effort: profile2.reasoningEffort };
+    if (/^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile2.model))
+      body.thinking = { type: "adaptive" };
+  }
+  if (profile2.stop) body.stop_sequences = profile2.stop;
+  return body;
+}
+async function claudeStream(events, onText) {
+  const blocks = /* @__PURE__ */ new Map();
+  const inputs = /* @__PURE__ */ new Map();
+  let response = {}, usage2 = {}, bytes = 0;
+  for await (const event of events) {
+    bytes += Buffer.byteLength(event.data);
+    if (bytes > 16 * 1024 * 1024) throw new Error("La risposta Claude supera 16 MiB.");
+    const value2 = object(JSON.parse(event.data));
+    if (value2.type === "error") throw new Error("Claude ha interrotto la risposta (" + text(object(value2.error).type).slice(0, 100) + ").");
+    if (value2.type === "message_start") {
+      response = object(value2.message);
+      usage2 = object(response.usage);
+    } else if (value2.type === "content_block_start") {
+      const block = object(value2.content_block);
+      blocks.set(Number(value2.index), { ...block });
+      if (block.type === "text" && text(block.text)) onText(text(block.text));
+    } else if (value2.type === "content_block_delta") {
+      const index = Number(value2.index), block = blocks.get(index), delta = object(value2.delta);
+      if (!block) throw new Error("Claude ha inviato un frammento senza blocco.");
+      if (delta.type === "text_delta") {
+        block.text = text(block.text) + text(delta.text);
+        if (text(delta.text)) onText(text(delta.text));
+      }
+      if (delta.type === "thinking_delta") block.thinking = text(block.thinking) + text(delta.thinking);
+      if (delta.type === "signature_delta") block.signature = text(block.signature) + text(delta.signature);
+      if (delta.type === "input_json_delta") inputs.set(index, (inputs.get(index) ?? "") + text(delta.partial_json));
+    } else if (value2.type === "content_block_stop") {
+      const index = Number(value2.index), input = inputs.get(index), block = blocks.get(index);
+      if (block && input !== void 0) block.input = JSON.parse(input);
+    } else if (value2.type === "message_delta") {
+      response = { ...response, ...object(value2.delta) };
+      usage2 = { ...usage2, ...object(value2.usage) };
+    } else if (value2.type === "message_stop") {
+      return { ...response, usage: usage2, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
+    }
+  }
+  throw new Error("Claude ha chiuso lo stream senza confermare la fine della risposta.");
+}
+function claudeResult(value2, request, url2, streamed = false) {
+  const result2 = object(value2), usage2 = object(result2.usage);
+  if (!Array.isArray(result2.content) || typeof result2.stop_reason !== "string") throw new Error("Risposta Claude incompleta.");
+  const blocks = result2.content.map(object);
+  const answer = blocks.filter((block) => block.type === "text").map((block) => text(block.text)).join("");
+  const toolCalls = blocks.filter((block) => block.type === "tool_use").map((block) => {
+    if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== "object" || Array.isArray(block.input))
+      throw new Error("Claude ha restituito una chiamata incompleta.");
+    return { id: text(block.id), name: text(block.name), arguments: JSON.stringify(block.input) };
+  });
+  if (answer && !streamed) request.onText(answer);
+  const cached = count3(usage2.cache_read_input_tokens);
+  return {
+    text: answer,
+    toolCalls,
+    finishReason: { end_turn: "stop", stop_sequence: "stop", max_tokens: "length", tool_use: "tool_calls", refusal: "content_filter" }[result2.stop_reason] ?? result2.stop_reason,
+    ...result2.usage ? { usage: {
+      inputTokens: count3(usage2.input_tokens) + count3(usage2.cache_creation_input_tokens) + cached,
+      outputTokens: count3(usage2.output_tokens),
+      cachedInputTokens: cached
+    } } : {},
+    providerMetadata: {
+      kind: "anthropic",
+      model: request.profile.model,
+      profileId: request.profile.id,
+      accountId: request.profile.accountId,
+      endpoint: url2.origin + url2.pathname,
+      items: blocks
+    }
+  };
+}
+
 // src/adapters/vendor/providers/http.ts
 var MAX_BODY_BYTES = 16 * 1024 * 1024;
 var MAX_TEXT_CHARS = 4 * 1024 * 1024;
@@ -1062,7 +1176,7 @@ function createHttpCompleter(options = {}) {
         if (!response.ok) {
           const raw = await readBody(response, signal, 16 * 1024, true);
           try {
-            const payload = object(JSON.parse(raw)), code2 = string(object(payload.error).code) || string(payload.code);
+            const payload = object2(JSON.parse(raw)), code2 = string(object2(payload.error).code) || string(payload.code);
             if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code2)) details.code = safeError(code2, request);
           } catch {
           }
@@ -1075,12 +1189,14 @@ function createHttpCompleter(options = {}) {
           const events = parseSse(response.body, signal);
           if (request.profile.kind === "openai-compatible") result2 = await chatStream(events, request);
           else if (request.profile.kind === "openai-responses") result2 = await responsesStream(events, request, url2);
+          else if (request.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request.onText), request, url2, true);
           else result2 = await geminiStream(events, request, url2);
         } else if (contentType.includes("json")) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
           const value2 = parseJson(raw);
-          if (request.profile.kind === "openai-compatible") result2 = chatJson(object(value2), request);
-          else if (request.profile.kind === "openai-responses") result2 = responsesJson(object(value2), request, url2);
+          if (request.profile.kind === "openai-compatible") result2 = chatJson(object2(value2), request);
+          else if (request.profile.kind === "openai-responses") result2 = responsesJson(object2(value2), request, url2);
+          else if (request.profile.kind === "anthropic") result2 = claudeResult(value2, request, url2);
           else result2 = geminiJson(value2, request, url2);
         } else {
           await response.body?.cancel();
@@ -1106,7 +1222,7 @@ function createHttpCompleter(options = {}) {
     }
   };
 }
-function object(value2) {
+function object2(value2) {
   return value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 }
 function array(value2) {
@@ -1115,7 +1231,7 @@ function array(value2) {
 function string(value2) {
   return typeof value2 === "string" ? value2 : "";
 }
-function count3(value2) {
+function count4(value2) {
   return typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
 }
 function parseJson(value2) {
@@ -1136,7 +1252,7 @@ function append(current, delta, max = MAX_TEXT_CHARS) {
   return current + delta;
 }
 function safeError(value2, request) {
-  let text2 = value2;
+  let text3 = value2;
   const secrets = [request.apiKey, ...Object.values(request.profile.headers ?? {})].filter((secret) => Boolean(secret));
   if (request.profile.baseUrl) {
     try {
@@ -1146,13 +1262,13 @@ function safeError(value2, request) {
     } catch {
     }
   }
-  for (const secret of secrets.filter(Boolean).sort((a, b) => b.length - a.length)) text2 = text2.split(secret).join("[redacted]");
-  return text2.replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [redacted]").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, 2e3);
+  for (const secret of secrets.filter(Boolean).sort((a, b) => b.length - a.length)) text3 = text3.split(secret).join("[redacted]");
+  return text3.replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [redacted]").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, 2e3);
 }
 function errorText(raw) {
   try {
-    const parsed = object(JSON.parse(raw));
-    const error = object(parsed.error);
+    const parsed = object2(JSON.parse(raw));
+    const error = object2(parsed.error);
     return string(error.message) || string(parsed.message) || string(parsed.error) || "Request rejected.";
   } catch {
     return raw.trimStart().startsWith("<") ? "The endpoint returned an HTML error page." : raw.trim() || "Request rejected.";
@@ -1189,10 +1305,10 @@ async function readBody(response, signal, limit, truncate = false) {
   }
 }
 function endpoint2(profile2) {
-  if (!["openai-compatible", "openai-responses", "gemini"].includes(profile2.kind)) throw new HttpProviderError("This profile requires its external agent runtime, not the HTTP adapter.");
+  if (!["openai-compatible", "openai-responses", "gemini", "anthropic"].includes(profile2.kind)) throw new HttpProviderError("This profile requires its external agent runtime, not the HTTP adapter.");
   let url2;
   try {
-    url2 = new URL(profile2.baseUrl || (profile2.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : "https://api.openai.com/v1"));
+    url2 = new URL(profile2.baseUrl || (profile2.kind === "gemini" ? "https://generativelanguage.googleapis.com/v1beta" : profile2.kind === "anthropic" ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"));
   } catch {
     throw new HttpProviderError("The provider base URL is invalid.");
   }
@@ -1205,7 +1321,7 @@ function endpoint2(profile2) {
     else url2.pathname = `${path19}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
-    const suffix = profile2.kind === "openai-responses" ? "/responses" : "/chat/completions";
+    const suffix = profile2.kind === "openai-responses" ? "/responses" : profile2.kind === "anthropic" ? "/messages" : "/chat/completions";
     url2.pathname = path19.endsWith(suffix) ? path19 : path19 + suffix;
   }
   return url2;
@@ -1214,6 +1330,7 @@ function requestHeaders(request) {
   const headers2 = new Headers(request.profile.headers ?? {});
   headers2.set("content-type", "application/json");
   headers2.set("accept", "text/event-stream, application/json");
+  if (request.profile.kind === "anthropic") headers2.set("anthropic-version", "2026-10-21");
   if (request.apiKey) {
     if (request.profile.kind === "gemini") headers2.set("x-goog-api-key", request.apiKey);
     else headers2.set("authorization", `Bearer ${request.apiKey}`);
@@ -1257,7 +1374,7 @@ ${original.content}` });
     const ids = new Set(calls.map((call) => call.id));
     const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call) => outputs.filter((output) => output.toolCallId === call.id).length === 1);
     const matching = sameMetadata(original.providerMetadata, request, url2);
-    const nativeRequiresContext = request.profile.kind === "gemini" || request.profile.kind === "openai-responses";
+    const nativeRequiresContext = request.profile.kind === "gemini" || request.profile.kind === "openai-responses" || request.profile.kind === "anthropic";
     if (!complete2 || nativeRequiresContext && !matching) {
       const requested = calls.map((call) => `${call.name}(${call.arguments})`).join("\n");
       prepared.push({ role: "assistant", content: `${original.content}${original.content ? "\n\n" : ""}Historical tool requests${complete2 ? "" : " (incomplete exchange; do not assume execution)"}:
@@ -1275,6 +1392,7 @@ ${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)
 }
 function requestBody(request, messages, url2) {
   const profile2 = request.profile;
+  if (profile2.kind === "anthropic") return claudeBody(request, messages);
   if (profile2.kind === "openai-compatible") {
     const body2 = {
       model: profile2.maya?.baseModel ?? profile2.model,
@@ -1310,6 +1428,7 @@ function requestBody(request, messages, url2) {
       };
     }
     if (profile2.reasoningEffort !== void 0) body2.reasoning_effort = profile2.reasoningEffort;
+    if (profile2.reasoningBudgetTokens !== void 0) body2.reasoning_budget_tokens = profile2.reasoningBudgetTokens;
     return body2;
   }
   if (profile2.kind === "openai-responses") {
@@ -1352,7 +1471,7 @@ function requestBody(request, messages, url2) {
       parts.push({ functionResponse: { name: call.name, ...call.id ? { id: call.id } : {}, response } });
     } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request, url2)) {
       parts.push(...message.providerMetadata.items);
-      const nativeCalls = parts.map((part) => object(part.functionCall)).filter((call) => typeof call.name === "string");
+      const nativeCalls = parts.map((part) => object2(part.functionCall)).filter((call) => typeof call.name === "string");
       for (const [index, call] of (message.toolCalls ?? []).entries()) calls.set(call.id, { name: call.name, id: string(nativeCalls[index]?.id) || void 0 });
     } else {
       if (message.content) parts.push({ text: message.content });
@@ -1395,38 +1514,38 @@ function checkedCalls(calls, finishReason) {
   });
 }
 function chatUsage(value2) {
-  const usage2 = object(value2);
-  const inputTokens = count3(usage2.prompt_tokens), outputTokens = count3(usage2.completion_tokens);
+  const usage2 = object2(value2);
+  const inputTokens = count4(usage2.prompt_tokens), outputTokens = count4(usage2.completion_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  const reasoningTokens = count3(object(usage2.completion_tokens_details).reasoning_tokens);
+  const reasoningTokens = count4(object2(usage2.completion_tokens_details).reasoning_tokens);
   return {
     inputTokens,
     outputTokens,
-    cachedInputTokens: count3(object(usage2.prompt_tokens_details).cached_tokens),
+    cachedInputTokens: count4(object2(usage2.prompt_tokens_details).cached_tokens),
     ...reasoningTokens !== void 0 ? { reasoningTokens } : {}
   };
 }
 function responsesUsage(value2) {
-  const usage2 = object(value2);
-  const inputTokens = count3(usage2.input_tokens), outputTokens = count3(usage2.output_tokens);
+  const usage2 = object2(value2);
+  const inputTokens = count4(usage2.input_tokens), outputTokens = count4(usage2.output_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count3(object(usage2.input_tokens_details).cached_tokens) };
+  return { inputTokens, outputTokens, cachedInputTokens: count4(object2(usage2.input_tokens_details).cached_tokens) };
 }
 function geminiUsage(value2) {
-  const usage2 = object(value2);
-  const inputTokens = count3(usage2.promptTokenCount), candidates = count3(usage2.candidatesTokenCount), total = count3(usage2.totalTokenCount);
+  const usage2 = object2(value2);
+  const inputTokens = count4(usage2.promptTokenCount), candidates = count4(usage2.candidatesTokenCount), total = count4(usage2.totalTokenCount);
   if (inputTokens === void 0 || candidates === void 0 && total === void 0) return;
-  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count3(usage2.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count3(usage2.cachedContentTokenCount) };
+  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count4(usage2.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count4(usage2.cachedContentTokenCount) };
 }
 function contentText(value2) {
   if (typeof value2 === "string") return value2;
-  return array(value2).map((part) => string(object(part).text)).join("");
+  return array(value2).map((part) => string(object2(part).text)).join("");
 }
 function inlineError(value2) {
   if (value2.error) {
-    const error = object(value2.error);
+    const error = object2(value2.error);
     const code = string(error.code);
-    const status2 = count3(error.status) ?? count3(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
+    const status2 = count4(error.status) ?? count4(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
     throw new HttpProviderError(string(error.message) || string(value2.error) || "The provider reported a stream error.", {
       code: code || void 0,
       status: status2 !== void 0 && Number.isInteger(status2) && status2 >= 400 && status2 <= 599 ? status2 : void 0
@@ -1434,18 +1553,18 @@ function inlineError(value2) {
   }
 }
 function engineTiming(value2) {
-  const timings = object(value2.timings), strix = object(value2.strix);
+  const timings = object2(value2.timings), strix = object2(value2.strix);
   const result2 = {};
-  const prefillMs = count3(timings.prompt_ms ?? strix.prefill_ms);
-  const prefillTokensPerSecond = count3(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
-  const decodeTokensPerSecond = count3(timings.predicted_per_second ?? strix.decode_tokens_per_second);
+  const prefillMs = count4(timings.prompt_ms ?? strix.prefill_ms);
+  const prefillTokensPerSecond = count4(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
+  const decodeTokensPerSecond = count4(timings.predicted_per_second ?? strix.decode_tokens_per_second);
   if (prefillMs !== void 0) result2.prefillMs = prefillMs;
   if (prefillTokensPerSecond !== void 0) result2.prefillTokensPerSecond = prefillTokensPerSecond;
   if (decodeTokensPerSecond !== void 0) result2.decodeTokensPerSecond = decodeTokensPerSecond;
   return result2;
 }
 async function chatStream(events, request) {
-  let text2 = "", finishReason, usage2, done = false;
+  let text3 = "", finishReason, usage2, done = false;
   let reasoningContent = "";
   let timing = {};
   const calls = /* @__PURE__ */ new Map();
@@ -1454,15 +1573,15 @@ async function chatStream(events, request) {
       done = true;
       break;
     }
-    const chunk = object(parseJson(event.data));
+    const chunk = object2(parseJson(event.data));
     inlineError(chunk);
     usage2 = chatUsage(chunk.usage) ?? usage2;
     timing = { ...timing, ...engineTiming(chunk) };
-    const choices = array(chunk.choices).map(object);
+    const choices = array(chunk.choices).map(object2);
     const choice = choices.find((item) => item.index === 0) ?? (choices.length === 1 && choices[0].index === void 0 ? choices[0] : void 0);
     if (!choice) continue;
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
-    const delta = object(choice.delta);
+    const delta = object2(choice.delta);
     const reasoning = string(delta.reasoning_content);
     if (reasoning) {
       reasoningContent = append(reasoningContent, reasoning);
@@ -1470,11 +1589,11 @@ async function chatStream(events, request) {
     }
     const added = contentText(delta.content) || string(delta.refusal);
     if (added) {
-      text2 = append(text2, added);
+      text3 = append(text3, added);
       request.onText(added);
     }
     for (const raw of array(delta.tool_calls)) {
-      const part = object(raw), fn = object(part.function), index = count3(part.index);
+      const part = object2(raw), fn = object2(part.function), index = count4(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
       const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
@@ -1510,34 +1629,34 @@ async function chatStream(events, request) {
     if (!call.arguments.trim()) trailing.function = { arguments: "{}" };
     if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
   }
-  return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage2, finishReason, engineTiming: timing };
+  return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage2, finishReason, engineTiming: timing };
 }
 function chatJson(value2, request) {
   inlineError(value2);
-  const choice = object(array(value2.choices)[0]);
+  const choice = object2(array(value2.choices)[0]);
   if (!Object.keys(choice).length) throw new HttpProviderError("The provider returned no completion choice.");
-  const message = object(choice.message), finishReason = string(choice.finish_reason) || void 0;
-  const text2 = contentText(message.content) || string(message.refusal);
+  const message = object2(choice.message), finishReason = string(choice.finish_reason) || void 0;
+  const text3 = contentText(message.content) || string(message.refusal);
   const reasoningContent = string(message.reasoning_content);
-  if (text2.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
+  if (text3.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
-    const call = object(raw), fn = object(call.function);
+    const call = object2(raw), fn = object2(call.function);
     return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   if (reasoningContent) request.onReasoning?.(reasoningContent);
-  if (text2) request.onText(text2);
+  if (text3) request.onText(text3);
   for (const [index, call] of toolCalls.entries()) {
     request.onToolDelta?.({ index, id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } });
   }
-  return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
+  return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
 function responseOutput(value2) {
-  return array(value2.output).map(object).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
+  return array(value2.output).map(object2).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
 }
 function responseText(items) {
   return items.filter((item) => item.type === "message").map((item) => array(item.content).map((part) => {
-    const content = object(part);
+    const content = object2(part);
     return content.type === "output_text" ? string(content.text) : content.type === "refusal" ? string(content.refusal) : "";
   }).join("")).join("");
 }
@@ -1549,71 +1668,71 @@ function emitRemainder(finalText, streamed, request) {
 }
 function responsesJson(value2, request, url2, streamed = "") {
   inlineError(value2);
-  if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object(value2.error).message) || `The provider response ${string(value2.status)}.`);
+  if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object2(value2.error).message) || `The provider response ${string(value2.status)}.`);
   const output = responseOutput(value2);
-  const text2 = responseText(output);
+  const text3 = responseText(output);
   const status2 = string(value2.status);
   if (status2 && status2 !== "completed" && status2 !== "incomplete") throw new HttpProviderError(`The provider returned a nonterminal response (${status2}).`);
   if (!Array.isArray(value2.output)) throw new HttpProviderError("The provider returned no Responses output array.");
-  const finishReason = status2 === "incomplete" ? string(object(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
+  const finishReason = status2 === "incomplete" ? string(object2(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
   const toolCalls = checkedCalls(output.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
-  emitRemainder(text2, streamed, request);
-  return { text: text2, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output) };
+  emitRemainder(text3, streamed, request);
+  return { text: text3, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output) };
 }
 async function responsesStream(events, request, url2) {
-  let text2 = "";
+  let text3 = "";
   const items = /* @__PURE__ */ new Map();
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
-    const chunk = object(parseJson(event.data));
+    const chunk = object2(parseJson(event.data));
     inlineError(chunk);
     const type = string(chunk.type) || event.event;
     if (type === "error") throw new HttpProviderError(string(chunk.message) || "The Responses API reported a stream error.", { code: string(chunk.code) || void 0 });
     if (type === "response.output_text.delta" || type === "response.refusal.delta") {
       const delta = string(chunk.delta);
-      text2 = append(text2, delta);
+      text3 = append(text3, delta);
       if (delta) request.onText(delta);
     } else if (type === "response.output_item.added" || type === "response.output_item.done") {
-      const index = count3(chunk.output_index);
+      const index = count4(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
-      items.set(index, object(chunk.item));
+      items.set(index, object2(chunk.item));
     } else if (type === "response.function_call_arguments.delta") {
-      const index = count3(chunk.output_index);
+      const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
       if (!item || item.type !== "function_call") throw new HttpProviderError("The Responses stream sent function arguments before their call.");
       item.arguments = append(string(item.arguments), string(chunk.delta), MAX_ARGUMENT_CHARS);
     } else if (type === "response.function_call_arguments.done") {
-      const index = count3(chunk.output_index);
+      const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
       if (item && typeof chunk.arguments === "string") item.arguments = chunk.arguments;
     } else if (type === "response.completed" || type === "response.incomplete") {
-      const response = object(chunk.response);
+      const response = object2(chunk.response);
       if (!response.status) response.status = type === "response.completed" ? "completed" : "incomplete";
       if (!Array.isArray(response.output)) response.output = [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-      return responsesJson(response, request, url2, text2);
+      return responsesJson(response, request, url2, text3);
     } else if (type === "response.failed") {
-      const response = object(chunk.response);
-      throw new HttpProviderError(string(object(response.error).message) || "The Responses API failed to complete the request.");
+      const response = object2(chunk.response);
+      throw new HttpProviderError(string(object2(response.error).message) || "The Responses API failed to complete the request.");
     }
   }
   throw new HttpProviderError("The Responses stream ended before a terminal response. Retry the request.");
 }
 function geminiChunk(value2, state, request) {
   inlineError(value2);
-  const blocked = string(object(value2.promptFeedback).blockReason);
+  const blocked = string(object2(value2.promptFeedback).blockReason);
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
   state.usage = geminiUsage(value2.usageMetadata) ?? state.usage;
-  const candidates = array(value2.candidates).map(object);
+  const candidates = array(value2.candidates).map(object2);
   const candidate = candidates.find((item) => item.index === 0) ?? candidates[0];
   if (!candidate) return;
   const finishReason = string(candidate.finishReason);
   if (finishReason) state.finishReason = finishReason;
-  for (const raw of array(object(candidate.content).parts)) {
-    const part = object(raw);
+  for (const raw of array(object2(candidate.content).parts)) {
+    const part = object2(raw);
     state.metadataBytes += Buffer.byteLength(JSON.stringify(part));
     if (state.metadataBytes > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
     state.parts.push(part);
-    const fn = object(part.functionCall);
+    const fn = object2(part.functionCall);
     if (Object.keys(fn).length) {
       if (state.calls.length >= MAX_TOOL_CALLS) throw new HttpProviderError("Gemini returned too many tool calls in one turn.");
       const args = fn.args === void 0 ? {} : fn.args;
@@ -1635,14 +1754,14 @@ function finishGemini(state, request, url2) {
 }
 function geminiJson(value2, request, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
-  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object(chunk), state, request);
+  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object2(chunk), state, request);
   return finishGemini(state, request, url2);
 }
 async function geminiStream(events, request, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
-    geminiChunk(object(parseJson(event.data)), state, request);
+    geminiChunk(object2(parseJson(event.data)), state, request);
   }
   return finishGemini(state, request, url2);
 }
@@ -1666,6 +1785,7 @@ function profile(connection, model) {
     enableThinking: model.enableThinking,
     reasoningEffort: model.reasoningEffort,
     templateReasoningEffort: model.templateReasoningEffort,
+    reasoningBudgetTokens: model.reasoningBudgetTokens,
     toolChoice: model.toolChoice,
     parallelToolCalls: model.parallelToolCalls,
     ...connection.baseUrl ? { baseUrl: connection.baseUrl } : {},
@@ -1690,9 +1810,9 @@ async function complete(request) {
       signal: request.signal,
       onReasoning: request.onReasoning,
       onToolDelta: request.onToolDelta,
-      onText: (text2) => {
+      onText: (text3) => {
         first ??= performance4.now();
-        request.onText(text2);
+        request.onText(text3);
       }
     });
     const metrics = baseMetrics(started, first, request.model);
@@ -1737,6 +1857,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       url2.searchParams.set("pageSize", "1000");
       if (pageToken) url2.searchParams.set("pageToken", pageToken);
     }
+    if (connection.kind === "anthropic" && pageToken) url2.searchParams.set("after_id", pageToken);
     const response = await pinnedFetch(url2, { headers: headers(connection, secret), signal });
     quota = quotaHeaders(response.headers, response.status);
     if (!response.ok) throw await responseError(response, signal, quota, "Model discovery");
@@ -1745,6 +1866,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
     if (!rows || rows.length > 2e3) throw new AdapterError("Incomplete model catalog. The previous catalog is preserved.");
     for (const item of rows) {
       const row = record(item);
+      if (connection.kind === "anthropic" && row.lifecycle === "retired") continue;
       let id2 = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === "gemini") id2 = id2.replace(/^models\//, "");
       if (!id2) throw new AdapterError("A model entry is missing its identifier. The previous catalog is preserved.");
@@ -1756,10 +1878,19 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
       if (advertised.includes("tools")) capabilities.push("tools");
       if (advertised.includes("embedding") || methods.includes("embedContent") || methods.includes("batchEmbedContents")) capabilities.push("embedding");
       if (advertised.includes("vision")) capabilities.push("vision");
-      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length);
-      models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, capabilities, capabilitySource: advertised.length || methods.length ? "provider" : "unknown" });
+      if (connection.kind === "anthropic") {
+        capabilities.push("chat", "tools");
+        if (record(record(row.capabilities).image_input).supported === true) capabilities.push("vision");
+      }
+      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
+      const maxOutputTokens = connection.kind === "anthropic" ? integer(row.max_tokens) : void 0;
+      models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, ...maxOutputTokens ? { maxOutputTokens } : {}, capabilities, capabilitySource: advertised.length || methods.length || connection.kind === "anthropic" ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
+    if (connection.kind === "anthropic" && data.has_more === true) {
+      if (typeof data.last_id !== "string" || !data.last_id) throw new AdapterError("Incomplete Claude model catalog. The previous catalog is preserved.");
+      pageToken = data.last_id;
+    }
     if (!pageToken) break;
     if (cursors.has(pageToken) || page === 19) throw new AdapterError("Incomplete paginated model catalog. The previous catalog is preserved.");
     cursors.add(pageToken);
@@ -1770,12 +1901,12 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
 }
 async function embed(request) {
   if (!["ollama", "cluster", "gemrouter", "openai-compatible", "openai-responses"].includes(request.connection.kind)) throw new AdapterError("This connection has no embedding adapter. Select an Ollama or OpenAI-compatible embedding model.");
-  if (!request.model || request.model.length > 300 || !Array.isArray(request.texts) || request.texts.length < 1 || request.texts.length > 128 || request.texts.some((text2) => typeof text2 !== "string" || text2.length > 5e5) || Buffer.byteLength(JSON.stringify(request.texts)) > 4 * 1024 * 1024) throw new AdapterError("Invalid or oversized embedding batch.");
+  if (!request.model || request.model.length > 300 || !Array.isArray(request.texts) || request.texts.length < 1 || request.texts.length > 128 || request.texts.some((text3) => typeof text3 !== "string" || text3.length > 5e5) || Buffer.byteLength(JSON.stringify(request.texts)) > 4 * 1024 * 1024) throw new AdapterError("Invalid or oversized embedding batch.");
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12e4)]);
   const limit = request.maxEmbeddingChars;
   if (limit === void 0) return embedBatch(request, request.texts, signal);
   if (!Number.isInteger(limit) || limit < 32 || limit > 4096) throw new AdapterError("Invalid embedding input character limit.");
-  if (request.texts.every((text2) => text2.length <= limit)) return embedBatch(request, request.texts, signal);
+  if (request.texts.every((text3) => text3.length <= limit)) return embedBatch(request, request.texts, signal);
   const vectors = [];
   let model, dimensions2 = 0, inputTokens = 0;
   let batch = [];
@@ -1804,16 +1935,16 @@ async function embed(request) {
   }
 }
 function* embeddingParts(texts, limit) {
-  for (const [input, text2] of texts.entries()) {
-    if (text2.length <= limit) {
-      yield { input, text: text2, weight: 1 };
+  for (const [input, text3] of texts.entries()) {
+    if (text3.length <= limit) {
+      yield { input, text: text3, weight: 1 };
       continue;
     }
     let start = 0;
-    while (start < text2.length) {
-      let end = Math.min(start + limit, text2.length);
-      if (/^[\uDC00-\uDFFF]/u.test(text2.slice(end, end + 1))) end--;
-      yield { input, text: text2.slice(start, end), weight: (end - start) / text2.length };
+    while (start < text3.length) {
+      let end = Math.min(start + limit, text3.length);
+      if (/^[\uDC00-\uDFFF]/u.test(text3.slice(end, end + 1))) end--;
+      yield { input, text: text3.slice(start, end), weight: (end - start) / text3.length };
       start = end;
     }
   }
@@ -2212,8 +2343,8 @@ function nonnegative(value2) {
   return typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0;
 }
 function label(value2, fallback) {
-  const text2 = string2(value2).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 160);
-  return text2 || fallback;
+  const text3 = string2(value2).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 160);
+  return text3 || fallback;
 }
 function quotaSnapshot(value2) {
   const data = record2(value2);
@@ -2528,7 +2659,7 @@ import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 var id = (prefix = "id") => `${prefix}_${randomUUID3().replaceAll("-", "")}`;
-var hash = (text2) => createHash2("sha256").update(text2).digest("hex");
+var hash = (text3) => createHash2("sha256").update(text3).digest("hex");
 var AppError = class extends Error {
   status;
   code;
@@ -2542,7 +2673,7 @@ function assert(condition, status2, code, message) {
   if (!condition)
     throw new AppError(status2, code, message);
 }
-function object2(value2) {
+function object3(value2) {
   assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
   return value2;
 }
@@ -3503,9 +3634,9 @@ async function runProcess(argv, options) {
     const append2 = (chunk) => {
       size += chunk.length;
       digest.update(chunk);
-      const text2 = chunk.toString("utf8");
-      output = (output + text2).slice(-MAX_OUTPUT);
-      options.onData?.(text2);
+      const text3 = chunk.toString("utf8");
+      output = (output + text3).slice(-MAX_OUTPUT);
+      options.onData?.(text3);
     };
     const stop = () => {
       if (stopping) return;
@@ -4033,10 +4164,10 @@ async function readWorkbench(request) {
       };
     } else {
       const entries = [];
-      let omitted = 0, count5 = 0;
+      let omitted = 0, count6 = 0;
       for await (const entry of await opendir(resolved)) {
         request.signal.throwIfAborted();
-        assert(++count5 <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
+        assert(++count6 <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
         const entryPath = path9.join(resolved, entry.name), entryRelative = path9.relative(root, entryPath);
         if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || !entry.isDirectory() && !entry.isFile()) {
           omitted++;
@@ -4413,7 +4544,7 @@ async function checkHealth(request, deployment, expectedArtifactDigest, once = f
     try {
       const response = await fetch(url2, { redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
       status2 = response.status;
-      let text2 = "";
+      let text3 = "";
       if (response.body && (health.expectedText || health.version?.jsonField)) {
         const reader = response.body.getReader(), decoder = new TextDecoder();
         let bytes = 0;
@@ -4423,9 +4554,9 @@ async function checkHealth(request, deployment, expectedArtifactDigest, once = f
             if (part.done) break;
             bytes += part.value.byteLength;
             if (bytes > 1e6) throw new Error("Health response too large.");
-            text2 += decoder.decode(part.value, { stream: true });
+            text3 += decoder.decode(part.value, { stream: true });
           }
-          text2 += decoder.decode();
+          text3 += decoder.decode();
         } finally {
           await reader.cancel().catch(() => {
           });
@@ -4433,12 +4564,12 @@ async function checkHealth(request, deployment, expectedArtifactDigest, once = f
       } else await response.body?.cancel();
       let reported = health.version?.header ? response.headers.get(health.version.header) : void 0;
       if (health.version?.jsonField) {
-        let value2 = JSON.parse(text2);
+        let value2 = JSON.parse(text3);
         for (const key2 of health.version.jsonField.split(".")) value2 = value2 && typeof value2 === "object" && Object.prototype.hasOwnProperty.call(value2, key2) ? value2[key2] : void 0;
         reported = value2;
       }
       artifactDigest = typeof reported === "string" && /^[a-f0-9]{64}$/u.test(reported) ? reported : void 0;
-      const matchesText = !health.expectedText || text2.includes(health.expectedText);
+      const matchesText = !health.expectedText || text3.includes(health.expectedText);
       const matchesVersion = Boolean(artifactDigest) && (!expectedArtifactDigest || artifactDigest === expectedArtifactDigest);
       if (status2 === (health.expectedStatus ?? 200) && matchesText && matchesVersion) return { ok: true, status: status2, artifactDigest, output: `Health verified: HTTP ${status2}; artifact SHA256 ${artifactDigest}.` };
       detail = `Health mismatch: HTTP ${status2}${!matchesText ? ", expected text absent" : ""}${!matchesVersion ? ", artifact identity absent or different" : ""}.`;
@@ -5669,11 +5800,22 @@ var defaultConfig = () => ({ bind: "127.0.0.1", port: 8081, secureCookies: false
   { id: "gemrouter", label: "GemRouter", kind: "cloud", capabilities: ["inference"] }
 ], links: [{ id: "tb", from: "strix01", to: "strix02", label: "Thunderbolt \xB7 alias SSH configurato", address: "10.55.0.2", status: "configured" }, { id: "lan", from: "strix01", to: "aireward", label: "LAN \xB7 stato da verificare", address: "192.168.178.47", status: "configured" }], resourceGroups: [{ id: "strix01-memory", label: "Memoria Strix 01", nodeIds: ["strix01"], capacity: 1 }, { id: "strix02-memory", label: "Memoria Strix 02", nodeIds: ["strix02"], capacity: 1 }, { id: "cuda3090-memory", label: "Memoria RTX 3090", nodeIds: ["aireward"], capacity: 1 }], targets: [], providers: [] });
 function loadConfig(file) {
-  const raw = object2(JSON.parse(readFileSync(file, "utf8")));
+  const raw = object3(JSON.parse(readFileSync(file, "utf8")));
   const base = defaultConfig();
   const cfg = { ...base, ...raw };
   str(cfg.bind, "Bind", 200);
   cfg.port = integer2(cfg.port, 8081, 0, 65535);
+  if (cfg.intentClassifier !== void 0) {
+    const classifier = object3(cfg.intentClassifier);
+    const url2 = new URL(endpoint3(classifier.baseUrl));
+    assert(
+      url2.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url2.hostname) && url2.pathname.replace(/\/$/u, "") === "/v1" && !!url2.port && Number(url2.port) !== cfg.port,
+      400,
+      "CONFIG",
+      "Il classificatore richiede un endpoint dedicato http://127.0.0.1:PORTA/v1."
+    );
+    cfg.intentClassifier = { baseUrl: url2.href, model: str(classifier.model, "Modello classificatore", 200), timeoutMs: integer2(classifier.timeoutMs, 1200, 200, 3e3) };
+  }
   if (cfg.gitOrigins !== void 0) {
     cfg.gitOrigins = textList(cfg.gitOrigins, 32).map((raw2) => {
       const url2 = new URL(raw2);
@@ -5689,7 +5831,7 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
-    const listener = object2(cfg.inferenceListener);
+    const listener = object3(cfg.inferenceListener);
     assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");
     const port = integer2(listener.port, 0, 0, 65535);
     assert(port === 0 || port !== cfg.port, 400, "CONFIG", "Le porte del coordinator e di inferenza devono essere distinte.");
@@ -5748,7 +5890,7 @@ function loadConfig(file) {
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer2(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
-    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
+    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity", "anthropic"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
     if (p.baseUrl)
       p.baseUrl = endpoint3(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
@@ -5761,7 +5903,7 @@ function loadConfig(file) {
       assert(new Set(names).size === names.length, 400, "CONFIG", "ID modello Project Maya duplicato.");
       const bases = /* @__PURE__ */ new Set();
       for (const m of profiles) {
-        const settings = object2(m.mayaAbliteration);
+        const settings = object3(m.mayaAbliteration);
         assert(Object.keys(settings).length === 1 && typeof settings.baseModel === "string", 400, "CONFIG", "Il profilo Project Maya richiede baseModel.");
         const base2 = models.find((candidate) => candidate.model === settings.baseModel);
         assert(base2 && base2.mayaAbliteration === void 0 && !bases.has(base2.model), 400, "CONFIG", "Ogni profilo Maya deve riferirsi a un modello fisico distinto dello stesso provider.");
@@ -5983,6 +6125,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
+      return deny("PROVIDER_ACCESS_POLICY", "La scelta automatica usa i profili Codex personali attivi del richiedente.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
     const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
     if (accessDenied) return deny("PROVIDER_ACCESS_POLICY", accessDenied);
@@ -6899,7 +7043,7 @@ var Catalog = class {
 
 // src/gateway-migration.ts
 import { readFileSync as readFileSync2, statSync } from "node:fs";
-function object3(value2) {
+function object4(value2) {
   assert(value2 !== null && typeof value2 === "object" && !Array.isArray(value2), 400, "GATEWAY_IMPORT", "Formato JSON dell\u2019importazione non valido.");
   return value2;
 }
@@ -6908,7 +7052,7 @@ function read(path19, kind) {
     const file = statSync(path19);
     assert(file.isFile() && file.size <= 16 * 1024 * 1024, 400, "GATEWAY_IMPORT", "File di importazione non valido.");
     const raw = readFileSync2(path19, "utf8");
-    return { data: object3(JSON.parse(raw)), digest: hash(raw) };
+    return { data: object4(JSON.parse(raw)), digest: hash(raw) };
   } catch {
     throw new AppError(400, "GATEWAY_IMPORT", `File ${kind} non leggibile o non valido.`);
   }
@@ -6924,7 +7068,7 @@ function assignments(data) {
     assert(Array.isArray(data.keys), 400, "GATEWAY_IMPORT", "Lista delle chiavi legacy non valida.");
     for (const value2 of data.keys) keys.set(hash(token(value2)), void 0);
   }
-  const owners = data.users === void 0 ? Object.fromEntries(Object.entries(data).filter(([field]) => field !== "keys" && field !== "ip_map")) : object3(data.users);
+  const owners = data.users === void 0 ? Object.fromEntries(Object.entries(data).filter(([field]) => field !== "keys" && field !== "ip_map")) : object4(data.users);
   const add = (value2, owner) => {
     assert(owner.trim().length > 0 && owner.length <= 200 && !/[\x00-\x1f\x7f]/.test(owner), 400, "GATEWAY_IMPORT", "Proprietario legacy non valido.");
     const digest = hash(token(value2)), existing = keys.get(digest);
@@ -6934,7 +7078,7 @@ function assignments(data) {
   for (const [key2, entry] of Object.entries(owners)) {
     if (typeof entry === "string") add(key2, entry);
     else {
-      const account = object3(entry);
+      const account = object4(entry);
       if (account.key !== void 0) add(account.key, key2);
       if (account.keys !== void 0) {
         assert(Array.isArray(account.keys), 400, "GATEWAY_IMPORT", "Lista delle chiavi di un proprietario non valida.");
@@ -6945,12 +7089,12 @@ function assignments(data) {
   return keys;
 }
 function counts(data, fields) {
-  const source = data === void 0 ? {} : object3(data);
+  const source = data === void 0 ? {} : object4(data);
   return Object.fromEntries(fields.flatMap((field) => Number.isSafeInteger(source[field]) && Number(source[field]) >= 0 ? [[field, Number(source[field])]] : []));
 }
 function usage(data) {
   const totals = counts(data.totals, ["total_tokens", "total_requests", "deepseek_tokens", "qwen_tokens"]);
-  const daily = object3(data.daily_tokens ?? {});
+  const daily = object4(data.daily_tokens ?? {});
   const days = Object.fromEntries(Object.keys(daily).sort().flatMap((day) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
     const date2 = /* @__PURE__ */ new Date(day + "T00:00:00Z");
@@ -7032,9 +7176,9 @@ var MAX_BODY = 12 * 1024 * 1024;
 var MAX_MESSAGES = 4096;
 var MAX_CONVERSATIONS = 512;
 var EPOCH = "1970-01-01T00:00:00.000Z";
-var object4 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+var object5 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var finite = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
-var count4 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
+var count5 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 function date(value2, fallback) {
   return typeof value2 === "string" && value2.length <= 100 && /^\d{4}-\d{2}-\d{2}T/.test(value2) && Number.isFinite(Date.parse(value2)) ? value2 : fallback;
 }
@@ -7042,10 +7186,10 @@ function label2(value2, fallback, max = 200) {
   return typeof value2 === "string" && value2.trim() ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, max) : fallback;
 }
 function legacyMetrics(value2) {
-  const data = object4(value2), usage2 = object4(data.usage), timing = object4(data.timing), context = object4(data.context), sources = object4(data.sources);
+  const data = object5(value2), usage2 = object5(data.usage), timing = object5(data.timing), context = object5(data.context), sources = object5(data.sources);
   const result2 = { source: "legacy-reported" };
   const copy = (key2, value3, integer3 = false) => {
-    const n = integer3 ? count4(value3) : finite(value3);
+    const n = integer3 ? count5(value3) : finite(value3);
     if (n !== void 0) result2[key2] = n;
   };
   copy("inputTokens", usage2.input_tokens ?? data.inputTokens, true);
@@ -7063,11 +7207,11 @@ function legacyMetrics(value2) {
   if (["provider", "engine", "provider_aggregate"].includes(String(sources.usage))) result2.source += ":" + String(sources.usage);
   return Object.keys(result2).length > 1 ? result2 : void 0;
 }
-function text(value2) {
+function text2(value2) {
   if (typeof value2 === "string") return value2;
   if (!Array.isArray(value2) || value2.length > MAX_MESSAGES) return "";
   return value2.flatMap((part) => {
-    const item = object4(part);
+    const item = object5(part);
     return [void 0, "text", "input_text", "output_text"].includes(item.type) && typeof item.text === "string" ? [item.text] : [];
   }).join("\n");
 }
@@ -7091,12 +7235,12 @@ function normalize(data, key2, updated, active, owner, projectId) {
   const messages = [];
   let bytes = 0;
   for (let index = 0; index < data.messages.length; index++) {
-    const item = object4(data.messages[index]), originalRole = item.role;
+    const item = object5(data.messages[index]), originalRole = item.role;
     if (!["user", "assistant", "system", "tool"].includes(String(originalRole))) {
       warning("unsupported_message");
       continue;
     }
-    const content = text(item.content ?? item.text);
+    const content = text2(item.content ?? item.text);
     if (!content && item.status !== "streaming") continue;
     bytes += Buffer.byteLength(content);
     assert(bytes <= MAX_BODY && Buffer.byteLength(content) <= 4 * 1024 * 1024, 413, "LEGACY_RECORD", "Testo legacy oltre il limite.");
@@ -7168,8 +7312,8 @@ function importLegacy(options) {
       let normalized;
       try {
         const parsed = JSON.parse(row.body);
-        assert(Object.keys(object4(parsed)).length, 400, "LEGACY_RECORD", "JSON conversazione non valido.");
-        normalized = normalize(object4(parsed), stableKey, row.updated_at, row.active_turn !== null, actualOwner, projectId);
+        assert(Object.keys(object5(parsed)).length, 400, "LEGACY_RECORD", "JSON conversazione non valido.");
+        normalized = normalize(object5(parsed), stableKey, row.updated_at, row.active_turn !== null, actualOwner, projectId);
       } catch {
         result2.skipped++;
         addWarning("invalid_records");
@@ -7320,7 +7464,7 @@ function invalidateJourneySource(store, key2) {
 }
 
 // src/context.ts
-var estimateTokens = (text2) => Math.ceil(Buffer.byteLength(text2, "utf8") / 3) + 8;
+var estimateTokens = (text3) => Math.ceil(Buffer.byteLength(text3, "utf8") / 3) + 8;
 function historyDigest(history2) {
   return sha256(JSON.stringify(history2.filter((message) => message.status !== "streaming").map((message) => [message.id, message.role, sha256(message.text)])));
 }
@@ -7847,7 +7991,7 @@ var Store = class {
     });
   }
   recover() {
-    let count5 = 0;
+    let count6 = 0;
     const recovered = [];
     this.transaction(() => {
       for (const op of this.all("git-operation")) {
@@ -7879,7 +8023,7 @@ var Store = class {
           run.updatedAt = now();
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
           continue;
         }
         if (["queued", "planning", "executing", "reviewing", "verifying", "deploying"].includes(run.status)) {
@@ -7946,7 +8090,7 @@ var Store = class {
           }
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
           const c = this.get("conversation", run.conversationId);
           if (c) {
             for (const m of c.messages)
@@ -7958,7 +8102,7 @@ var Store = class {
           run.updatedAt = now();
           this.put("run", run);
           recovered.push(run);
-          count5++;
+          count6++;
         }
       }
       for (const a of this.all("approval"))
@@ -7969,7 +8113,7 @@ var Store = class {
         }
     });
     for (const run of recovered) this.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, type: "run.recovered", text: run.phase, data: { status: run.status, uncertainOperationIds: run.operations?.filter((operation) => operation.state === "uncertain").map((operation) => operation.id) ?? [] } });
-    return count5;
+    return count6;
   }
   async backup(destination) {
     await backup(this.db, destination);
