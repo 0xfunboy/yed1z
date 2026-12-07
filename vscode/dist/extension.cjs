@@ -608,8 +608,15 @@ var CommandView = class {
       await vscode3.env.openExternal(vscode3.Uri.parse(gatewayUrl(this.endpoint()) + path2));
       return;
     }
-    if (message.type === "copyText" && typeof message.text === "string" && message.text.length <= 2e3) {
-      await vscode3.env.clipboard.writeText(message.text);
+    if (message.type === "copyText") {
+      const id2 = typeof message.id === "string" && message.id.length <= 120 ? message.id : void 0;
+      try {
+        if (typeof message.text !== "string" || Buffer.byteLength(message.text) > 16e6) throw new Error("Invalid clipboard payload");
+        await vscode3.env.clipboard.writeText(message.text);
+        if (id2) await this.post({ type: "api.result", id: id2, ok: true, status: 200 });
+      } catch {
+        if (id2) await this.post({ type: "api.result", id: id2, ok: false, status: 400, data: { code: "clipboard", error: "Copia negli appunti non riuscita." } });
+      }
       return;
     }
     if (message.type === "openDiff" && typeof message.text === "string" && Buffer.byteLength(message.text) <= 2e6) {

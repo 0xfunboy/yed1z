@@ -27,29 +27,36 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--back); color: var(--text); }
 header { border-bottom: 1px solid var(--line); background: var(--panel); padding: 6px clamp(12px, 3vw, 42px); font-size: .83rem; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+header a { display: inline-flex; align-items: center; min-height: 34px; }
+header a small { margin-inline-start: .25em; }
 header #theme { width: 34px; height: 34px; padding: 0; font: 21px/1 system-ui,sans-serif; }
 header a:first-child { margin-inline-end: auto; font-weight: 700; }
 header span { color: var(--accent); }
 a { color: var(--accent); text-underline-offset: 3px; }
 main { max-width: 1450px; margin: auto; padding: clamp(18px, 4vw, 60px); }
-.heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 12px 0; }
+.heading:has(h2) { margin-block-start: 28px; }
 .heading small { color: var(--accent); letter-spacing: .12em; }
 h1 { font-size: clamp(32px, 6vw, 65px); letter-spacing: -.07em; margin: 4px 0; line-height: 1.06; }
-h2 { font-size: 23px; letter-spacing: -.04em; margin: 20px 0 0; }
+h2 { font-size: 23px; letter-spacing: -.04em; margin: 0; }
 #metrics, .fleet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .metric, article { background: var(--panel); padding: 22px; }
-.metric strong { display: block; font: 500 clamp(22px, 3vw, 38px) ui-monospace, monospace; margin: 10px 0 0; }
+.metric { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 10px; align-items: start; }
+.metric strong { display: block; font: 500 clamp(20px, 2.2vw, 26px) ui-monospace, monospace; }
 .metric span, dt, output, .links { color: var(--muted); }
 .state { color: var(--alert); }
 .state.online, .state.ready { color: var(--accent); }
-article h3 { font-size: 22px; letter-spacing: -.04em; margin: 12px 0; }
+article { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 8px; align-items: start; }
+article h3 { font-size: 22px; letter-spacing: -.04em; margin: 0; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; font: 14px/1.5 ui-monospace, monospace; }
 dt, dd { margin: 0; }
 .links { display: flex; flex-wrap: wrap; gap: 16px; margin: 15px 0; }
-.engine { padding: 13px 4px; border-top: 1px solid var(--line); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-.engine strong { margin-inline-end: auto; }
-button, input, select { font: inherit; color: inherit; background: var(--control); border: 1px solid var(--control-line); border-radius: 5px; padding: 8px 12px; }
+#engines { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 14px; }
+.engine { padding: 10px 8px; border-top: 1px solid var(--line); display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.engine strong { overflow-wrap: anywhere; }
+.engine-actions { display: flex; justify-content: end; gap: 6px; }
+button, input, select { font: inherit; color: inherit; background: var(--control); border: 1px solid var(--control-line); border-radius: 0; padding: 4px 12px; }
 button { cursor: pointer; }
 button:disabled { opacity: .62; cursor: default; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
@@ -59,15 +66,14 @@ form button { margin: 5px; }
 
 /* Match the rhythm of the dashboard while retaining the fleet’s own readings. */
 header, main { --fleet-gutter: clamp(12px, 3vw, 34px); padding-inline: var(--fleet-gutter); }
+header { padding-inline: max(var(--fleet-gutter), calc((100% - 1450px) / 2 + var(--fleet-gutter))); }
 main { padding-block-start: 22px; }
-.heading { align-items: baseline; }
 .heading output { font-size: .82rem; }
 #metrics, .fleet { align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); }
 .metric, article { min-width: 0; padding: clamp(12px, 2vw, 22px); }
 .metric strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-article dl { grid-template-columns: minmax(0, 1fr) max-content; }
-article dd { font-variant-numeric: tabular-nums; }
-.engine { gap: 8px 14px; padding-inline: 8px; }
+article dl { grid-template-columns: minmax(0, 1fr) max-content; align-items: center; margin: 4px 0; }
+article dd { text-align: end; font-variant-numeric: tabular-nums; }
 .engine :is(button, input, select), #access :is(button, input) { min-height: 34px; }
 form#access { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 form#access label { display: grid; gap: 4px; }
@@ -77,5 +83,11 @@ form#access button { margin: 0; }
   input { max-width: 100%; }
   .heading h1 { font-size: 32px; }
   .heading h2 { font-size: 20px; }
-  .engine strong { flex-basis: 100%; }
+  #engines { grid-template-columns: minmax(0, 1fr); }
+  .engine { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .engine strong { grid-column: 1 / -1; }
+}
+@media (max-width: 400px) {
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  header > :nth-child(even) { justify-self: end; }
 }

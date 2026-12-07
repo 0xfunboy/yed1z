@@ -148,16 +148,17 @@
       if (!row) {
         row = el("div", "", "engine");
         row.dataset.engine = engine.id;
-        row.append(el("strong", engine.label), el("span", "", "state"));
+        const actions = el("div", "", "engine-actions");
+        row.append(el("strong", engine.label), el("span", "", "state"), actions);
         if (engine.switchable) {
           const b = el("button", "Attiva");
           b.onclick = () => void activate(engine.id);
-          row.append(b);
+          actions.append(b);
         }
         if (engine.canStop) {
           const b = el("button", "Arresta");
           b.onclick = () => void activate(engine.id, "stop");
-          row.append(b);
+          actions.append(b);
         }
         parent.append(row);
       }

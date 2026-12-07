@@ -246,6 +246,7 @@ body:not(.crt-active) .crt-overlay {
   padding: 4px 8px;
   font-size: 11px;
   display: flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -558,6 +559,7 @@ body:not(.crt-active) .crt-overlay {
 
 .wf-stat-line {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: 11px;
   color: var(--text-muted);
@@ -681,9 +683,12 @@ body:not(.crt-active) .crt-overlay {
 }
 
 .osc-readout-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  min-width: 0;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 2px;
+  align-items: start;
   text-align: center;
 }
 
@@ -710,9 +715,10 @@ body:not(.crt-active) .crt-overlay {
 .node-telemetry-pod {
   background: var(--bg-panel);
   padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 12px;
 }
 
 .pod-header {
@@ -776,7 +782,7 @@ body:not(.crt-active) .crt-overlay {
 /* Analog Dials Row */
 .dials-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   background: var(--bg-subpod);
   border: 1px solid var(--border-line);
@@ -791,8 +797,8 @@ body:not(.crt-active) .crt-overlay {
 }
 
 .dial-canvas-box {
-  width: 100px;
-  height: 100px;
+  width: min(100%, 100px);
+  aspect-ratio: 1;
   position: relative;
   display: flex;
   align-items: center;
@@ -800,8 +806,8 @@ body:not(.crt-active) .crt-overlay {
 }
 
 .dial-canvas-box canvas {
-  width: 100px;
-  height: 100px;
+  width: 100%;
+  height: auto;
   display: block;
 }
 
@@ -867,6 +873,8 @@ body:not(.crt-active) .crt-overlay {
 
 .vu-label-line {
   display: flex;
+  align-items: center;
+  gap: 6px;
   justify-content: space-between;
   font-size: 11px;
 }
@@ -878,6 +886,7 @@ body:not(.crt-active) .crt-overlay {
 }
 
 .vu-stats {
+  text-align: end;
   font-size: 11px;
   color: var(--neon-cyan);
   font-weight: 700;
@@ -1936,16 +1945,15 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
 
 /* Equal instrument gutters keep the pipeline and racks on the same grid. */
 .hud-header-bar { padding-inline: clamp(8px, 1.4vw, 22px); min-height: 42px; }
-.hud-header-bar :is(.hud-brand-box, .hud-telemetry-pill, .hud-btn-retro) { min-height: 30px; }
+.hud-header-bar :is(.hud-brand-box, .hud-telemetry-pill, .hud-clock-group, .hud-btn-retro) { min-height: 32px; }
 .hud-viewport { padding-inline: clamp(8px, 1.4vw, 22px); gap: clamp(10px, 1.5vw, 20px); }
 .hud-panel .panel-header-bracket { align-items: center; gap: 6px 12px; }
 .hud-panel .bracket-title, .hud-panel .bracket-status { min-width: 0; }
 .hud-panel .sec-num { flex-shrink: 0; }
-.cockpit-tri-layout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cockpit-tri-layout { grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr)); }
 .node-telemetry-pod .pod-header { column-gap: 8px; row-gap: 4px; min-height: 32px; }
-.sensor-readout-strip .strip-item { align-items: baseline; gap: 5px; min-width: 0; }
+.sensor-readout-strip .strip-item { align-items: center; gap: 5px; min-width: 0; }
 .sensor-readout-strip .strip-v { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.osc-telemetry-readouts .osc-ro-box { min-width: 0; }
 .cockpit-lower-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .matrix-btn-row .switch-btn { min-height: 43px; }
 @media (max-width: 900px) {

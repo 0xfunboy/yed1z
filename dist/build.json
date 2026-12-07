@@ -28,12 +28,12 @@
     {
       "name": "classic/index.html",
       "bytes": 38876,
-      "sha256": "4bb84e811d29e57f246ea99d44ab435105aedd3d75a1a3531097355da952ee3a"
+      "sha256": "4f8b8e024a80689314ae0962ed8c72daaf9798f77601498910328644cbea76b8"
     },
     {
       "name": "classic/style.css",
-      "bytes": 43692,
-      "sha256": "842f59deedf526683d00c3498506719f60a2ae158f07a4c33b8b932ce1318743"
+      "bytes": 43883,
+      "sha256": "c87b989996fe4b24b9e633de89c2482377e754ea9b0a108ea62089785c363ff6"
     },
     {
       "name": "cli.mjs",
@@ -97,23 +97,23 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1001215,
-      "sha256": "d3b293c934113408bab10f78b8305ce18bbabca51b9f9641d372b2c53823c0a4"
+      "bytes": 1012416,
+      "sha256": "ca17293a365d80ee4e5d97f2fc1897701b6d978ad8a0afd78b2ead7160c8972f"
     },
     {
       "name": "web/cockpit.css",
-      "bytes": 4104,
-      "sha256": "179273b01b6dbc7bf142e7a60d2b9a9ca0cdbe9736bfb92a2f5d869fda0a81ad"
+      "bytes": 5059,
+      "sha256": "ecb83ad1ca1b52955a47773205f10313f06f850392225e726506b6fafb61ee33"
     },
     {
       "name": "web/cockpit.html",
       "bytes": 1326,
-      "sha256": "7155a70953d4af57dd895420a4f977f33fa0410b6f81f31a5c6e4adce95766dd"
+      "sha256": "a2f083f377122cfdbbe6b4c38841d6416e8aeefcb2878d7039a48592ff1ee5f7"
     },
     {
       "name": "web/cockpit.js",
-      "bytes": 10419,
-      "sha256": "1b22195c28e1f7a37bf3cb771b382bf4bc82b8f5bc82b87a754dea7e25a003f3"
+      "bytes": 10493,
+      "sha256": "05d704e4f107b8cb72c1c17b33007ebc07687204e0618b8b0ac50a24a0fbfdcd"
     },
     {
       "name": "web/favicon.svg",
@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "b66554e280a7e431b79b2042690b114d34514473519c90c6155fe8c8c6ddf972"
+      "sha256": "2294471ecf1d45efbb30ba1145adfad96137def1e3dc4103348ab66f4615a2cb"
     },
     {
       "name": "web/style.css",
-      "bytes": 203109,
-      "sha256": "730bce8e761d265c369ed3046daea46be404477c781e9c536938c38f6ae3e28a"
+      "bytes": 207237,
+      "sha256": "a80de1ecc5910f33b093d6bf449bba9adf46a34ce058279a7220c9c28f0fd3dd"
     }
   ],
-  "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+  "artifactDigest": "2c583010dc0578efc0155c62b550ee6153bbcf4cb98f90ee85079ae5b49429db",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
