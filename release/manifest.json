@@ -75,12 +75,13 @@
     ],
     "classifierInProduction": "rules",
     "qwen4Download": {
-      "status": "in-progress",
+      "status": "downloaded-and-checksum-verified",
       "quantization": "Q4_K_M",
       "bytes": 36007915296,
       "sha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
       "sourceRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
-      "allocatedBytesAtCheck": 32964993024
+      "verifiedAt": "2026-12-07T14:33:13.386255+00:00",
+      "productionClassifier": "rules"
     },
     "billing": "existing authorized profiles only",
     "publicInference": {
@@ -137,7 +138,16 @@
           "sameModel": true,
           "elapsedMs": 676
         }
-      ]
+      ],
+      "qwenTools": {
+        "model": "qwen38-uncensored-gufo",
+        "streamingHttp": 200,
+        "streamingTerminal": true,
+        "parallelToolCalls": 2,
+        "matchingArguments": true,
+        "returnedResultsHttp": 200,
+        "returnedResultsBothUsed": true
+      }
     },
     "vscodeInstalled": {
       "extension": "funboy.haloforge",
@@ -198,6 +208,10 @@
         }
       ],
       "errors": []
+    },
+    "nativeQuotaSources": {
+      "codex": "provider",
+      "antigravity": "unknown"
     }
   },
   "deployment": {
@@ -253,7 +267,7 @@
     "Claude API was verified through an HTTP fixture. No Claude Console credential was configured in production. Math did not have a Control Room identity.",
     "Antigravity discovered Hydrogen for the inspected owner profile. Personal access remains fixed; availability depends on the subscription and runtime catalogue.",
     "GemRouter generated with Gemini 3.8 Flash. Gemini 4 Hydrogen returned HTTP 502 on both the public and loopback gateway routes.",
-    "The Qwen4 download remains in progress. Production intent classification uses the built-in rules.",
+    "The Qwen4 GGUF was downloaded and verified against the pinned SHA-256. Production intent classification still uses the built-in rules.",
     "The live Qwen checks used the owner credential and a warm engine. Existing Cooper bindings were verified without using his keys or restarting Gufo."
   ],
   "priorArchive": {

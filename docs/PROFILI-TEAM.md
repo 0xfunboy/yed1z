@@ -112,10 +112,11 @@ stessa risorsa, alterna quale risulta caricato e osserva zero switch.
 |---|---|
 | Suite, build, smoke, VSIX | 774 test passati. 51 scenari Chromium e picker provato nel workbench ufficiale VS Code 1.146. Il VSIX installato contiene gli stessi file applicativi del pacchetto ricompilato. |
 | Sito pubblico | Dashboard, accesso e picker controllati in Chromium a 320, 480 e 1366 px. I tre nodi fisici trasmettono telemetria. Il campione contiene RPM misurati sulla RTX 3090. Le sorgenti Strix forniscono il valore derivato, senza un sensore RPM esposto sul coordinator. |
-| API di Cooper | Catalogo, JSON e SSE Qwen verificati prima e dopo l’aggiornamento con la chiave del titolare. Le tre associazioni di Cooper sono presenti. Prima del rollout una disconnessione ha lasciato la ricevuta attiva, la richiesta successiva ha atteso e si è conclusa. |
+| API di Cooper | Catalogo, JSON e SSE Qwen verificati prima e dopo l’aggiornamento con la chiave del titolare. Due chiamate a strumenti in parallelo e il turno successivo con entrambi i risultati sono passati. Le tre associazioni di Cooper sono presenti. Prima del rollout una disconnessione ha lasciato la ricevuta attiva e la richiesta successiva ha atteso e si è conclusa. |
 | RTX 3090 | GLM-5.3 Flash e GLM-5.3 Flash Abliterated hanno risposto sull’API pubblica. |
 | GemRouter | Flash 3.8 ha generato. Hydrogen ha restituito HTTP 502 al test pubblico e al coordinator locale. |
-| CLI e accesso del team | Updater attivo. Executable gestiti Codex 0.174.0 e Antigravity 1.5.25. Il profilo osservato espone tre fasce Codex e Hydrogen in Antigravity. Claude condiviso resta verificato in fixture e attende la chiave Claude Console e l’identità yed1z di Math. |
+| CLI e accesso del team | Updater attivo. CLI gestite Codex 0.174.0 e Antigravity 1.5.25. Il profilo osservato espone tre fasce Codex con quota comunicata dal provider e Hydrogen in Antigravity con quota ignota. Claude condiviso resta verificato in fixture e attende la chiave Claude Console e l’identità yed1z di Math. |
+| Classificatore opzionale | Qwen4 Q4_K_M scaricato e verificato con il SHA-256 della revisione fissata. Auto in produzione usa le regole del coordinator. |
 
 Al primo controllo una fixture nativa di ammissione ha restituito 409 al
 posto di 400. La prova isolata, quattro suite locali successive e la CI
