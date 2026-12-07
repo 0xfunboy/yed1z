@@ -157,7 +157,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
-        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(endpointPath) && 'editorScope' in input)
+        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input)
           body = { ...input, editorScope: await editorFolder(false).catch(() => undefined) ?? null };
       }
       if((method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath) || method==='PATCH'&&/^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath))&&body&&typeof body==='object'&&!Array.isArray(body)){

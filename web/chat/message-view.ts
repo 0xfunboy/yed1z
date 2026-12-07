@@ -13,6 +13,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   openArtifact(id: string): Promise<void>;
   openRun(run: Run): void;
   share?: () => void;
+  edit?: () => void;
   recover?: () => void;
 }
 
@@ -33,6 +34,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
   meta.append(avatar, ui.el('strong', '', label), timestamp);
+  if (ui.edit) {
+    const title = ui.document.documentElement.lang === 'en' ? 'Edit message' : 'Modifica messaggio';
+    meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
+  }
   article.append(meta);
   if (message.role === 'assistant' && (service || message.routeId)) {
     const route = ui.el('div', 'message-route');

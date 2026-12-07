@@ -14,6 +14,11 @@ function portableName(part: string): string {
  * This also respects the message boundary when a conversation has been branched. */
 export function threadDeliveries(store: Store, user: User, conversationId: string): ConversationDeliveries {
     const conversation = store.own<Conversation>(user, 'conversation', conversationId);
+    return conversationDeliveries(store, user, conversation);
+}
+
+export function conversationDeliveries(store: Store, user: User, conversation: Conversation): ConversationDeliveries {
+    assert(conversation.ownerId === user.id, 404, 'NOT_FOUND', 'Conversazione non disponibile.');
     store.projectFor(user, conversation.projectId);
     const files: ConversationDeliveryFile[] = [];
     const seen = new Set<string>();
@@ -56,7 +61,7 @@ export function threadDeliveries(store: Store, user: User, conversationId: strin
                 source: manual ? 'operator' : 'mission', messageId: message.id, ...(run ? { runId: run.id } : {}), createdAt: message.createdAt });
         }
     }
-    return { conversationId, files, unavailableCount, revision: hash(JSON.stringify([conversationId, files, unavailableCount])) };
+    return { conversationId: conversation.id, files, unavailableCount, revision: hash(JSON.stringify([conversation.id, files, unavailableCount])) };
 }
 
 /** ZIP32 STORE, UTF-8 names. Check every immutable blob before sending the HTTP headers. */

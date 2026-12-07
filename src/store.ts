@@ -121,22 +121,24 @@ export class Store {
         const value = JSON.parse(String(r.data)); return (kind === 'run' ? this.hydrateRun(value) : value) as T;
     }); }
     remove(kind: string, key: string): void { this.db.prepare('DELETE FROM entities WHERE kind=? AND id=?').run(kind, key); }
+    conversationHasOpenRuns(conversation: Conversation): boolean {
+        return !!this.db.prepare(`SELECT 1 FROM entities
+            WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
+              AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+                   OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
+                              WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
+            LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
+    }
     deleteConversation(user: User, conversationId: string): void {
         this.transaction(() => {
             const conversation = this.own<Conversation>(user, 'conversation', conversationId);
             const scope = [user.id, conversation.projectId, conversationId] as const;
-            const open = this.db.prepare(`SELECT 1 FROM entities
-                WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
-                  AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
-                       OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
-                                  WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
-                LIMIT 1`).get(...scope);
-            assert(!open, 409, 'ACTIVE_RUN', 'Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.');
+            assert(!this.conversationHasOpenRuns(conversation), 409, 'ACTIVE_RUN', 'Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.');
             // The dossier retains its original digest, provenance, test results and delivered artifacts.
             this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`)
                 .run('Conversazione eliminata. Sono disponibili digest e provenienza del prompt.', ...scope);
-            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft')
+            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
             this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);

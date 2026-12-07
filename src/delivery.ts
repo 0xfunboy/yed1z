@@ -5,7 +5,7 @@ import { relativePath, sha256 } from './execution/workspace.ts';
 import { asksForAllDeliveries, requestsSoftwareDelivery } from './intent.ts';
 import type { Knowledge } from './knowledge.ts';
 import type { Store } from './store.ts';
-import { threadDeliveries } from './thread-deliveries.ts';
+import { conversationDeliveries } from './thread-deliveries.ts';
 import { decodeOutput, describeOutput, MAX_DELIVERY_BYTES, MAX_DELIVERY_FILES, type OutputFile } from './output-file.ts';
 import { AppError, assert } from './util.ts';
 
@@ -121,7 +121,7 @@ function score(request: string, terms: string[]): number {
 }
 export function deliveryAnswer(store: Store, knowledge: Knowledge, user: User, conversation: Conversation, question: string): Pick<ChatMessage, 'text' | 'attachmentIds'> {
     if (asksForAllDeliveries(question)) {
-        const {files, unavailableCount} = threadDeliveries(store, user, conversation.id);
+        const {files, unavailableCount} = conversationDeliveries(store, user, conversation);
         return { text: files.length ? `Nel riepilogo delle consegne in fondo alla conversazione sono registrati ${files.length} file. Puoi scaricarli singolarmente o insieme come ZIP.${unavailableCount ? ' File ritirati: ' + unavailableCount + '.' : ''}` : 'Nessun documento consegnato disponibile in questa conversazione.' };
     }
     const manual = new Map<string, string[]>();

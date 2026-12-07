@@ -352,6 +352,8 @@ export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; 
 export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
 export interface Conversation {
     intentRouting?: boolean;
+    /** Changes when a previous part of the transcript is replaced. */
+    historyRevision?: number;
     messageWindow?: {total:number; before:number};
     journeySourceThreadId?: string;
     accountSelection?: 'same-model' | 'pinned';
@@ -364,6 +366,11 @@ export interface Conversation {
     createdAt: string;
     updatedAt: string;
     messages: ChatMessage[];
+}
+export interface ConversationRewrite {
+    messageId: string;
+    expectedLastMessageId: string;
+    expectedHistoryRevision: number;
 }
 export type RunStatus = 'queued' | 'planning' | 'executing' | 'reviewing' | 'verifying' | 'awaiting_release' | 'deploying' | 'succeeded' | 'failed' | 'paused' | 'cancelled' | 'interrupted' | 'blocked';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'blocked';
@@ -765,7 +772,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { serverExplorer?: boolean; editorWorkspace?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { serverExplorer?: boolean; editorWorkspace?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

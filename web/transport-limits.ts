@@ -2,7 +2,7 @@
 export function isConversationTransfer(method: unknown, path: unknown): boolean {
   if (typeof path !== 'string') return false;
   return (method === 'PUT' || method === 'GET') && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path)
-    || method === 'POST' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(path);
+    || method === 'POST' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
 }
 
 export function gatewayTimeoutMs(method: unknown, path: unknown): number {

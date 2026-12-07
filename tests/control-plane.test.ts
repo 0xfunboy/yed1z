@@ -315,6 +315,94 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
 });
 
+test('rewriting a request replaces the visible suffix and retains the original activity', async t => {
+  const prompts: string[] = [];
+  const f = await fixture(t, { completion: async request => {
+    prompts.push(JSON.stringify(request.messages));
+    request.onText('Risposta verificata');
+    return result('Risposta verificata');
+  } });
+  const { id } = f.conversation();
+  const base = `/api/conversations/${id}`;
+  const attachment = f.app.knowledge.addArtifact(f.alice.user, f.project.id, 'reference.txt', 'Riferimento indipendente');
+  const turn = async (text: string, attachmentIds?: string[]) => {
+    const response = await f.api(base + '/messages', {body:{text,mode:'chat',routeId:f.routes.planner.id,attachmentIds}});
+    assert.equal(response.status, 202);
+    await f.app.orchestrator.idle(response.data.id);
+    return response.data as Run;
+  };
+  await turn('Mantieni il prefisso 4821.');
+  const original = await turn('Domanda da sostituire 6852.', [attachment.id]);
+  const before = f.app.store.require<Conversation>('conversation', id);
+  const stale = {text:'Richiesta aggiornata 8739.',mode:'chat',messageId:original.sourceMessageId,expectedHistoryRevision:0,expectedLastMessageId:before.messages.at(-1)!.id};
+  await turn('Seguito da rimuovere 2643.');
+  const current = f.app.store.require<Conversation>('conversation', id);
+  const wrongRevision = await f.api(base + '/rewrite', {body:stale});
+  assert.equal(wrongRevision.status, 409);
+  assert.equal(wrongRevision.data.code, 'CONVERSATION_CHANGED');
+  const body = {...stale,expectedLastMessageId:current.messages.at(-1)!.id};
+  assert.equal((await f.api(base + '/rewrite', {body,token:f.bob.token})).status, 404);
+  const invalidModel = await f.api(base + '/rewrite', {body:{...body,routeId:'invalid-model'}});
+  assert.equal(invalidModel.status, 404);
+  assert.deepEqual(f.app.store.require<Conversation>('conversation', id).messages, current.messages);
+  const response = await f.api(base + '/rewrite', {body});
+  assert.equal(response.status, 202, JSON.stringify(response.data));
+  await f.app.orchestrator.idle(response.data.id);
+  const updated = f.app.store.require<Conversation>('conversation', id);
+  assert.equal(updated.historyRevision, 1);
+  assert.deepEqual(updated.messages.slice(0, 2), current.messages.slice(0, 2));
+  assert.equal(updated.messages[2]?.text, body.text);
+  assert.deepEqual(updated.messages[2]?.attachmentIds, [attachment.id]);
+  assert.equal(updated.messages.length, 4);
+  assert.match(prompts.at(-1)!, /Mantieni il prefisso 4821/u);
+  assert.match(prompts.at(-1)!, /Richiesta aggiornata 8739/u);
+  assert.doesNotMatch(prompts.at(-1)!, /6852|2643/u);
+  assert.equal(f.app.store.require<Run>('run', original.id).goal, original.goal);
+  const archive = f.app.store.all<{id:string; messages:Conversation['messages']}>('conversation-rewrite');
+  assert.deepEqual(archive[0]?.messages, current.messages.slice(2));
+  assert.equal((await f.api(base + '/rewrite', {body})).status, 409, 'Retry cannot replace an already rewritten transcript.');
+  assert.equal((await f.api(base, {method:'DELETE'})).status, 200);
+  assert.equal(f.app.store.all('conversation-rewrite').length, 0);
+  assert.ok(f.app.store.get('run', original.id), 'Deleting the chat keeps the dossier.');
+});
+
+test('a rewrite leaves the transcript untouched while an activity is in progress', async t => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const f = await fixture(t, { completion: async () => { await gate; return result('Completata'); } });
+  const conversation = f.conversation(), base = `/api/conversations/${conversation.id}`;
+  try {
+    const started = await f.api(base + '/messages', {body:{text:'Richiesta in corso',mode:'chat'}});
+    assert.equal(started.status, 202);
+    const original = f.app.store.require<Conversation>('conversation', conversation.id);
+    const rejected = await f.api(base + '/rewrite', {body:{
+      text:'Nuovo messaggio', mode:'chat', messageId:original.messages[0]!.id,
+      expectedLastMessageId:original.messages.at(-1)!.id, expectedHistoryRevision:0
+    }});
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.data.code, 'ACTIVE_RUN');
+    assert.equal(f.app.store.all('conversation-rewrite').length, 0);
+    assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages[0]?.text, 'Richiesta in corso');
+  } finally { release(); }
+});
+
+test('a delivery lookup used as a replacement only sees deliveries before the edit', async t => {
+  const f = await fixture(t);
+  const base = `/api/conversations/${f.conversation().id}`;
+  const original = await f.api(base + '/messages', {body:{text:'Ciao'}});
+  assert.equal(original.status, 202);
+  const attachment = f.app.knowledge.addArtifact(f.alice.user, f.project.id, 'old-delivery.txt', 'Consegna della versione precedente.');
+  const messageId = original.data.sourceMessageId;
+  const delivered = await f.api(base + '/deliveries', {body:{messageId,attachmentIds:[attachment.id]}});
+  assert.equal(delivered.status, 201);
+  const rewritten = await f.api(base + '/rewrite', {body:{
+    text:'Dammi tutti i file', messageId, expectedLastMessageId:delivered.data.id, expectedHistoryRevision:0
+  }});
+  assert.equal(rewritten.status, 202);
+  assert.match(rewritten.data.summary, /Nessun documento consegnato/u);
+  assert.equal((await f.api(base + '/deliveries')).data.files.length, 0);
+});
+
 test('Auto creates a requested folder only after approval and records proof of the effect', async t => {
   const f = await fixture(t, { completion: async request => {
     const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];

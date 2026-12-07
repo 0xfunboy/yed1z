@@ -226,7 +226,7 @@ export class Application {
         return {
             version: VERSION,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { serverExplorer:true, editorWorkspace:true, conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer' },
+            workbenchFeatures: { serverExplorer:true, editorWorkspace:true, conversationPaging:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
@@ -801,7 +801,7 @@ export class Application {
             assert(messages.every(message => message.status !== 'streaming'), 409, 'STREAMING', 'Attendi il completamento del turno prima di creare un ramo.');
             assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=? AND project=?").get(user.id,parent.projectId)?.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
             const createdAt = now();
-            const branch: Conversation = { ...parent, id: id('conv'), createdAt, updatedAt: createdAt, messages,
+            const branch: Conversation = { ...parent, id: id('conv'), createdAt, updatedAt: createdAt, messages, historyRevision: undefined,
                 title: input.title === undefined ? ('Ramo · ' + parent.title).slice(0, 200) : str(input.title, 'Titolo', 200),
                 branch: { conversationId: parent.id, messageId, createdAt } };
             this.store.put('conversation', branch);
@@ -933,8 +933,14 @@ export class Application {
             return;
         }
 
-        if (segments[1] === 'conversations' && segments[3] === 'messages' && method === 'POST') {
+        if (segments[1] === 'conversations' && segments.length === 4 && ['messages', 'rewrite'].includes(segments[3]) && method === 'POST') {
             const b = await body(req);
+            const rewrite = segments[3] === 'rewrite' ? {
+                messageId: str(b.messageId, 'Messaggio da modificare', 120),
+                expectedLastMessageId: str(b.expectedLastMessageId, 'Ultimo messaggio osservato', 120),
+                expectedHistoryRevision: integer(b.expectedHistoryRevision, -1, 0, Number.MAX_SAFE_INTEGER - 1)
+            } : undefined;
+            assert(!rewrite || rewrite.expectedHistoryRevision >= 0, 400, 'INVALID', 'Revisione della conversazione richiesta.');
             assert(b.mode === undefined || b.mode === 'auto' || b.mode === 'chat' || b.mode === 'mission', 400, 'MODE', 'Modalità non valida.');
             const p = b.permissions === undefined ? {} : object(b.permissions);
             const workspaceIsolation = b.workspaceIsolation;
@@ -942,7 +948,10 @@ export class Application {
             for (const field of ['write', 'commands', 'deploy'])
                 assert(p[field] === undefined || typeof p[field] === 'boolean', 400, 'INVALID', 'Permesso non valido.');
             const mode = (b.mode ?? 'auto') as RequestedMode;
-            const attachmentIds = b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12);
+            const original = rewrite && this.store.own<Conversation>(user, 'conversation', key).messages.find(message => message.id === rewrite.messageId);
+            const attachmentIds = b.attachmentIds === undefined
+                ? (original ? original.attachmentIds?.filter(key => this.store.get<Artifact>('artifact', key)) ?? [] : [])
+                : textList(b.attachmentIds, 12);
             let editorScope: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] } | undefined;
             if (b.editorScope !== undefined) {
                 assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
@@ -992,7 +1001,8 @@ export class Application {
                 maxParallel: integer(b.maxParallel, 3, 1, 16),
                 parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
                 workspaceIsolation,
-                editorScope
+                editorScope,
+                rewrite
             });
             json(res, 202, run);
             return;

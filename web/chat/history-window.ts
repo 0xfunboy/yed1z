@@ -40,6 +40,7 @@ export class MessageHistory {
 
   adopt(next: Conversation, previous?: Conversation): void {
     if (!next.messageWindow || !previous?.messageWindow || next.ownerId !== previous.ownerId || next.projectId !== previous.projectId) return;
+    if ((next.historyRevision ?? 0) !== (previous.historyRevision ?? 0)) { this.forget(next.id); return; }
     if (previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
       next.messages = previous.messages; next.messageWindow = previous.messageWindow;
     } else if (previous.messages.length && previous.messageWindow.total <= next.messageWindow.total) {
@@ -53,13 +54,14 @@ export class MessageHistory {
 
   async read(chat: Conversation): Promise<Conversation | undefined> {
     if (!chat.messageWindow?.before) return this.context.current(chat.id);
-    const generation = this.generation, before = chat.messageWindow.before;
-    const key = `${generation}/${chat.id}/${before}`;
+    const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
+    const key = `${generation}/${chat.id}/${revision}/${before}`;
     const pending = this.pending.get(key); if (pending) return pending;
     const work = this.api.request<Conversation>('GET', `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then(page => {
       if (generation !== this.generation) return;
       const current = this.context.current(chat.id);
       if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
+      if ((current.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current;
       const window = page.messageWindow;
       if (page.id !== chat.id || page.ownerId !== chat.ownerId || page.projectId !== chat.projectId || !window ||
         !Number.isSafeInteger(window.before) || window.before < 0 || window.before >= before ||
@@ -79,7 +81,8 @@ export class MessageHistory {
       this.previous.delete(chat.id); this.failures.delete(chat.id);
       return current;
     }).catch(error => {
-      if (generation === this.generation && this.context.current(chat.id)) {
+      const current = this.context.current(chat.id);
+      if (generation === this.generation && current && (current.historyRevision ?? 0) === revision) {
         this.failures.add(chat.id); this.context.error(chat.id, error);
       }
       throw error;

@@ -13,7 +13,7 @@ import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
-import type { AgentTask, Approval, ChatMessage, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
+import type { AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
 import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
@@ -39,6 +39,7 @@ import { createCandidate, ensureWorktree, identifyWorktree, inspectWorktreeEffec
 import { AppError, assert, id, now, safeError, str } from './util.ts';
 import { WorkbenchServers } from './workbench-servers.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
+const requestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
 interface Active {
     run: Run;
     controller: AbortController;
@@ -113,9 +114,30 @@ export class Orchestrator {
         workspaceIsolation?: Project['workspaceIsolation'];
         editorScope?: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] };
         classifierWorkload?: TeamWorkload;
+        rewrite?: ConversationRewrite;
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
+        const rewrite = input.rewrite;
+        let replaced: ChatMessage[] | undefined;
+        if (rewrite) {
+            assert((conversation.historyRevision ?? 0) === rewrite.expectedHistoryRevision && conversation.messages.at(-1)?.id === rewrite.expectedLastMessageId,
+                409, 'CONVERSATION_CHANGED', 'La conversazione è cambiata. Aggiornala prima di sostituire i messaggi.');
+            const index = conversation.messages.findIndex(message => message.id === rewrite.messageId && message.role === 'user');
+            assert(index >= 0, 404, 'MESSAGE', 'Richiesta da modificare non trovata.');
+            const original = conversation.messages[index]!;
+            const originalRun = original.runId && this.store.get<Run>('run', original.runId);
+            assert(!originalRun || originalRun.ownerId === user.id && (!originalRun.sourceMessageId || originalRun.sourceMessageId === original.id),
+                409, 'MESSAGE_EDIT', 'Puoi modificare una richiesta iniziale. Le indicazioni date a una missione fanno parte del suo storico.');
+            assert(![...this.active.values()].some(activity => activity.run.conversationId === conversationId)
+                && !this.store.conversationHasOpenRuns(conversation) && !conversation.messages.some(message => message.status === 'streaming'),
+                409, 'ACTIVE_RUN', 'Concludi le attività aperte e riconcilia gli effetti incerti prima di modificare la conversazione.');
+            replaced = conversation.messages.splice(index);
+            conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
+            if (index === 0 && conversation.title === requestTitle(original.text)) {
+                conversation.title = 'Nuova conversazione';
+            }
+        }
         const storedProject = this.store.projectFor(user, conversation.projectId);
         const models = this.catalog.models(user);
         let defaultRouting = storedProject.routing;
@@ -214,21 +236,29 @@ export class Orchestrator {
         }
         conversation.updatedAt = now();
         if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
-            conversation.title = text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
+            conversation.title = requestTitle(text);
         }
         conversation.messages.push({ id: sourceMessageId, role: 'user', text, createdAt: now(), ...(routeId ? { routeId } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
+        const persist = () => this.store.transaction(() => {
+            if (replaced) this.store.put('conversation-rewrite', {
+                id: id('rewrite'), ownerId: user.id, projectId: conversation.projectId, conversationId,
+                historyRevision: conversation.historyRevision, replacementMessageId: sourceMessageId,
+                createdAt: conversation.updatedAt, messages: replaced
+            });
+            this.store.put('conversation', conversation); this.store.put('run', run);
+        });
         if (intent.service) {
             const reply = intent.service === 'delivery' ? deliveryAnswer(this.store, this.knowledge, user, conversation, text)
                 : { text: this.serviceAnswer(user, project, intent.service), attachmentIds: undefined };
             const answer = reply.text;
             conversation.messages.push({ id: id('msg'), role: 'assistant', text: answer, createdAt: now(), runId: run.id, source: 'service', status: 'complete', attachmentIds: reply.attachmentIds });
             run.status = 'succeeded'; run.phase = 'Risposta diretta del servizio'; run.summary = answer;
-            this.store.transaction(() => { this.store.put('conversation', conversation); this.store.put('run', run); });
+            persist();
             this.emit(run, 'service.reply', 'Risposta immediata senza inferenza.', { intent: intent.service });
             this.save(run);
             return structuredClone(run);
         }
-        this.store.transaction(() => { this.store.put('conversation', conversation); this.store.put('run', run); });
+        persist();
         this.emit(run, 'request.classified', intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
         if (workload && selection) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules', policy: selection.policy });
         this.launch(user, run);
