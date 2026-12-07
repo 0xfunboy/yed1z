@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T19:11:40.243820+00:00",
-  "revision": "57aafb6c48dfb43c2da632ff43817869a1741311",
-  "qualificationRevision": "57aafb6c48dfb43c2da632ff43817869a1741311",
-  "sourceRevision": "293f9e8af59814c17768da7a3b7b5c405aba9784",
-  "sourceTree": "6561790064405862cba59e5409ad207ba30fe00b",
+  "generatedAt": "2026-12-07T20:11:07.706568+00:00",
+  "revision": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
+  "qualificationRevision": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
+  "sourceRevision": "62631abc069af0f7db602d63172b5f247bcc09fa",
+  "sourceTree": "90371306158c6a6c1506b12a86510f186cf56a7b",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+  "runtimeArtifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "b50b0eee4d8c58f99188650d956aaac65c040794e0a512c4b89b8d9dff708859",
-  "vsixBytes": 1513641,
+  "vsixSha256": "e09ee9424f244b17855475bfd8e4f9e432428e9d63525b887d37c6799f205378",
+  "vsixBytes": 1515488,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 790,
-      "passed": 790,
+      "total": 792,
+      "passed": 792,
       "failed": 0,
       "skipped": 0
     },
@@ -70,8 +70,457 @@
     "chromium": 51,
     "chromiumVersion": "158.0.8127.0",
     "chromiumErrors": [],
+    "composerGeometry": {
+      "web": [
+        {
+          "width": 708,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": false,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            853,
+            853,
+            853
+          ],
+          "optionCenters": [
+            853,
+            853,
+            853,
+            853
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 708,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 8,
+          "hasScrollbar": true,
+          "scrolls": false,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            853,
+            853,
+            853
+          ],
+          "optionCenters": [
+            853,
+            853,
+            853,
+            853
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 290,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            758.25,
+            758.25,
+            758.25
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 450,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            755.25,
+            755.25,
+            755.25
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 782,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            813,
+            813,
+            813
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 858,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            813,
+            813,
+            813
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        }
+      ],
+      "officialEditor": [
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            722.25,
+            722.25,
+            722.25
+          ],
+          "optionCenters": [
+            773,
+            773,
+            773,
+            773
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 8,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            722.25,
+            722.25,
+            722.25
+          ],
+          "optionCenters": [
+            773,
+            773,
+            773,
+            773
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        }
+      ]
+    },
     "officialVSCode": {
       "chromium": "158.0.8127.0",
+      "webSearchOnBothClients": true,
       "editor": "VS Code 1.146 ufficiale",
       "fixture": true,
       "layouts": [
@@ -96,32 +545,30 @@
       ]
     },
     "vscodeInstalled": {
-      "verifiedFiles": 27,
-      "vsixSha256": "b50b0eee4d8c58f99188650d956aaac65c040794e0a512c4b89b8d9dff708859"
+      "id": "funboy.haloforge",
+      "path": "/home/funboy/.vscode-server/extensions/funboy.haloforge-1.0.0-rc.6",
+      "vsixSha256": "e09ee9424f244b17855475bfd8e4f9e432428e9d63525b887d37c6799f205378",
+      "identicalAssets": [
+        "web/app.js",
+        "web/style.css",
+        "web/index.html",
+        "dist/extension.cjs"
+      ]
     },
     "publicWeb": {
-      "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+      "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
       "view": {
         "approvalChooser": true,
         "defaultManual": true,
-        "automaticOption": true
+        "automaticOption": true,
+        "searchToggle": true,
+        "layout": {
+          "heightSpread": 0,
+          "clipped": false
+        }
       },
       "clientErrors": []
     },
-    "publicStylesheets": [
-      {
-        "page": "/",
-        "sha256": "842f59deedf526683d00c3498506719f60a2ae158f07a4c33b8b932ce1318743"
-      },
-      {
-        "page": "/cockpit",
-        "sha256": "179273b01b6dbc7bf142e7a60d2b9a9ca0cdbe9736bfb92a2f5d869fda0a81ad"
-      },
-      {
-        "page": "/control",
-        "sha256": "a72446ec899e6b47b6174ced39855c07a4d6b6d207b8b683cbef270caff980d7"
-      }
-    ],
     "publicInference": {
       "qwenCopilot": {
         "model": "qwen38-uncensored-gufo",
@@ -131,17 +578,32 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 177
+            "elapsedMs": 163
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 216
+            "elapsedMs": 219
           }
         ]
       },
       "credential": "owner"
+    },
+    "qwen4SearchCanary": {
+      "catalog": 200,
+      "model": "qwen4-35b-a3b-uncensored",
+      "search": "Bing",
+      "sources": [
+        "https://opentelemetry.io/",
+        "https://opentelemetry.io/docs/",
+        "https://github.com/open-telemetry",
+        "https://www.ibm.com/it-it/think/topics/opentelemetry",
+        "https://learn.microsoft.com/en-us/dotnet/core/diagnostics/observability-with-otel"
+      ],
+      "verifiedPromptEvidence": true,
+      "modelCalls": 1,
+      "elapsedMs": 49498
     },
     "dashboardLayout": {
       "checks": [
@@ -177,18 +639,13 @@
         }
       ],
       "errors": []
-    },
-    "approvalFixture": [
-      "Manual approval blocked a real workspace change until an inline decision in both clients.",
-      "Automatic approval admitted a real workspace change. The release permission stayed false and the chooser returned to manual.",
-      "The editor used its current open workspace folder. On the Web the run used the saved project directory."
-    ]
+    }
   },
   "deployment": {
-    "deployedAt": "2026-12-07T20:10:26.155927+01:00",
-    "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
-    "previousDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-interface/runtime/e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "deployedAt": "2026-12-07T21:09:54.050956+01:00",
+    "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+    "previousDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-search-align/runtime/9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configPreserved": true,
@@ -208,38 +665,38 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "57aafb6c48dfb43c2da632ff43817869a1741311",
+    "head": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/interface-2026-12-07/validation.json"
+    "release/evidence/search-and-alignment-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/interface-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#interfaccia-e-approvazioni",
+  "evidenceDirectory": "release/evidence/search-and-alignment-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#ricerca-web-in-chat",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#interfaccia-e-approvazioni",
+  "verification": "docs/PROFILI-TEAM.md#ricerca-web-in-chat",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
-    "runtimeArtifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
-    "evidenceDirectory": "release/evidence/editor-start-2026-12-07",
+    "revision": "57aafb6c48dfb43c2da632ff43817869a1741311",
+    "runtimeArtifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "evidenceDirectory": "release/evidence/interface-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "57aafb6c48dfb43c2da632ff43817869a1741311",
+    "runtimeCommit": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
     "conclusion": "success",
-    "databaseId": 47899144927,
+    "headSha": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47899144927"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47907972994"
   },
   "limits": [
-    "Official VS Code and Chromium exercised file changes on a temporary filesystem with synthetic inference.",
-    "The public smoke inspected the approval control without sending a mission.",
-    "The updated VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
-    "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
+    "Web search sends a bounded query from the current message to Bing RSS or a configured Brave Search account. Evidence contains result snippets and public URLs.",
+    "Qwen4 live search used a temporary coordinator with the real Aireward model and a real search request.",
+    "Official VS Code exercised the research toggle and approvals using a temporary workspace and deterministic fixture.",
+    "Public Copilot API JSON and SSE used the owner credential while the Qwen3.8 engine was online. All existing Cooper key bindings were preserved."
   ],
   "priorArchive": {
     "historical": true,

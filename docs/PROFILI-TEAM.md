@@ -517,3 +517,40 @@ le tre associazioni API di Cooper.
 Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
 `interface-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
 finestra senza attività e verificare su `/health` il digest ripristinato.
+
+## Ricerca web in chat
+
+Seleziona Qwen4 e scrivi «Cerca sul web: OpenTelemetry JavaScript», oppure
+attiva la lente **Cerca sul web** accanto alla graffetta e scrivi la
+domanda. La lente vale per l’invio corrente. La sezione **Fonti web**
+mostra il motore, l’ora e i link dei risultati ricevuti. Se il motore di ricerca
+è indisponibile, **Recupera domanda** riporta il testo nel composer con la
+ricerca già attiva.
+
+Il coordinator invia al motore di ricerca una query di massimo 240
+caratteri dal messaggio corrente. Qwen riceve fino a cinque estratti,
+con i relativi link. La ricerca usa Bing RSS per impostazione iniziale.
+Con `BRAVE_SEARCH_API_KEY` nell’ambiente privato del coordinator usa
+Brave Search. Cronologia, allegati e memorie restano nel normale flusso
+del contesto. La ricerca usa gli estratti dei risultati e segnala quando
+il motore restituisce zero fonti.
+
+I selettori **Modalità** e **Approvazioni** condividono altezza, bordo e
+stile del menu. Il composer mantiene gli stessi margini della cronologia
+anche quando compare la scrollbar. Nei pannelli stretti, modello e
+allegati sono sulla prima riga, opzioni e invio sulla seconda. Il titolo
+completo del modello è disponibile passando sul selettore.
+
+Hanno superato il collaudo 792 test e 51 scenari Chromium. Le misure di
+allineamento coprono il Web da 320 a 1920 px, i due temi e il pannello
+ufficiale VS Code da 275 px. La prova in editor include il recupero
+della domanda dopo un errore del motore di ricerca. Nel canary con
+Qwen4 reale il coordinator ha acquisito cinque risultati e li ha
+registrati nel contesto effettivo. Il catalogo pubblico e le richieste
+Qwen 3.8 per Copilot hanno risposto con HTTP 200 in JSON e streaming
+con la chiave del titolare. Le tre associazioni API di Cooper sono
+presenti dopo il rollout. [Evidenze](../release/evidence/search-and-alignment-2026-12-07/validation.json).
+
+Per ripristinare il rilascio precedente usa il drop-in salvato nel backup
+privato `search-align-*` e il VSIX precedente. Verifica il digest su
+`/health` dopo aver seguito [la procedura RC6](ROLLOUT-RC6.md).

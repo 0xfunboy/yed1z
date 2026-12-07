@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 20:10 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 21:09 Europe/Rome.**
+Runtime **d58beb0**. Qwen4 può rispondere con estratti e link della
+ricerca web. Cronologia e comandi di invio sono allineati su Web e
+VS Code. [Uso, prove e rollback](docs/PROFILI-TEAM.md#ricerca-web-in-chat).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 20:10 Europe/Rome.**
 Runtime **57aafb6**. Web e VS Code hanno un composer condiviso con scelta
 rapida delle approvazioni e decisioni in chat. La dashboard hardware e il
 monitor del cluster seguono la nuova griglia responsive.

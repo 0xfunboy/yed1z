@@ -1,0 +1,620 @@
+{
+  "sourceRevision": "62631abc069af0f7db602d63172b5f247bcc09fa",
+  "revision": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
+  "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 792,
+      "passed": 792,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "composerGeometry": {
+      "web": [
+        {
+          "width": 708,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": false,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            853,
+            853,
+            853
+          ],
+          "optionCenters": [
+            853,
+            853,
+            853,
+            853
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 708,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 8,
+          "hasScrollbar": true,
+          "scrolls": false,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            853,
+            853,
+            853
+          ],
+          "optionCenters": [
+            853,
+            853,
+            853,
+            853
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 290,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            758.25,
+            758.25,
+            758.25
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 450,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            755.25,
+            755.25,
+            755.25
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 782,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            813,
+            813,
+            813
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 858,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": false,
+          "ordered": true,
+          "rowCenters": [
+            813,
+            813,
+            813
+          ],
+          "optionCenters": [
+            813,
+            813,
+            813,
+            813
+          ],
+          "heights": [
+            34,
+            34,
+            34,
+            34,
+            34,
+            34,
+            34
+          ],
+          "labelsOverlap": false
+        }
+      ],
+      "officialEditor": [
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            722.25,
+            722.25,
+            722.25
+          ],
+          "optionCenters": [
+            773,
+            773,
+            773,
+            773
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 8,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            722.25,
+            722.25,
+            722.25
+          ],
+          "optionCenters": [
+            773,
+            773,
+            773,
+            773
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        },
+        {
+          "width": 275,
+          "clipped": [],
+          "sides": [
+            0,
+            0
+          ],
+          "svgOffsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "controls": 7,
+          "hasScrollbar": true,
+          "scrolls": true,
+          "narrow": true,
+          "ordered": true,
+          "rowCenters": [
+            682.25,
+            682.25,
+            682.25
+          ],
+          "optionCenters": [
+            733,
+            733,
+            733,
+            733
+          ],
+          "heights": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "labelsOverlap": false
+        }
+      ]
+    },
+    "officialVSCode": {
+      "chromium": "158.0.8127.0",
+      "webSearchOnBothClients": true,
+      "editor": "VS Code 1.146 ufficiale",
+      "fixture": true,
+      "layouts": [
+        {
+          "label": "Web",
+          "width": 708,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        },
+        {
+          "label": "VSCode",
+          "width": 275,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "id": "funboy.haloforge",
+      "path": "/home/funboy/.vscode-server/extensions/funboy.haloforge-1.0.0-rc.6",
+      "vsixSha256": "e09ee9424f244b17855475bfd8e4f9e432428e9d63525b887d37c6799f205378",
+      "identicalAssets": [
+        "web/app.js",
+        "web/style.css",
+        "web/index.html",
+        "dist/extension.cjs"
+      ]
+    },
+    "publicWeb": {
+      "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+      "view": {
+        "approvalChooser": true,
+        "defaultManual": true,
+        "automaticOption": true,
+        "searchToggle": true,
+        "layout": {
+          "heightSpread": 0,
+          "clipped": false
+        }
+      },
+      "clientErrors": []
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 163
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 219
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "qwen4SearchCanary": {
+      "catalog": 200,
+      "model": "qwen4-35b-a3b-uncensored",
+      "search": "Bing",
+      "sources": [
+        "https://opentelemetry.io/",
+        "https://opentelemetry.io/docs/",
+        "https://github.com/open-telemetry",
+        "https://www.ibm.com/it-it/think/topics/opentelemetry",
+        "https://learn.microsoft.com/en-us/dotnet/core/diagnostics/observability-with-otel"
+      ],
+      "verifiedPromptEvidence": true,
+      "modelCalls": 1,
+      "elapsedMs": 49498
+    },
+    "dashboardLayout": {
+      "checks": [
+        {
+          "name": "hardware",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 1440,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 1440,
+          "overflow": false
+        }
+      ],
+      "errors": []
+    }
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T21:09:54.050956+01:00",
+    "artifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+    "previousDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-search-align/runtime/9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "headSha": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47907972994"
+  }
+}
