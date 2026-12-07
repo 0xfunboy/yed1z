@@ -22,13 +22,13 @@
     },
     {
       "name": "classic/hud.js",
-      "bytes": 23392,
-      "sha256": "4e820fc108a5441fe24a0e8ba7b85b0d3ceb4c7f70eb2702627c1222272db296"
+      "bytes": 23434,
+      "sha256": "989ec76a33151ae521c4cb115b9ff5909202fa53ec0d9d9858b94c14d44db37f"
     },
     {
       "name": "classic/index.html",
       "bytes": 38962,
-      "sha256": "f987c1862a2e2af9ca85f8330d5a3c013916cc3ca8a01941a689b81b0ffd00a4"
+      "sha256": "ee538cac31e8aeef1c7bed988ffa88e55149f11e79e57a27db0b8611b83c4976"
     },
     {
       "name": "classic/style.css",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1023460,
-      "sha256": "eb399b583ef8b924a6fce8d208d98c3cdc05f7d7574ad080b0d33715b7b6d562"
+      "bytes": 1025146,
+      "sha256": "b9b1c6644fdc1db0a962a63bcf1de2d84dfae33363fc79409231bcefca2c9de0"
     },
     {
       "name": "web/cockpit.css",
@@ -108,12 +108,12 @@
     {
       "name": "web/cockpit.html",
       "bytes": 1323,
-      "sha256": "5ff425a368a01fae3cacb7e86ec683cad8badb656d512ececba1f7778d276aa1"
+      "sha256": "84ec4fcca721a0d4ae50f349138bd46cf4089d7d0260f1207f26223967575915"
     },
     {
       "name": "web/cockpit.js",
-      "bytes": 14636,
-      "sha256": "39a444341a7362d1ba207d9986bae64acbb6b3adf32604681fc2d8790ee76005"
+      "bytes": 14678,
+      "sha256": "c3192e2fd73397edf3c728695a1145420377138573d923b1cc9369580d33e8ce"
     },
     {
       "name": "web/favicon.svg",
@@ -198,15 +198,15 @@
     {
       "name": "web/index.html",
       "bytes": 711,
-      "sha256": "24f3b4fc5b35c0e335ffaf0c68990a21660fba38a2fa2d18524263ed5903ed5d"
+      "sha256": "ad1227bfd38a70b085997c3d4ea5878306a042a3b5a6306923cfeecb618994fa"
     },
     {
       "name": "web/style.css",
-      "bytes": 208279,
-      "sha256": "3a74e4d39e28aa9276b5176716fab4b07afe7efd00bf063bb627afd6f13a3cad"
+      "bytes": 208467,
+      "sha256": "e9f6ba38ef008c71dc68f72c7a6343d40752c946974ad84f6e7da3928fb9a1ec"
     }
   ],
-  "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+  "artifactDigest": "7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

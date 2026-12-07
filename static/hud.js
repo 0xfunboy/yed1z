@@ -35,6 +35,7 @@ var ClassicHud = (() => {
     appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18",
     arrow: "M5 12h14m-6-6 6 6-6 6",
     book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z",
+    brand: "M5.5 4 12 15 18.5 4M12 15v5",
     check: "m5 12 4 4L19 6",
     checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12",
     chevron: "M9 5l7 7-7 7",

@@ -1602,6 +1602,9 @@
         }
         const scroll = document2.createElement("div");
         scroll.className = "message-table-scroll";
+        scroll.tabIndex = 0;
+        scroll.setAttribute("role", "group");
+        scroll.setAttribute("aria-label", document2.documentElement.lang === "en" ? "Table" : "Tabella");
         scroll.append(table);
         fragment.append(scroll);
         continue;
@@ -1614,6 +1617,29 @@
       fragment.append(paragraph);
     }
     return fragment;
+  }
+  function replaceMessagePreservingTables(current, replacement) {
+    const positions = [];
+    const nextTables = replacement.querySelectorAll(".message-table-scroll");
+    const active = current.ownerDocument.activeElement;
+    for (const [index, previous] of current.querySelectorAll(".message-table-scroll").entries()) {
+      const focused = previous.contains(active);
+      if (!previous.scrollLeft && !focused) continue;
+      const viewport = nextTables[index];
+      if (!viewport || !previous.querySelector("thead")?.isEqualNode(viewport.querySelector("thead"))) continue;
+      let focus = focused ? viewport : void 0;
+      if (focused && active?.tagName === "A") {
+        const links = Array.from(previous.querySelectorAll("a"));
+        const target = viewport.querySelectorAll("a")[links.findIndex((link) => link === active)];
+        if (target?.getAttribute("href") === active.getAttribute("href")) focus = target;
+      }
+      positions.push({ viewport, left: previous.scrollLeft, focus });
+    }
+    current.replaceWith(replacement);
+    for (const { viewport, left, focus } of positions) {
+      focus?.focus({ preventScroll: true });
+      viewport.scrollLeft = left;
+    }
   }
   var blockStart = /^(?:```|#{1,4}\s|>\s|[-*+]\s|\d+[.)]\s)/;
   function splitRow(line) {
@@ -1684,6 +1710,7 @@
     appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18",
     arrow: "M5 12h14m-6-6 6 6-6 6",
     book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z",
+    brand: "M5.5 4 12 15 18.5 4M12 15v5",
     check: "m5 12 4 4L19 6",
     checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12",
     chevron: "M9 5l7 7-7 7",
@@ -5431,7 +5458,11 @@
         }
       }
       const menu = q("#wb-menubar");
-      menu.replaceChildren(el("span", "y", "wb-mark"));
+      const mark = el("span", void 0, "wb-mark");
+      mark.setAttribute("role", "img");
+      mark.setAttribute("aria-label", "yed1z");
+      mark.append(svg("brand"));
+      menu.replaceChildren(mark);
       const menus = [
         ["File", [[t("Apri cartella\u2026", "Open folder\u2026"), () => {
           void openFolderPicker({ projectId: project?.id });
@@ -10573,7 +10604,9 @@
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            rendered = { key, element: this.messageElement(message) };
+            const element = this.messageElement(message);
+            if (rendered) replaceMessagePreservingTables(rendered.element, element);
+            rendered = { key, element };
             this.renderedMessages.set(message.id, rendered);
           }
           next.push(rendered.element);
