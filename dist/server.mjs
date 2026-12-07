@@ -6826,7 +6826,11 @@ function routeQuotaSignal(account, route, at = Date.now()) {
   if (quota) {
     if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
     const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
-    if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
+    const freshWindows = liveWindows.filter((window) => {
+      const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
+      return Number.isFinite(timestamp2) && timestamp2 <= at && at - timestamp2 <= 3e5;
+    });
+    if (liveWindows.some((w) => w.usedPercent === 100 && (freshWindows.includes(w) || !!w.resetAt))) return amount(0, "percent", "observed");
     const counters2 = [
       { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
       { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
@@ -6834,8 +6838,8 @@ function routeQuotaSignal(account, route, at = Date.now()) {
     ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
     for (const counter of counters2)
       if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
+    if (freshWindows.length) return amount(Math.min(...freshWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
     if (fresh) {
-      if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
       const requests = counters2.find((counter) => counter.unit === "requests");
       if (requests) return amount(requests.remaining, "requests", "observed");
       const tokens = counters2.filter((counter) => counter.unit === "tokens");
@@ -7025,6 +7029,7 @@ function loadConfig(file) {
     });
   }
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
+  assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   if (cfg.inferenceListener !== void 0) {
     const listener = object3(cfg.inferenceListener);
@@ -7792,7 +7797,8 @@ var Catalog = class {
     const accounts = this.store.all("account");
     return accounts.filter((account) => this.canUseAccount(user, account)).map((account) => {
       const quota = this.effectiveQuota(account, accounts);
-      const status = account.status === "ready" && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now() ? "cooldown" : account.status;
+      const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
+      const status = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
       const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
       return { ...published, quota, status, ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {} };
     });
@@ -7879,6 +7885,8 @@ var Catalog = class {
     const at = Date.now(), observed = Date.parse(observation.observedAt);
     if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
     const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
+    const current = this.store.require("account", account.id);
+    const previous = current.quota;
     let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
     const resetFields = { remainingRequests: "requestResetAt", remainingTokens: "tokenResetAt", remainingProjectTokens: "projectTokenResetAt" };
     for (const counter of this.credits.inspect(account, void 0)) {
@@ -7888,15 +7896,24 @@ var Catalog = class {
     const retry = observation.retryAfterMs;
     if (retry !== void 0 && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 864e5)
       q.cooldownUntil = new Date(observedAt + retry).toISOString();
-    if (observation.buckets?.length)
-      q.windows = observation.buckets.flatMap((bucket) => bucket.windows.map((window) => ({
+    if (previous?.windows?.length || observation.buckets?.length) {
+      const reported = (observation.buckets ?? []).flatMap((bucket) => bucket.windows.map((window) => ({
         label: `${bucket.label} \xB7 ${window.name}`,
         bucketId: bucket.id,
         windowName: window.name,
         windowMinutes: window.windowMinutes,
+        observedAt: q.observedAt,
         usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
         ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
       })));
+      const key2 = (window) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
+      const windows = new Map((previous?.windows ?? []).filter((window) => !window.resetAt || Date.parse(window.resetAt) > at).map((window) => [key2(window), { ...window, observedAt: window.observedAt ?? previous.observedAt }]));
+      for (const window of reported) {
+        const old = windows.get(key2(window));
+        if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(key2(window), window);
+      }
+      if (windows.size) q.windows = [...windows.values()].slice(0, 256);
+    }
     const exhausted = q.windows?.filter((w) => (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
     for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]])
       if (amount === 0 && reset) exhausted.push(Date.parse(reset));
@@ -7905,8 +7922,6 @@ var Catalog = class {
       q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
     if (observation.state === "limited" && !q.cooldownUntil)
       q.cooldownUntil = new Date(observedAt + 6e4).toISOString();
-    const current = this.store.require("account", account.id);
-    const previous = current.quota;
     const activeCooldown = Math.max(Date.parse(previous?.cooldownUntil ?? "") || 0, Date.parse(q.cooldownUntil ?? "") || 0);
     if (previous && Date.parse(previous.observedAt) > observedAt && Date.parse(previous.observedAt) <= at + 1e3) q = { ...previous };
     if (activeCooldown > at) q.cooldownUntil = new Date(activeCooldown).toISOString();
@@ -12010,9 +12025,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         if (capacity) this.catalog.markSaturated(route.id);
         const failure = capacity ? modelCapacityError() : error;
         if (!startedHttp || !capacity && observation?.status !== 429 || round !== 0 || sawNonTextOutput || partialOutput || mutatingToolCompleted || signal.aborted || (task.accountSelection === "pinned" || !family && run.routing?.strategy !== "auto") || reselections >= MAX_QUOTA_RESELECTIONS || run.budget.callsUsed >= run.budget.maxModelCalls) throw failure;
-        exhaustedAccounts.add(account.id);
+        if (observation?.status === 429) exhaustedAccounts.add(account.id);
         const original = this.store.require("model", initialRouteId);
-        const available2 = new Set(this.catalog.models(user).filter((model) => !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map((model) => model.id));
+        const available2 = new Set(this.catalog.models(user).filter((model) => model.id !== route.id && !this.catalog.isSaturated(model.id) && !exhaustedAccounts.has(model.accountId) && compatibleModelProfile(original, model)).map((model) => model.id));
         const permitted = family ? accountsForModel(this.catalog, original, this.catalog.models(user)).filter((model) => {
           const kind = this.store.require("provider", model.providerId).kind;
           return kind !== "antigravity" && kind !== "codex";
@@ -12964,11 +12979,13 @@ var WorkbenchServers = class {
    * configured target policy stays compatible; a shared project authorizes
    * its own folder, never a fresh project elsewhere on the private server. */
   canUseTarget(user, targetId) {
-    if (!targetId || !this.store.all("workbench-target").some((record3) => record3.target.id === targetId)) return true;
+    if (!targetId) return true;
+    const provisioned = this.store.all("workbench-target").some((record3) => record3.target.id === targetId);
+    if (!provisioned && !this.config.requireConfiguredTargetGrants) return true;
     if (user.id === "guest") return false;
     const actor = this.actor(user);
     if (actor.role === "admin") return true;
-    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.usable(actor, record3));
+    return this.records().some((record3) => record3.targetId === targetId && (provisioned || record3.id === "configured:" + targetId) && record3.state !== "archived" && this.usable(actor, record3));
   }
   assertCanUseTarget(user, targetId) {
     assert(this.canUseTarget(user, targetId), 403, "SERVER_USE", "Questo server privato richiede una delega developer per assegnare nuovi progetti.");
@@ -13445,7 +13462,8 @@ var Orchestrator = class {
     assert(!workload || chosen, 409, "MODEL_REQUIRED", "Nessun modello autorizzato \xE8 disponibile per questa richiesta. Scegli un modello o collega un account.");
     const routeId = chosen ? chosen.id : manualRouteId;
     const route = chosen || manualRoute;
-    const routing = intent.service ? void 0 : chosen ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] } : resolvedRouting;
+    const alternatives = resolvedRouting.fallbackRouteIds.filter((id2) => id2 !== routeId);
+    const routing = intent.service ? void 0 : chosen ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: alternatives.length ? void 0 : "same-model", fallbackRouteIds: alternatives } : resolvedRouting;
     if (!intent.service) {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");

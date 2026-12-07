@@ -77,6 +77,7 @@
     "Risorsa occupata": "Resource busy",
     "Scegli modello per la conversazione": "Select the conversation model",
     "Se il modello \xE8 occupato": "When the model is busy",
+    "Quota ignota": "Unknown quota",
     "Usa un\u2019alternativa autorizzata disponibile": "Use an available authorized alternative",
     "Attendi il modello selezionato": "Wait for the selected model",
     "Instradamento quando il modello \xE8 occupato": "Routing when the model is busy",
@@ -1440,6 +1441,50 @@
   }
   function assertApiPath(path) {
     if (!path.startsWith("/api/") || path.startsWith("//") || path.includes("\\") || /[\u0000-\u001f]/.test(path)) throw new Error("Percorso API non valido.");
+  }
+
+  // src/shared/account-routing-policy.ts
+  function quotaWindowLabel(window2, language) {
+    const period = window2.windowMinutes === 300 ? language === "it" ? "5 ore" : "5 hours" : window2.windowMinutes === 10080 ? language === "it" ? "1 settimana" : "1 week" : void 0;
+    if (!period) return window2.label;
+    const suffix = window2.windowName && ` \xB7 ${window2.windowName}`;
+    const group = suffix && window2.label.endsWith(suffix) ? window2.label.slice(0, -suffix.length) : window2.bucketId;
+    return group ? `${group} \xB7 ${period}` : period;
+  }
+  function routeQuotaSignal(account, route, at = Date.now()) {
+    const quota = account.quota;
+    const observed = Date.parse(quota?.observedAt ?? "");
+    const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+    const reserve = route.accountRouting?.reservePercent ?? 0;
+    const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+    if (quota) {
+      if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+      const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+      const freshWindows = liveWindows.filter((window2) => {
+        const timestamp = Date.parse(window2.observedAt ?? quota.observedAt);
+        return Number.isFinite(timestamp) && timestamp <= at && at - timestamp <= 3e5;
+      });
+      if (liveWindows.some((w) => w.usedPercent === 100 && (freshWindows.includes(w) || !!w.resetAt))) return amount(0, "percent", "observed");
+      const counters = [
+        { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
+        { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
+        { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
+      ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
+      for (const counter of counters)
+        if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
+      if (freshWindows.length) return amount(Math.min(...freshWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+      if (fresh) {
+        const requests = counters.find((counter) => counter.unit === "requests");
+        if (requests) return amount(requests.remaining, "requests", "observed");
+        const tokens = counters.filter((counter) => counter.unit === "tokens");
+        if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
+      }
+    }
+    if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+    const estimate = route.accountRouting?.estimate;
+    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
+      return amount(estimate.remainingPercent, "percent", "manual");
+    return { source: "unknown", blocked: false };
   }
 
   // web/markdown.ts
@@ -3380,39 +3425,6 @@
     return { tier, tags, label: config?.label ?? route.label };
   }
 
-  // src/shared/account-routing-policy.ts
-  function routeQuotaSignal(account, route, at = Date.now()) {
-    const quota = account.quota;
-    const observed = Date.parse(quota?.observedAt ?? "");
-    const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
-    const reserve = route.accountRouting?.reservePercent ?? 0;
-    const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
-    if (quota) {
-      if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-      const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
-      if (liveWindows.some((w) => w.usedPercent === 100 && (fresh || !!w.resetAt))) return amount(0, "percent", "observed");
-      const counters = [
-        { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
-        { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
-        { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
-      ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
-      for (const counter of counters)
-        if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
-      if (fresh) {
-        if (liveWindows.length) return amount(Math.min(...liveWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
-        const requests = counters.find((counter) => counter.unit === "requests");
-        if (requests) return amount(requests.remaining, "requests", "observed");
-        const tokens = counters.filter((counter) => counter.unit === "tokens");
-        if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
-      }
-    }
-    if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
-    const estimate = route.accountRouting?.estimate;
-    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
-      return amount(estimate.remainingPercent, "percent", "manual");
-    return { source: "unknown", blocked: false };
-  }
-
   // web/account-routing-settings.ts
   function renderAccountRoutingSettings(container, api, state, refresh, language) {
     const doc = container.ownerDocument;
@@ -3571,6 +3583,11 @@
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
         fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
+        for (const window2 of quota?.windows ?? []) {
+          const reset = window2.resetAt && Date.parse(window2.resetAt) > Date.now() ? window2.resetAt : void 0;
+          const remaining = window2.usedPercent === void 0 || window2.resetAt && !reset ? t("Quota ignota", "Unknown quota") : quotaAmount(100 - window2.usedPercent, "percent");
+          fact2(quotaWindowLabel(window2, language), remaining + (reset ? t(" \xB7 reset ", " \xB7 resets ") + date(reset) : ""));
+        }
         for (const counter of data.routeAvailability?.find((item) => item.routeId === route.id)?.credit ?? []) {
           const units = counter.dimension === "remainingRequests" ? t("Richieste", "Requests") : counter.dimension === "remainingTokens" ? t("Token", "Tokens") : t("Token del progetto", "Project tokens");
           fact2(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : ""));
@@ -12282,11 +12299,21 @@
         element.append(this.el("p", "fine-print", this.t("Quota: non comunicata dal provider")));
         return element;
       }
-      if (quota.windows?.length) for (const window2 of quota.windows) {
+      for (const window2 of quota.windows ?? []) {
+        const observedAt = window2.observedAt ?? quota.observedAt;
+        const expired = window2.resetAt && Date.parse(window2.resetAt) <= Date.now();
+        const remaining = expired || window2.usedPercent === void 0 ? void 0 : Math.max(0, 100 - window2.usedPercent);
         const label = this.el("div", "meter-label");
-        label.append(this.el("span", "", window2.label), this.el("span", "mono", window2.usedPercent === void 0 ? "\u2014" : this.t`${this.value(Math.max(0, 100 - window2.usedPercent), "%")} disponibile`));
-        element.append(label, this.progress(window2.usedPercent === void 0 ? void 0 : 100 - window2.usedPercent));
-        if (window2.resetAt) element.append(this.el("p", "fine-print", `Reset ${this.relativeTime(window2.resetAt)}`));
+        label.append(
+          this.el("span", "", quotaWindowLabel(window2, this.english ? "en" : "it")),
+          this.el("span", "mono", remaining === void 0 ? this.t("Quota ignota") : this.t`${this.value(remaining, "%")} disponibile`)
+        );
+        element.append(label, this.progress(remaining));
+        if (window2.resetAt) {
+          const reset = this.el("p", "fine-print", `Reset ${this.dateTime(window2.resetAt)}`);
+          reset.title = this.t`Osservata ${this.relativeTime(observedAt)}`;
+          element.append(reset);
+        }
       }
       if (quota.remainingRequests !== void 0) element.append(this.el("p", "fine-print", this.t`${this.formatNumber(quota.remainingRequests)} richieste residue`));
       if (quota.remainingTokens !== void 0) element.append(this.el("p", "fine-print", this.t`${this.formatNumber(quota.remainingTokens)} token residui`));
@@ -12823,7 +12850,7 @@
           }
           if (!current()) return;
           const pinned = Boolean(accountId) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-          const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+          const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
           if (this.data?.teamModels) policy.intentRouting = false;
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
           else {
@@ -13019,7 +13046,7 @@
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
               if (!current()) return;
-              const policy = { strategy: "auto", accountSelection: "same-model", intentRouting: true, fallbackRouteIds: [] };
+              const policy = { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", intentRouting: true, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
               if (defaultCheck.checked && this.project && this.canWrite) {
                 const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
                 if (!current() || this.project?.id !== saved.id) return;
@@ -13507,7 +13534,7 @@
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
-      const routeId = auto ? "" : this.routeId, routing = auto ? { ...this.routing, strategy: "auto", intentRouting: true, accountSelection: "same-model", fallbackRouteIds: [] } : this.routing, autonomy = this.autonomy;
+      const routeId = auto ? "" : this.routeId, routing = auto ? { ...this.routing, strategy: "auto", intentRouting: true, accountSelection: this.routing.fallbackRouteIds.length ? void 0 : "same-model" } : this.routing, autonomy = this.autonomy;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
       this.saveDraft();
