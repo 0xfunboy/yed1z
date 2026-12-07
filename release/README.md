@@ -16,7 +16,8 @@ la confezione precedente, il VSIX e il bridge Strix.
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
-| `release/evidence/team-routing-2026-12-07/` | Qualifica del picker, routing per richiesta, VSIX, rollout e regressioni Qwen pubbliche. |
+| `release/evidence/team-audit-2026-12-07/` | Qualifica del coordinator attivo, chat Auto, API pubbliche, browser ed editor. |
+| `release/evidence/team-routing-2026-12-07/` | Qualifica del primo rollout del picker del team, VSIX e regressioni Qwen pubbliche. |
 | `release/evidence/qwen-final-language-2026-12-04/` | Runtime pubblico corrente, lingua della risposta finale Qwen e prove su tabelle, citazioni e tool. |
 | `release/evidence/qwen-validated-tools-2026-12-04/` | Pubblicazione dei tool Qwen completati e test di chiamate parallele. |
 | `release/evidence/qwen-native-defaults-2026-12-04/` | Preset di reasoning Qwen e budget esplicito per richiesta. |

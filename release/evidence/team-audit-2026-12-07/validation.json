@@ -1,0 +1,277 @@
+{
+  "runtime": "7411bc4e26fbedb154062921fb066f24df838f1a",
+  "source": "053b3572713536741fc23bdd79042be1ec1f1a4f",
+  "digest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
+  "node": "v24.18.0",
+  "deployment": {
+    "deployedAt": "2026-12-07T15:22:54.920520+01:00",
+    "artifactDigest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
+    "previousDigest": "2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-routing-residenza/runtime/f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "runtimeCommit": "7411bc4e26fbedb154062921fb066f24df838f1a",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47841148926",
+    "conclusion": "success"
+  },
+  "suite": {
+    "final": {
+      "total": 774,
+      "passed": 774,
+      "failed": 0,
+      "skipped": 0
+    },
+    "repeatPasses": 3,
+    "initialBaselineFailure": {
+      "test": "a post-dispatch 400 from the native control agent keeps the resource quarantined",
+      "expectedHttp": 400,
+      "actualHttp": 409,
+      "passedInIsolation": true
+    }
+  },
+  "build": true,
+  "smoke": true,
+  "packaging": {
+    "rebuildSha256": "f32dbe6c16a36233682f897f7a3f11e72d0dd4d4618c74a799cd71146be1ba98",
+    "installedVsixSha256": "4d6aae2f287bdfee2dbfd854bb15095b7a9fc3b9cf9f7239002fbb6f546bc967",
+    "matchingExtensionFiles": 27
+  },
+  "chromiumFixture": {
+    "checks": 51,
+    "passed": true,
+    "version": "158.0.8127.0"
+  },
+  "publicBrowser": {
+    "browser": "158.0.8127.0",
+    "checks": [
+      {
+        "dashboard": 200,
+        "telemetry": 200
+      },
+      {
+        "width": 1366,
+        "automaticPicker": true,
+        "localAndHydrogenVisible": true,
+        "keyboardClose": true
+      },
+      {
+        "width": 480,
+        "automaticPicker": true,
+        "localAndHydrogenVisible": true,
+        "keyboardClose": true
+      },
+      {
+        "width": 320,
+        "automaticPicker": true,
+        "localAndHydrogenVisible": true,
+        "keyboardClose": true
+      }
+    ],
+    "errors": []
+  },
+  "officialVSCode": {
+    "editor": "VS Code 1.146 official server",
+    "checks": [
+      {
+        "label": "Microsoft VS Code 1.146",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 297,
+          "screenHeight": 808,
+          "x": 12,
+          "y": 20,
+          "right": 285,
+          "bottom": 788
+        }
+      }
+    ]
+  },
+  "observed": {
+    "artifactDigest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
+    "assets": [
+      {
+        "name": "app.js",
+        "sha256": "ca4d38cb373321b7a1018f8accbf318a802aac5ab88f6f83313826b68136359e"
+      },
+      {
+        "name": "style.css",
+        "sha256": "156307ccdb74f904283dd1700da7cdd9c8b97a5251b32283daece944397b5b2a"
+      }
+    ],
+    "telemetry": [
+      {
+        "nodeId": "strix01",
+        "status": "online",
+        "fanRpmReported": false,
+        "observedAt": "2026-12-07T14:26:05.752Z"
+      },
+      {
+        "nodeId": "strix02",
+        "status": "online",
+        "fanRpmReported": false,
+        "observedAt": "2026-12-07T14:26:05.947Z"
+      },
+      {
+        "nodeId": "aireward",
+        "status": "online",
+        "fanRpmReported": true,
+        "observedAt": "2026-12-07T14:26:05.917Z"
+      }
+    ],
+    "native": [
+      {
+        "type": "codex",
+        "catalogueObservedAt": "2026-12-07T14:24:56.778Z",
+        "models": 8
+      },
+      {
+        "type": "antigravity",
+        "catalogueObservedAt": "2026-12-07T14:17:31.609Z",
+        "models": 1
+      },
+      {
+        "type": "antigravity",
+        "catalogueObservedAt": "2026-12-07T14:14:31.301Z",
+        "models": 0
+      }
+    ]
+  },
+  "chatAuto": {
+    "run": "succeeded",
+    "model": "glm-5.3-flash",
+    "provider": "cuda-glm",
+    "observedResidentBeforeSelection": true,
+    "assistantMessage": true,
+    "temporaryConversationRemoved": true
+  },
+  "publicInference": {
+    "before": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": 200,
+      "checks": [
+        {
+          "stream": true,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 317
+        },
+        {
+          "stream": false,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 524
+        }
+      ]
+    },
+    "after": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": 200,
+      "checks": [
+        {
+          "stream": true,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 235
+        },
+        {
+          "stream": false,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 217
+        }
+      ]
+    },
+    "cuda": [
+      {
+        "model": "glm-5.3-flash",
+        "status": 200,
+        "terminal": true,
+        "content": true,
+        "sameModel": true,
+        "elapsedMs": 892
+      },
+      {
+        "model": "glm-5.3-flash-abliterated",
+        "status": 200,
+        "terminal": true,
+        "content": true,
+        "sameModel": true,
+        "elapsedMs": 676
+      }
+    ]
+  },
+  "qwenDisconnectBeforeDeployment": {
+    "receiptInitial": "running",
+    "receiptTerminal": "completed",
+    "nextSseHttp": 200,
+    "nextSseTerminal": true,
+    "waitedMs": 15373,
+    "keepalive": true,
+    "uncertainRequestsAfter": 0
+  },
+  "gemrouter": {
+    "flash": {
+      "model": "gemini-3.8-flash",
+      "status": 200,
+      "terminal": true,
+      "content": true,
+      "elapsedMs": 19881
+    },
+    "hydrogen": {
+      "model": "gemini-4-hydrogen",
+      "report": [
+        {
+          "public": true,
+          "status": 502,
+          "contentType": "text/html; charset=UTF-8",
+          "terminal": false,
+          "content": false,
+          "html": true,
+          "elapsedMs": 2283
+        },
+        {
+          "public": false,
+          "status": 502,
+          "contentType": "application/json; charset=utf-8",
+          "terminal": false,
+          "content": false,
+          "code": "UPSTREAM",
+          "html": false,
+          "elapsedMs": 1543
+        }
+      ]
+    }
+  },
+  "qwen4Download": {
+    "status": "in-progress",
+    "quantization": "Q4_K_M",
+    "bytes": 36007915296,
+    "sha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
+    "sourceRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
+    "allocatedBytesAtCheck": 32964993024
+  },
+  "limits": [
+    "Claude API was verified through an HTTP fixture. No Claude Console credential was configured in production. Math did not have a Control Room identity.",
+    "Antigravity discovered Hydrogen for the inspected owner profile. Personal access remains fixed; availability depends on the subscription and runtime catalogue.",
+    "GemRouter generated with Gemini 3.8 Flash. Gemini 4 Hydrogen returned HTTP 502 on both the public and loopback gateway routes.",
+    "The Qwen4 download remains in progress. Production intent classification uses the built-in rules.",
+    "The live Qwen checks used the owner credential and a warm engine. Existing Cooper bindings were verified without using his keys or restarting Gufo."
+  ]
+}

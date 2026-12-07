@@ -63,7 +63,9 @@ esterno e revoca selettiva.
 - **Architettura, migrazioni e incidenti.** Preferenza alla fascia forte.
 
 Il router verifica autorizzazione, quota, strumenti, destinazione di
-esecuzione e spazio per la richiesta. L’inferenza su un modello locale
+esecuzione e spazio per la richiesta. Fra modelli con pari priorità e
+disponibilità, Auto preferisce quello il cui caricamento è stato osservato
+per lo stesso ID. L’inferenza su un modello locale
 occupa i gruppi fisici necessari. La chat del team può attendere fino a
 120 secondi con il valore predefinito. **Annulla attesa e scegli modello**
 recupera il testo e gli allegati, lasciando a te la scelta di reinviare.
@@ -97,6 +99,37 @@ Il GGUF Q4_K_M per Qwen4 35B A3B occupa circa 36 GB su disco. Prima di
 usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
+
+## Collaudo operativo del 7 dicembre 2026
+
+Il coordinator `7411bc4` è attivo. Il digest rilevato in locale e sul
+dominio pubblico è `f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e`.
+Una chat Auto sul servizio reale ha scelto GLM-5.3 Flash già residente e
+ha restituito la risposta. La fixture di regressione usa due modelli sulla
+stessa risorsa, alterna quale risulta caricato e osserva zero switch.
+
+| Percorso | Esito |
+|---|---|
+| Suite, build, smoke, VSIX | 774 test passati. 51 scenari Chromium e picker provato nel workbench ufficiale VS Code 1.146. Il VSIX installato contiene gli stessi file applicativi del pacchetto ricompilato. |
+| Sito pubblico | Dashboard, accesso e picker controllati in Chromium a 320, 480 e 1366 px. I tre nodi fisici trasmettono telemetria. Il campione contiene RPM misurati sulla RTX 3090. Le sorgenti Strix forniscono il valore derivato, senza un sensore RPM esposto sul coordinator. |
+| API di Cooper | Catalogo, JSON e SSE Qwen verificati prima e dopo l’aggiornamento con la chiave del titolare. Le tre associazioni di Cooper sono presenti. Prima del rollout una disconnessione ha lasciato la ricevuta attiva, la richiesta successiva ha atteso e si è conclusa. |
+| RTX 3090 | GLM-5.3 Flash e GLM-5.3 Flash Abliterated hanno risposto sull’API pubblica. |
+| GemRouter | Flash 3.8 ha generato. Hydrogen ha restituito HTTP 502 al test pubblico e al coordinator locale. |
+| CLI e accesso del team | Updater attivo. Executable gestiti Codex 0.174.0 e Antigravity 1.5.25. Il profilo osservato espone tre fasce Codex e Hydrogen in Antigravity. Claude condiviso resta verificato in fixture e attende la chiave Claude Console e l’identità yed1z di Math. |
+
+Al primo controllo una fixture nativa di ammissione ha restituito 409 al
+posto di 400. La prova isolata, quattro suite locali successive e la CI
+del candidato sono passate. Le prove Qwen live hanno usato il modello
+residente. Caricamento da standby e contesa con DeepSeek sono prove fixture.
+
+Per il rollback usare il drop-in salvato nel backup privato del rollout e
+conservare configurazione, database e journal. Verificare il digest precedente
+`2a1c2e96bd57f42c3c7edfaf5fcc137a6c41e651a0a08ef2ec20c798cc620eb0` e il
+completamento di una richiesta Qwen pubblica. Il rollout ha mantenuto in
+esecuzione Gufo e il bridge Strix.
+
+[Dati del collaudo](../release/evidence/team-audit-2026-12-07/validation.json) ·
+[CI del runtime](https://github.com/0xfunboy/yed1z/actions/runs/47841148926).
 
 ## Consegna del 7 dicembre 2026
 
