@@ -326,11 +326,13 @@ function previewSshImport(text) {
 }
 
 // vscode/src/workbench-host.ts
-async function editorFolder() {
+async function editorFolder(interactive = true) {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di associarlo al progetto.");
   const folders = (vscode.workspace.workspaceFolders ?? []).filter((folder) => ["file", "vscode-remote"].includes(folder.uri.scheme));
   if (!folders.length) throw new Error("Apri una cartella sul server in VS Code prima di associarla al progetto.");
-  const chosen = folders.length === 1 ? folders[0] : (await vscode.window.showQuickPick(folders.map((folder) => ({
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  const active = uri && vscode.workspace.getWorkspaceFolder(uri);
+  const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? void 0 : (await vscode.window.showQuickPick(folders.map((folder) => ({
     label: folder.name,
     description: folder.uri.fsPath,
     folder
@@ -346,6 +348,19 @@ async function editorFolder() {
   }
   if (!/^[a-f0-9]{32}$/i.test(identity)) throw new Error("Identit\xE0 macchina non valida: associazione automatica non disponibile.");
   return { path: canonical, machineIdentity: "machine-sha256:" + (0, import_node_crypto.createHash)("sha256").update("yed1z-machine-v1\0" + identity.toLowerCase()).digest("hex") };
+}
+async function chooseEditorFolder() {
+  const folders = await vscode.window.showOpenDialog({
+    title: "yed1z \xB7 Open project folder",
+    canSelectMany: false,
+    canSelectFiles: false,
+    canSelectFolders: true,
+    defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri
+  });
+  const chosen = folders?.[0];
+  if (chosen && ["file", "vscode-remote"].includes(chosen.scheme)) {
+    await vscode.commands.executeCommand("vscode.openFolder", chosen, { forceReuseWindow: true });
+  }
 }
 async function importSshConfig() {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di importare una configurazione SSH.");
@@ -386,13 +401,13 @@ var IdeHandoffError = class extends Error {
   code;
 };
 async function ideSurfaces() {
-  let commands3;
+  let commands4;
   try {
-    commands3 = new Set(await vscode2.commands.getCommands(true));
+    commands4 = new Set(await vscode2.commands.getCommands(true));
   } catch {
     throw new IdeHandoffError("editor_unavailable", "Impossibile verificare le viste disponibili in questa finestra di VS Code.");
   }
-  return Object.keys(surfaces).map((surface) => commands3.has(surfaces[surface]) ? { surface, available: true } : { surface, available: false, reason: "command-unavailable" });
+  return Object.keys(surfaces).map((surface) => commands4.has(surfaces[surface]) ? { surface, available: true } : { surface, available: false, reason: "command-unavailable" });
 }
 async function openIdeSurface(value) {
   if (typeof value !== "string" || !Object.hasOwn(surfaces, value)) {
@@ -441,6 +456,14 @@ var CommandView = class {
     this.hostSubscription = vscode3.workspace.onDidChangeWorkspaceFolders(() => {
       void this.postHost();
     });
+    const activeEditor = vscode3.window.onDidChangeActiveTextEditor?.(() => {
+      void this.postHost();
+    });
+    if (activeEditor) context.subscriptions.push(activeEditor);
+    const trust = vscode3.workspace.onDidGrantWorkspaceTrust?.(() => {
+      void this.postHost();
+    });
+    if (trust) context.subscriptions.push(trust);
   }
   endpoint() {
     return this.context.globalState.get("yed1z.endpoint", "http://127.0.0.1:8081");
@@ -461,12 +484,16 @@ var CommandView = class {
       machine = (0, import_node_os.hostname)();
     } catch {
     }
+    const uri = vscode3.window.activeTextEditor?.document.uri;
+    const activeFolder = uri && vscode3.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
     const context = {
       endpoint: this.endpoint(),
       host: host2,
       workspace: workspace3,
       scope: "editor",
       folders,
+      trusted: vscode3.workspace.isTrusted,
+      ...activeFolder ? { activeFolder } : {},
       ...machine ? { machine } : {},
       ...vscode3.env.remoteName ? { remoteName: vscode3.env.remoteName } : {}
     };
@@ -475,19 +502,21 @@ var CommandView = class {
   async resolveWebviewView(view) {
     this.view = view;
     const assets = vscode3.Uri.joinPath(this.context.extensionUri, "web");
-    view.webview.options = { enableScripts: true, localResourceRoots: [assets] };
-    const raw = Buffer.from(await vscode3.workspace.fs.readFile(vscode3.Uri.joinPath(assets, "index.html"))).toString("utf8");
-    const nonce = (0, import_node_crypto2.randomBytes)(18).toString("base64");
-    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
-    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode3.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
     const subscription = view.webview.onDidReceiveMessage((raw2) => {
       void this.message(raw2);
     });
     view.onDidDispose(() => {
       subscription.dispose();
-      this.abortAll();
-      if (this.view === view) this.view = void 0;
+      if (this.view === view) {
+        this.abortAll();
+        this.view = void 0;
+      }
     });
+    view.webview.options = { enableScripts: true, localResourceRoots: [assets] };
+    const raw = Buffer.from(await vscode3.workspace.fs.readFile(vscode3.Uri.joinPath(assets, "index.html"))).toString("utf8");
+    const nonce = (0, import_node_crypto2.randomBytes)(18).toString("base64");
+    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
+    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode3.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
   abortAll() {
     for (const controller of this.requests.values()) controller.abort();
@@ -527,9 +556,9 @@ var CommandView = class {
       await vscode3.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = await (message.type === "editorFolder" ? editorFolder() : importSshConfig());
+        const data = message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
@@ -626,6 +655,12 @@ var CommandView = class {
       const personalPreference = method === "PATCH" && ["/api/me/appearance", "/api/me/position"].includes(endpointPath) || method === "POST" && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
       if (method !== "GET" && !vscode3.workspace.isTrusted && endpointPath !== "/api/logout" && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
+      if (method === "POST" && body && typeof body === "object" && !Array.isArray(body)) {
+        const input = body;
+        if (endpointPath === "/api/workbench/editor") body = { ...input, editor: await editorFolder(false).catch(() => void 0) ?? null };
+        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/messages$/.test(endpointPath) && "editorScope" in input)
+          body = { ...input, editorScope: await editorFolder(false).catch(() => void 0) ?? null };
+      }
       if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };
         if (account.requestSecret === true) {

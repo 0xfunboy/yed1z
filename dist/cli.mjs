@@ -5835,6 +5835,13 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
+  if (cfg.defaultMissionPlanner !== void 0) {
+    const planner = object3(cfg.defaultMissionPlanner);
+    cfg.defaultMissionPlanner = {
+      providerId: str(planner.providerId, "Provider orchestratore predefinito", 200).trim(),
+      model: str(planner.model, "Modello orchestratore predefinito", 200).trim()
+    };
+  }
   if (cfg.inferenceListener !== void 0) {
     const listener = object3(cfg.inferenceListener);
     assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");

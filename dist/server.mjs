@@ -7031,6 +7031,13 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
+  if (cfg.defaultMissionPlanner !== void 0) {
+    const planner = object3(cfg.defaultMissionPlanner);
+    cfg.defaultMissionPlanner = {
+      providerId: str(planner.providerId, "Provider orchestratore predefinito", 200).trim(),
+      model: str(planner.model, "Modello orchestratore predefinito", 200).trim()
+    };
+  }
   if (cfg.inferenceListener !== void 0) {
     const listener = object3(cfg.inferenceListener);
     assert(typeof listener.port === "number", 400, "CONFIG", "Porta di inferenza mancante.");
@@ -12209,6 +12216,7 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
   const accounts = catalog.accounts(user);
   const providers = catalog.store.all("provider");
   const profiles = teamModelProfiles(models, providers);
+  const planner = mission ? catalog.config.defaultMissionPlanner : void 0;
   const expectedModels = new Map(catalog.config.providers.map((provider) => [provider.id, provider.activation?.expectedModel]));
   const availability = new Map(new RouteRouter(catalog).availability(user, {
     purpose: mission ? "primary" : "chat",
@@ -12230,7 +12238,8 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
     if (provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready")) return [];
     if (provider.kind === "antigravity") return [];
     const resident = expectedModels.get(provider.id) === route.model && engineReady(provider.id);
-    return [{ route, rank: preference(route, provider, profile2, workload), busy: status === "busy", resident }];
+    const preferred = planner?.providerId === route.providerId && planner.model === route.model;
+    return [{ route, rank: preferred ? -1 : preference(route, provider, profile2, workload), busy: status === "busy", resident }];
   });
   return curated.sort((a, b) => a.rank - b.rank || Number(a.busy) - Number(b.busy) || Number(b.resident) - Number(a.resident) || a.route.model.localeCompare(b.route.model) || a.route.id.localeCompare(b.route.id))[0]?.route;
 }
@@ -18204,6 +18213,8 @@ var Application = class {
       return publicProvider2;
     });
     const models = this.catalog.models(user);
+    const preferred = this.config.defaultMissionPlanner;
+    const planner = preferred && models.find((route) => route.providerId === preferred.providerId && route.model === preferred.model && route.enabled && !route.archived && route.capabilities.includes("tools") && accounts.some((account) => account.id === route.accountId && account.accessPolicy?.permissions.orchestrate !== false));
     const archive = compact ? archiveIndex(this.store, user, limit, selected || this.store.get("ui-position", "position_" + user.id)?.conversationId) : void 0;
     const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1e3 });
     return {
@@ -18220,6 +18231,7 @@ var Application = class {
       accounts,
       models,
       teamModels: teamModelProfiles(models, providers),
+      defaultMissionPlannerRouteId: planner?.id,
       connectionHealth: new ConnectionHealth(this.catalog).list(user),
       nodes: this.config.nodes.filter((n) => this.workbench.canBrowseNode(user, n.id)).map((n) => {
         const { telemetry, ...visible2 } = n;

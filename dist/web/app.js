@@ -16,6 +16,7 @@
   var en_default = {
     "Modello automatico": "Automatic model",
     "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
+    "Pianificazione missioni \xB7 preferito {0}": "Preferred mission planner \xB7 {0}",
     "Annulla attesa e scegli modello": "Leave queue and choose model",
     "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",
     "Il modello \xE8 ancora occupato": "The model is still busy",
@@ -76,6 +77,7 @@
     "{0} \xB7 Attesa {1}": "{0} \xB7 Wait {1}",
     "Risorsa occupata": "Resource busy",
     "Scegli modello per la conversazione": "Select the conversation model",
+    Richiesta: "Request",
     "Se il modello \xE8 occupato": "When the model is busy",
     "Quota ignota": "Unknown quota",
     "Usa un\u2019alternativa autorizzata disponibile": "Use an available authorized alternative",
@@ -403,6 +405,7 @@
     "Per creare file nel workspace serve un operatore del progetto.": "A project operator can create files in the workspace.",
     "La squadra chieder\xE0 conferma prima di scrivere nel workspace.": "The team will ask for approval before writing to the workspace.",
     "Risposta ricevuta": "Reply received",
+    "Apri attivit\xE0": "Open activity",
     "File non pi\xF9 disponibile": "File no longer available",
     "Scarica {0}": "Download {0}",
     "File consegnati": "Delivered files",
@@ -3414,6 +3417,7 @@
     "deepseek-v4.1-flash": { tier: 7 },
     "glm-5.3-flash": { tier: 7 },
     "glm-5.3-flash-abliterated": { tier: 7 },
+    "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
     "qwen38-uncensored-gufo": { tier: 6, fast: true },
     "qwen3.8-flash-next-iq3_s": { tier: 6 },
     "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
@@ -6892,17 +6896,32 @@
 
   // web/chat/message-view.ts
   function renderMessage(message, ui) {
-    const article = ui.el("article", `message ${message.role} ${message.status === "streaming" ? "pending" : ""}`);
+    const request = message.role === "user";
+    const service = message.source === "service";
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio yed1z") : ui.t("Orchestratore");
+    const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
-    const meta = ui.el("div", "message-meta");
-    meta.append(ui.el("span", "message-avatar", message.role === "user" ? initials(ui.userName) : "y"), ui.el("strong", "", message.role === "user" ? ui.userName : message.role === "system" ? ui.t("Progetto") : message.source === "service" ? ui.t("Servizio yed1z") : ui.t("Orchestratore")));
-    if (message.source === "service") meta.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
-    if (message.routeId) {
-      meta.append(ui.el("span", "message-model truncate", [ui.modelLabel ?? ui.t("Modello precedente"), ui.accountLabel].filter(Boolean).join(" \xB7 ")));
-      if (ui.inferenceBadge) meta.append(ui.inferenceBadge);
-    }
-    meta.append(ui.el("time", "timestamp", ui.time(message.createdAt)));
+    article.setAttribute("aria-label", label);
+    const meta = ui.el("header", "message-meta");
+    const avatar = ui.el("span", "message-avatar");
+    avatar.setAttribute("aria-hidden", "true");
+    if (request) avatar.append(ui.icon("people"));
+    else avatar.textContent = "y";
+    const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
+    timestamp.dateTime = message.createdAt;
+    meta.append(avatar, ui.el("strong", "", label), timestamp);
     article.append(meta);
+    if (message.role === "assistant" && (service || message.routeId)) {
+      const route = ui.el("div", "message-route");
+      if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
+      else {
+        const label2 = [ui.modelLabel ?? ui.t("Modello precedente"), ui.accountLabel].filter(Boolean).join(" \xB7 ");
+        const name = ui.el("span", "message-model", label2);
+        route.append(name);
+        if (ui.inferenceBadge) route.append(ui.inferenceBadge);
+      }
+      article.append(route);
+    }
     if (message.actions?.length) {
       const details = ui.el("details", "message-actions");
       const summary = ui.el("summary", "actions-summary");
@@ -6960,8 +6979,8 @@
       const run = ui.run;
       if (run) {
         const row = ui.el("div", "response-metrics");
-        const label = run.mode === "chat" && run.status === "succeeded" ? ui.t("Risposta ricevuta") : `${run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0")} \xB7 ${ui.labels[run.status]}`;
-        row.append(ui.button(label, () => ui.openRun(run), { className: "context-chip", icon: "people" }));
+        const label2 = run.mode === "chat" && run.status === "succeeded" ? request ? ui.t("Apri attivit\xE0") : ui.t("Risposta ricevuta") : `${run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0")} \xB7 ${ui.labels[run.status]}`;
+        row.append(ui.button(label2, () => ui.openRun(run), { className: "context-chip message-activity", icon: "activity" }));
         article.append(row);
       }
     }
@@ -7002,9 +7021,6 @@
     details.append(more);
     row.append(details);
     return row;
-  }
-  function initials(name) {
-    return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
   }
 
   // web/chat/history-window.ts
@@ -9458,7 +9474,7 @@
       this.renderExecutionLocation();
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
-      this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials2(this.data.user.name);
+      this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
       this.q("#user-action").setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
       this.q("#user-action").title = this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi alla control room") : this.t("Esci");
       this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"))}`;
@@ -10042,7 +10058,6 @@
           const key = JSON.stringify([
             message,
             this.document.documentElement.lang,
-            this.data?.user.name,
             this.canWrite,
             this.data?.workbenchFeatures?.projectJourney,
             route?.label,
@@ -10186,7 +10201,6 @@
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
-        userName: this.data.user.name,
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
         inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
@@ -12082,7 +12096,7 @@
         const source = this.el("p", "provider-kind");
         source.append(this.inferenceBadge(origin), this.el("span", "", provider.kind));
         copy.append(this.el("h3", "", provider.label), source);
-        heading.append(this.el("div", "provider-logo", initials2(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
+        heading.append(this.el("div", "provider-logo", initials(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
@@ -13126,6 +13140,8 @@
             this.el("strong", "model-choice-name", this.t("Modello automatico")),
             this.el("small", "model-choice-detail", this.t("Sceglie un modello autorizzato in base alla richiesta."))
           );
+          const planner = this.route(this.data.defaultMissionPlannerRouteId);
+          if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${planner.label}`));
           option.append(description);
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
@@ -14315,7 +14331,7 @@
       this.root.replaceChildren();
     }
   };
-  function initials2(name) {
+  function initials(name) {
     return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
   }
   function safeFilename(input) {
