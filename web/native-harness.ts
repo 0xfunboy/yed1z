@@ -33,11 +33,14 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
   };
 
   function selectDrawer(next: typeof drawer, focus = false) {
-    drawer = next;
+    const starting = q('#shell').hasAttribute('data-native-start');
+    drawer = starting ? 'sections' : next;
     for (const name of ['conversations', 'sections'] as const) {
       const selected = name === drawer, tab = q<HTMLButtonElement>(`#native-tab-${name}`);
+      tab.hidden = starting && name === 'conversations';
       tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
-      q(name === 'conversations' ? '#native-history' : '#native-sections').hidden = !selected;
+      const panel = q(name === 'conversations' ? '#native-history' : '#native-sections');
+      if (!q('#native-start').contains(panel)) panel.hidden = !selected;
     }
     if (focus) q(drawer === 'conversations' ? '#history-search' : '#native-sections [aria-current="page"]')?.focus();
   }
@@ -147,7 +150,7 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
       const event = raw as KeyboardEvent;
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
         event.preventDefault(); const next = event.key === 'Home' ? 'conversations' : event.key === 'End' ? 'sections' : name === 'conversations' ? 'sections' : 'conversations';
-        selectDrawer(next); q(`#native-tab-${next}`).focus();
+        selectDrawer(next); q(`#native-tab-${drawer}`).focus();
       }
     });
   }

@@ -5409,6 +5409,21 @@ body:has(.native-harness) { padding: 0; }
 :root[data-theme] .native-harness > .workspace { height: 100%; width: 100%; min-height: 0; min-width: 0; }
 :root[data-theme] .native-harness .topbar.native-toolbar { display: flex; flex-direction: column; align-items: stretch; gap: 1px; height: auto; min-height: 0; flex: 0 0 auto; padding: 5px 8px 3px; position: relative; border-bottom: 1px solid var(--soft); }
 .native-project-strip, .native-thread-strip { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.native-harness[data-native-start] :is(#project-select, #new-project, .native-thread-strip, .native-page-heading) { display: none; }
+.native-harness[data-native-start] .native-actions { margin-inline-start: auto; }
+.native-start { flex: 1 1 0; height: 100%; min-width: 0; min-height: 0; overflow: auto; padding: clamp(12px, 5vw, 24px); }
+.native-start-inner { display: grid; align-content: start; gap: 12px; max-width: 520px; margin-inline: auto; }
+.native-start h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+.native-start-name { margin: -7px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.native-start-projects { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+:root[data-theme] .native-harness .native-start :is(.button, .native-start-back) { width: 100%; min-height: 32px; justify-content: flex-start; margin: 0; padding: 6px 9px; font-size: 12px; line-height: 1.4; text-align: left; white-space: normal; }
+:root[data-theme] .native-harness .native-start .native-start-back { width: fit-content; padding-inline: 0; }
+:root[data-theme] .native-harness .native-start .native-start-project { display: grid; gap: 2px; justify-content: stretch; border-color: var(--soft); background: var(--panel); overflow-wrap: anywhere; }
+:root[data-theme] .native-harness .native-start .native-start-project:hover { background: var(--hover); }
+.native-start-project small { color: var(--muted); }
+.native-start :is(.history-heading, #mission-navigation) { display: none; }
+.native-start .history { max-height: none; overflow: visible; }
+.native-start .history-search { margin: 0 0 6px; }
 :root[data-theme] .native-harness .native-project-strip .project-switch { flex: 1 1 0; width: 0; min-width: 0; min-height: 28px; height: 28px; padding: 3px 7px; margin: 0; font-size: 12px; font-weight: 500; border-radius: 4px; text-overflow: ellipsis; }
 :root[data-theme] .native-harness .icon-button { min-width: 27px; width: 27px; height: 27px; min-height: 27px; padding: 4px; border-radius: 4px; }
 :root[data-theme] .native-harness .mobile-menu, :root[data-theme] .native-harness .mobile-team-button, :root[data-theme] .native-harness .close-team, :root[data-theme] .native-harness #close-navigation { display: inline-flex; }
