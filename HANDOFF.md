@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 15:22 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 16:14 Europe/Rome.**
+Runtime **c5aaa36**. Auto conserva le alternative approvate. Quote 5 ore e
+1 settimana sono mostrate e mantenute separatamente quando osservate.
+Math partecipa al progetto condiviso e vede il suo server. GemRouter è
+condiviso nominativamente con Cooper e Math. [Collaudo e rollback](docs/PROFILI-TEAM.md#aggiornamento-team-e-quote).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 15:22 Europe/Rome.**
 Runtime **7411bc4**. A pari priorità e disponibilità, Auto preferisce il
 modello il cui caricamento è stato osservato. Verificati chat Auto live,
 Web e VS Code, continuità Qwen e tre associazioni API di Cooper.

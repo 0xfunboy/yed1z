@@ -129,6 +129,35 @@ usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
 
+## Aggiornamento team e quote
+
+Il runtime `c5aaa36` è attivo dal 7 dicembre 2026 alle 16:14 Europe/Rome.
+Math ha un’identità personale e partecipa a «Il mio progetto» con Cooper.
+Entrambi hanno una delega nominativa GemRouter. Auto ha due alternative
+autorizzate di progetto, GLM-5.3 Flash e Gemini 3.8 Flash. La chat live di
+Math è partita da Hydrogen e ha ottenuto una risposta da GLM-5.3 Flash.
+
+Il coordinator usa `requireConfiguredTargetGrants: true`. I progetti
+condivisi autorizzano ancora la propria cartella. Per scegliere nuove
+cartelle, l’amministratore può concedere lettura o uso del server in
+**Server remoti → Condividi server**. Math vede il solo target del progetto.
+
+Il candidato ha superato 777 test, build, smoke, confezione VSIX,
+51 scenari Chromium e il picker nel workbench ufficiale VS Code. Lo stesso
+VSIX è stato installato sull’host e provato nel workbench reale via SSH
+su Strix02. L’API Qwen ha risposto in JSON e streaming con la chiave del
+titolare, con tre associazioni legacy di Cooper e processi Gufo/bridge
+preservati. Le prove Qwen live hanno usato il modello residente.
+
+Per il rollback, ripristinare insieme il drop-in e l’opzione
+`requireConfiguredTargetGrants` precedente dal backup privato del rollout.
+Conservare stato e journal correnti. Verificare il digest precedente
+`f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e` e
+l’API Qwen. La versione precedente del VSIX è nel backup della consegna.
+
+[Dati del collaudo](../release/evidence/team-quotas-2026-12-07/validation.json) ·
+[CI del runtime](https://github.com/0xfunboy/yed1z/actions/runs/47851596657).
+
 ## Collaudo operativo del 7 dicembre 2026
 
 Il coordinator `7411bc4` è attivo. Il digest rilevato in locale e sul

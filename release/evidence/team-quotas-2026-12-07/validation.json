@@ -1,0 +1,125 @@
+{
+  "runtime": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
+  "source": "1741c5ec817c2f16e307206fc08221f6e22d7bec",
+  "deployment": {
+    "deployedAt": "2026-12-07T16:14:53.761281+01:00",
+    "artifactDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "previousDigest": "f2ffa802782f8cafc451e908f31faf6f06a9e374f5566017aa19bda2fca8a20e",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-team-quote/runtime/b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configChanges": {
+      "requireConfiguredTargetGrants": true
+    },
+    "mathSeesOnlyItsProjectTarget": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "runtimeCommit": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47851596657",
+    "conclusion": "success"
+  },
+  "tests": {
+    "total": 777,
+    "passed": 777,
+    "failed": 0,
+    "skipped": 0
+  },
+  "build": true,
+  "smoke": true,
+  "packaging": {
+    "applicationFilesVerified": 27,
+    "extensionId": "funboy.haloforge",
+    "vsixSha256": "8cad85d34857c4c65e89b636dae7ae03197d2ced82f6d0283206255ce6d3bc3a",
+    "vsixBytes": 1503618
+  },
+  "chromium": {
+    "checks": 51,
+    "passed": true
+  },
+  "officialVSCode": {
+    "editor": "VS Code 1.146 official server",
+    "checks": [
+      {
+        "label": "Microsoft VS Code 1.146",
+        "visible": 12,
+        "hidden": 2,
+        "geometry": {
+          "size": 297,
+          "screenHeight": 808,
+          "x": 12,
+          "y": 20,
+          "right": 285,
+          "bottom": 788
+        }
+      }
+    ]
+  },
+  "remoteVSCode": {
+    "startedAt": "2026-12-07T15:16:15.923Z",
+    "target": "02-evo-x3-tb",
+    "surface": "Microsoft VS Code Server web workbench plus workspace extension host on the remote machine, local Chromium, SSH forward and reverse coordinator forward.",
+    "vsixSha256": "8cad85d34857c4c65e89b636dae7ae03197d2ced82f6d0283206255ce6d3bc3a",
+    "extension": {
+      "version": "1.0.0-rc.6",
+      "editorVersion": "1.146.0",
+      "remoteAuthority": "127.0.0.1:33501",
+      "commands": [
+        "haloforge.open",
+        "yed1z.configure",
+        "haloforge.addSelection",
+        "yed1z.openPortal"
+      ]
+    },
+    "remoteHostname": "02-EVO-X3",
+    "panelWidth": 290,
+    "remoteCoordinatorLogin": true,
+    "ok": true,
+    "finishedAt": "2026-12-07T15:16:26.022Z"
+  },
+  "teamAutoLive": {
+    "projectDefaultsApplied": true,
+    "visibleTargets": 1,
+    "state": "succeeded",
+    "actual": "glm-5.3-flash",
+    "initial": "gemini-4-hydrogen",
+    "approvedRoutesKept": true,
+    "assistantDelivered": true,
+    "testChatRemoved": true
+  },
+  "publicQwen": {
+    "model": "qwen38-uncensored-gufo",
+    "catalogue": 200,
+    "checks": [
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 153
+      },
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 206
+      }
+    ]
+  },
+  "quotas": {
+    "codex": "weekly observed in the production profile; preservation of independent 300-minute and 10080-minute windows tested",
+    "antigravity": "isolated usage command required authentication, provider quota unknown",
+    "claude": "Console API counters supported; production Console key and authenticated subscription runtime unavailable"
+  }
+}
