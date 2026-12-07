@@ -11,7 +11,7 @@ Questa è la memoria normativa degli obiettivi del titolare, non un elenco di fu
 5. Interviene con steering, pausa o cancellazione nei confini consentiti; il cambiamento resta nello storico.
 6. Riceve una consegna concreta, rintracciabile e verificata, la prova e prosegue dallo stesso progetto anche cambiando client o modello.
 
-Web e pannello yed1z in VS Code usano bordi squadrati per i controlli, i pannelli e i messaggi. Su una stessa riga pulsanti, icone, etichette e campi condividono il centro verticale. Nel pannello stretto i controlli vanno a capo in gruppi leggibili. La forma dei quadranti rappresenta la misura del sensore.
+Web e pannello yed1z in VS Code usano bordi squadrati per i controlli, i pannelli e i messaggi. Su una stessa riga pulsanti, icone, etichette e campi condividono il centro verticale. Nel pannello stretto i controlli vanno a capo in gruppi leggibili. La forma dei quadranti rappresenta la misura del sensore. Le bolle dei modelli occupano una colonna di lettura più stretta, anche nel pannello VS Code. La loro larghezza resta stabile durante lo streaming.
 
 Dal composer, un operatore sceglie le approvazioni per la prossima missione. La modalità manuale presenta le decisioni in chat. La modalità automatica copre le modifiche e le ricette di comando autorizzate. Il rilascio ha una decisione separata e può essere configurato in modo esplicito nelle impostazioni della missione. La scelta vale per la conversazione e si consuma con l’avvio della missione.
 

@@ -83,7 +83,10 @@
 }
 :root[data-theme] .control-room-shell .messages > .message { width: 100%; max-width: none; margin-inline: 0; }
 :root[data-theme] .control-room-shell .messages > .message.user { background: var(--room-selection); }
-:root[data-theme] .control-room-shell .messages > .message.assistant:not(.service) { border-inline-start-width: 2px; }
+:root[data-theme] .control-room-shell .messages > .message.assistant:not(.service) {
+  width: min(94%, 46rem);
+  border-inline-start-width: 2px;
+}
 :root[data-theme] .control-room-shell .messages > .message.service { border-style: dashed; }
 :root[data-theme] .control-room-shell .messages .message .message-body { overflow-wrap: anywhere; }
 :root[data-theme] .control-room-shell .messages .message-meta { min-height: 28px; align-items: center; }
