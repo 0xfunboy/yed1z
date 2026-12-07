@@ -227,7 +227,7 @@ var init_local_telemetry = __esm({
 // src/server.ts
 import { existsSync as existsSync2, readFileSync as readFileSync6, realpathSync as realpathSync2 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
-import path29 from "node:path";
+import path30 from "node:path";
 import { Readable as Readable2 } from "node:stream";
 import { pathToFileURL } from "node:url";
 
@@ -914,7 +914,7 @@ function workspaceEffects(store) {
 }
 
 // src/catalog.ts
-import path17 from "node:path";
+import path18 from "node:path";
 
 // src/adapters/antigravity-profile.ts
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
@@ -1584,14 +1584,14 @@ function endpoint2(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path30 = url2.pathname.replace(/\/+$/, "");
+  const path31 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path30.endsWith(":streamGenerateContent")) url2.pathname = path30;
-    else url2.pathname = `${path30}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path31.endsWith(":streamGenerateContent")) url2.pathname = path31;
+    else url2.pathname = `${path31}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : profile2.kind === "anthropic" ? "/messages" : "/chat/completions";
-    url2.pathname = path30.endsWith(suffix) ? path30 : path30 + suffix;
+    url2.pathname = path31.endsWith(suffix) ? path31 : path31 + suffix;
   }
   return url2;
 }
@@ -4210,6 +4210,9 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
   };
 }
 
+// src/execution/index.ts
+import path16 from "node:path";
+
 // src/execution/types.ts
 function isWorkspaceMutation(kind) {
   return ["prepare", "create-directory", "write", "command", "verify", "deploy", "git-sync", "trash-workbench-entry"].includes(kind);
@@ -5532,7 +5535,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path30, sha2562]) => ({ path: path30, beforeSha256: before.get(path30) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path31, sha2562]) => ({ path: path31, beforeSha256: before.get(path31) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -5974,13 +5977,13 @@ function agentCommandRecipes(target) {
   const protectedIds = new Set((target.deployments ?? []).flatMap((recipe2) => [...recipe2.steps, ...recipe2.rollback ?? []]));
   return target.commands.filter((command) => !command.controllerOnly && !protectedIds.has(command.id));
 }
-function toolDefinitions(target, readOnly = false) {
+function toolDefinitions(target, readOnly = false, editorRoot = false) {
   const tools = [
-    { name: "list_files", description: "List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.", parameters: schema({ directory: string3("Relative directory; defaults to .") }) },
-    { name: "read_file", description: "Read bounded workspace text with its hash and line numbers.", parameters: schema({ path: string3("Relative file path"), startLine: { type: "integer", minimum: 1 }, endLine: { type: "integer", minimum: 1 } }, ["path"]) },
-    { name: "search_files", description: "Literal text search in a bounded workspace scan, up to 100 matches.", parameters: schema({ query: string3("Literal text"), directory: string3("Relative directory") }, ["query"]) }
+    { name: "list_files", description: editorRoot ? "List the files and subdirectories of one directory in the open editor workspace." : "List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.", parameters: schema({ directory: string3("Relative directory; defaults to .") }) },
+    { name: "read_file", description: "Read bounded workspace text with its hash and line numbers.", parameters: schema({ path: string3("Relative file path"), startLine: { type: "integer", minimum: 1 }, endLine: { type: "integer", minimum: 1 } }, ["path"]) }
   ];
-  if (target.kind === "local") tools.push({
+  if (!editorRoot) tools.push({ name: "search_files", description: "Literal text search in a bounded workspace scan, up to 100 matches.", parameters: schema({ query: string3("Literal text"), directory: string3("Relative directory") }, ["query"]) });
+  if (target.kind === "local" && !editorRoot) tools.push({
     name: "query_typescript",
     description: "Read-only TS/JS analysis of the explicitly supplied local workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.",
     parameters: schema({ path: string3("TS/JS source path"), mode: { type: "string", enum: ["symbols", "diagnostics", "definition", "references"] }, line: { type: "integer", minimum: 1 }, column: { type: "integer", minimum: 1 }, files: { type: "array", maxItems: 23, items: string3("Related TS/JS source path") } }, ["path", "mode"])
@@ -5993,13 +5996,13 @@ function toolDefinitions(target, readOnly = false) {
       description: "Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.",
       parameters: schema({ path: string3("Relative file path"), expectedSha256: string3("Current hash from read_file"), edits: { type: "array", minItems: 1, maxItems: 32, items: schema({ before: string3("Unique exact source fragment"), after: string3("Replacement text") }, ["before", "after"]) } }, ["path", "expectedSha256", "edits"])
     });
-    const commands = agentCommandRecipes(target);
+    const commands = editorRoot ? [] : agentCommandRecipes(target);
     if (commands.length) tools.push({ name: "run_command", description: "Run an operator-defined agent command recipe. Infrastructure, deployment and rollback recipes are reserved for their controllers. No arbitrary shell or arguments are accepted.", parameters: schema({ recipeId: { type: "string", enum: commands.map((item) => item.id) } }, ["recipeId"]) });
   }
   return tools;
 }
-async function executeTool(call, request, readOnly = false) {
-  if (!toolDefinitions(request.target, readOnly).some((tool) => tool.name === call.name)) throw new Error("Tool is unavailable in this task role.");
+async function executeTool(call, request, readOnly = false, editorRoot = false) {
+  if (!toolDefinitions(request.target, readOnly, editorRoot).some((tool) => tool.name === call.name)) throw new Error("Tool is unavailable in this task role.");
   const raw = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Tool arguments must be an object.");
   const args2 = raw, str2 = (key2, optional2 = false) => {
@@ -6008,6 +6011,24 @@ async function executeTool(call, request, readOnly = false) {
     if (typeof value2 !== "string") throw new Error(`Invalid ${key2}.`);
     return value2;
   };
+  if (editorRoot) {
+    const key2 = call.name === "list_files" ? "directory" : "path";
+    const supplied = str2(key2, key2 === "directory") ?? ".";
+    const root = path16.posix.resolve(request.target.workspaceRoot, request.workspace ?? ".");
+    const absolute = path16.posix.resolve(root, supplied), relative2 = path16.posix.relative(root, absolute) || ".";
+    if (relative2 === ".." || relative2.startsWith("../") || supplied.split("/").includes("..") || workbenchProtectedPath(relative2))
+      throw new Error("The path is outside the open workspace or contains private editor or gateway data.");
+    const journal = request.target.runnerStateDirectory;
+    if (journal && (absolute === journal || absolute.startsWith(journal + "/"))) throw new Error("The persistent runner journal is private.");
+    if (call.name === "list_files") {
+      const observed = await execute({ ...request, operation: { kind: "browse-directory", path: relative2 } });
+      if (!observed.ok) return observed;
+      const listing = observed.data;
+      const names = listing.entries.map((entry) => entry.name + (entry.kind === "directory" ? "/" : ""));
+      return { ...observed, output: names.join("\n") + (listing.nextCursor ? "\n[Listing truncated]" : "") };
+    }
+    args2[key2] = relative2;
+  }
   let operation;
   switch (call.name) {
     case "query_typescript":
@@ -6028,11 +6049,11 @@ async function executeTool(call, request, readOnly = false) {
       operation = { kind: "write", path: str2("path"), content: str2("content"), expectedSha256: str2("expectedSha256", true) };
       break;
     case "apply_patch": {
-      const path30 = str2("path"), expectedSha256 = str2("expectedSha256");
-      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path30, raw: true } });
+      const path31 = str2("path"), expectedSha256 = str2("expectedSha256");
+      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path31, raw: true } });
       const data = original.data;
       if (!original.ok || data?.encoding !== "base64" || typeof data.content !== "string") throw new Error("Cannot read the original file for patching.");
-      operation = { kind: "write", path: path30, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
+      operation = { kind: "write", path: path31, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
       break;
     }
     case "run_command": {
@@ -6970,7 +6991,7 @@ function rankModelAccounts(choices, availabilityRank) {
 
 // src/config.ts
 import { readFileSync } from "node:fs";
-import path16 from "node:path";
+import path17 from "node:path";
 
 // src/route-cost.ts
 function validateRouteCostEstimate(value2) {
@@ -7106,7 +7127,7 @@ function loadConfig(file) {
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
   for (const t of cfg.targets) {
-    assert(["local", "ssh"].includes(t.kind) && path16.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
+    assert(["local", "ssh"].includes(t.kind) && path17.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
     assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, "CONFIG", "Ricette non valide.");
     unique(t.commands);
     for (const c of t.commands) {
@@ -7115,7 +7136,7 @@ function loadConfig(file) {
     if (t.kind === "ssh") str(t.sshHost, "SSH host", 200);
     if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
     if (t.runnerGeneration !== void 0) t.runnerGeneration = integer2(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
-    if (t.runnerStateDirectory !== void 0) assert(path16.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
+    if (t.runnerStateDirectory !== void 0) assert(path17.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
     if (t.workspaceSubdirectoriesOnly !== void 0) assert(typeof t.workspaceSubdirectoriesOnly === "boolean", 400, "CONFIG", "workspaceSubdirectoriesOnly deve essere booleano.");
     for (const recipe2 of t.deployments ?? []) {
       if (recipe2.artifact) assert(recipe2.artifact.mode === "snapshot", 400, "CONFIG", "Modalit\xE0 artefatto non supportata.");
@@ -7898,11 +7919,11 @@ var Catalog = class {
   connection(p, a) {
     const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path17.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path18.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path17.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path18.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     return connection;
   }
@@ -8403,7 +8424,7 @@ function legacyChats(store, user) {
 
 // src/connections.ts
 import { access as access2, constants as constants5 } from "node:fs/promises";
-import path18 from "node:path";
+import path19 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
@@ -8440,7 +8461,7 @@ function baseUrl(value2, preset) {
 }
 async function executableAvailable(provider) {
   const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
-  const candidates2 = path18.isAbsolute(command) || command.includes(path18.sep) ? [path18.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path18.delimiter).filter(Boolean).map((folder) => path18.join(folder, command));
+  const candidates2 = path19.isAbsolute(command) || command.includes(path19.sep) ? [path19.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path19.delimiter).filter(Boolean).map((folder) => path19.join(folder, command));
   for (const candidate of candidates2) try {
     await access2(candidate, constants5.X_OK);
     return true;
@@ -8808,7 +8829,7 @@ var Connections = class {
       if (native && discovered.account.status !== "ready" && discovered.account.status !== "cooldown") {
         disableNative();
         if (discovered.warnings.some((warning) => /Unable to inspect|unsupported|not negotiate/i.test(warning))) return result2("setup-required", "La CLI \xE8 presente ma non ha confermato il protocollo richiesto. Controlla la versione e la configurazione del servizio.", discovered.warnings, { kind: "configure-runtime", label: "Guida al runtime", docsUrl: preset.docsUrl, accountId: account.id });
-        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path18.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
+        const nextAction = preset.kind === "codex" ? { kind: "login", label: "Accedi a Codex", accountId: account.id } : { kind: "login", label: "Accedi con Google", command: antigravityLoginCommand(connection, provider.command && /^agy(?:\.exe)?$/.test(path19.basename(provider.command)) ? provider.command : void 0), docsUrl: preset.docsUrl, accountId: account.id };
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
@@ -9025,7 +9046,7 @@ function acknowledgeDelivery(store, user, runId, digest2) {
 
 // src/knowledge.ts
 import { closeSync, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "node:fs";
-import path19 from "node:path";
+import path20 from "node:path";
 
 // src/knowledge-reader.ts
 var fold = (text2) => text2.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
@@ -9304,7 +9325,7 @@ var Knowledge = class {
   activeReindex = /* @__PURE__ */ new Set();
   constructor(store) {
     this.store = store;
-    this.blobDir = path19.join(store.directory, "artifacts");
+    this.blobDir = path20.join(store.directory, "artifacts");
     mkdirSync2(this.blobDir, { recursive: true, mode: 448 });
     this.store.db.exec(`CREATE TABLE IF NOT EXISTS knowledge_vectors (
             chunk TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -9363,7 +9384,7 @@ var Knowledge = class {
     }
     this.store.projectFor(user, artifact.projectId);
     assert(/^[a-f0-9]{64}$/.test(artifact.sha256), 500, "INTEGRITY", "Hash allegato non valido.");
-    const bytes = readFileSync2(path19.join(this.blobDir, artifact.sha256));
+    const bytes = readFileSync2(path20.join(this.blobDir, artifact.sha256));
     assert(bytes.length === artifact.bytes && hash(bytes) === artifact.sha256, 500, "INTEGRITY", "Integrit\xE0 allegato non valida.");
     return { artifact, bytes };
   }
@@ -9392,14 +9413,14 @@ var Knowledge = class {
     let total = 0;
     return this.persistFiles((created) => files.map((file) => {
       relativePath(file.path);
-      assert(file.path === path19.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
+      assert(file.path === path20.posix.normalize(file.path) && !/[\x00-\x1f\x7f]/u.test(file.path) && file.path !== ".", 400, "DELIVERY_PATH", "Percorso documento non valido.");
       const bytes = decodeOutput(file.content, file.encoding);
       total += bytes.length;
       assert(total <= MAX_DELIVERY_BYTES, 413, "DELIVERY_LIMIT", "Consegna oltre il limite di 16 MiB.");
       assert(hash(bytes) === file.sha256, 409, "DELIVERY_INTEGRITY", "Contenuto della consegna cambiato.");
       const existing = previous.find((a) => a.path === file.path && a.sha256 === file.sha256);
       if (existing) this.artifactBytes(user, existing.id);
-      const artifact = existing ?? this.saveArtifact(user, projectId, path19.basename(file.path), bytes, "deliverable", runId, created, file);
+      const artifact = existing ?? this.saveArtifact(user, projectId, path20.basename(file.path), bytes, "deliverable", runId, created, file);
       return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
     }));
   }
@@ -9409,7 +9430,7 @@ var Knowledge = class {
       return this.store.transaction(() => save(created));
     } catch (error) {
       const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
-      for (const digest2 of created) if (!referenced.get(digest2)) rmSync(path19.join(this.blobDir, digest2), { force: true });
+      for (const digest2 of created) if (!referenced.get(digest2)) rmSync(path20.join(this.blobDir, digest2), { force: true });
       throw error;
     }
   }
@@ -9430,7 +9451,7 @@ var Knowledge = class {
       ...file ? { path: file.path } : {},
       ...file?.encoding ? { encoding: file.encoding } : {}
     };
-    const destination = path19.join(this.blobDir, artifact.sha256);
+    const destination = path20.join(this.blobDir, artifact.sha256);
     let fd;
     try {
       fd = openSync(destination, "wx", 384);
@@ -9458,7 +9479,7 @@ var Knowledge = class {
       this.store.invalidateSourceCheckpoints(key2);
     });
     if (!this.store.all("artifact").some((other) => other.sha256 === a.sha256))
-      rmSync(path19.join(this.blobDir, a.sha256), { force: true });
+      rmSync(path20.join(this.blobDir, a.sha256), { force: true });
   }
   addMemory(user, projectId, input) {
     this.store.projectFor(user, projectId);
@@ -9767,7 +9788,7 @@ function storedVector(raw) {
 // src/execution/worktree.ts
 import { createHash as createHash6 } from "node:crypto";
 import { lstat as lstat9, mkdir as mkdir6, realpath as realpath10 } from "node:fs/promises";
-import path20 from "node:path";
+import path21 from "node:path";
 var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 async function git2(cwd, args2, signal, input) {
   return runProcess(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=yed1z", "-c", "user.email=yed1z@localhost", ...args2], { cwd, signal, timeoutMs: 6e4, input });
@@ -9793,7 +9814,7 @@ async function repositoryIdentity(directory, signal) {
 }
 function managedPath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path20.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path21.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
@@ -9801,7 +9822,7 @@ async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
   assert(await realpath10(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath10(commonDir) === path20.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath10(commonDir) === path21.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
   const ref = await git2(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -9813,10 +9834,10 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const root = await realpath10(target.workspaceRoot);
-  const parent = path20.dirname(path20.join(root, info.workspace));
+  const parent = path21.dirname(path21.join(root, info.workspace));
   await mkdir6(parent, { mode: 448, recursive: true });
   assert(await realpath10(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path20.join(root, info.workspace);
+  const checkout = path21.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
@@ -9871,7 +9892,7 @@ async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind,
   const matches = ref.ok && ref.output.trim() === info.candidateCommit;
   assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
   if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
-  const checkout = path20.join(await realpath10(target.workspaceRoot), info.workspace);
+  const checkout = path21.join(await realpath10(target.workspaceRoot), info.workspace);
   const listing = await gitOutput(source, ["worktree", "list", "--porcelain", "-z"], signal);
   const registered = listing.split("\0").includes("worktree " + checkout);
   const present = await hasPath(checkout);
@@ -9913,7 +9934,7 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path20.join(await realpath10(target.workspaceRoot), info.workspace);
+  const checkout = path21.join(await realpath10(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
   assert(await realpath10(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
@@ -10314,7 +10335,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
   if (!current.taskModelPool && !configured || current.targetId !== run.spec?.targetId) return [];
   const providers = new Map(catalog.store.all("provider").map((p) => [p.id, p]));
   const visible2 = catalog.models(user);
-  const local = catalog.config.targets.some((t) => t.id === current.targetId && t.kind === "local");
+  const local = !run.spec?.editorWorkspace?.windowRoot && catalog.config.targets.some((t) => t.id === current.targetId && t.kind === "local");
   const router = new RouteRouter(catalog);
   const options = [];
   const currentTeam = projectTeamProfile(current);
@@ -11263,6 +11284,10 @@ function requestedOutput(value2) {
 function requestsSoftwareDelivery(text2) {
   return requestedOutput(normalized(text2)) === "workspace";
 }
+function requestsWorkspaceChange(text2) {
+  const output2 = requestedOutput(normalized(text2));
+  return output2 === "workspace" || output2 === "directory";
+}
 function asksForAllDeliveries(text2) {
   const value2 = normalized(text2);
   return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value2);
@@ -11346,8 +11371,8 @@ function conversationDeliveries(store, user, conversation) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output2 && output2.sha256 !== artifact.sha256) continue;
       seen.add(key2);
-      const path30 = output2?.path ?? artifact.path ?? artifact.name;
-      const components = path30.split("/").map(portableName);
+      const path31 = output2?.path ?? artifact.path ?? artifact.name;
+      const components = path31.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -11362,7 +11387,7 @@ function conversationDeliveries(store, user, conversation) {
       }
       files.push({
         artifactId: key2,
-        path: path30,
+        path: path31,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -11555,11 +11580,11 @@ function reviewEvidence(store, run, expected2) {
   const evidenceIds = [];
   const attemptId = task.attempts?.at(-1)?.id;
   const reads = task.evidenceIds.map((id2) => store.get("evidence", id2)).filter((e) => e?.ok && e.kind === "tool" && e.runId === run.id && e.projectId === run.projectId && e.taskId === task.id && e.title === "read_file" && (!attemptId || e.details?.attemptId === attemptId));
-  for (const [path30, sha2] of expected2) {
+  for (const [path31, sha2] of expected2) {
     const ranges = reads.flatMap((e) => {
       const r = e?.details?.sourceRead;
       const received = r?.delivered || e && store.get("review-input", "ri_" + e.id);
-      return received && r?.path === path30 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
+      return received && r?.path === path31 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
     }).sort((a, b) => a.first - b.first);
     let covered = 0, total = 0;
     for (const r of ranges) {
@@ -11568,7 +11593,7 @@ function reviewEvidence(store, run, expected2) {
       covered = r.last;
       evidenceIds.push(r.evidenceId);
     }
-    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path30);
+    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path31);
   }
   return [...new Set(evidenceIds)];
 }
@@ -11686,7 +11711,7 @@ function teamWorkload(text2, mission) {
 
 // src/orchestration/agent-execution.ts
 import { realpath as realpath11 } from "node:fs/promises";
-import path21 from "node:path";
+import path22 from "node:path";
 async function executeAgent(user, project, run, task, readOnly, signal, onText) {
   effectiveTaskRole(this.store, run, task);
   task.status = "running";
@@ -11727,6 +11752,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText) 
     signal.throwIfAborted();
     const retrievalMs = Date.now() - contextStarted;
     const localTarget = project.targetId ? this.config.targets.find((t) => t.id === project.targetId) : void 0;
+    const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
     let initialRouteId = task.routeId;
     let family = (task.accountSelection ?? run.routing?.accountSelection) === "same-model";
     const exhaustedAccounts = /* @__PURE__ */ new Set();
@@ -11765,7 +11791,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText) 
         outputTokensEstimate: run.routing?.outputTokensEstimate,
         minimumQualityTier: run.routing?.minimumQualityTier,
         purpose: run.mode === "chat" ? "chat" : task.role === "coder" || task.role === "researcher" || task.role === "reviewer" ? task.role : "primary",
-        nativeAllowed: !httpAlternatives && localTarget?.kind === "local" && ["admin", "operator"].includes(user.role),
+        nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === "local" && ["admin", "operator"].includes(user.role),
         creditTokens: Math.max(1, estimateTokens(task.instruction)),
         minimumContextTokens: estimateTokens(task.instruction) + 1500,
         priority: run.mode === "chat" ? "interactive" : "normal",
@@ -11834,6 +11860,7 @@ ${role.instructions}`);
       if (isolatedText) instructions.push("Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.");
       if (readOnly) instructions.push("Read-only task; do not propose tool side effects.");
       else instructions.push("Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.");
+      if (editorRoot) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
       if (run.mode === "mission" && provider.kind === "codex") instructions.push("For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.");
       if (run.mode === "mission" && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") && !["codex", "antigravity"].includes(provider.kind)) {
         instructions.push("This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.");
@@ -11856,7 +11883,7 @@ ${task.instruction}`,
         instructions: instructions.join("\n"),
         contextWindow: chosen.contextWindow,
         maxOutputTokens: run.mode === "chat" ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
-        reservedToolTokens: localTarget && run.mode === "mission" && (chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") ? toolSchemaTokens(toolDefinitions(localTarget, readOnly)) : 0,
+        reservedToolTokens: localTarget && run.mode === "mission" && (chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") ? toolSchemaTokens(toolDefinitions(localTarget, readOnly, editorRoot)) : 0,
         attachmentText: [...attachmentIds.map((key2) => {
           const { artifact, content: content2 } = this.knowledge.artifact(user, key2);
           return { id: key2, name: artifact.name, content: content2, sha256: artifact.sha256 };
@@ -11890,12 +11917,13 @@ ${task.instruction}`,
     let contextMs = retrievalMs + Date.now() - compileStarted;
     this.emit(run, "context.ready", "Contesto pronto", { includedSources: compiled.report.sources.filter((s) => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
     if (["codex", "antigravity"].includes(provider.kind)) {
+      assert(!editorRoot, 409, "EDITOR_MODEL", "La root dell\u2019editor usa un modello HTTP e gli strumenti di workspace del gateway.");
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le CLI native richiedono un operatore fidato e un profilo dedicato.");
       const target2 = this.target(project);
       assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
       const root = await realpath11(target2.workspaceRoot);
-      const cwd = await realpath11(path21.resolve(root, project.workspace ?? "."));
-      assert(cwd === root || cwd.startsWith(root + path21.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+      const cwd = await realpath11(path22.resolve(root, project.workspace ?? "."));
+      assert(cwd === root || cwd.startsWith(root + path22.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
       const nativeRole = effectiveTaskRole(this.store, run, task);
       if (nativeRole) assert((readOnly ? READ_TOOLS : NATIVE_WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
       this.reserveCall(run, task);
@@ -12002,7 +12030,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         if (nativeWorkspace) {
           const after = /* @__PURE__ */ new Map();
           await workspaceDigest(nativeWorkspace, after);
-          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path30, sha2562]) => ({ path: path30, beforeSha256: before.get(path30) ?? null, sha256: sha2562 }));
+          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path31, sha2562]) => ({ path: path31, beforeSha256: before.get(path31) ?? null, sha256: sha2562 }));
           this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
         }
         new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno nativo completato", source: "runtime" }, identity: { state: "verified", detail: "Sessione accettata dal runtime", source: "runtime" }, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso riportato dal runtime" : "Uso non riportato", source: "runtime" } }, user.id);
@@ -12025,7 +12053,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
     const isChat = run.mode === "chat";
     const scopedTools = () => {
       const role = effectiveTaskRole(this.store, run, task);
-      const workspace = target && !isChat ? toolDefinitions(target, readOnly).filter((tool) => !role || role.tools.includes(tool.name)) : [];
+      const workspace = target && !isChat ? toolDefinitions(target, readOnly, editorRoot).filter((tool) => !role || role.tools.includes(tool.name)) : [];
       return role && !isChat ? [...workspace, ...teamToolDefinitions(role.mayDelegate)] : workspace;
     };
     const workspaceTools = scopedTools();
@@ -12193,6 +12221,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         task.actions.push(action);
         let resultTool;
         try {
+          if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
           resultTool = completed ? { ok: true, output: "This operation was already performed in a previous attempt. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call, {
             target,
             workspace: project.workspace,
@@ -12208,11 +12237,12 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
               this.assertCurrentInputs(user, conversation, task.context, run);
               const role = effectiveTaskRole(this.store, run, task);
               assert(!role || role.tools.includes(call.name), 403, "TEAM_TOOL_REVOKED", "Permesso strumento revocato.");
+              if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
               await this.assertWorkspaceWritable(project);
             },
             approve: (a) => this.approveExecution(run, task, a, signal, operation),
             onEvent: (e) => this.emit(run, "tool.status", e.message, { operationId: operation?.id }, task.id)
-          }, readOnly);
+          }, readOnly, editorRoot);
         } catch (error) {
           const code = String(error.code);
           if (uncertainCodes.has(code) || operation?.state === "running") {
@@ -12520,10 +12550,10 @@ function publishModule(store, user, projectId, input) {
 }
 
 // src/workbench-servers.ts
-import path25 from "node:path";
+import path26 from "node:path";
 
 // src/project-workspaces.ts
-import path22 from "node:path";
+import path23 from "node:path";
 
 // src/host-identity.ts
 import { hostname as hostname2, networkInterfaces as networkInterfaces2 } from "node:os";
@@ -12551,7 +12581,7 @@ function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
 }
 function describeWorkspace(project) {
-  const targetId = project.targetId, relative2 = path22.posix.normalize(project.workspace || ".");
+  const targetId = project.targetId, relative2 = path23.posix.normalize(project.workspace || ".");
   const personal = !targetId || relative2.startsWith(personalArea(project.ownerId) + "/");
   const folder = targetId ? personal ? personalArea(project.ownerId) : relative2 : void 0;
   return {
@@ -12589,7 +12619,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   } else if (!specified) {
     project.workspace = safeProjectDirectory(project);
   }
-  const normalized2 = (value2) => path22.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const normalized2 = (value2) => path23.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
   const relative2 = normalized2(project.workspace);
   const unchanged = sameTarget && relative2 === normalized2(previous?.workspace);
   if (!unchanged) {
@@ -12741,7 +12771,7 @@ function previewSshImport(text2) {
 }
 
 // src/workbench-provision.ts
-import path23 from "node:path";
+import path24 from "node:path";
 import os4 from "node:os";
 import { constants as constants6 } from "node:fs";
 import { open as open4, readFile as readFile5 } from "node:fs/promises";
@@ -12781,7 +12811,7 @@ var WorkbenchProvisioner = class {
     this.store = store;
     this.config = config2;
     this.transport = options.transport || sshProvisionTransport;
-    this.sshConfig = options.sshConfig || path23.join(os4.homedir(), ".ssh", "config");
+    this.sshConfig = options.sshConfig || path24.join(os4.homedir(), ".ssh", "config");
     this.bundlePath = options.bundlePath;
     this.attest = options.attest || execute;
     for (const record3 of store.all(targetKind)) {
@@ -12835,7 +12865,7 @@ var WorkbenchProvisioner = class {
     assert(alias && aliases.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
     const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
     const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
-    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path23.isAbsolute(probe.home) && path23.isAbsolute(probe.rootPath) && path23.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
+    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path24.isAbsolute(probe.home) && path24.isAbsolute(probe.rootPath) && path24.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
     assert(!workbenchProtectedPath(probe.rootPath), 403, "PROTECTED_PATH", "Scegli la home o una cartella di progetto, senza credenziali.");
     const local = await machineFingerprint();
     assert(probe.machineIdentity !== local, 409, "LOCAL_ALIAS", "L\u2019alias punta al coordinator: usa il server locale registrato, senza installare un secondo runner.");
@@ -12853,13 +12883,13 @@ var WorkbenchProvisioner = class {
     for (const { target: target2, observed } of sameMachine) assert(!!observed.runnerStateDirectory && observed.runnerStateDirectory === target2.runnerStateDirectory && observed.resourceMachineId === (target2.resourceMachineId || "node:" + target2.nodeId) && observed.runnerGeneration === (target2.runnerGeneration || 1), 409, "TOPOLOGY_UNVERIFIED", "Allinea resourceMachineId, runnerStateDirectory e generazione fra coordinator e nodo prima di aggiungere alias.");
     const matches = sameMachine.map((o) => o.target);
     const identities = new Set(matches.map((t) => t.resourceMachineId || "node:" + t.nodeId));
-    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path23.posix.join(probe.home, ".local/share/yed1z-runner")));
+    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path24.posix.join(probe.home, ".local/share/yed1z-runner")));
     const generations = new Set(matches.map((t) => t.runnerGeneration || 1));
     assert(identities.size <= 1 && journals.size <= 1 && generations.size <= 1, 409, "TOPOLOGY_AMBIGUOUS", "Gli alias della stessa macchina non condividono identit\xE0, journal e generazione. Allineali prima della preparazione.");
-    const journalDirectory = [...journals][0] || path23.posix.join(probe.home, ".local/share/yed1z-runner");
+    const journalDirectory = [...journals][0] || path24.posix.join(probe.home, ".local/share/yed1z-runner");
     assert(matches.length > 0 || probe.journals.length === 0, 409, "JOURNAL_UNREGISTERED", "Trovato un journal non associato ai target registrati. Importa la configurazione del controller esistente; non verr\xE0 creato un dominio parallelo.");
     assert(probe.journals.every((j) => j === journalDirectory), 409, "JOURNAL_AMBIGUOUS", "Trovati journal differenti sul nodo: verifica il dominio di esecuzione prima della preparazione.");
-    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path23.posix.join(probe.home, ".local/share/yed1z-runner");
+    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path24.posix.join(probe.home, ".local/share/yed1z-runner");
     const target = {
       id: targetId,
       nodeId,
@@ -12868,7 +12898,7 @@ var WorkbenchProvisioner = class {
       workspaceSubdirectoriesOnly: true,
       sshHost: alias,
       remoteNode: probe.nodePath,
-      remoteRunner: path23.posix.join(base, "installs", runnerDigest, "runner.mjs"),
+      remoteRunner: path24.posix.join(base, "installs", runnerDigest, "runner.mjs"),
       resourceMachineId: [...identities][0] || probe.machineIdentity,
       runnerStateDirectory: journalDirectory,
       runnerGeneration: [...generations][0] || 1,
@@ -12881,7 +12911,7 @@ var WorkbenchProvisioner = class {
     delete nodeTarget.sshHost;
     delete nodeTarget.sshPort;
     const configBytes = JSON.stringify({ stateDirectory: journalDirectory, targets: [nodeTarget] }) + "\n", configDigest = hash(configBytes);
-    target.remoteConfig = path23.posix.join(base, "targets", targetId, configDigest + ".json");
+    target.remoteConfig = path24.posix.join(base, "targets", targetId, configDigest + ".json");
     const record3 = {
       id: id("provision"),
       ownerId: user.id,
@@ -12966,7 +12996,7 @@ var WorkbenchProvisioner = class {
 };
 
 // src/project-execution-context.ts
-import path24 from "node:path";
+import path25 from "node:path";
 function projectExecutionContext(config2, project, inspection) {
   const context = { projectId: project.id, configured: false, commands: [], deployments: [] };
   const target = config2.targets.find((item) => item.id === project.targetId);
@@ -12979,7 +13009,7 @@ function projectExecutionContext(config2, project, inspection) {
     kind: target.kind,
     host: target.kind === "ssh" ? target.sshHost : node?.host
   };
-  const paths = target.kind === "ssh" ? path24.posix : path24;
+  const paths = target.kind === "ssh" ? path25.posix : path25;
   const relative2 = project.workspace || ".";
   if (!paths.isAbsolute(target.workspaceRoot) || paths.isAbsolute(relative2) || relative2.includes("\0")) return context;
   const directory = paths.resolve(target.workspaceRoot, relative2), within = paths.relative(target.workspaceRoot, directory);
@@ -13001,16 +13031,16 @@ function operator2(user) {
   assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
 }
 function relative(root, proposed) {
-  assert(path25.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
-  const normalized2 = path25.posix.normalize(proposed), base = path25.posix.normalize(root), value2 = path25.posix.relative(base, normalized2);
-  assert(!value2.startsWith("../") && value2 !== ".." && !path25.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
+  assert(path26.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
+  const normalized2 = path26.posix.normalize(proposed), base = path26.posix.normalize(root), value2 = path26.posix.relative(base, normalized2);
+  assert(!value2.startsWith("../") && value2 !== ".." && !path26.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
   return value2 || ".";
 }
 function editorProposal(input) {
   const value2 = object3(input), machineIdentity = str(value2.machineIdentity, "Identit\xE0 editor", 100);
   assert(/^machine-sha256:[a-f0-9]{64}$/u.test(machineIdentity), 400, "EDITOR_IDENTITY", "Identit\xE0 editor non valida.");
   const directory = str(value2.path, "Cartella editor", 4096);
-  return { machineIdentity, path: path25.posix.resolve("/", relative("/", directory)) };
+  return { machineIdentity, path: path26.posix.resolve("/", relative("/", directory)) };
 }
 var WorkbenchServers = class {
   store;
@@ -13332,6 +13362,59 @@ var WorkbenchServers = class {
     );
     return attestation;
   }
+  async attestEditorRoot(user, projectId, targetId, workspace, editor, signal) {
+    const target = this.config.targets.find((item) => item.id === targetId);
+    assert(
+      target && relative(path26.posix.resolve(target.workspaceRoot), editor.path) === workspace && !workbenchProtectedPath(editor.path),
+      409,
+      "EDITOR_WORKSPACE_MISMATCH",
+      "La root di VS Code \xE8 fuori dalla destinazione autorizzata."
+    );
+    const check = () => {
+      const actor = this.actor(user);
+      operator2(actor);
+      this.store.projectFor(actor, projectId);
+      this.assertCanUseTarget(actor, targetId);
+      assert(this.config.targets.includes(target), 409, "WORKSPACE_CHANGED", "Il target dell\u2019editor \xE8 cambiato.");
+    };
+    check();
+    await assertNarrowWorkspace(target, workspace);
+    const proof = await this.run(target, workspace, { kind: "attest-workspace" }, check, signal);
+    assert(
+      proof.machineIdentity === editor.machineIdentity && proof.path === editor.path,
+      409,
+      "EDITOR_WORKSPACE_MISMATCH",
+      "Il runner raggiunge una macchina o una root diversa dalla finestra di VS Code."
+    );
+    return proof;
+  }
+  async editorExecution(user, project, editor, signal, mission) {
+    if ((!mission || project.verifyRecipeIds.length) && projectExecutionContext(this.config, project).directory === editor.path) {
+      const bound = await this.attestEditorProject(user, project, editor, signal).catch((error) => {
+        if (!(error instanceof AppError) || !["EDITOR_WORKSPACE_MISMATCH", "SERVER_UNREACHABLE"].includes(error.code)) throw error;
+      });
+      if (bound) return { targetId: bound.targetId, workspace: project.workspace, proof: { ...editor, directoryIdentity: bound.directoryIdentity } };
+    }
+    const candidates2 = this.config.targets.flatMap((target) => {
+      const root = path26.posix.resolve(target.workspaceRoot);
+      if (editor.path !== root && !editor.path.startsWith(root === "/" ? "/" : root + "/") || !this.canUseTarget(user, target.id)) return [];
+      const workspace = relative(root, editor.path);
+      return workspace === "." && target.workspaceSubdirectoriesOnly ? [] : [{ target, workspace }];
+    }).sort((a, b) => Number(b.target.kind === "local") - Number(a.target.kind === "local") || b.target.workspaceRoot.length - a.target.workspaceRoot.length);
+    for (const { target, workspace } of candidates2) {
+      signal.throwIfAborted();
+      const proof = await this.attestEditorRoot(
+        user,
+        project.id,
+        target.id,
+        workspace,
+        editor,
+        AbortSignal.any([signal, AbortSignal.timeout(3500)])
+      ).catch(() => void 0);
+      if (proof) return { targetId: target.id, workspace, proof: { ...editor, directoryIdentity: proof.directoryIdentity, windowRoot: true } };
+    }
+    throw new AppError(409, "EDITOR_WORKSPACE_REQUIRED", "La root di questa finestra richiede un runner autorizzato sulla stessa macchina. Controlla Server SSH nella Control Room.");
+  }
   async editorProjectFolder(user, projectId, machineIdentity, signal) {
     const project = this.store.projectFor(this.actor(user), projectId);
     const directory = projectExecutionContext(this.config, project).directory;
@@ -13381,7 +13464,7 @@ var WorkbenchServers = class {
     if (input.editor !== void 0) {
       const proposal = object3(input.editor);
       editor = { machineIdentity: str(proposal.machineIdentity, "Identit\xE0 editor", 100), path: str(proposal.path, "Cartella editor", 4096) };
-      assert(editor.machineIdentity === attestation.machineIdentity && path25.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
+      assert(editor.machineIdentity === attestation.machineIdentity && path26.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
     }
     const value2 = {
       id: id("binding"),
@@ -13557,7 +13640,8 @@ var Orchestrator = class {
       }
     }
     const storedProject = this.store.projectFor(user, conversation.projectId);
-    const models = this.catalog.models(user);
+    const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
+    const models = this.catalog.models(user).filter((model) => !editorRoot || !["codex", "antigravity"].includes(this.store.get("provider", model.providerId)?.kind ?? ""));
     let defaultRouting = storedProject.routing;
     const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : void 0;
     const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
@@ -13566,24 +13650,25 @@ var Orchestrator = class {
     }
     const resolvedRouting = routingPreferences(user, this.catalog, input.routing, defaultRouting);
     const selectedProject = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
-    const editor = input.editorScope;
-    if (editor?.proof) assert(
+    if (editor?.proof && !editorRoot) assert(
       storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
       409,
       "WORKSPACE_CHANGED",
       "La destinazione del progetto \xE8 cambiata."
     );
-    const project = editor && !editor.proof ? {
+    const project = editor && (editorRoot || !editor.proof) ? {
       ...selectedProject,
-      targetId: void 0,
-      workspace: void 0,
-      workspaceIsolation: void 0,
+      targetId: editorRoot ? editor.targetId : void 0,
+      workspace: editorRoot ? editor.workspace : void 0,
+      workspaceIsolation: editorRoot ? "shared" : void 0,
       verifyRecipeIds: [],
       deploymentRecipeId: void 0,
-      releaseProfile: void 0
+      releaseProfile: void 0,
+      routes: editorRoot ? Object.fromEntries(Object.entries(selectedProject.routes).filter(([, id2]) => models.some((model) => model.id === id2))) : selectedProject.routes
     } : selectedProject;
     const familyRequested = resolvedRouting.accountSelection === "same-model";
-    const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
+    const savedRoute = editorRoot && !models.some((model) => model.id === conversation.routeId) ? void 0 : conversation.routeId;
+    const savedRouteId = savedRoute && familyRequested ? personalModelId(this.catalog, savedRoute, models) : savedRoute;
     const manualRouteId = input.routeId || savedRouteId || project.routes.primary || "";
     const manualRoute = models.find((model) => model.id === manualRouteId);
     const intentRouting = !input.routeId && input.routing?.strategy !== "pinned" && (input.routing?.intentRouting ?? conversationIntentRouting(
@@ -13609,13 +13694,13 @@ var Orchestrator = class {
       assert(this.active.size < 32 && [...this.active.values()].filter((a) => a.run.ownerId === user.id).length < 4, 429, "CONCURRENCY", "Sono gi\xE0 attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.");
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
-      assert(route, 404, "NOT_FOUND", "Modello non disponibile.");
+      assert(route, 404, "NOT_FOUND", editorRoot ? "Scegli un modello HTTP per lavorare nella root aperta in VS Code." : "Modello non disponibile.");
       if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
     }
     if (intent.mode === "mission") {
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le missioni eseguono codice del progetto: \xE8 richiesto un operatore fidato.");
       assert(project.targetId, 409, "WORKSPACE", "Configura il target di esecuzione del progetto.");
-      assert(project.verifyRecipeIds.length > 0, 409, "VERIFICATION", "Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.");
+      assert(editorRoot || project.verifyRecipeIds.length > 0, 409, "VERIFICATION", "Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.");
       if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
         const reviewer = models.find((model) => model.id === (project.routes.reviewer ?? routeId));
         const candidates2 = !reviewer ? [] : routing?.accountSelection === "same-model" ? accountsForModel(this.catalog, reviewer, models) : routing?.strategy === "auto" ? models.filter((model) => routing.fallbackRouteIds.includes(model.id)) : [];
@@ -13626,7 +13711,7 @@ var Orchestrator = class {
         });
         assert(compatible2, 409, "ACP_REVIEW", "Apri Agenti \u2192 Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.");
       }
-      if ((input.workspaceIsolation ?? project.workspaceIsolation) === "git-worktree") {
+      if (!editorRoot && (input.workspaceIsolation ?? project.workspaceIsolation) === "git-worktree") {
         assert(this.target(project).kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
       }
     }
@@ -13646,7 +13731,7 @@ var Orchestrator = class {
       parentRunId: parentRun?.id,
       spec: {
         ...this.runSpec(project),
-        workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation,
+        workspaceIsolation: editorRoot ? "shared" : input.workspaceIsolation ?? project.workspaceIsolation,
         ...editor?.proof ? { editorWorkspace: editor.proof } : {}
       },
       mode: intent.mode,
@@ -13662,7 +13747,7 @@ var Orchestrator = class {
       maxParallel: parallel,
       planRevision: 0,
       budget: { maxModelCalls: intent.mode === "chat" ? 1 + (routing?.strategy === "auto" ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === "chat" ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
-      permissions: { write: input.permissions?.write === true, commands: input.permissions?.commands === true, deploy: input.permissions?.deploy === true },
+      permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
       createdAt: now(),
       updatedAt: now()
     };
@@ -13822,6 +13907,18 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   executionProject(project, run) {
     return run.worktree ? { ...project, workspace: run.worktree.workspace } : project;
   }
+  async assertEditorWorkspace(user, project, run, signal) {
+    const editor = run.spec?.editorWorkspace;
+    if (!editor) return;
+    const servers = new WorkbenchServers(this.store, this.config);
+    const proof = editor.windowRoot ? await servers.attestEditorRoot(user, project.id, this.target(project).id, project.workspace ?? ".", editor, signal) : await servers.attestEditorProject(user, project, editor, signal);
+    assert(
+      proof.directoryIdentity === editor.directoryIdentity,
+      409,
+      "WORKSPACE_CHANGED",
+      "La cartella di VS Code \xE8 stata sostituita dopo l\u2019invio."
+    );
+  }
   async prepareWorktree(run, project, signal) {
     const target = this.target(project);
     const release = await acquireWorkspace(target, project.workspace ?? ".", signal);
@@ -13862,17 +13959,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
       };
     }
     try {
-      const editor = run.spec?.editorWorkspace;
-      const confirmEditorWorkspace = async () => {
-        if (!editor) return;
-        const proof = await new WorkbenchServers(this.store, this.config).attestEditorProject(user, project, editor, signal);
-        assert(
-          proof.directoryIdentity === editor.directoryIdentity,
-          409,
-          "WORKSPACE_CHANGED",
-          "La cartella del progetto \xE8 stata sostituita dopo l\u2019invio."
-        );
-      };
+      const confirmEditorWorkspace = () => this.assertEditorWorkspace(user, project, run, signal);
       await confirmEditorWorkspace();
       if (run.mode === "mission") {
         run.phase = "Attesa workspace esclusivo";
@@ -13960,6 +14047,8 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     const teamProfile = runTeamProfile(this.store, run);
     const configuredRoles = teamProfile.source === "configured" ? "\nUse only these project role IDs, whose authority and tools are enforced by the coordinator: " + JSON.stringify(teamProfile.roles.map(({ id: id2, name, authority, instructions }) => ({ id: id2, name, authority, instructions }))) : "";
     const needsFiles = requestsSoftwareDelivery(run.goal);
+    const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
+    const snapshot = () => editorRoot ? this.editorChangeSnapshot(project, run, signal) : this.snapshot(project, signal);
     run.verificationPassed = false;
     if (run.tasks.length)
       feedback = "This is a resumed mission. Prior execution may have modified files. Inspect the current workspace and persisted evidence before editing. Never blindly replay commands or deployment.\n" + run.tasks.map((t) => `${t.label}: ${t.status}
@@ -14094,7 +14183,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         run.tasks.push(review);
         checkpoint.reviewTaskId = review.id;
       }
-      const beforeReview = await this.snapshot(project, signal);
+      const beforeReview = await snapshot();
       if (review.status === "succeeded" && beforeReview.digest !== checkpoint.reviewWorkspaceDigest) {
         review.status = "queued";
         review.output = void 0;
@@ -14105,7 +14194,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       if (review.status !== "succeeded") checkpoint.reviewWorkspaceDigest = beforeReview.digest;
       this.save(run);
       const reviewResult = review.status === "succeeded" ? review.output ?? "" : (await this.agent(user, project, run, review, true, signal)).text;
-      const afterReview = await this.snapshot(project, signal);
+      const afterReview = await snapshot();
       assert(afterReview.digest === checkpoint.reviewWorkspaceDigest, 409, "REVIEW_SOURCE_CHANGED", "I sorgenti sono cambiati durante la revisione. Il candidato deve essere revisionato di nuovo prima delle verifiche.");
       let assessment;
       try {
@@ -14158,7 +14247,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         tester.error = feedback;
         continue;
       }
-      const initialRevision = await this.snapshot(project, signal);
+      const initialRevision = await snapshot();
       assert(initialRevision.digest === checkpoint.reviewWorkspaceDigest, 409, "REVIEW_SOURCE_CHANGED", "I sorgenti sono cambiati dopo la revisione. Il candidato deve essere revisionato di nuovo prima delle verifiche.");
       const canReuse = checkpoint.verificationWorkspaceDigest === initialRevision.digest && checkpoint.verificationArtifactDigest === initialRevision.artifactDigest;
       checkpoint.verificationWorkspaceDigest = initialRevision.digest;
@@ -14182,7 +14271,8 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       }
       tester.endedAt = now();
       tester.status = failures.length ? "failed" : "succeeded";
-      tester.output = failures.length ? failures.join("\n") : "Tutte le ricette configurate sono passate.";
+      const verificationSummary = editorRoot ? "Controllo dei percorsi osservati nella root di VS Code completato." : "Verifiche configurate superate.";
+      tester.output = failures.length ? failures.join("\n") : verificationSummary;
       this.finishAttempt(run, tester, verifyAttempt, tester.status);
       if (failures.length) {
         feedback = "Executable verification failed; repair these failures:\n" + failures.join("\n").slice(-2e4);
@@ -14191,7 +14281,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
           continue;
         throw new AppError(409, "TEST_FAILED", feedback);
       }
-      const verified = await this.snapshot(project, signal);
+      const verified = await snapshot();
       assert(verified.digest === initialRevision.digest, 409, "VERIFICATION_SOURCE_CHANGED", "Le verifiche hanno modificato i sorgenti dopo la revisione. Controlla il diff e avvia una nuova verifica del candidato; nessun rilascio \xE8 autorizzato.");
       if (run.worktree) {
         assert(verified.gitCommit === run.worktree.candidateCommit, 409, "WORKTREE_VERIFY_CHANGED", "La verifica ha modificato la revisione candidata. Rivedi la ricetta e riprendi prima di promuovere.");
@@ -14210,7 +14300,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       checkpoint.verificationWorkspaceDigest = verified.digest;
       checkpoint.verificationArtifactDigest = verified.artifactDigest;
       run.summary = assessment.summary;
-      const conclusion = assessment.summary + "\n\nVerifiche configurate superate. " + (project.deploymentRecipeId ? "Il rilascio ha un gate separato." : "Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.");
+      const conclusion = assessment.summary + "\n\n" + verificationSummary + (editorRoot ? " Risultato disponibile nella root dell\u2019editor." : project.deploymentRecipeId ? " Il rilascio ha un gate separato." : " Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.");
       await this.recordVerification(user, project, run, verified, evidenceIds, signal, delivered, conclusion);
       const candidate = assessment.methodCandidate;
       if (candidate && !this.knowledge.visibleMemory(user, project.id).some((memory) => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
@@ -14466,6 +14556,26 @@ ${text2}`;
     const revision2 = result2.data;
     assert(result2.ok && revision2 && /^[0-9a-f]{64}$/u.test(revision2.digest), 409, "WORKSPACE_REVISION", "Il runner non ha restituito una revisione verificabile del workspace.");
     return revision2;
+  }
+  async editorChangeSnapshot(project, run, signal) {
+    const target = this.target(project), workspace = project.workspace;
+    const files = await candidateOutput(target, workspace, run, this.store, signal, false);
+    const directories = /* @__PURE__ */ new Set();
+    for (const operation of run.operations ?? []) {
+      if (operation.state !== "succeeded" || !operation.evidenceId) continue;
+      const evidence = this.store.get("evidence", operation.evidenceId);
+      const directory = evidence?.details?.directory;
+      if (evidence?.ok && evidence.runId === run.id && evidence.title === "create_directory" && typeof directory?.path === "string") directories.add(directory.path);
+    }
+    assert(files.length || directories.size || !requestsWorkspaceChange(run.goal), 409, "DELIVERY_MISSING", "La squadra deve produrre la modifica richiesta nella root dell\u2019editor.");
+    const entries = [];
+    for (const path31 of [...directories].sort()) {
+      const result2 = await execute({ target, workspace, operation: { kind: "inspect-workbench-entry", path: path31 }, signal, approve: async () => false });
+      const entry = result2.data;
+      assert(result2.ok && entry?.kind === "directory", 409, "DELIVERY_CHANGED", "La directory osservata non \xE8 pi\xF9 disponibile: " + path31);
+      entries.push([path31, entry.identity]);
+    }
+    return { digest: sha256(JSON.stringify([run.spec?.resource, files.map((file) => [file.path, file.sha256]), entries])) };
   }
   async verificationRecipe(run, task, project, recipeId, label2, signal, workspaceDigest2) {
     const target = this.target(project);
@@ -15220,20 +15330,20 @@ function publicBootstrap(version, config2, catalog, store) {
 // src/runtime-identity.ts
 import { createHash as createHash7 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import path26 from "node:path";
+import path27 from "node:path";
 var hash2 = (value2) => createHash7("sha256").update(value2).digest("hex");
 function runtimeIdentity(root) {
   const files = [];
   function visit(relative2) {
-    for (const entry of readdirSync(path26.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
-      const name = path26.posix.join(relative2, entry.name);
+    for (const entry of readdirSync(path27.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+      const name = path27.posix.join(relative2, entry.name);
       if (name === "build.json") continue;
       if (entry.isDirectory()) {
         visit(name);
         continue;
       }
       if (!entry.isFile()) throw new Error("Invalid runtime entry: " + name);
-      const bytes = readFileSync3(path26.join(root, name));
+      const bytes = readFileSync3(path27.join(root, name));
       files.push({ name, bytes: bytes.length, sha256: hash2(bytes) });
     }
   }
@@ -15241,7 +15351,7 @@ function runtimeIdentity(root) {
   return { files, artifactDigest: hash2(JSON.stringify(files)) };
 }
 function verifyRuntime(root, version, expected2) {
-  const manifest = JSON.parse(readFileSync3(path26.join(root, "build.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync3(path27.join(root, "build.json"), "utf8"));
   const observed = runtimeIdentity(root);
   if (manifest.version !== version || manifest.artifactDigest !== observed.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed.files) || expected2 && expected2 !== observed.artifactDigest)
     throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
@@ -17115,7 +17225,7 @@ var SshInspector = class {
 // src/store.ts
 import { DatabaseSync, backup } from "node:sqlite";
 import { chmodSync, closeSync as closeSync2, existsSync, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path27 from "node:path";
+import path28 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 var Store = class {
@@ -17125,11 +17235,11 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path27.resolve(directory);
+    this.directory = path28.resolve(directory);
     mkdirSync3(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path27.join(this.directory, "coordinator.lock");
+      this.lock = path28.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync4(this.lock, "utf8"));
         let active5 = true;
@@ -17146,14 +17256,14 @@ var Store = class {
       writeFileSync2(fd, String(process.pid));
       closeSync2(fd);
     }
-    const keyPath = path27.join(this.directory, "master.key");
+    const keyPath = path28.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync2(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync4(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path27.join(this.directory, "control.sqlite");
+    const dbPath = path28.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -17914,7 +18024,7 @@ async function syncRemoteGit(context) {
 // src/workspace-git.ts
 import { mkdtemp as mkdtemp5, rm as rm5 } from "node:fs/promises";
 import { hostname as hostname3, tmpdir as tmpdir4 } from "node:os";
-import path28 from "node:path";
+import path29 from "node:path";
 
 // src/execution/process-identity.ts
 import { readFileSync as readFileSync5, readdirSync as readdirSync2 } from "node:fs";
@@ -18109,7 +18219,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp5(path28.join(tmpdir4(), "yed1z-git-account-"));
+      temp = await mkdtemp5(path29.join(tmpdir4(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -18296,7 +18406,7 @@ var Application = class {
       engineReady: (providerId) => this.engineStatus(providerId) === "ready",
       complete: options.complete
     });
-    this.staticDir = options.staticDir ?? path29.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path30.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -19196,20 +19306,16 @@ var Application = class {
         if (!intent.service) {
           editorScope = {};
           if (editor) {
-            const proof = await this.workbench.attestEditorProject(user, project, editor, AbortSignal.timeout(12e3)).catch((error) => {
+            const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12e3), intent.mode === "mission").catch((error) => {
               if (intent.mode === "mission") throw error;
             });
-            if (proof) editorScope = {
-              targetId: project.targetId,
-              workspace: project.workspace,
-              proof: { ...editor, directoryIdentity: proof.directoryIdentity }
-            };
+            if (destination) editorScope = destination;
           }
           assert(
             intent.mode !== "mission" || editorScope.proof,
             409,
             "EDITOR_WORKSPACE_REQUIRED",
-            "Apri in VS Code la cartella di lavoro e usa il progetto associato prima di avviare la squadra."
+            "VS Code deve avere un workspace attendibile aperto su una macchina con runner autorizzato."
           );
         }
       }
@@ -19448,7 +19554,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path29.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path30.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -19523,7 +19629,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path29.resolve(this.staticDir, page);
+      const target = path30.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -19565,7 +19671,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path29.join(this.staticDir, file[0]);
+      const target = path30.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -19693,14 +19799,14 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path29.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path29.join(directory, "config.json");
+  const directory = path30.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path30.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path29.dirname(realpathSync2(process.argv[1]));
-  const staticDir = path29.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path29.join(runtime, "web") : "dist/web"));
+  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path30.dirname(realpathSync2(process.argv[1]));
+  const staticDir = path30.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path30.join(runtime, "web") : "dist/web"));
   const digest2 = bundled ? verifyRuntime(runtime, VERSION, process.env.YED1Z_EXPECTED_RUNTIME) : void 0;
-  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync2(staticDir) === realpathSync2(path29.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
+  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync2(staticDir) === realpathSync2(path30.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
   const app = new Application({ directory, config: loadConfig(file), staticDir });
-  if (digest2 && realpathSync2(staticDir) === realpathSync2(path29.join(runtime, "web"))) app.runtimeDigest = digest2;
+  if (digest2 && realpathSync2(staticDir) === realpathSync2(path30.join(runtime, "web"))) app.runtimeDigest = digest2;
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();
