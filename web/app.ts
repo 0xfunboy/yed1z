@@ -9,7 +9,7 @@ import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Languag
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
-import { teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
+import { conversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
@@ -495,8 +495,7 @@ export class ControlRoom {
     if (!this.data?.teamModels || this.shortcutProvider) return false;
     const explicit = this.routingOverrides.get(this.routingKey);
     if (explicit) return explicit.intentRouting === true;
-    return this.conversation?.intentRouting ?? this.project?.routing?.intentRouting ??
-      (!this.conversation?.routeId && !this.project?.routes.primary);
+    return conversationIntentRouting(this.conversation, this.project?.routing?.intentRouting) ?? !this.project?.routes.primary;
   }
   private modelOnTeamPicker(route: ModelRoute): boolean {
     return !this.data?.teamModels || !teamProvider(this.provider(route.providerId), route.model) || !!this.data.teamModels[route.id];

@@ -1,4 +1,4 @@
-import type { ModelRoute, Provider } from '../contracts.ts';
+import type { Conversation, ModelRoute, Provider } from '../contracts.ts';
 
 export type TeamProvider = 'codex' | 'claude' | 'antigravity';
 export type TeamTier = 'light' | 'balanced' | 'strong';
@@ -75,6 +75,10 @@ export function teamModelProfiles(models: ModelRoute[], providers: Provider[]): 
 
 export type TeamWorkload = 'quick' | 'frontend' | 'coding' | 'deep' | 'general';
 export const teamWorkloads: readonly TeamWorkload[] = ['quick', 'frontend', 'coding', 'deep', 'general'];
+
+export function conversationIntentRouting(conversation: Pick<Conversation, 'routeId' | 'intentRouting'> | undefined, projectDefault?: boolean): boolean | undefined {
+    return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
+}
 
 export function teamWorkload(text: string, mission: boolean): TeamWorkload {
     const value = text.normalize('NFKC').toLowerCase();

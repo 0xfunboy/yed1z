@@ -95,6 +95,13 @@ test('team Auto selects a model for each request and preserves the explicit choi
     assert.equal((await f.done(manual.data)).routeId, hydrogen.id);
     assert.equal(classifications, 2);
     assert.equal((await f.api('/api/conversations/' + thread.id)).data.intentRouting, false);
+    f.app.store.put('project', { ...f.project, routing: {strategy:'auto', intentRouting:true, fallbackRouteIds:[]} });
+    const fixed = await f.api('/api/conversations', { projectId:f.project.id, routeId:hydrogen.id });
+    assert.equal(fixed.status,201);
+    const resumed = await f.send(fixed.data, {mode:'chat', text:'Riassumi il materiale in una frase.'});
+    assert.equal(resumed.status,202);
+    assert.equal((await f.done(resumed.data)).routeId, hydrogen.id);
+    assert.equal(classifications,2);
     const direct = await f.api('/v1/chat/completions', { model:local.id, messages:[{role:'user', content:'Scrivi il copy per una landing'}] });
     assert.equal(direct.status, 200);
     assert.equal(f.calls.at(-1)?.model.id, local.model);

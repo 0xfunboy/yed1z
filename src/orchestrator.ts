@@ -23,7 +23,7 @@ import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { classifyRequest, requestsSoftwareDelivery, type ServiceIntent } from './intent.ts';
-import { teamWorkload, type TeamWorkload } from './shared/team-models.ts';
+import { conversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
@@ -141,7 +141,7 @@ export class Orchestrator {
         const manualRouteId = input.routeId || savedRouteId || project.routes.primary || '';
         const manualRoute = models.find(model => model.id === manualRouteId);
         const intentRouting = !input.routeId && input.routing?.strategy !== 'pinned' &&
-            (input.routing?.intentRouting ?? conversation.intentRouting ?? resolvedRouting.intentRouting ?? false);
+            (input.routing?.intentRouting ?? conversationIntentRouting(conversation, resolvedRouting.intentRouting) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;

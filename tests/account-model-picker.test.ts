@@ -49,7 +49,9 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   }
   api.state.teamModels = teamModelProfiles(api.state.models, api.state.providers);
   assert.equal(Object.keys(api.state.teamModels).length,9);
+  api.state.projects[0]!.routing = {strategy:'auto', intentRouting:true, fallbackRouteIds:[]};
   const ui = await setup(t, api);
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
   ui.click('#model-picker');
   const dialog = ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   assert.ok(dialog.querySelector('[data-model-key="team-auto"]'));

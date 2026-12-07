@@ -39,7 +39,7 @@ import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
 import { classifyRequest } from './intent.ts';
 import { IntentClassifier } from './intent-classifier.ts';
-import { teamModelProfiles } from './shared/team-models.ts';
+import { conversationIntentRouting, teamModelProfiles } from './shared/team-models.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -962,7 +962,7 @@ export class Application {
             if (this.config.intentClassifier && !b.routeId && typeof b.text === 'string') {
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
-                const auto = routing?.intentRouting ?? conversation.intentRouting ?? project.routing?.intentRouting;
+                const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation, project.routing?.intentRouting));
                 const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
                 if (auto && !intent.service && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
                     const disconnected = new AbortController();
