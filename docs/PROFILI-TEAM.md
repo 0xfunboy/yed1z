@@ -371,3 +371,35 @@ il backup privato `workspace-chat-*` consentono il ripristino secondo
 [la procedura di rollout RC6](ROLLOUT-RC6.md). Prima di riavviare il
 coordinatore verificare l'assenza di attività e confrontare il digest
 esposto da `/health` con quello del runtime ripristinato.
+
+## Apertura della cartella da VS Code
+
+Se una richiesta di scrittura riguarda un progetto diverso dalla cartella
+aperta, il compositore offre **Apri cartella del progetto**. Il dialogo
+mostra il percorso registrato. Il coordinatore risolve la destinazione
+del progetto e verifica l'identità della macchina prima che l'estensione
+passi la cartella a VS Code. Per cambiare server si usa Remote Explorer.
+
+Prima di aprire la cartella, l'estensione sincronizza la bozza della
+conversazione. Un conflitto di bozza riporta alla chat per scegliere quale
+versione conservare. La scelta manuale resta disponibile e segnala
+l'annullamento o la selezione della cartella già aperta.
+
+Il collaudo ha superato 784 test, build, smoke, packaging VSIX e 51
+scenari Chromium. In VS Code 1.146 ufficiale il pulsante ha aperto nella
+stessa finestra la cartella di prova. Dopo aver ricollegato il gateway
+nel profilo browser di prova, il compositore ha recuperato la bozza
+senza inviarla. Nel pannello di 297 px i pulsanti si dispongono su due
+righe con 8 px di distanza. Le prove HTTP/RPC verificano l'autorità
+Remote SSH e il rifiuto di una macchina diversa.
+
+Il runtime pubblico e il VSIX sul server 01-EVO-X3 sono stati
+aggiornati. Il coordinatore ha confermato il percorso effettivamente
+associato a «Il mio progetto» e ha restituito HTTP 409 per un'identità
+macchina diversa. L'API Qwen per Copilot ha risposto in JSON e SSE con
+la chiave del titolare e le tre associazioni di Cooper sono preservate.
+
+Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
+`editor-folder-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante
+una finestra senza attività e verificare il digest attestato da
+`/health`.

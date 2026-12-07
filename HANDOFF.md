@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 18:40 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 18:55 Europe/Rome.**
+Runtime **c142d2b**. Dal compositore di VS Code si apre direttamente la
+cartella associata al progetto dopo il controllo della macchina. La
+bozza viene salvata prima di riaprire la finestra. [Uso, prove e rollback](docs/PROFILI-TEAM.md#apertura-della-cartella-da-vs-code).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 18:40 Europe/Rome.**
 Runtime **07ed8df**. Auto riconosce le richieste di creare cartelle e avvia
 la squadra nel workspace autorizzato. Il selettore della modalità segue
 il tema e il menu sinistro di VS Code apre Conversazioni. [Uso, prove e rollback](docs/PROFILI-TEAM.md#scrittura-nel-workspace-e-menu-di-vs-code).

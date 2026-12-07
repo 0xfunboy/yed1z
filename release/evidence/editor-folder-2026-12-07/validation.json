@@ -1,0 +1,118 @@
+{
+  "sourceRevision": "975c7196a3817f31b082c0dc49d861505e4230b8",
+  "revision": "c142d2b6d1db5acb3e971565c9fbe4a1bd293f30",
+  "artifactDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 784,
+      "passed": 784,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "chromium": "158.0.8127.0",
+      "sameWindow": true,
+      "geometry": {
+        "width": 297,
+        "gap": 8,
+        "height": [
+          34,
+          34
+        ],
+        "inside": true,
+        "wrapped": true
+      },
+      "pickerCancellation": true,
+      "registeredFolderOpened": true,
+      "draftRestored": true,
+      "sendEnabled": true,
+      "unsentDraft": true,
+      "reconnectedAfterBrowserReload": true
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "acb9e7c04655af3247d1e6c39c99eb280f3139138a93ed964c9db4929cef5bbe"
+    },
+    "publicWeb": {
+      "artifactDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
+      "contrast": {
+        "scheme": "light",
+        "background": "rgb(238, 238, 240)",
+        "option": "rgb(238, 238, 240)",
+        "open": true
+      },
+      "clientErrors": []
+    },
+    "publicWorkspaceHandoff": {
+      "registeredProjectFolderConfirmed": true,
+      "exactPathMatches": true,
+      "differentMachine": 409,
+      "differentMachineCode": "EDITOR_WORKSPACE_MISMATCH"
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 185
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 200
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "workspaceFixture": [
+      "With the original extension, confirming the generic folder dialog kept the navigation namespace open with no feedback.",
+      "The registered path is selected by the coordinator. A different machine is rejected.",
+      "The native picker reports cancellation and recognizes an already open folder.",
+      "The extension keeps the existing remote URI authority and ignores webview path or identity overrides."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T18:55:49.569624+01:00",
+    "artifactDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
+    "previousDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-folder/runtime/234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47884601804",
+    "workflowName": "Verify source and deliverables"
+  }
+}
