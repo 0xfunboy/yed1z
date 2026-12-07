@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 17:39 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 18:02 Europe/Rome.**
+Runtime **b4385b2**. Qwen4 35B A3B è il modello di base delle conversazioni
+Auto del team e il planner preferito delle missioni Auto. Le nuove chat
+ereditano il progetto. Ogni conversazione esistente conserva la scelta
+salvata. [Politica, prove e rollback](docs/PROFILI-TEAM.md#predefinito-delle-conversazioni).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 17:39 Europe/Rome.**
 Runtime **6c02f03**. Qwen4 35B A3B Uncensored è disponibile nel catalogo
 Locale ed è il planner preferito per le missioni Auto. La chat distingue
 richieste e risposte su Web e VS Code. Le conversazioni riaperte conservano

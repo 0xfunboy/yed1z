@@ -55,6 +55,10 @@ esterno e revoca selettiva.
 
 ## Scelta automatica e coda
 
+Il profilo generale si applica ai coordinator privi di un modello di
+base configurato e alla scelta per intento delle missioni. Per le chat
+del team in produzione si applica la politica di seguito.
+
 - **Traduzioni, sintesi ed estrazioni.** Preferenza ai modelli locali,
   con i modelli leggeri fra le altre opzioni.
 - **Interfacce e copy.** Preferenza a Hydrogen sulle connessioni
@@ -112,7 +116,7 @@ compatibile Chat Completions su loopback nel `config.json` del coordinator.
 ```json
 {
   "intentClassifier": {
-    "baseUrl": "http://127.0.0.1:18780/v1",
+    "baseUrl": "http://127.0.0.1:18781/v1",
     "model": "qwen4-35b-a3b-router",
     "timeoutMs": 1200
   }
@@ -129,13 +133,54 @@ usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
 
+## Predefinito delle conversazioni
+
+In Web e VS Code, una nuova chat parte dalle regole del progetto. Dove
+non c’è un modello di progetto esplicitamente fissato, la scelta è
+**Modello automatico** con **Qwen4 35B A3B Uncensored** come base, su aireward.
+Le chat esistenti conservano la propria scelta. Il dettaglio della
+risposta indica il modello e l’account effettivi.
+
+| Richiesta o stato | Comportamento |
+|---|---|
+| Saluto, stato, modelli o consegna già registrata | Risposta del servizio dai dati del coordinator, senza inferenza. |
+| Domanda, sintesi, traduzione o spiegazione | Qwen4 locale. Il coordinator prepara il contesto della conversazione e conserva le fonti originali. |
+| Frontend, codice o analisi approfondita | Auto può preferire uno specialista dal pool di alternative approvate, se compatibile e disponibile. La scelta avviene prima dell’invio. |
+| Richiesta lunga | Il router riserva spazio per la risposta e valuta una finestra più ampia tra le alternative autorizzate. Il compilatore rende osservabili le omissioni dalla cronologia. |
+| Qwen4 occupato | Una richiesta alla volta sullo slot CPU. La coda locale è annullabile e attende fino a 120 secondi con le impostazioni predefinite. Se è disponibile un’alternativa già autorizzata, Auto può usarla. |
+| Generazione Qwen4 | Fino a 10 minuti per la chiamata al modello, con un limite complessivo che include la coda. La risposta rimane in streaming e si può annullare. |
+| Lavoro nel workspace | Missione con verifica dei permessi e del target. Qwen4 resta il planner preferito in Auto. I ruoli della squadra conservano i modelli impostati dal progetto. |
+
+Il pool delle chat Auto contiene il modello base e le sole alternative
+approvate per quella conversazione o progetto. Visibilità del catalogo e
+autorizzazione all’uso automatico restano distinte. Dopo testo, eventi di
+ragionamento osservabili o effetti parziali, il tentativo conserva il
+risultato e chiede una decisione all’operatore. L’API Copilot ha il suo
+modello predefinito e conserva alias e chiavi.
+
+La configurazione del coordinator usa
+`defaultConversationModel = {"providerId":"aireward-qwen4-cpu","model":"qwen4-35b-a3b-uncensored"}`.
+Il runtime `b4385b2` è online dal 7 dicembre 2026 alle 18:02 Europe/Rome.
+Sono passati 779 test, 51 scenari Chromium e la prova nel workbench
+VS Code ufficiale. La suite HTTP copre le tre identità del team,
+la coda, lo specialista approvato, la finestra più ampia e la scelta fissa.
+Il collaudo ha usato i profili Funboy e Math per verificare il default
+con chat testuali sul sito pubblico. Cooper mantiene le tre associazioni legacy e l’API Qwen
+è stata collaudata in JSON e SSE con la chiave del titolare.
+
+Per ripristinare il comportamento precedente usare `config.json`,
+il drop-in e il VSIX dal backup privato `default-conversation-20261207T180212`.
+Conservare database e ricevute correnti. Verificare il digest
+`31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9`.
+[Prove del collaudo](../release/evidence/default-conversation-2026-12-07/validation.json).
+
 ## Qwen4 come orchestratore
 
 Seleziona **Qwen4 35B A3B Uncensored** dal filtro **Locale** per usarlo
 direttamente in chat. Per le missioni con **Modello automatico** è la
 preferenza di pianificazione del coordinator. Una scelta esplicita nella
 conversazione prevale. I ruoli della squadra conservano i modelli del progetto.
-La chat Auto continua a scegliere in base al tipo di richiesta.
+[Politica delle chat Auto](#predefinito-delle-conversazioni).
 
 Il motore usa llama.cpp `b13046`, il GGUF `Q4_K_M`, una finestra di
 32.768 token e uno slot sulla CPU di aireward. Il gateway lo raggiunge
@@ -145,7 +190,7 @@ cgroup Qwen4 ha raggiunto circa 17 GiB. Il catalogo riporta chat e strumenti.
 [Pesi GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) ·
 [Runtime llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13046).
 
-Il runtime `6c02f03` è online dal 7 dicembre 2026 alle 17:39 Europe/Rome.
+Il runtime `6c02f03` fu attivato il 7 dicembre 2026 alle 17:39 Europe/Rome.
 Le conversazioni riaperte conservano il modello scelto anche quando il
 progetto usa Auto. Sono passati 778 test e 51 scenari Chromium.
 La prova con i pesi reali ha coperto il catalogo con autenticazione, lo

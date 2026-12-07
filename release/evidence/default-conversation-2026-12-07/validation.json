@@ -1,0 +1,238 @@
+{
+  "sourceRevision": "f66522347ac798450af932618ddea435b44c0a47",
+  "revision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+  "artifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 779,
+      "passed": 779,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "browserOriginAndConversationChecks": [
+      {
+        "label": "Chromium 1366",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 1366,
+          "screenHeight": 900,
+          "x": 403,
+          "y": 30.953125,
+          "right": 963,
+          "bottom": 869.046875
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 480",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 480,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 468,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 320",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 320,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 308,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Messages clearly distinguish request and response, and show actual local inference",
+        "widths": [
+          1366,
+          480,
+          320
+        ]
+      },
+      {
+        "label": "models",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      },
+      {
+        "label": "connections",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      }
+    ],
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "checks": [
+        {
+          "label": "Microsoft VS Code 1.146",
+          "visible": 13,
+          "hidden": 2,
+          "geometry": {
+            "size": 297,
+            "screenHeight": 834,
+            "x": 12,
+            "y": 20,
+            "right": 285,
+            "bottom": 814
+          },
+          "keyboardOriginFilters": true
+        },
+        {
+          "label": "Native composer",
+          "selectedOrigin": "local"
+        },
+        {
+          "label": "Native messages",
+          "distinctRoles": true,
+          "actualResponseOrigin": "local"
+        },
+        {
+          "label": "New native thread inherits the team default after a fixed conversation"
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "extension": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "installedFilesVerified": 27,
+      "vsixSha256": "0cd7db8f5382a8a7777d5e1e3d3c3d69f1a71785e231321eea1fe8fb6fb4762f"
+    },
+    "publicWeb": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "dashboard": 200,
+          "telemetry": 200
+        },
+        {
+          "width": 1366,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 480,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 320,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "actualLiveQwen4": true,
+          "questionAndResponse": true,
+          "localOrigin": true,
+          "defaultWithoutExplicitSelection": true
+        },
+        {
+          "view": "models",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        },
+        {
+          "view": "connections",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        }
+      ],
+      "errors": []
+    },
+    "publicTeamDefault": {
+      "user": "Math",
+      "route": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "teamDefaultWithoutExplicitSelection": true
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 235
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 402
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "fixtureDefaultPolicy": [
+      "Funboy, Cooper and Math inherit Qwen4 without selecting a route",
+      "A cloud route outside the approved pool cannot receive an Auto prompt",
+      "The local slot queues a request while occupied",
+      "An approved specialist is selected before generation for a matching request",
+      "An approved larger context handles an input that exceeds the local prompt budget",
+      "An existing fixed conversation keeps its model and deterministic greetings bypass inference"
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T18:02:12.059112+01:00",
+    "artifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "previousDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-default-conversation/runtime/51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configChange": "Team conversation default points to the existing Qwen4 CPU route",
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47873759481"
+  }
+}

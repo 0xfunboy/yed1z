@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T16:41:18.660058+00:00",
-  "revision": "6c02f031cf569d30fd89088337e305192989b420",
-  "qualificationRevision": "6c02f031cf569d30fd89088337e305192989b420",
-  "sourceRevision": "99c3c200aad9be80b945087c56c1f921866568e4",
-  "sourceTree": "cb2555b776913d4a483e608f42588cb7e51ff708",
+  "generatedAt": "2026-12-07T17:04:30.511670+00:00",
+  "revision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+  "qualificationRevision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+  "sourceRevision": "f66522347ac798450af932618ddea435b44c0a47",
+  "sourceTree": "b44289c74f7381faa27f52a4b41fc04c26057bfd",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+  "runtimeArtifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "0c3f6a934884b477c8762c58b64903e0b8e3bb939c0712ac83af19f1ab1e0471",
-  "vsixBytes": 1505971,
+  "vsixSha256": "0cd7db8f5382a8a7777d5e1e3d3c3d69f1a71785e231321eea1fe8fb6fb4762f",
+  "vsixBytes": 1506251,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 778,
-      "passed": 778,
+      "total": 779,
+      "passed": 779,
       "failed": 0,
       "skipped": 0
     },
@@ -161,6 +161,9 @@
           "label": "Native messages",
           "distinctRoles": true,
           "actualResponseOrigin": "local"
+        },
+        {
+          "label": "New native thread inherits the team default after a fixed conversation"
         }
       ]
     },
@@ -168,7 +171,7 @@
       "extension": "funboy.haloforge",
       "version": "1.0.0-rc.6",
       "installedFilesVerified": 27,
-      "vsixSha256": "0c3f6a934884b477c8762c58b64903e0b8e3bb939c0712ac83af19f1ab1e0471"
+      "vsixSha256": "0cd7db8f5382a8a7777d5e1e3d3c3d69f1a71785e231321eea1fe8fb6fb4762f"
     },
     "publicWeb": {
       "browser": "158.0.8127.0",
@@ -202,7 +205,7 @@
           "actualLiveQwen4": true,
           "questionAndResponse": true,
           "localOrigin": true,
-          "savedExplicitChoice": true
+          "defaultWithoutExplicitSelection": true
         },
         {
           "view": "models",
@@ -221,6 +224,12 @@
       ],
       "errors": []
     },
+    "publicTeamDefault": {
+      "user": "Math",
+      "route": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "teamDefaultWithoutExplicitSelection": true
+    },
     "publicInference": {
       "qwenCopilot": {
         "model": "qwen38-uncensored-gufo",
@@ -230,97 +239,35 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 204
+            "elapsedMs": 235
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 205
+            "elapsedMs": 402
           }
         ]
-      },
-      "glmAfterAirewardReconnected": {
-        "model": "glm-5.3-flash",
-        "status": 200,
-        "code": null,
-        "terminal": true
       },
       "credential": "owner"
     },
-    "qwen4RemoteEngine": {
-      "host": "aireward-llm",
-      "runtime": "llama.cpp b13046",
-      "cpuOnly": true,
-      "slots": 1,
-      "contextTokens": 32768,
-      "runtimeArchiveSha256": "a54bf0b79e28349f5a4e4bbe35b5ac8eb172823583cb96fce0eb9d04e3bbedef",
-      "modelSha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
-      "modelBytes": 36007915296,
-      "modelRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
-      "modelVerification": "SHA-256 verified on destination after transfer",
-      "observedCgroupPeakBytes": 18158223360,
-      "reachability": "Aireward rebooted twice during transfer. Resumed copy passed SHA-256. CPU inference and CUDA GLM were verified after reconnection.",
-      "probe": {
-        "model": "qwen4-35b-a3b-uncensored",
-        "tests": [
-          {
-            "name": "catalogue, authentication and one observed slot",
-            "pass": true
-          },
-          {
-            "name": "chat SSE",
-            "elapsedMs": 801,
-            "pass": true
-          },
-          {
-            "name": "tool invocation and continuation",
-            "elapsedMs": 5142,
-            "pass": true
-          }
-        ]
-      }
-    },
-    "qwen4Mission": {
-      "runtimeCommit": "058a02f2391b4ecb6b14d00c0f7b2d7abbca4a59",
-      "workspace": "isolated canary; no writes or application release",
-      "result": {
-        "status": "succeeded",
-        "verification": true,
-        "plan": {
-          "status": "succeeded",
-          "requested": true,
-          "actual": true
-        },
-        "tasks": [
-          {
-            "role": "primary",
-            "status": "succeeded"
-          },
-          {
-            "role": "researcher",
-            "status": "succeeded"
-          },
-          {
-            "role": "reviewer",
-            "status": "succeeded"
-          },
-          {
-            "role": "tester",
-            "status": "succeeded"
-          }
-        ]
-      }
-    }
+    "fixtureDefaultPolicy": [
+      "Funboy, Cooper and Math inherit Qwen4 without selecting a route",
+      "A cloud route outside the approved pool cannot receive an Auto prompt",
+      "The local slot queues a request while occupied",
+      "An approved specialist is selected before generation for a matching request",
+      "An approved larger context handles an input that exceeds the local prompt budget",
+      "An existing fixed conversation keeps its model and deterministic greetings bypass inference"
+    ]
   },
   "deployment": {
-    "deployedAt": "2026-12-07T17:39:39.312911+01:00",
-    "artifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
-    "previousDigest": "e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-qwen4-chat/runtime/31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "deployedAt": "2026-12-07T18:02:12.059112+01:00",
+    "artifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "previousDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-default-conversation/runtime/51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "configPreserved": true,
+    "configChange": "Team conversation default points to the existing Qwen4 CPU route",
     "qwenAndBridgeProcessesPreserved": true,
     "profilesVisibleToOwner": {
       "codex": [
@@ -337,37 +284,36 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "6c02f031cf569d30fd89088337e305192989b420",
+    "head": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/qwen4-chat-2026-12-07/validation.json"
+    "release/evidence/default-conversation-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/qwen4-chat-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#qwen4-come-orchestratore",
+  "evidenceDirectory": "release/evidence/default-conversation-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#predefinito-delle-conversazioni",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#qwen4-come-orchestratore",
+  "verification": "docs/PROFILI-TEAM.md#predefinito-delle-conversazioni",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
-    "runtimeArtifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
-    "evidenceDirectory": "release/evidence/cloud-locale-2026-12-07",
+    "revision": "6c02f031cf569d30fd89088337e305192989b420",
+    "runtimeArtifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "evidenceDirectory": "release/evidence/qwen4-chat-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "6c02f031cf569d30fd89088337e305192989b420",
+    "runtimeCommit": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
     "conclusion": "success",
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47869018075"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47873759481"
   },
   "limits": [
-    "Qwen4 is the preferred planner for automatic missions. Explicit model selections and the roles configured on the project retain precedence.",
-    "The Qwen4 mission used a real CPU endpoint, an isolated workspace and the first Qwen4 runtime. The final deployment corrected explicit selection persistence and passed a public chat with Qwen4.",
-    "Qwen4 is provisioned for one concurrent chat at 32768 tokens. Vision and performance at larger windows were outside this check.",
-    "VS Code ran the final VSIX inside Microsoft VS Code with a synthetic project. The installed SSH host package matches all 27 files.",
+    "Qwen4 on aireward CPU remains the preferred default with one slot and a 32768-token configured window.",
+    "Specialists and larger windows were exercised through authorized fixtures; production default text chat was tested using Funboy and Math.",
+    "The official VS Code host used fixture data for this increment. The final VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
     "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],
   "priorArchive": {
