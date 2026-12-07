@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, stat, truncate } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -18,6 +18,7 @@ import { id, now } from '../src/util.ts';
 import type { Account, Approval, Conversation, Evidence, Memory, ModelRoute, Project, Run, User } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { topics } from '../web/manual-topics.ts';
+import { machineFingerprint } from '../src/execution/workbench-fs.ts';
 
 const signal=()=>new AbortController().signal;
 const execFileAsync = promisify(execFile);
@@ -401,6 +402,57 @@ test('a delivery lookup used as a replacement only sees deliveries before the ed
   assert.equal(rewritten.status, 202);
   assert.match(rewritten.data.summary, /Nessun documento consegnato/u);
   assert.equal((await f.api(base + '/deliveries')).data.files.length, 0);
+});
+
+test('a VS Code request writes from the verified open root independently of its saved project folder', async t => {
+  let destination = '';
+  const f = await fixture(t, { completion: async request => {
+    const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
+    if (role === 'primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the requested test directory.',dependsOn:[]}]}));
+    if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) {
+      assert.equal(request.tools?.some(tool => tool.name === 'run_command'), false);
+      return {...result(''), toolCalls:[
+        {id:'private',name:'read_file',arguments:JSON.stringify({path:'.local/share/fixture'})},
+        {id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:destination})}
+      ], finishReason:'tool_calls'};
+    }
+    if (role === 'coder') {
+      const read = request.messages.find(message => message.role === 'tool' && message.toolCallId === 'private');
+      assert.match(String(read?.content), /private editor or gateway data/u);
+      return result('Created test.');
+    }
+    return result(JSON.stringify({approved:true,issues:[],summary:'Test directory created.',methodCandidate:null}));
+  } });
+  f.project.workspace = 'configured-project';
+  f.app.store.put('project', f.project);
+  destination = path.join(f.workspace, 'test');
+  await mkdir(path.join(f.workspace,f.project.workspace));
+  await mkdir(path.join(f.workspace,'.local/share'),{recursive:true});
+  await writeFile(path.join(f.workspace,'.local/share/fixture'),'private fixture data');
+  // The root may be a home directory with weights or other large files alongside the work.
+  const weight = path.join(f.workspace,'large-model.gguf');
+  await writeFile(weight,'');
+  await truncate(weight, 600 * 1024 * 1024);
+  const { id } = f.conversation();
+  const body = {text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1,
+    editorScope:{path:f.workspace,machineIdentity:await machineFingerprint()}};
+  const response = await f.api(`/api/conversations/${id}/messages`, {body});
+  assert.equal(response.status, 202, JSON.stringify(response.data));
+  const runId = response.data.id;
+  const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === runId && approval.status === 'pending');
+  await eventually(() => Boolean(pending()));
+  await assert.rejects(stat(destination), {code:'ENOENT'});
+  f.app.orchestrator.decide(f.alice.user, pending()!.id, true);
+  await f.app.orchestrator.idle(runId);
+  const run = f.app.store.require<Run>('run', runId);
+  assert.equal(run.status, 'succeeded', run.error);
+  assert.equal(run.spec?.workspace, '.');
+  assert.equal(run.spec?.editorWorkspace?.windowRoot, true);
+  assert.deepEqual(run.spec?.verifyRecipeIds, []);
+  assert.equal(run.verification?.artifactDigest, undefined);
+  assert.equal((await stat(destination)).isDirectory(), true);
+  assert.equal(f.app.store.require<Project>('project',f.project.id).workspace,'configured-project');
+  await assert.rejects(stat(path.join(f.workspace,'configured-project/test')), {code:'ENOENT'});
 });
 
 test('Auto creates a requested folder only after approval and records proof of the effect', async t => {

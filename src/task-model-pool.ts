@@ -71,7 +71,7 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
     if ((!current.taskModelPool && !configured) || current.targetId !== run.spec?.targetId) return [];
     const providers = new Map(catalog.store.all<Provider>('provider').map(p => [p.id,p]));
     const visible = catalog.models(user);
-    const local = catalog.config.targets.some(t => t.id === current.targetId && t.kind === 'local');
+    const local = !run.spec?.editorWorkspace?.windowRoot && catalog.config.targets.some(t => t.id === current.targetId && t.kind === 'local');
     const router = new RouteRouter(catalog);
     const options: PlannedModel[] = [];
     const currentTeam = projectTeamProfile(current);

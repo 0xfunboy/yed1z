@@ -7,10 +7,11 @@ import { AppError, assert, hash, id, now, object, str, textList } from './util.t
 import { assertDisjointWorkspace, assertWorkspaceRebindable, describeWorkspace } from './project-workspaces.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
+import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
-import type { DirectoryListing, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+import type { DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
 interface BindingRecord extends WorkspaceBindingPreview {
@@ -243,6 +244,48 @@ export class WorkbenchServers {
         assert(attestation.machineIdentity === editor.machineIdentity && attestation.path === editor.path,
             409, 'EDITOR_WORKSPACE_MISMATCH', 'Il runner del progetto raggiunge una macchina o una cartella diversa dall’editor.');
         return attestation;
+    }
+
+    async attestEditorRoot(user: User, projectId: string, targetId: string, workspace: string, editor: WorkspaceEditorProposal, signal: AbortSignal): Promise<ServerAttestation> {
+        const target = this.config.targets.find(item => item.id === targetId);
+        assert(target && relative(path.posix.resolve(target.workspaceRoot), editor.path) === workspace && !workbenchProtectedPath(editor.path),
+            409, 'EDITOR_WORKSPACE_MISMATCH', 'La root di VS Code è fuori dalla destinazione autorizzata.');
+        const check = () => {
+            const actor = this.actor(user);
+            operator(actor);
+            this.store.projectFor(actor, projectId);
+            this.assertCanUseTarget(actor, targetId);
+            assert(this.config.targets.includes(target), 409, 'WORKSPACE_CHANGED', 'Il target dell’editor è cambiato.');
+        };
+        check();
+        await assertNarrowWorkspace(target, workspace);
+        const proof = await this.run<ServerAttestation>(target, workspace, { kind:'attest-workspace' }, check, signal);
+        assert(proof.machineIdentity === editor.machineIdentity && proof.path === editor.path,
+            409, 'EDITOR_WORKSPACE_MISMATCH', 'Il runner raggiunge una macchina o una root diversa dalla finestra di VS Code.');
+        return proof;
+    }
+
+    async editorExecution(user: User, project: Project, editor: WorkspaceEditorProposal, signal: AbortSignal, mission: boolean): Promise<EditorExecutionScope> {
+        if ((!mission || project.verifyRecipeIds.length) && projectExecutionContext(this.config, project).directory === editor.path) {
+            const bound = await this.attestEditorProject(user, project, editor, signal).catch(error => {
+                if (!(error instanceof AppError) || !['EDITOR_WORKSPACE_MISMATCH', 'SERVER_UNREACHABLE'].includes(error.code)) throw error;
+            });
+            if (bound) return { targetId: bound.targetId, workspace: project.workspace, proof: { ...editor, directoryIdentity: bound.directoryIdentity } };
+        }
+        // A project grant covers its saved destination. A different root requires an independent grant on that server.
+        const candidates = this.config.targets.flatMap(target => {
+            const root = path.posix.resolve(target.workspaceRoot);
+            if ((editor.path !== root && !editor.path.startsWith(root === '/' ? '/' : root + '/')) || !this.canUseTarget(user, target.id)) return [];
+            const workspace = relative(root, editor.path);
+            return workspace === '.' && target.workspaceSubdirectoriesOnly ? [] : [{ target, workspace }];
+        }).sort((a, b) => Number(b.target.kind === 'local') - Number(a.target.kind === 'local') || b.target.workspaceRoot.length - a.target.workspaceRoot.length);
+        for (const {target, workspace} of candidates) {
+            signal.throwIfAborted();
+            const proof = await this.attestEditorRoot(user, project.id, target.id, workspace, editor,
+                AbortSignal.any([signal, AbortSignal.timeout(3500)])).catch(() => undefined);
+            if (proof) return { targetId: target.id, workspace, proof: { ...editor, directoryIdentity: proof.directoryIdentity, windowRoot:true } };
+        }
+        throw new AppError(409, 'EDITOR_WORKSPACE_REQUIRED', 'La root di questa finestra richiede un runner autorizzato sulla stessa macchina. Controlla Server SSH nella Control Room.');
     }
 
     async editorProjectFolder(user: User, projectId: string, machineIdentity: unknown, signal: AbortSignal): Promise<{ path: string }> {

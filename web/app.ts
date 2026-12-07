@@ -40,7 +40,7 @@ import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { mountNativeHarness } from './native-harness.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
-import type { EditorFolderHandoff, EditorWorkspaceContext, WorkspaceBindingPreview } from '../src/workbench-types.ts';
+import type { EditorWorkspaceContext, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 import { renderMessage } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
@@ -475,8 +475,8 @@ export class ControlRoom {
   private nativeWorkspaceReason(): string {
     const target = this.data?.targets.find(item => item.id === this.project?.targetId);
     if (this.editorWorkspaceEnabled && !this.editorProjectMatch) return this.english
-      ? 'Use the open editor folder before selecting a CLI model.'
-      : 'Usa la cartella aperta nell’editor prima di selezionare un modello CLI.';
+      ? 'Choose an API model to work in the open editor folder.'
+      : 'Scegli un modello via API per lavorare nella cartella aperta in VS Code.';
     if (target?.kind === 'ssh') return this.english
       ? 'This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model.'
       : 'Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.';
@@ -1196,75 +1196,14 @@ export class ControlRoom {
     select.dispatchEvent(changed);
   }
 
-  private async openEditorProject(projectId?: string): Promise<void> {
+  private async openEditorProject(): Promise<void> {
     this.followedEditor = true;
     const epoch = this.identityEpoch;
-    const directory = this.data?.executionContexts?.find(context => context.projectId === projectId)?.directory;
-    const { dialog, body } = this.modal(
-      directory ? (this.english ? 'Open the project folder' : 'Apri la cartella del progetto') : (this.english ? 'Work in this VS Code folder' : 'Lavora nella cartella di VS Code'),
-      directory ? (this.english ? 'VS Code will reopen the project in this window. Your draft will be saved.' : 'VS Code riaprirà il progetto in questa finestra. La bozza verrà salvata.')
-        : (this.english ? 'The gateway finds the project for the open folder.' : 'Il gateway cerca il progetto della cartella aperta.'),
-      'editor-folder-dialog');
-    const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open && (!projectId || projectId === this.projectId);
+    const { dialog, body } = this.modal(this.english ? 'Project for this workspace' : 'Progetto per questo workspace', '');
+    const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
     const resume = (matchedProject: string) => {
       dialog.close(); this.useEditorProject(matchedProject); this.setView('control'); this.q('#message-input').focus();
     };
-    const folderActions = () => {
-      const actions = this.el('div', 'editor-folder-actions');
-      const status = this.el('p', 'fine-print editor-folder-status'); status.setAttribute('role', 'status');
-      const requestFolder = async (open: () => Promise<EditorFolderHandoff>, button: HTMLButtonElement, exact: boolean) => {
-        const choices = [...actions.querySelectorAll<HTMLButtonElement>('button')].filter(choice => choice !== button);
-        for (const choice of choices) choice.disabled = true;
-        status.textContent = this.english ? 'Saving draft…' : 'Salvataggio bozza…';
-        try {
-          this.saveDraft();
-          if (this.draftSync && !await this.draftSync.flush(this.routingKey))
-            throw new Error(this.english ? 'The draft could not be saved. Return to the chat to resolve the draft before opening a folder.' : 'La bozza non è stata salvata. Torna alla chat e risolvi la bozza prima di aprire una cartella.');
-          if (!current()) return;
-          await this.savePosition();
-          if (!current()) return;
-          status.textContent = this.english ? 'Waiting for VS Code…' : 'In attesa di VS Code…';
-          const result = await open();
-          if (!current()) return;
-          if (result === 'unchanged' && exact) {
-            const found = await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null });
-            if (!current()) return;
-            if (found.projectId && found.projectId === projectId) {
-              if (this.editorLookup) Object.assign(this.editorLookup, { projectId: found.projectId, pending: false });
-              resume(found.projectId); return;
-            }
-          }
-          status.textContent = result === 'unchanged'
-            ? (this.english ? 'This folder is already open. Choose the project folder or connect to its server in Remote Explorer.' : 'Questa cartella è già aperta. Scegli la cartella del progetto o collegati al suo server da Remote Explorer.')
-            : result === 'cancelled'
-              ? (this.english ? 'Folder selection cancelled.' : 'Selezione della cartella annullata.')
-              : (this.english ? 'VS Code received the request. If the window stays here, choose another folder.' : 'VS Code ha ricevuto la richiesta. Se la finestra rimane qui, scegli un’altra cartella.');
-        } catch (reason) {
-          status.textContent = '';
-          throw reason;
-        } finally {
-          for (const choice of choices) choice.disabled = false;
-        }
-      };
-      if (directory && projectId && this.api.openProjectFolder) {
-        const open = this.button(this.english ? 'Open project folder' : 'Apri cartella del progetto',
-          () => requestFolder(() => this.api.openProjectFolder!(projectId), open, true), { className:'button primary' });
-        actions.append(open);
-      }
-      if (this.api.chooseEditorFolder) {
-        const choose = this.button(directory ? (this.english ? 'Choose another folder…' : 'Scegli un’altra cartella…') : (this.english ? 'Choose a folder in VS Code…' : 'Scegli una cartella in VS Code…'),
-          () => requestFolder(() => this.api.chooseEditorFolder!(), choose, false), { className:directory ? 'button subtle' : 'button primary' });
-        actions.append(choose);
-      }
-      body.append(actions, status);
-      if (this.api.openControlRoom) body.append(this.button(this.english ? 'Manage servers in Control Room' : 'Gestisci server nella Control Room',
-        () => this.api.openControlRoom?.({ view:'servers' }), { className:'text-button' }));
-    };
-    if (directory) {
-      const location = this.el('div', 'editor-folder-location');
-      location.append(this.el('span', 'fine-print', this.english ? 'Project folder' : 'Cartella del progetto'), this.el('code', 'native-binding-path', directory));
-      body.append(location); folderActions(); return;
-    }
     const waiting = this.el('p', 'fine-print', this.english ? 'Finding project…' : 'Ricerca del progetto…');
     waiting.setAttribute('role', 'status'); body.append(waiting);
     try {
@@ -1279,9 +1218,9 @@ export class ControlRoom {
       const binding = found.binding;
       if (!binding || !observed || !this.operator) {
         body.append(this.info(this.english
-          ? 'Open the project folder in VS Code. For a new host, an operator needs to authorize its runner in the Control Room.'
-          : 'Apri in VS Code la cartella specifica del progetto. Per un server nuovo, un operatore deve autorizzare il runner nella Control Room.'));
-        folderActions();
+          ? 'Create a project to organize your chat. VS Code supplies the workspace when you send a request.'
+          : 'Crea un progetto per organizzare la chat. VS Code fornisce il workspace quando invii una richiesta.'));
+        body.append(this.button(this.english ? 'Create project' : 'Crea progetto', () => { dialog.close(); this.projectDialog(); }, { className:'button primary' }));
         return;
       }
       const form = this.el('form');
@@ -1330,7 +1269,7 @@ export class ControlRoom {
           ? (this.english ? 'Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work.' : 'Modalità con restrizioni. Usa Gestisci attendibilità area di lavoro in VS Code per abilitare il lavoro.')
           : this.editorProjectMatch ? (this.english ? 'Project linked to this editor folder.' : 'Progetto associato alla cartella di questo editor.')
           : this.editorLookup?.pending ? (this.english ? 'Looking for the project on this host…' : 'Ricerca del progetto su questo host…')
-          : (this.english ? 'Chat is available. To run the team here, use the open folder.' : 'Puoi usare la chat. Per far lavorare la squadra qui, usa la cartella aperta.');
+          : (this.english ? 'Requests use the root of this VS Code window.' : 'Le richieste usano la root di questa finestra di VS Code.');
       } else context.textContent = `VS Code · Editor: ${this.host.machine || this.host.host}${folders ? ' · ' + folders : ''} · Gateway ${this.host.endpoint}. ` +
         (this.english ? 'Agent execution uses the project server below.' : 'Gli agenti eseguono sul server configurato nel progetto.');
       context.title = context.textContent;
@@ -1921,7 +1860,7 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
-    this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
+    this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.editorWorkspaceEnabled ? (this.english ? 'Team · VS Code workspace' : 'Squadra · Workspace VS Code') : this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
     if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
       if (mode.value === 'chat') {
         this.q('#composer-status').textContent = this.operator ? (this.english ? 'To change files or folders, select Auto or Team.' : 'Per modificare file o cartelle, seleziona Auto o Squadra.') : (this.english ? 'Changing the workspace requires a project operator.' : 'Per modificare il workspace serve un operatore del progetto.');
@@ -1983,15 +1922,8 @@ export class ControlRoom {
       text: this.english ? 'VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages.' : 'VS Code è in modalità con restrizioni. Apri Gestisci attendibilità area di lavoro per inviare messaggi.',
       label: ''
     };
-    if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.editorProjectMatch) {
-      const directory = this.data?.executionContexts?.find(context => context.projectId === this.projectId)?.directory;
-      const message = this.english ? 'To edit this project, open its folder in VS Code.' : 'Per modificare questo progetto, apri la sua cartella in VS Code.';
-      return this.editorLookup?.pending
-        ? { text: this.english ? 'Finding the project for the open editor folder…' : 'Ricerca del progetto per la cartella aperta…', label: '' }
-        : { text: directory ? `${message} ${directory}` : message,
-          label: directory ? (this.english ? 'Open project folder' : 'Apri cartella del progetto') : (this.english ? 'Use open folder' : 'Usa la cartella aperta'),
-          action: () => this.openEditorProject(directory ? this.projectId : undefined) };
-    }
+    if (this.editorWorkspaceEnabled && intent.mode === 'mission' && this.host?.folders?.length === 0)
+      return {text:this.english ? 'Open a workspace in this VS Code window to use filesystem tools.' : 'Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.',label:''};
     if (intent.mode === 'chat' && this.activeChat?.phase.startsWith('Attesa modello') && this.activeChat.tasks.some(task => task.status === 'queued')) {
       const active = this.activeChat;
       return {text: active.phase, label: this.t('Annulla attesa e scegli modello'), action: () => { void this.changeQueuedChatModel(active); }};
@@ -1999,7 +1931,7 @@ export class ControlRoom {
     if (this.automaticModel && this.data?.models.some(model => this.modelOnTeamPicker(model) && this.usableRoute(model))) {
       if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
       if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
-      if (intent.mode === 'mission' && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: this.t('Scegli dove eseguire la missione e quali verifiche eseguire.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
+      if (intent.mode === 'mission' && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: this.t('Scegli dove eseguire la missione e quali verifiche eseguire.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
       return;
     }
     if (this.routeId && (!route || !this.usableRoute(route))) return {text:this.t('Il modello selezionato non è disponibile in questa conversazione.'),label:this.t('Scegli modello'),action:()=>this.modelDialog()};
@@ -2007,7 +1939,7 @@ export class ControlRoom {
     if (intent.mode === 'mission' && this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false) return {text: this.account(route.accountId)!.accessPolicy!.reason, label: this.english ? 'Choose an orchestration provider' : 'Scegli un provider per la squadra', action: () => this.modelDialog()};
     if (this.account(route.accountId)?.accessPolicy?.permissions.rotate === false && this.routing.strategy !== 'pinned') return {text: this.english ? 'This personal provider requires a fixed account. Your existing automatic routing preference has been kept.' : 'Questo provider personale richiede un account fisso. La tua preferenza di routing automatico è stata conservata.', label: this.english ? 'Use fixed account' : 'Usa account fisso', action: () => { this.routingOverrides.set(this.routingKey,{strategy:'pinned',fallbackRouteIds:[]}); this.saveDraft(); this.updateComposer(); }};
     if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
-    if (intent.mode === 'mission' && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
+    if (intent.mode === 'mission' && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'), label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
     if (intent.mode === 'mission' && this.needsControlledReviewer(route)) {
       return {text:this.t('La missione richiede un revisore che possa leggere il workspace. Antigravity è configurato per la chat o lo sviluppo.'),label:this.t('Imposta il revisore in Agenti'),action:() => {
         this.setView('agents');
@@ -4012,8 +3944,7 @@ export class ControlRoom {
       if (!choices.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
-        if (this.editorWorkspaceEnabled && !this.editorProjectMatch) hint.append(' ', this.button(this.english ? 'Use open folder' : 'Usa la cartella aperta', () => { dialog.close(); void this.openEditorProject(); }, {className:'text-button'}));
-        else if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
+        if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
         list.append(hint);
       }
       if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element => element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});

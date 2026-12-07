@@ -36,12 +36,11 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
   panel.append(facts);
   if (options.editorScoped) panel.append(el('p',options.editorMatch
     ? t('La squadra può lavorare in questa cartella con i permessi del progetto.','The team can work here with project permissions.')
-    : t('Puoi consultare le conversazioni. Per eseguire una missione, usa il progetto della cartella aperta.','You can browse conversations. Use the project for the open folder to run a mission.'),'fine-print'));
+    : t('I lavori avviati qui usano la root aperta in VS Code.','Work started here uses the open VS Code workspace root.'),'fine-print'));
   const binding=el('div',undefined,'row');
   if(options.canConfigure && (!options.editorScoped || options.editorMatch))binding.append(action(options.editorScoped
     ? t('Imposta le verifiche','Set verification') : t('Configura workspace','Configure workspace'),options.configure));
-  if(options.editorScoped ? !options.editorMatch : options.project&&options.canConfigure)binding.append(action(options.editorScoped
-    ? t('Usa la cartella aperta','Use open folder') : t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
+  if(!options.editorScoped && options.project && options.canConfigure)binding.append(action(t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
   panel.append(binding);
   if(execution && (!options.editorScoped || options.editorMatch)){
     const recipes=el('details');recipes.append(el('summary',t('Comandi autorizzati agli agenti','Commands authorized for agents')+' · '+execution.commands.length));

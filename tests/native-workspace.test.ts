@@ -31,7 +31,7 @@ test('native project view shows the actual editor folder paths even when the wor
   assert.equal(api.calls.some(c=>c.method!=='GET'&&c.path.includes('/workspace/')),false);
 });
 
-test('native harness selects a verified editor project and blocks a new mission from an unrelated project',async t=>{
+test('native harness can send a mission from the open root without reopening the editor',async t=>{
   class NativeApi extends FixtureApi {
     native = true;
     override async request<T>(method: string, route: string, body?: any): Promise<T> {
@@ -55,10 +55,13 @@ test('native harness selects a verified editor project and blocks a new mission 
   assert.match(f.root.querySelector('#native-context-label')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
   picker.value = 'p1'; picker.dispatchEvent(new f.dom.window.Event('change'));
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
-  for (const text of ['Cambia il file di configurazione', 'Ciao, mi fai una folder test qui? /home/funboy/']) {
-    input.value = text; input.dispatchEvent(new f.dom.window.Event('input'));
-    assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
-    assert.match(f.root.querySelector('#composer-next')!.textContent!,/\/srv\/project.*Apri cartella del progetto/su);
-  }
+  input.value = 'Ciao, mi fai una folder test qui?';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled, false);
+  assert.equal(f.root.querySelector<HTMLElement>('#composer-next')!.hidden, true);
+  f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit', {cancelable:true}));
+  await f.flush();
+  assert.equal(api.calls.find(call=>call.path.endsWith('/messages'))?.body.editorScope, null);
+  assert.equal(f.root.querySelector('dialog[open]'), null);
   assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });

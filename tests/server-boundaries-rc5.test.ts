@@ -98,7 +98,7 @@ test('editor turns cannot start work on another host, and text chat retains the 
     assert.equal((await differentHost.json()).code, 'EDITOR_WORKSPACE_MISMATCH');
     const reject = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:wrong});
     assert.equal(reject.status,409);
-    assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_MISMATCH');
+    assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_REQUIRED');
     assert.equal(f.app.store.all('run').length,0);
     const chat = await post(messages,{text:'Che cosa ne pensi dello stile del codice?',mode:'chat',editorScope:wrong});
     assert.equal(chat.status,202);

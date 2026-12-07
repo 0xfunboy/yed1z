@@ -962,13 +962,12 @@ export class Application {
                 if (!intent.service) {
                     editorScope = {};
                     if (editor) {
-                        const proof = await this.workbench.attestEditorProject(user, project, editor, AbortSignal.timeout(12000))
+                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), intent.mode === 'mission')
                             .catch(error => { if (intent.mode === 'mission') throw error; });
-                        if (proof) editorScope = { targetId: project.targetId, workspace: project.workspace,
-                            proof: { ...editor, directoryIdentity: proof.directoryIdentity } };
+                        if (destination) editorScope = destination;
                     }
                     assert(intent.mode !== 'mission' || editorScope.proof, 409, 'EDITOR_WORKSPACE_REQUIRED',
-                        'Apri in VS Code la cartella di lavoro e usa il progetto associato prima di avviare la squadra.');
+                        'VS Code deve avere un workspace attendibile aperto su una macchina con runner autorizzato.');
                 }
             }
             const routing = b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing);

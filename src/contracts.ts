@@ -414,7 +414,7 @@ export interface RunSpec {
     targetId?: string;
     workspace?: string;
     workspaceIsolation?: Project['workspaceIsolation'];
-    editorWorkspace?: import('./workbench-types.ts').WorkspaceEditorProposal & { directoryIdentity: string };
+    editorWorkspace?: import('./workbench-types.ts').EditorWorkspaceProof;
     routes: Project['routes'];
     verifyRecipeIds: string[];
     deploymentRecipeId?: string;

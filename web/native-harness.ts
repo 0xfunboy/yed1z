@@ -63,10 +63,9 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
     if (actionsKey === nextActionsKey) return;
     actionsKey = nextActionsKey;
     const actions = q('#native-workspace-actions'); actions.replaceChildren();
-    if (api.editorFolder) {
-      const current = data?.workbenchFeatures?.editorWorkspace === true;
-      const bind = button(current ? t('Usa la cartella aperta', 'Use open folder') : t('Associa cartella dell’editor…', 'Bind editor folder…'), () => { menu.open = false; void bindEditor(); });
-      bind.disabled = current ? data?.user.role === 'viewer' : !manage; actions.append(bind);
+    if (api.editorFolder && !data?.workbenchFeatures?.editorWorkspace) {
+      const bind = button(t('Associa cartella dell’editor…', 'Bind editor folder…'), () => { menu.open = false; void bindEditor(); });
+      bind.disabled = !manage; actions.append(bind);
     }
   }
 

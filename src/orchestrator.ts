@@ -22,7 +22,7 @@ import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceReso
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
-import { classifyRequest, requestsSoftwareDelivery, type ServiceIntent } from './intent.ts';
+import { classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, type ServiceIntent } from './intent.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
@@ -38,6 +38,7 @@ import { candidateOutput, deliveryAnswer, type DeliveredFiles, type OutputFile }
 import { createCandidate, ensureWorktree, identifyWorktree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './execution/worktree.ts';
 import { AppError, assert, id, now, safeError, str } from './util.ts';
 import { WorkbenchServers } from './workbench-servers.ts';
+import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 const requestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
 interface Active {
@@ -112,7 +113,7 @@ export class Orchestrator {
         maxParallel?: number;
         parentRunId?: string;
         workspaceIsolation?: Project['workspaceIsolation'];
-        editorScope?: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] };
+        editorScope?: EditorExecutionScope;
         classifierWorkload?: TeamWorkload;
         rewrite?: ConversationRewrite;
     }): Run {
@@ -139,7 +140,9 @@ export class Orchestrator {
             }
         }
         const storedProject = this.store.projectFor(user, conversation.projectId);
-        const models = this.catalog.models(user);
+        const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
+        const models = this.catalog.models(user).filter(model => !editorRoot ||
+            !['codex', 'antigravity'].includes(this.store.get<Provider>('provider', model.providerId)?.kind ?? ''));
         let defaultRouting = storedProject.routing;
         const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : undefined;
         const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
@@ -152,15 +155,17 @@ export class Orchestrator {
         // and execution must use the same policy; explicit route IDs stay intact.
         const resolvedRouting = routingPreferences(user, this.catalog, input.routing, defaultRouting);
         const selectedProject = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
-        const editor = input.editorScope;
-        if (editor?.proof) assert(storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
+        if (editor?.proof && !editorRoot) assert(storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
             409, 'WORKSPACE_CHANGED', 'La destinazione del progetto è cambiata.');
-        const project: Project = editor && !editor.proof ? {
-            ...selectedProject, targetId: undefined, workspace: undefined, workspaceIsolation: undefined,
-            verifyRecipeIds: [], deploymentRecipeId: undefined, releaseProfile: undefined
+        const project: Project = editor && (editorRoot || !editor.proof) ? {
+            ...selectedProject, targetId: editorRoot ? editor.targetId : undefined, workspace: editorRoot ? editor.workspace : undefined,
+            workspaceIsolation: editorRoot ? 'shared' : undefined,
+            verifyRecipeIds: [], deploymentRecipeId: undefined, releaseProfile: undefined,
+            routes: editorRoot ? Object.fromEntries(Object.entries(selectedProject.routes).filter(([, id]) => models.some(model => model.id === id))) : selectedProject.routes
         } : selectedProject;
         const familyRequested = resolvedRouting.accountSelection === 'same-model';
-        const savedRouteId = conversation.routeId && familyRequested ? personalModelId(this.catalog, conversation.routeId, models) : conversation.routeId;
+        const savedRoute = editorRoot && !models.some(model => model.id === conversation.routeId) ? undefined : conversation.routeId;
+        const savedRouteId = savedRoute && familyRequested ? personalModelId(this.catalog, savedRoute, models) : savedRoute;
         const manualRouteId = input.routeId || savedRouteId || project.routes.primary || '';
         const manualRoute = models.find(model => model.id === manualRouteId);
         const intentRouting = !input.routeId && input.routing?.strategy !== 'pinned' &&
@@ -187,13 +192,13 @@ export class Orchestrator {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
             assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
             assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
-            assert(route, 404, 'NOT_FOUND', 'Modello non disponibile.');
+            assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
             if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
         }
         if (intent.mode === 'mission') {
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');
-            assert(project.verifyRecipeIds.length > 0, 409, 'VERIFICATION', 'Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.');
+            assert(editorRoot || project.verifyRecipeIds.length > 0, 409, 'VERIFICATION', 'Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.');
             if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
                 const reviewer = models.find(model => model.id === (project.routes.reviewer ?? routeId));
                 const candidates = !reviewer ? [] : routing?.accountSelection === 'same-model'
@@ -208,7 +213,7 @@ export class Orchestrator {
                 });
                 assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
             }
-            if ((input.workspaceIsolation ?? project.workspaceIsolation) === 'git-worktree') {
+            if (!editorRoot && (input.workspaceIsolation ?? project.workspaceIsolation) === 'git-worktree') {
                 assert(this.target(project).kind === 'local', 409, 'WORKTREE_TARGET', 'I worktree gestiti richiedono un target Git locale.');
             }
         }
@@ -220,13 +225,13 @@ export class Orchestrator {
         const sourceMessageId = id('msg');
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
-            sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: input.workspaceIsolation ?? project.workspaceIsolation,
+            sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: editorRoot ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
                 ...(editor?.proof ? { editorWorkspace: editor.proof } : {}) },
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
             budget: { maxModelCalls: intent.mode === 'chat' ? 1 + (routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS, routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
-            permissions: { write: input.permissions?.write === true, commands: input.permissions?.commands === true, deploy: input.permissions?.deploy === true },
+            permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
             createdAt: now(), updatedAt: now()
         };
         if (routeId && intent.kind !== 'service') {
@@ -357,6 +362,16 @@ export class Orchestrator {
     executionProject(project: Project, run: Run): Project {
         return run.worktree ? { ...project, workspace: run.worktree.workspace } : project;
     }
+    async assertEditorWorkspace(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
+        const editor = run.spec?.editorWorkspace;
+        if (!editor) return;
+        const servers = new WorkbenchServers(this.store, this.config);
+        const proof = editor.windowRoot
+            ? await servers.attestEditorRoot(user, project.id, this.target(project).id, project.workspace ?? '.', editor, signal)
+            : await servers.attestEditorProject(user, project, editor, signal);
+        assert(proof.directoryIdentity === editor.directoryIdentity, 409, 'WORKSPACE_CHANGED',
+            'La cartella di VS Code è stata sostituita dopo l’invio.');
+    }
     async prepareWorktree(run: Run, project: Project, signal: AbortSignal): Promise<void> {
         const target = this.target(project);
         const release = await acquireWorkspace(target, project.workspace ?? '.', signal);
@@ -399,13 +414,7 @@ export class Orchestrator {
             };
         }
         try {
-            const editor = run.spec?.editorWorkspace;
-            const confirmEditorWorkspace = async () => {
-                if (!editor) return;
-                const proof = await new WorkbenchServers(this.store, this.config).attestEditorProject(user, project, editor, signal);
-                assert(proof.directoryIdentity === editor.directoryIdentity, 409, 'WORKSPACE_CHANGED',
-                    'La cartella del progetto è stata sostituita dopo l’invio.');
-            };
+            const confirmEditorWorkspace = () => this.assertEditorWorkspace(user, project, run, signal);
             await confirmEditorWorkspace();
             if (run.mode === 'mission') {
                 run.phase = 'Attesa workspace esclusivo';
@@ -477,6 +486,8 @@ export class Orchestrator {
         const teamProfile = runTeamProfile(this.store, run);
         const configuredRoles = teamProfile.source === 'configured' ? '\nUse only these project role IDs, whose authority and tools are enforced by the coordinator: ' + JSON.stringify(teamProfile.roles.map(({id,name,authority,instructions}) => ({id,name,authority,instructions}))) : '';
         const needsFiles = requestsSoftwareDelivery(run.goal);
+        const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
+        const snapshot = () => editorRoot ? this.editorChangeSnapshot(project, run, signal) : this.snapshot(project, signal);
         run.verificationPassed = false;
         if (run.tasks.length)
             feedback = 'This is a resumed mission. Prior execution may have modified files. Inspect the current workspace and persisted evidence before editing. Never blindly replay commands or deployment.\n' + run.tasks.map(t => `${t.label}: ${t.status}\n${t.output ?? t.error ?? ''}`).join('\n').slice(-20000);
@@ -597,7 +608,7 @@ export class Orchestrator {
                 run.tasks.push(review);
                 checkpoint.reviewTaskId = review.id;
             }
-            const beforeReview = await this.snapshot(project, signal);
+            const beforeReview = await snapshot();
             if (review.status === 'succeeded' && beforeReview.digest !== checkpoint.reviewWorkspaceDigest) {
                 // The user can explicitly resume a changed delivery or an old checkpoint.
                 // Preserve the completed writer plan and repeat only the read-only review.
@@ -610,7 +621,7 @@ export class Orchestrator {
             if (review.status !== 'succeeded') checkpoint.reviewWorkspaceDigest = beforeReview.digest;
             this.save(run);
             const reviewResult = review.status === 'succeeded' ? review.output ?? '' : (await this.agent(user, project, run, review, true, signal)).text;
-            const afterReview = await this.snapshot(project, signal);
+            const afterReview = await snapshot();
             assert(afterReview.digest === checkpoint.reviewWorkspaceDigest, 409, 'REVIEW_SOURCE_CHANGED', 'I sorgenti sono cambiati durante la revisione. Il candidato deve essere revisionato di nuovo prima delle verifiche.');
             let assessment: ReturnType<typeof parseReview>;
             try {
@@ -662,7 +673,7 @@ export class Orchestrator {
                 tester.error = feedback;
                 continue;
             }
-            const initialRevision = await this.snapshot(project, signal);
+            const initialRevision = await snapshot();
             assert(initialRevision.digest === checkpoint.reviewWorkspaceDigest, 409, 'REVIEW_SOURCE_CHANGED', 'I sorgenti sono cambiati dopo la revisione. Il candidato deve essere revisionato di nuovo prima delle verifiche.');
             const canReuse = checkpoint.verificationWorkspaceDigest === initialRevision.digest && checkpoint.verificationArtifactDigest === initialRevision.artifactDigest;
             checkpoint.verificationWorkspaceDigest = initialRevision.digest;
@@ -686,7 +697,8 @@ export class Orchestrator {
             }
             tester.endedAt = now();
             tester.status = failures.length ? 'failed' : 'succeeded';
-            tester.output = failures.length ? failures.join('\n') : 'Tutte le ricette configurate sono passate.';
+            const verificationSummary = editorRoot ? 'Controllo dei percorsi osservati nella root di VS Code completato.' : 'Verifiche configurate superate.';
+            tester.output = failures.length ? failures.join('\n') : verificationSummary;
             this.finishAttempt(run, tester, verifyAttempt, tester.status);
             if (failures.length) {
                 feedback = 'Executable verification failed; repair these failures:\n' + failures.join('\n').slice(-20000);
@@ -695,7 +707,7 @@ export class Orchestrator {
                     continue;
                 throw new AppError(409, 'TEST_FAILED', feedback);
             }
-            const verified = await this.snapshot(project, signal);
+            const verified = await snapshot();
             assert(verified.digest === initialRevision.digest, 409, 'VERIFICATION_SOURCE_CHANGED', 'Le verifiche hanno modificato i sorgenti dopo la revisione. Controlla il diff e avvia una nuova verifica del candidato; nessun rilascio è autorizzato.');
             if (run.worktree) {
                 assert(verified.gitCommit === run.worktree.candidateCommit, 409, 'WORKTREE_VERIFY_CHANGED', 'La verifica ha modificato la revisione candidata. Rivedi la ricetta e riprendi prima di promuovere.');
@@ -714,7 +726,7 @@ export class Orchestrator {
             checkpoint.verificationWorkspaceDigest = verified.digest;
             checkpoint.verificationArtifactDigest = verified.artifactDigest;
             run.summary = assessment.summary;
-            const conclusion = assessment.summary + '\n\nVerifiche configurate superate. ' + (project.deploymentRecipeId ? 'Il rilascio ha un gate separato.' : 'Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
+            const conclusion = assessment.summary + '\n\n' + verificationSummary + (editorRoot ? ' Risultato disponibile nella root dell’editor.' : project.deploymentRecipeId ? ' Il rilascio ha un gate separato.' : ' Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
             await this.recordVerification(user, project, run, verified, evidenceIds, signal, delivered, conclusion);
             const candidate = assessment.methodCandidate;
             if (candidate && !this.knowledge.visibleMemory(user, project.id).some(memory => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {
@@ -942,6 +954,28 @@ export class Orchestrator {
         const revision = result.data as WorkspaceRevision | undefined;
         assert(result.ok && revision && /^[0-9a-f]{64}$/u.test(revision.digest), 409, 'WORKSPACE_REVISION', 'Il runner non ha restituito una revisione verificabile del workspace.');
         return revision;
+    }
+    private async editorChangeSnapshot(project: Project, run: Run, signal: AbortSignal): Promise<WorkspaceRevision> {
+        // A home directory can contain unrelated repositories, credentials and model weights.
+        // The audit follows the paths changed by authorized tools and never scans the full tree.
+        const target = this.target(project), workspace = project.workspace;
+        const files = await candidateOutput(target, workspace, run, this.store, signal, false);
+        const directories = new Set<string>();
+        for (const operation of run.operations ?? []) {
+            if (operation.state !== 'succeeded' || !operation.evidenceId) continue;
+            const evidence = this.store.get<Evidence>('evidence', operation.evidenceId);
+            const directory = evidence?.details?.directory as { path?: string } | undefined;
+            if (evidence?.ok && evidence.runId === run.id && evidence.title === 'create_directory' && typeof directory?.path === 'string') directories.add(directory.path);
+        }
+        assert(files.length || directories.size || !requestsWorkspaceChange(run.goal), 409, 'DELIVERY_MISSING', 'La squadra deve produrre la modifica richiesta nella root dell’editor.');
+        const entries: Array<[string, string]> = [];
+        for (const path of [...directories].sort()) {
+            const result = await execute({target, workspace, operation:{kind:'inspect-workbench-entry',path}, signal, approve:async()=>false});
+            const entry = result.data as WorkbenchEntryIdentity | undefined;
+            assert(result.ok && entry?.kind === 'directory', 409, 'DELIVERY_CHANGED', 'La directory osservata non è più disponibile: ' + path);
+            entries.push([path, entry.identity]);
+        }
+        return { digest: sha256(JSON.stringify([run.spec?.resource, files.map(file => [file.path,file.sha256]), entries])) };
     }
     async verificationRecipe(run: Run, task: AgentTask, project: Project, recipeId: string, label: string, signal: AbortSignal, workspaceDigest?: string): Promise<ExecutionResult> {
         const target = this.target(project);

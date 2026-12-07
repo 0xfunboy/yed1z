@@ -29,6 +29,12 @@ export interface SshAliasPreview {
 }
 export interface SshImportPreview { aliases: SshAliasPreview[]; diagnostics: string[]; }
 export interface WorkspaceEditorProposal { machineIdentity: string; path: string; }
+export interface EditorWorkspaceProof extends WorkspaceEditorProposal {
+    directoryIdentity: string;
+    /** The editor supplies this run's destination independently of the saved project. */
+    windowRoot?: true;
+}
+export interface EditorExecutionScope { targetId?: string; workspace?: string; proof?: EditorWorkspaceProof; }
 export type EditorFolderHandoff = 'cancelled' | 'unchanged' | 'requested';
 export interface EditorWorkspaceContext {
     editor?: WorkspaceEditorProposal;

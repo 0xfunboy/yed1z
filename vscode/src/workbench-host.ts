@@ -11,7 +11,7 @@ export async function editorFolder(interactive = true): Promise<WorkspaceEditorP
   if (!folders.length) throw new Error('Apri una cartella sul server in VS Code prima di associarla al progetto.');
   const uri = vscode.window.activeTextEditor?.document.uri;
   const active = uri && vscode.workspace.getWorkspaceFolder(uri);
-  const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? undefined : (await vscode.window.showQuickPick(folders.map(folder => ({
+  const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? folders[0] : (await vscode.window.showQuickPick(folders.map(folder => ({
     label: folder.name, description: folder.uri.fsPath, folder,
   })), { title: 'yed1z · Cartella dell’editor da verificare sul server' }))?.folder;
   if (!chosen) return;
