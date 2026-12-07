@@ -59,6 +59,7 @@ export class Orchestrator {
     config: Config;
     scheduler: Scheduler;
     completion: Completion;
+    private readonly engineReady: (providerId: string) => boolean;
     active = new Map<string, Active>();
     approvalWaiters = new Map<string, (approved: boolean) => void>();
     outputReservations = new Map<string, number>();
@@ -93,8 +94,9 @@ export class Orchestrator {
         catalog: Catalog;
         config: Config;
         scheduler: Scheduler;
+        engineReady: (providerId: string) => boolean;
         complete?: Completion;
-    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.completion = options.complete ?? complete; this.store.events.on('event',this.teamProfileChanged); }
+    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.engineReady = options.engineReady; this.completion = options.complete ?? complete; this.store.events.on('event',this.teamProfileChanged); }
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
     save(run: Run): void { run.updatedAt = new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
@@ -149,7 +151,7 @@ export class Orchestrator {
             assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
         }
         const workload = intentRouting && !intent.service ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
-        const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting);
+        const chosen = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const routeId = chosen ? chosen.id : manualRouteId;
         const route = chosen || manualRoute;

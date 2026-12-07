@@ -23,18 +23,18 @@ async function http(t: test.TestContext, listener: RequestListener) {
     t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
     const address = server.address(); assert.ok(address && typeof address !== 'string'); return 'http://127.0.0.1:' + address.port;
 }
-async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier'] } = {}) {
+async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier']; providers?: Config['providers'] } = {}) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-interaction-')), workspace = path.join(root, 'workspace'); await mkdir(workspace);
     const calls: InferenceRequest[] = [];
     const config: Config = {
         ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true, intentClassifier: options.intentClassifier,
         nodes: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node, kind: 'server', host: 'private-host-' + node, capabilities: ['inference', 'execution'] })),
         resourceGroups: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node + ' resource', nodeIds: [node], capacity: 1 })),
-        providers: options.models === false ? [] : [
+        providers: options.providers ?? (options.models === false ? [] : [
             { id: 'primary-provider', label: 'Primary local engine', kind: 'openai-compatible', enabled: true, baseUrl: 'http://127.0.0.1:1/v1', tag: 'cluster', nodeIds: ['primary'], resourceGroupIds: ['primary'], models: [{ model: 'primary-model', label: 'Primary', capabilities: ['chat', 'tools'], contextWindow: 32768 }] },
             { id: 'alternate-provider', label: 'Private cloud provider label', kind: 'openai-compatible', enabled: true, baseUrl: 'http://127.0.0.1:2/v1', tag: 'cloud', nodeIds: [], resourceGroupIds: ['alternate'], models: [{ model: 'alternate-model', label: 'Alternate', capabilities: ['chat', 'tools'], contextWindow: 32768 }] },
             ...(options.embeddingUrl ? [{ id: 'embedding-provider', label: 'Embedding engine', kind: 'openai-compatible' as const, enabled: true, baseUrl: options.embeddingUrl, nodeIds: ['embedding'], resourceGroupIds: ['embedding'], models: [{ model: 'embedding-model', label: 'Embedding', capabilities: ['embedding'], contextWindow: 8192 }] }] : [])
-        ],
+        ]),
         targets: [{ id: 'target', kind: 'local', nodeId: 'primary', workspaceRoot: workspace, commands: [
             { id: 'verify', label: 'Verification marker', verification: true, argv: [process.execPath, '-e', 'const fs=require("node:fs");fs.mkdirSync("dist",{recursive:true});fs.appendFileSync("dist/verification-ran.txt", "verified\\n")'] },
             { id: 'append', label: 'Append once', argv: [process.execPath, '-e', 'require("node:fs").appendFileSync("side-effect.txt", "executed\\n")'] }
@@ -98,6 +98,48 @@ test('team Auto selects a model for each request and preserves the explicit choi
     assert.equal(direct.status, 200);
     assert.equal(f.calls.at(-1)?.model.id, local.model);
     assert.equal(classifications, 2);
+});
+
+test('team Auto prefers the exact resident local model on a shared engine', async t => {
+    let resident = 'z-qwen';
+    let switches = 0;
+    const engine = await http(t, async (req, res) => {
+        if (req.method === 'POST') {
+            switches++;
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.from(chunk));
+            resident = JSON.parse(Buffer.concat(chunks).toString('utf8')).model;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: resident, status: 'loaded' }] }));
+    });
+    const f = await fixture(t, { providers: ['a-deepseek', 'z-qwen'].map(model => ({
+        id: model, label: model, kind: 'openai-compatible', enabled: true, baseUrl: engine + '/v1',
+        tag: 'cluster', nodeIds: ['primary'], resourceGroupIds: ['primary'],
+        models: [{ model, label: model, capabilities: ['chat'], contextWindow: 32768 }],
+        activation: { switchUrl: engine + '/switch', modelsUrl: engine + '/v1/models', expectedModel: model, body: { model } }
+    })) });
+    const awaitObserved = async (model: string) => {
+        await f.app.refreshEngines();
+        const deadline = Date.now() + 2000;
+        while (f.app.engineStatus(model) !== 'ready' && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(f.app.engineStatus(model), 'ready');
+    };
+    const created = await f.api('/api/conversations', { projectId: f.project.id, intentRouting: true });
+    assert.equal(created.status, 201);
+    await awaitObserved('z-qwen');
+    assert.equal(f.app.engineStatus('a-deepseek'), 'standby');
+    for (const model of ['z-qwen', 'a-deepseek']) {
+        resident = model;
+        await awaitObserved(model);
+        const submitted = await f.send(created.data, { mode: 'chat', text: 'Riassumi questo testo in una frase' });
+        assert.equal(submitted.status, 202);
+        assert.equal((await f.done(submitted.data)).status, 'succeeded');
+        assert.equal(f.calls.at(-1)?.model.id, model);
+    }
+    assert.equal(switches, 0);
 });
 
 test('queued team chat waits for the selected local model while another user owns its hardware', async t => {

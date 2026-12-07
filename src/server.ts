@@ -142,6 +142,7 @@ export class Application {
             catalog: this.catalog,
             knowledge: this.knowledge,
             scheduler: this.scheduler,
+            engineReady: providerId => this.engineStatus(providerId) === 'ready',
             complete: options.complete
         });
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
