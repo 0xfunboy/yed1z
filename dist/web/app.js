@@ -7045,7 +7045,14 @@
         ui.el("strong", "", queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
         ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare."))
       );
-      if (ui.recover) notice.append(ui.button(ui.t("Scegli modello e recupera domanda"), ui.recover, { className: "button small", icon: "chip" }));
+      if (ui.recover) {
+        const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
+        notice.append(ui.button(
+          ui.t(searchFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
+          ui.recover,
+          { className: "button small", icon: searchFailed ? "search" : "chip" }
+        ));
+      }
       article.append(notice);
     }
     if (message.attachmentIds?.length) {
@@ -10222,6 +10229,7 @@
             run?.status,
             run?.phase === "Ricerca sul web",
             run?.error,
+            run?.errorCode,
             run?.error && !!this.activeChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
@@ -10354,7 +10362,7 @@
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const run = this.data?.runs.find((item) => item.id === message.runId);
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
-      const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original) : void 0;
+      const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       return renderMessage(message, {
@@ -10450,14 +10458,16 @@
         }).finally(syncSubmit);
       });
     }
-    recoverChatRequest(original) {
+    recoverChatRequest(original, run) {
       const input = this.q("#message-input");
       const restore = () => {
         input.value = original.text;
         this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
+        if (run?.webQuery) this.nextWebSearch = { key: this.routingKey, enabled: true };
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
-        this.modelDialog();
+        if (run?.errorCode?.startsWith("WEB_SEARCH_")) input.focus();
+        else this.modelDialog();
       };
       if (input.value.trim() || this.selectedAttachments.length) {
         const { dialog, body } = this.modal(this.t("Recupera domanda"), this.t("Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente."));
@@ -10479,7 +10489,7 @@
       try {
         await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cancel`, this.controlRevision(run));
         await this.refresh();
-        if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request);
+        if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request, run);
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
       }
