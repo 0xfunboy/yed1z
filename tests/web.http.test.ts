@@ -96,3 +96,18 @@ test('web reale: preset GemRouter crea provider/account e scopre modelli tramite
   f.button(model.label).click(); const modelDialog = f.root.querySelector('dialog')!; const embedding = modelDialog.querySelector<HTMLInputElement>('input[value="embedding"]') ?? Array.from(modelDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(item => item.value === 'embedding')!; embedding.checked = true; f.submit(modelDialog.querySelector('form')!);
   await eventually(() => !f.root.querySelector('dialog'), 'Capability update failed'); assert.ok(f.app.store.require<ModelRoute>('model', model.id).capabilities.includes('embedding'));
 });
+
+test('closing the panel while bootstrap is pending ignores a late network error', async t => {
+  const dom = new JSDOM('<html><body><main></main></body></html>', { url:'http://localhost', pretendToBeVisual:true });
+  t.after(() => dom.window.close());
+  const pending = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<void>();
+  dom.window.fetch = () => { started.resolve(); return pending.promise; };
+  const root = dom.window.document.querySelector('main')!;
+  const client = mountApp(root, createBrowserApi(dom.window));
+  await started.promise;
+  client.dispose();
+  pending.reject(new TypeError('Network connection closed'));
+  await assert.doesNotReject(client.ready);
+  assert.equal(root.childElementCount, 0);
+});

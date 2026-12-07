@@ -851,7 +851,7 @@ export class ControlRoom {
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
       } catch (error) {
-        if (epoch !== this.identityEpoch) return;
+        if (this.disposed || epoch !== this.identityEpoch) return;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { if (this.data?.user.id && this.data.user.id !== 'guest') this.clearPrivateView(); this.showLogin(); }
         else { this.showBanner(this.errorMessage(error), true); if (initial && this.api.native) this.showLogin(); }
       } finally { if (epoch === this.identityEpoch) this.loading = undefined; }
