@@ -473,9 +473,9 @@ export class Catalog {
         const isAuthenticated = !('authenticated' in result) || result.authenticated === true;
         const models = this.store.transaction(() => {
             if (isAuthenticated) {
-                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'missing', enabled: false });
+                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, supportedReasoningEfforts: undefined, discoveryStatus: 'missing', enabled: false });
             } else {
-                for (const old of known) this.store.put<ModelRoute>('model', { ...old, discoveryStatus: 'unverified', enabled: false });
+                for (const old of known) this.store.put<ModelRoute>('model', { ...old, supportedReasoningEfforts: undefined, discoveryStatus: 'unverified', enabled: false });
             }
             if (result.models.length) {
                 return result.models.map(m => {
@@ -483,7 +483,7 @@ export class Catalog {
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

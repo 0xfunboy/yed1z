@@ -130,6 +130,9 @@ export interface Provider {
     command?: string;
     args?: string[];
     env?: Record<string, string>;
+    /** Physical placement for display. CPU services may share a host with an independently scheduled GPU. */
+    inferenceHostNodeIds?: string[];
+    inferenceDevice?: 'cpu' | 'gpu';
     nodeIds: string[];
     resourceGroupIds: string[];
     enabled: boolean;
@@ -195,6 +198,7 @@ export interface AccountRoutingPolicy {
 export interface ModelRoute {
     /** Computed at read time from fresh capability probes and the configured declaration. */
     effectiveCapabilities?: string[];
+    supportedReasoningEfforts?: string[];
     accountRouting?: AccountRoutingPolicy;
     /** Persisted identity of an operator-configured Project Maya request profile. */
     mayaAbliteration?: { baseModel: string };

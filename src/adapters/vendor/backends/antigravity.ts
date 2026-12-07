@@ -1,4 +1,5 @@
 import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult } from '../core/types.ts';
+import { acpChoices, acpSelector } from './acp-options.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import {
   JsonRpcProcess, RpcMethodError, approveOnce, bounded, cancelled, preview, record, string,
@@ -10,14 +11,6 @@ function permissionKind(value: unknown): ApprovalRequest['kind'] {
   if (value === 'edit' || value === 'delete' || value === 'move') return 'write';
   if (value === 'fetch') return 'network';
   return 'other';
-}
-
-function selectValues(options: unknown): string[] {
-  if (!Array.isArray(options)) return [];
-  return options.flatMap((entry: unknown) => {
-    const option = record(entry);
-    return typeof option.value === 'string' ? [option.value] : selectValues(option.options);
-  });
 }
 
 /** ACP v1 client for the official Antigravity CLI; it never reads or copies OAuth tokens. */
@@ -126,8 +119,8 @@ export class AntigravityBackend implements ExternalBackend {
       if (!sessionId) throw new Error('Antigravity did not return an ACP session ID.');
       const options = await this.setModel(rpc, setup, sessionId, request.profile.model.trim(), signal);
       const effort = request.profile.reasoningEffort;
-      const thinking = options.find(option => option.category === 'thought_level' && option.type === 'select');
-      if (effort && thinking && selectValues(thinking.options).includes(effort) && thinking.currentValue !== effort) {
+      const thinking = acpSelector(options, 'thought_level');
+      if (effort && thinking && acpChoices(thinking.options).some(option => option.value === effort) && thinking.currentValue !== effort) {
         const result = record(await rpc.request('session/set_config_option', { sessionId, configId: thinking.id, value: effort }, { signal }));
         const updated = Array.isArray(result.configOptions) ? result.configOptions.map(record).find(option => option.id === thinking.id) : undefined;
         if (updated?.currentValue !== effort) throw new Error('Antigravity did not confirm the requested reasoning effort.');
@@ -169,9 +162,9 @@ export class AntigravityBackend implements ExternalBackend {
   private async setModel(rpc: JsonRpcProcess, setup: Record<string, unknown>, sessionId: string, model: string, signal: AbortSignal): Promise<Record<string, unknown>[]> {
     const configs = Array.isArray(setup.configOptions) ? setup.configOptions.map(record) : [];
     if (!model || model === 'current' || model === 'default') return configs;
-    const config = configs.find(option => option.category === 'model' && option.type === 'select');
+    const config = acpSelector(configs, 'model');
     if (config) {
-      if (!selectValues(config.options).includes(model)) {
+      if (!acpChoices(config.options).some(option => option.value === model)) {
         throw new Error('The selected model is not offered to this Antigravity ACP client. Choose a model in the official CLI or use "current".');
       }
       if (config.currentValue === model) return configs;

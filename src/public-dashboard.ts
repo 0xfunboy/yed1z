@@ -19,6 +19,7 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
   const sharedAccounts = new Set(store.all<Account>('account').filter(a => a.shared && configured.has(a.providerId)).map(a => a.id));
   const providers = store.all<Provider>('provider').filter(p => configured.has(p.id)).map(p => ({
     id: p.id, label: p.label, kind: p.kind, tag: p.tag, nodeIds: p.nodeIds,
+    inferenceHostNodeIds: p.inferenceHostNodeIds, inferenceDevice: p.inferenceDevice,
     resourceGroupIds: p.resourceGroupIds, enabled: p.enabled, ownerId: 'public', createdAt: p.createdAt
   }));
   const models = store.all<ModelRoute>('model').filter(m => m.enabled && configured.has(m.providerId) && sharedAccounts.has(m.accountId)).map(({accountRouting, ...model}) => ({...model, accountId:'public'}));

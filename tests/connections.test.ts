@@ -5,12 +5,13 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { teamModelProfiles } from '../src/shared/team-models.ts';
 import { Connections } from '../src/connections.ts';
 import { Catalog } from '../src/catalog.ts';
 import { Store } from '../src/store.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { RouteRouter } from '../src/routing.ts';
-import { defaultConfig, loadConfig, type Config, type SeedProvider } from '../src/config.ts';
+import { defaultConfig, loadConfig, routeResources, type Config, type SeedProvider } from '../src/config.ts';
 import { loginNative, runNativeAgent } from '../src/adapters/native.ts';
 import { discoverModels } from '../src/adapters/inference.ts';
 import type { Account, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
@@ -389,6 +390,24 @@ test('enrollment rejects arbitrary runtime fields, URL credentials, unknown reso
   await assert.rejects(f.connections.connect(f.member, { preset: 'custom', baseUrl: 'http://127.0.0.1:1/v1' }, signal()), isError('FORBIDDEN'));
 });
 
+test('Antigravity exposes three distinct team models when ACP offers them and scopes effort metadata to the inspected model', async t => {
+  const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity', kind: 'antigravity', command: process.execPath, args: [cliFixture, 'team-catalog'], nodeIds: [], resourceGroupIds: [], enabled: true }]);
+  const first = await f.connections.connect(f.owner, { preset: 'antigravity', providerId: 'agy-profile' }, signal());
+  const orderedModels = (routes: ModelRoute[]) => routes.toSorted((a, b) => a.model.localeCompare(b.model));
+  const models = orderedModels(first.models);
+  assert.deepEqual(models.map(model => model.model), ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+  const efforts = ['low', 'medium', 'high', 'xhigh'];
+  assert.deepEqual(models.map(model => model.supportedReasoningEfforts), [undefined, efforts, undefined]);
+  const provider = f.store.require<Provider>('provider', first.provider.id);
+  const profiles = teamModelProfiles(models, [provider]);
+  assert.deepEqual(models.map(model => profiles[model.id]?.tier), ['balanced', 'light', 'strong']);
+  const connection = f.catalog.connection(provider, first.account);
+  await writeFile(path.join(connection.isolatedProfilePath!, 'gemini', 'fixture-carbon'), '');
+  const refreshed = orderedModels((await f.connections.connect(f.owner, {accountId:first.account.id}, signal())).models);
+  assert.deepEqual(refreshed.map(model => model.id), models.map(model => model.id));
+  assert.deepEqual(refreshed.map(model => model.supportedReasoningEfforts), [efforts, undefined, undefined]);
+});
+
 test('Antigravity discovery uses an actual ACP handshake and only advertised model choices', async t => {
   const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity fixture', kind: 'antigravity', command: process.execPath, args: [cliFixture], env: { FIXTURE_FLAG: 'operator-only' }, nodeIds: [], resourceGroupIds: [], enabled: true }]);
   const result = await f.connections.connect(f.owner, { preset: 'antigravity', providerId: 'agy-profile' }, signal());
@@ -462,12 +481,12 @@ test('Antigravity model discovery reads the selected private profile without cha
 });
 
 test('Antigravity supports advertised legacy selectors and labels an opaque current selection without inventing model IDs', async t => {
-  for (const mode of ['legacy-models', 'no-models']) {
+  for (const mode of ['legacy-models', 'no-models', 'empty-selector']) {
     const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity fixture', kind: 'antigravity', command: process.execPath, args: [cliFixture, mode], nodeIds: [], resourceGroupIds: [], enabled: true }]);
     const result = await f.connections.connect(f.owner, { providerId: 'agy-profile' }, signal());
     assert.equal(result.status, 'ready');
     assert.deepEqual(result.models.map(m => m.model), [mode === 'legacy-models' ? 'observed-legacy-model' : 'current']);
-    if (mode === 'no-models') { assert.equal(result.models[0].capabilitySource, 'unknown'); assert.equal(result.models[0].contextWindow, undefined); assert.match(result.warnings[0], /non espone/); }
+    if (mode !== 'legacy-models') { assert.equal(result.models[0].capabilitySource, 'unknown'); assert.equal(result.models[0].contextWindow, undefined); assert.match(result.warnings[0], /non espone/); }
   }
 });
 
@@ -751,4 +770,26 @@ test('official Antigravity profile suggests a handle after discovery and keeps a
   assert.equal(refreshed?.id,created.account.id);
   assert.equal(refreshed?.label,'Studio account');
   assert.equal(refreshed?.suggestedLabel,'example-handle');
+});
+
+test('CPU host placement is validated and persisted without booking the GPU on the same host', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'placement-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'config.json');
+  const cfg = defaultConfig();
+  const provider: SeedProvider = {id:'cpu', label:'CPU', kind:'openai-compatible', tag:'local', baseUrl:'http://127.0.0.1:8123/v1',
+    inferenceDevice:'cpu', inferenceHostNodeIds:['aireward'], nodeIds:[], resourceGroupIds:['cpu-slot'], enabled:true,
+    models:[{model:'worker',label:'Worker'}]};
+  cfg.resourceGroups.push({id:'cpu-slot',label:'CPU',nodeIds:[],capacity:1});
+  await writeFile(file, JSON.stringify({...cfg,providers:[provider]}));
+  const checked = loadConfig(file);
+  assert.deepEqual(checked.providers[0].inferenceHostNodeIds, ['aireward']);
+  assert.equal(checked.providers[0].inferenceDevice, 'cpu');
+  const route: ModelRoute = { id:'model', accountId:'account', providerId:'cpu', label:'Worker', model:'worker',
+    enabled:true, nodeIds:checked.providers[0].nodeIds, resourceGroupIds:checked.providers[0].resourceGroupIds, capabilities:['chat'] };
+  assert.deepEqual(routeResources(route, checked), ['cpu-slot']);
+  for (const change of [{inferenceHostNodeIds:['unknown']},{inferenceDevice:'unknown'}]) {
+    await writeFile(file, JSON.stringify({...cfg,providers:[{...provider,...change}]}));
+    assert.throws(() => loadConfig(file), (err: unknown) => err instanceof AppError && err.code === 'CONFIG');
+  }
 });

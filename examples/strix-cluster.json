@@ -47,7 +47,7 @@
   "providers": [
     {
       "id":"local-encoder","label":"Encoder locale CPU","kind":"openai-compatible","tag":"local","baseUrl":"http://127.0.0.1:18462/v1","enabled":true,
-      "nodeIds":[],"resourceGroupIds":[],"maxConcurrent":1,"maxEmbeddingChars":120,
+      "inferenceHostNodeIds":["strix01"],"inferenceDevice":"cpu","nodeIds":[],"resourceGroupIds":[],"maxConcurrent":1,"maxEmbeddingChars":120,
       "models":[{"model":"paraphrase-multilingual-MiniLM-L12-v2","label":"MiniLM multilingue","contextWindow":512,"capabilities":["embedding"]}]
     },
     {
@@ -57,31 +57,31 @@
     },
     {
       "id":"strix-deepseek","label":"DeepSeek · Dual Strix","kind":"openai-compatible","tag":"cluster","baseUrl":"http://127.0.0.1:18231/v1","enabled":true,
-      "nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
+      "inferenceDevice":"gpu","nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
       "models":[{"model":"deepseek-v4.1-flash","label":"DeepSeek V4.1 · Dual Strix","contextWindow":131072,"capabilities":["chat","tools","vision"]}],
       "activation":{"targetId":"coordinator","recipeId":"strix-deepseek","modelsUrl":"http://127.0.0.1:18231/v1/models","expectedModel":"deepseek-v4.1-flash","timeoutMs":300000}
     },
     {
       "id":"strix-qwen","label":"Qwen · Strix","kind":"openai-compatible","tag":"cluster","baseUrl":"http://127.0.0.1:18562/v1","enabled":true,
-      "nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
+      "inferenceDevice":"gpu","nodeIds":["strix01","strix02"],"resourceGroupIds":["strix01-memory","strix02-memory"],
       "models":[{"model":"qwen38-uncensored-gufo","label":"Qwen · Gufo Strix 01","contextWindow":196608,"capabilities":["chat","tools","vision"]}],
       "activation":{"targetId":"coordinator","recipeId":"strix-qwen","modelsUrl":"http://127.0.0.1:18562/v1/models","expectedModel":"qwen38-uncensored-gufo","timeoutMs":300000}
     },
     {
       "id":"cuda-qwen","label":"Qwen · RTX 3090","kind":"openai-compatible","tag":"local","baseUrl":"http://192.168.178.47:8080/v1","enabled":true,
-      "nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
+      "inferenceDevice":"gpu","nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
       "models":[{"model":"qwen3.8-flash-next-iq3_s","label":"Qwen · Strata CUDA","contextWindow":131072,"capabilities":["chat","tools"]}],
       "activation":{"switchUrl":"http://127.0.0.1:28090/switch","lifecycleSecretEnv":"YED1Z_CUDA_CONTROL_TOKEN","stop":{"url":"http://127.0.0.1:28090/stop","healthUrl":"http://127.0.0.1:28090/health"},"body":{"model":"qwen"},"modelsUrl":"http://192.168.178.47:8080/v1/models","expectedModel":"qwen3.8-flash-next-iq3_s","timeoutMs":300000}
     },
     {
       "id":"cuda-deepseek","label":"DeepSeek · RTX 3090","kind":"openai-compatible","tag":"local","baseUrl":"http://192.168.178.47:8085/v1","enabled":true,
-      "nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
+      "inferenceDevice":"gpu","nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
       "models":[{"model":"deepseek-v4.1-flash","label":"DeepSeek · Strata CUDA","contextWindow":131072,"capabilities":["chat","tools"]}],
       "activation":{"switchUrl":"http://127.0.0.1:28090/switch","lifecycleSecretEnv":"YED1Z_CUDA_CONTROL_TOKEN","stop":{"url":"http://127.0.0.1:28090/stop","healthUrl":"http://127.0.0.1:28090/health"},"body":{"model":"deepseek"},"modelsUrl":"http://192.168.178.47:8085/v1/models","expectedModel":"deepseek-v4.1-flash","timeoutMs":300000}
     },
     {
       "id":"cuda-glm","label":"GLM-5.3 · RTX 3090","kind":"openai-compatible","tag":"local","baseUrl":"http://192.168.178.47:8080/v1","enabled":true,
-      "nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
+      "inferenceDevice":"gpu","nodeIds":["aireward"],"resourceGroupIds":["cuda3090-memory"],
       "models":[
         {"model":"glm-5.3-flash","label":"GLM-5.3 Flash · Project Maya","contextWindow":131072,"capabilities":["chat","tools"]},
         {"model":"glm-5.3-flash-abliterated","label":"GLM-5.3 Flash Abliterated · Project Maya","mayaAbliteration":{"baseModel":"glm-5.3-flash"},"contextWindow":131072,"capabilities":["chat","tools"]}

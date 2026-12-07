@@ -186,6 +186,11 @@ export function loadConfig(file: string): Config {
             }
         }
         for (const model of p.models ?? []) if (model.routingEstimate !== undefined) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+        if (p.inferenceHostNodeIds !== undefined) {
+            p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
+            assert(p.inferenceHostNodeIds.every(id => nodes.has(id)), 400, 'CONFIG', 'Nodo di inferenza non configurato.');
+        }
+        assert(p.inferenceDevice === undefined || p.inferenceDevice === 'cpu' || p.inferenceDevice === 'gpu', 400, 'CONFIG', 'Dispositivo di inferenza non valido.');
         p.nodeIds = textList(p.nodeIds);
         p.resourceGroupIds = textList(p.resourceGroupIds);
         assert(p.nodeIds.every(n => nodes.has(n)) && p.resourceGroupIds.every(g => groups.has(g)), 400, 'CONFIG', 'Risorse provider non valide.');

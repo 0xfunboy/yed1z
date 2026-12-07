@@ -5,6 +5,7 @@ import type { AdapterConnection, DiscoveryResult, DiscoveredModel } from './type
 import { cleanLabel, unknownQuota } from './http-utils.ts';
 import { NATIVE_CLIENT_INFO } from './client-info.ts';
 import { providerAccessFailure } from '../provider-access.ts';
+import { acpChoices, acpSelector } from './vendor/backends/acp-options.ts';
 import { JsonRpcProcess, RpcMethodError, RpcRemoteError, bounded, record } from './vendor/backends/rpc.ts';
 
 /** Metadata-only ACP handshake. No prompt, tool capability, permission grant or OAuth-token read. */
@@ -44,18 +45,18 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
       const key = cleanLabel(id);
       if (key && models.size < 500) models.set(key, { id: key, label: cleanLabel(name, key), capabilities: ['chat', 'tools'], capabilitySource: 'provider' });
     };
-    const collect = (rows: unknown, depth = 0): void => {
-      if (!Array.isArray(rows) || depth > 4) return;
-      for (const raw of rows.slice(0, 500)) {
-        const row = record(raw);
-        if (typeof row.value === 'string') add(row.value, row.name);
-        else collect(row.options, depth + 1);
-      }
-    };
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record);
-    for (const config of configs.filter(option => option.category === 'model' && option.type === 'select')) collect(config.options);
+    const modelSelector = acpSelector(configs, 'model');
+    for (const option of acpChoices(modelSelector?.options)) add(option.value, option.name);
+    const currentModel = models.get(cleanLabel(modelSelector?.currentValue));
+    if (currentModel) {
+      // ACP's effort menu describes the current model. Other models can change the menu when selected.
+      const offered = new Set(acpChoices(acpSelector(configs, 'thought_level')?.options).map(option => option.value));
+      const efforts = ['low', 'medium', 'high', 'xhigh', 'max'].filter(level => offered.has(level));
+      if (efforts.length) currentModel.supportedReasoningEfforts = efforts;
+    }
     const legacy = record(session.models);
-    if (!models.size) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
+    if (!modelSelector) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
       const row = record(raw); add(row.modelId, row.name);
     }
     const warnings: string[] = [];

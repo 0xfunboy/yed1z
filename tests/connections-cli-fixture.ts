@@ -21,6 +21,19 @@ if (process.argv.includes('--login')) {
     if (message.params.mcpServers.length !== 0) process.exit(22);
     const hasProfile = mode !== 'profile-file' || (path.isAbsolute(geminiDirectory) && existsSync(path.join(geminiDirectory, 'fixture-signed-in')));
     if (mode === 'unauthenticated' || !hasProfile) send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required PRIVATE_ERROR_TOKEN' } });
+    else if (mode === 'empty-selector') send({jsonrpc:'2.0', id:message.id, result:{sessionId:'inspection-session',
+      configOptions:[{id:'model',type:'select',options:[]}], models:{availableModels:[{modelId:'stale-legacy-model',name:'Stale legacy model'}]}
+    }});
+    else if (mode === 'team-catalog') {
+      const current = existsSync(path.join(geminiDirectory, 'fixture-carbon')) ? 'gemini-4-carbon' : 'gemini-4-hydrogen';
+      const models = ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon'].map(value => ({ value, name: value }));
+      const levels = ['low', 'medium', 'high', 'xhigh', 'unsupported-private-field'].map(value => ({ value, name: value }));
+      send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'inspection-session', configOptions: [
+        { id: 'model', type: 'select', currentValue: current, options: [{name:'Gemini', options:models}] },
+        { id: 'effort', category: 'thought_level', type: 'select', currentValue: 'high', options: levels },
+        { id: 'context', category: 'model_config', type: 'select', options: [{value: 'fake-model', name: 'Never offered'}] },
+      ] } });
+    }
     else send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'inspection-session', ...(mode === 'no-models' ? {} : mode === 'legacy-models' ? { models: { availableModels: [{ modelId: 'observed-legacy-model', name: 'Observed legacy' }] } } : { configOptions: [{ id: 'model', category: 'model', type: 'select', options: [{ name: 'Fixture group', options: [{ value: 'observed-fixture-model', name: 'Observed ACP model', accessToken: 'PRIVATE_MODEL_TOKEN' }] }] }] }), accessToken: 'PRIVATE_SESSION_TOKEN' } });
   } else if (message.method === 'session/prompt' || message.method === 'authenticate') process.exit(23);
   else send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Unsupported' } });
