@@ -1638,7 +1638,7 @@ export class ControlRoom {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
-          run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+          run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
           rendered = { key, element: this.messageElement(message) }; this.renderedMessages.set(message.id, rendered);
@@ -1754,7 +1754,7 @@ export class ControlRoom {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const run = this.data?.runs.find(item => item.id === message.runId);
     const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
-    const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original) : undefined;
+    const recover = original && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : undefined;
     const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite &&
       this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== 'streaming' && message.role !== 'system'
       ? () => this.shareMessage(project, chat, message) : undefined;
@@ -1834,14 +1834,16 @@ export class ControlRoom {
     });
   }
 
-  private recoverChatRequest(original: ChatMessage): void {
+  private recoverChatRequest(original: ChatMessage, run?: Run): void {
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const restore = () => {
       input.value = original.text;
       this.selectedAttachments = (original.attachmentIds ?? []).flatMap(id => this.data?.artifacts.find(a => a.id === id) ?? []);
+      if (run?.webQuery) this.nextWebSearch = { key:this.routingKey, enabled:true };
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
-      this.modelDialog();
+      if (run?.errorCode?.startsWith('WEB_SEARCH_')) input.focus();
+      else this.modelDialog();
     };
     if (input.value.trim() || this.selectedAttachments.length) {
       const {dialog,body}=this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
@@ -1859,7 +1861,7 @@ export class ControlRoom {
     try {
       await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/cancel`, this.controlRevision(run));
       await this.refresh();
-      if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request);
+      if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request, run);
     } catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 

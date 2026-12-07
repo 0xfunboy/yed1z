@@ -97,7 +97,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const notice = ui.el('div', 'chat-failure');
     notice.append(ui.el('strong', '', queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
       ui.el('p', '', capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.')));
-    if (ui.recover) notice.append(ui.button(ui.t('Scegli modello e recupera domanda'), ui.recover, {className:'button small',icon:'chip'}));
+    if (ui.recover) {
+      const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
+      notice.append(ui.button(ui.t(searchFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
+        ui.recover, {className:'button small',icon:searchFailed ? 'search' : 'chip'}));
+    }
     article.append(notice);
   }
   if (message.attachmentIds?.length) {
