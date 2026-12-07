@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T18:50:54.565336+00:00",
-  "revision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
-  "qualificationRevision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
-  "sourceRevision": "6a2b20d25ab0dda4a29f9d193f31e21119e4f048",
-  "sourceTree": "ea34cb6d55cd9b01a83b2fa3be597783acc86d51",
+  "generatedAt": "2026-12-07T19:11:40.243820+00:00",
+  "revision": "57aafb6c48dfb43c2da632ff43817869a1741311",
+  "qualificationRevision": "57aafb6c48dfb43c2da632ff43817869a1741311",
+  "sourceRevision": "293f9e8af59814c17768da7a3b7b5c405aba9784",
+  "sourceTree": "6561790064405862cba59e5409ad207ba30fe00b",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+  "runtimeArtifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "5861a0d26a2494c20c22ca079211faec7a5de077cfa88b0d2d0eb6b67a4c9571",
-  "vsixBytes": 1509509,
+  "vsixSha256": "b50b0eee4d8c58f99188650d956aaac65c040794e0a512c4b89b8d9dff708859",
+  "vsixBytes": 1513641,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 789,
-      "passed": 789,
+      "total": 790,
+      "passed": 790,
       "failed": 0,
       "skipped": 0
     },
@@ -71,31 +71,57 @@
     "chromiumVersion": "158.0.8127.0",
     "chromiumErrors": [],
     "officialVSCode": {
-      "editor": "VS Code 1.146 ufficiale",
       "chromium": "158.0.8127.0",
+      "editor": "VS Code 1.146 ufficiale",
       "fixture": true,
-      "width": 297,
-      "keyboardProjectChoice": true,
-      "startAtProjects": true,
-      "projectHistoryIsolation": true,
-      "existingConversationResumed": true,
-      "newProjectCreated": true,
-      "explicitNewConversation": true,
-      "sameEditorWindow": true
+      "layouts": [
+        {
+          "label": "Web",
+          "width": 708,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        },
+        {
+          "label": "VSCode",
+          "width": 275,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        }
+      ]
     },
     "vscodeInstalled": {
       "verifiedFiles": 27,
-      "vsixSha256": "5861a0d26a2494c20c22ca079211faec7a5de077cfa88b0d2d0eb6b67a4c9571"
+      "vsixSha256": "b50b0eee4d8c58f99188650d956aaac65c040794e0a512c4b89b8d9dff708859"
     },
     "publicWeb": {
-      "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+      "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
       "view": {
-        "editAvailable": true,
-        "unchangedTextCannotBeRewritten": true,
-        "cancelled": true
+        "approvalChooser": true,
+        "defaultManual": true,
+        "automaticOption": true
       },
       "clientErrors": []
     },
+    "publicStylesheets": [
+      {
+        "page": "/",
+        "sha256": "842f59deedf526683d00c3498506719f60a2ae158f07a4c33b8b932ce1318743"
+      },
+      {
+        "page": "/cockpit",
+        "sha256": "179273b01b6dbc7bf142e7a60d2b9a9ca0cdbe9736bfb92a2f5d869fda0a81ad"
+      },
+      {
+        "page": "/control",
+        "sha256": "a72446ec899e6b47b6174ced39855c07a4d6b6d207b8b683cbef270caff980d7"
+      }
+    ],
     "publicInference": {
       "qwenCopilot": {
         "model": "qwen38-uncensored-gufo",
@@ -105,29 +131,64 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 188
+            "elapsedMs": 177
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 240
+            "elapsedMs": 216
           }
         ]
       },
       "credential": "owner"
     },
-    "editorStartupFixture": [
-      "An attested existing project was suggested. The user selected the project and resumed its conversation with no change of editor window.",
-      "Switching projects showed only each project’s conversations.",
-      "A new project had no conversations until the user chose New conversation."
+    "dashboardLayout": {
+      "checks": [
+        {
+          "name": "hardware",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 1440,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 1440,
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    "approvalFixture": [
+      "Manual approval blocked a real workspace change until an inline decision in both clients.",
+      "Automatic approval admitted a real workspace change. The release permission stayed false and the chooser returned to manual.",
+      "The editor used its current open workspace folder. On the Web the run used the saved project directory."
     ]
   },
   "deployment": {
-    "deployedAt": "2026-12-07T19:49:42.363720+01:00",
-    "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
-    "previousDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-start/runtime/3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "deployedAt": "2026-12-07T20:10:26.155927+01:00",
+    "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "previousDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-interface/runtime/e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configPreserved": true,
@@ -147,36 +208,36 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+    "head": "57aafb6c48dfb43c2da632ff43817869a1741311",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/editor-start-2026-12-07/validation.json"
+    "release/evidence/interface-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/editor-start-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code",
+  "evidenceDirectory": "release/evidence/interface-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#interfaccia-e-approvazioni",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code",
+  "verification": "docs/PROFILI-TEAM.md#interfaccia-e-approvazioni",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
-    "runtimeArtifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
-    "evidenceDirectory": "release/evidence/editor-root-2026-12-07",
+    "revision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+    "runtimeArtifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "evidenceDirectory": "release/evidence/editor-start-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+    "runtimeCommit": "57aafb6c48dfb43c2da632ff43817869a1741311",
     "conclusion": "success",
-    "databaseId": 47895143957,
+    "databaseId": 47899144927,
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47895143957"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47899144927"
   },
   "limits": [
-    "Official VS Code exercised the two-step startup against a temporary coordinator with synthetic projects, conversation history and inference.",
-    "The public web smoke used an existing conversation without editing it. The startup picker is specific to the extension.",
+    "Official VS Code and Chromium exercised file changes on a temporary filesystem with synthetic inference.",
+    "The public smoke inspected the approval control without sending a mission.",
     "The updated VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
     "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],

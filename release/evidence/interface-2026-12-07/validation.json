@@ -1,0 +1,163 @@
+{
+  "sourceRevision": "293f9e8af59814c17768da7a3b7b5c405aba9784",
+  "revision": "57aafb6c48dfb43c2da632ff43817869a1741311",
+  "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 790,
+      "passed": 790,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "officialVSCode": {
+      "chromium": "158.0.8127.0",
+      "editor": "VS Code 1.146 ufficiale",
+      "fixture": true,
+      "layouts": [
+        {
+          "label": "Web",
+          "width": 708,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        },
+        {
+          "label": "VSCode",
+          "width": 275,
+          "manualWaited": true,
+          "inlineDecision": true,
+          "autoWrote": true,
+          "releaseSeparate": true,
+          "resetToManual": true
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "b50b0eee4d8c58f99188650d956aaac65c040794e0a512c4b89b8d9dff708859"
+    },
+    "publicWeb": {
+      "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+      "view": {
+        "approvalChooser": true,
+        "defaultManual": true,
+        "automaticOption": true
+      },
+      "clientErrors": []
+    },
+    "publicStylesheets": [
+      {
+        "page": "/",
+        "sha256": "842f59deedf526683d00c3498506719f60a2ae158f07a4c33b8b932ce1318743"
+      },
+      {
+        "page": "/cockpit",
+        "sha256": "179273b01b6dbc7bf142e7a60d2b9a9ca0cdbe9736bfb92a2f5d869fda0a81ad"
+      },
+      {
+        "page": "/control",
+        "sha256": "a72446ec899e6b47b6174ced39855c07a4d6b6d207b8b683cbef270caff980d7"
+      }
+    ],
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 177
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 216
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "dashboardLayout": {
+      "checks": [
+        {
+          "name": "hardware",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 1440,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 1440,
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    "approvalFixture": [
+      "Manual approval blocked a real workspace change until an inline decision in both clients.",
+      "Automatic approval admitted a real workspace change. The release permission stayed false and the chooser returned to manual.",
+      "The editor used its current open workspace folder. On the Web the run used the saved project directory."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T20:10:26.155927+01:00",
+    "artifactDigest": "e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "previousDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-interface/runtime/e7e25f54343b40b7d9cb52339c7b55de762ffc2840f82b8ded3ca0ad57018924",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47899144927,
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47899144927"
+  }
+}

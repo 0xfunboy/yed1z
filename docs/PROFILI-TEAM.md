@@ -487,3 +487,33 @@ verificate le tre associazioni API di Cooper.
 Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
 `editor-start-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
 finestra senza attività e verificare su `/health` il digest ripristinato.
+
+## Interfaccia e approvazioni
+
+Il composer distingue **Modalità** e **Approvazioni**. In **Manuale**,
+quando serve una decisione, si possono leggere i dettagli e scegliere
+**Approva** o **Nega** sopra il campo di testo. In **Automatica**, le
+modifiche ai file e le ricette di comando autorizzate partono con la
+prossima missione. Il rilascio richiede una decisione separata. Il menu
+**Autonomia e limiti** permette di scegliere le singole autorizzazioni e
+i limiti della squadra. Dopo l’avvio di una missione la scelta rapida
+torna su **Manuale**.
+
+Su Web e VS Code, messaggi, stato del lavoro e composer condividono la
+stessa larghezza. Nei pannelli stretti i comandi usano due righe. Sul Web
+il riepilogo del cluster permette di aprire i dati dei singoli nodi. La
+dashboard hardware mantiene gli strumenti e i dati e dispone le schede
+dei nodi in verticale sugli schermi più stretti.
+
+Sono passati 790 test locali, 51 scenari Chromium, sei controlli di
+layout delle dashboard, smoke e packaging VSIX. In Chromium e in VS
+Code ufficiale una scrittura nel workspace di prova è rimasta in attesa
+fino al clic su **Approva**. La scrittura successiva, con approvazione
+automatica, è riuscita e il rilascio è rimasto privo di autorizzazione
+automatica. L’inferenza era simulata. In produzione, Qwen per Copilot ha
+risposto in JSON e SSE con la chiave del titolare e sono state verificate
+le tre associazioni API di Cooper.
+
+Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
+`interface-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
+finestra senza attività e verificare su `/health` il digest ripristinato.

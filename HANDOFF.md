@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 19:49 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 20:10 Europe/Rome.**
+Runtime **57aafb6**. Web e VS Code hanno un composer condiviso con scelta
+rapida delle approvazioni e decisioni in chat. La dashboard hardware e il
+monitor del cluster seguono la nuova griglia responsive.
+[Uso, prove e rollback](docs/PROFILI-TEAM.md#interfaccia-e-approvazioni).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 19:49 Europe/Rome.**
 Runtime **5de716f**. Il pannello VS Code apre la scelta del progetto,
 seguita dalla scelta della conversazione. [Uso, prove e rollback](docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code).
 

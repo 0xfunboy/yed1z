@@ -16,6 +16,7 @@ la confezione precedente, il VSIX e il bridge Strix.
 | `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
+| `release/evidence/interface-2026-12-07/` | Qualifica di Web, VS Code, dashboard hardware, approvazioni in chat e continuità Qwen. |
 | `release/evidence/editor-start-2026-12-07/` | Qualifica della scelta di progetto e conversazione in VS Code, VSIX, runtime e continuità Qwen. |
 | `release/evidence/editor-root-2026-12-07/` | Qualifica della root della finestra VS Code, runtime pubblico, VSIX e continuità Qwen. |
 | `release/evidence/default-conversation-2026-12-07/` | Qualifica del runtime attivo e del modello di base delle conversazioni del team. |
