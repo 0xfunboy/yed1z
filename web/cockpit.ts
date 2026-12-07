@@ -67,9 +67,10 @@ function summary(data: Snapshot) {
         let row = Array.from(parent.children).find(r => (r as HTMLElement).dataset.engine === engine.id) as HTMLElement | undefined;
         if (!row) {
             row = el('div','','engine'); row.dataset.engine = engine.id;
-            row.append(el('strong',engine.label),el('span','','state'));
-            if (engine.switchable) { const b = el('button','Attiva') as HTMLButtonElement; b.onclick = () => void activate(engine.id); row.append(b); }
-            if (engine.canStop) { const b=el('button','Arresta') as HTMLButtonElement; b.onclick=()=>void activate(engine.id,'stop'); row.append(b); }
+            const actions = el('div', '', 'engine-actions');
+            row.append(el('strong',engine.label),el('span','','state'),actions);
+            if (engine.switchable) { const b = el('button','Attiva') as HTMLButtonElement; b.onclick = () => void activate(engine.id); actions.append(b); }
+            if (engine.canStop) { const b=el('button','Arresta') as HTMLButtonElement; b.onclick=()=>void activate(engine.id,'stop'); actions.append(b); }
             parent.append(row);
         }
         const state = row.children[1]; state.textContent = status[engine.status] ?? engine.status; state.className = 'state ' + engine.status;
