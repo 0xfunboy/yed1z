@@ -1,4 +1,4 @@
-export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity';
+export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity' | 'anthropic';
 
 export interface GenerationOptions {
   temperature?: number;

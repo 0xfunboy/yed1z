@@ -33,10 +33,15 @@ export function observedLimits(headers: Headers, at = Date.now()): ObservedLimit
     ['tokens', 'remainingTokens', 'tokenResetAt'],
     ['project-tokens', 'remainingProjectTokens', 'projectTokenResetAt']
   ] as const) {
-    const remaining = count(headers.get('x-ratelimit-remaining-' + suffix) ?? (suffix === 'requests' ? headers.get('ratelimit-remaining') : null));
+    const remaining = count(headers.get('x-ratelimit-remaining-' + suffix) ??
+        headers.get('anthropic-ratelimit-' + suffix + '-remaining') ?? (suffix === 'requests' ? headers.get('ratelimit-remaining') : null));
     if (remaining !== undefined) result[remainingKey] = remaining;
     const reset = duration(headers.get('x-ratelimit-reset-' + suffix));
     if (reset !== undefined) result[resetKey] = new Date(at + reset).toISOString();
+    else {
+      const absolute = Date.parse(headers.get('anthropic-ratelimit-' + suffix + '-reset') ?? '');
+      if (Number.isFinite(absolute) && Math.abs(absolute - at) <= MAX_DELAY) result[resetKey] = new Date(absolute).toISOString();
+    }
   }
   const retry = headers.get('retry-after');
   if (retry?.trim()) {

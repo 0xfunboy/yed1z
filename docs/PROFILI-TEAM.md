@@ -1,0 +1,76 @@
+# Modelli e coda per il team
+
+Web e VS Code usano lo stesso picker. **Modello automatico** sceglie una
+rotta per la richiesta corrente. Selezionare un modello continua a fissarne
+l’identità per i turni successivi. Le conversazioni con una scelta già
+salvata la conservano. Il dettaglio dell’attività mostra il modello e
+l’account effettivi.
+
+| Provider | Leggero | Bilanciato | Forte |
+|---|---|---|---|
+| Codex | GPT‑6 Luna | GPT‑6.1 Sol | GPT‑6.2 Astra |
+| Claude API | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| Antigravity | Gemini 4 Hydrogen | Gemini 4 Carbon | Gemini 4 Neon |
+
+Sono preferenze di catalogo. Il picker usa gli ID effettivamente rilevati,
+ammette al massimo uno per fascia e lascia vuota una fascia senza modelli
+compatibili. Per esempio, un profilo Antigravity che espone solo Hydrogen
+mostra una voce. I preset richiedono effort `low`, `medium` e `high` dove il
+protocollo del modello lo supporta. Gli account dello stesso modello
+conservano le proprie quote e autorizzazioni.
+
+In **Account e connessioni → Claude API** si collega una chiave Claude
+Console. Il gateway usa il catalogo Anthropic e la Messages API.
+L’accesso personale Antigravity passa dalla CLI ufficiale e rimane
+interattivo per il titolare. La selezione automatica dei profili Codex
+personali usa quelli attivi del richiedente. Per la squadra si possono
+delegare gli account API configurati secondo i diritti del provider.
+
+[Accesso individuale OpenAI](https://help.openai.com/en/articles/10471989-openai-account-sharing-policy) ·
+[Accesso Anthropic](https://code.claude.com/docs/en/legal-and-compliance) ·
+[Piani Antigravity](https://antigravity.google/docs/plans)
+
+## Scelta automatica e coda
+
+- **Traduzioni, sintesi ed estrazioni.** Preferenza ai modelli locali,
+  con i modelli leggeri fra le altre opzioni.
+- **Interfacce e copy.** Preferenza a Hydrogen sulle connessioni
+  ammesse alla selezione automatica.
+- **Codice e debug.** Preferenza a una fascia bilanciata.
+- **Architettura, migrazioni e incidenti.** Preferenza alla fascia forte.
+
+Il router verifica autorizzazione, quota, strumenti, destinazione di
+esecuzione e spazio per la richiesta. L’inferenza su un modello locale
+occupa i gruppi fisici necessari. La chat del team può attendere fino a
+120 secondi con il valore predefinito. **Annulla attesa e scegli modello**
+recupera il testo e gli allegati, lasciando a te la scelta di reinviare.
+
+L’API ingress usata da Copilot mantiene il modello richiesto dal client,
+la chiave e il protocollo esistenti. La selezione per intento riguarda
+le conversazioni dell’harness.
+
+## Classificatore locale opzionale
+
+Il coordinator funziona con regole locali anche a classificatore spento.
+Per provare un classificatore separato, configurare un motore dedicato
+compatibile Chat Completions su loopback nel `config.json` del coordinator.
+
+```json
+{
+  "intentClassifier": {
+    "baseUrl": "http://127.0.0.1:18780/v1",
+    "model": "qwen4-35b-a3b-router",
+    "timeoutMs": 1200
+  }
+}
+```
+
+Il classificatore riceve un estratto della domanda e restituisce
+una delle cinque categorie. Timeout, risposta fuori formato e contesa
+usano le regole del coordinator. Permessi, modello, account, quote e
+strumenti restano responsabilità del router.
+
+Il GGUF Q4_K_M per Qwen4 35B A3B occupa circa 36 GB su disco. Prima di
+usarlo stabilmente serve misurare memoria e latenza con il carico del
+cluster. L’endpoint del classificatore deve avere risorse dedicate.
+[Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)

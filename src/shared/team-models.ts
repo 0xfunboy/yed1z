@@ -1,0 +1,86 @@
+import type { ModelRoute, Provider } from '../contracts.ts';
+
+export type TeamProvider = 'codex' | 'claude' | 'antigravity';
+export type TeamTier = 'light' | 'balanced' | 'strong';
+export interface TeamModelProfile {
+    provider: TeamProvider;
+    tier: TeamTier;
+    effort: 'low' | 'medium' | 'high';
+}
+
+const slots: Record<TeamProvider, Record<TeamTier, string[]>> = {
+    codex: {
+        light: ['gpt-6-luna', 'gpt-5.6-luna'],
+        balanced: ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-sol', 'gpt-5.6-sol'],
+        strong: ['gpt-6.2-astra', 'gpt-6-astra']
+    },
+    claude: {
+        light: ['claude-haiku-5-5', 'claude-haiku-4-5', 'claude-3-5-haiku'],
+        balanced: ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5'],
+        strong: ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6']
+    },
+    antigravity: {
+        light: ['gemini-4-hydrogen', 'gemini-3.8-flash'],
+        balanced: ['gemini-4-carbon', 'gemini-4-argon'],
+        strong: ['gemini-4-neon']
+    }
+};
+const efforts = { light: 'low', balanced: 'medium', strong: 'high' } as const;
+
+export function teamProvider(provider: Pick<Provider, 'kind' | 'tag'> | undefined, model: string): TeamProvider | undefined {
+    if (provider?.kind === 'codex' || provider?.kind === 'antigravity') return provider.kind;
+    if (provider?.kind === 'anthropic' || (provider && !['local', 'cluster'].includes(provider.tag ?? '') && /^claude-/i.test(model))) return 'claude';
+}
+
+function modelKey(model: string, provider: TeamProvider): string {
+    const key = model.toLowerCase();
+    return provider === 'claude' ? key.replace(/-\d{8}$/u, '') :
+        provider === 'antigravity' ? key.replace(/-(?:low|medium|high|xhigh|max)$/u, '') : key;
+}
+export function teamReasoningEffort(provider: Provider, route: ModelRoute): TeamModelProfile['effort'] | undefined {
+    const family = teamProvider(provider, route.model);
+    if (!family || family === 'claude' && provider.kind !== 'anthropic') return;
+    const key = modelKey(route.model, family);
+    const tier = (Object.keys(slots[family]) as TeamTier[]).find(level => slots[family][level].includes(key));
+    if (provider.kind === 'anthropic' && /^(?:claude-haiku-4|claude-3)/u.test(key)) return;
+    return tier && efforts[tier];
+}
+
+/** Project pickers use the same three slots per provider. Discovery, API
+ * catalogues and saved route IDs keep their original identities. */
+export function teamModelProfiles(models: ModelRoute[], providers: Provider[]): Record<string, TeamModelProfile> {
+    const providerById = new Map(providers.filter(provider => provider.enabled).map(provider => [provider.id, provider]));
+    const profiles: Record<string, TeamModelProfile> = {};
+    for (const [family, levels] of Object.entries(slots) as Array<[TeamProvider, typeof slots[TeamProvider]]>) {
+        const candidates = models.filter(route => route.discoveryStatus !== 'missing' &&
+            teamProvider(providerById.get(route.providerId), route.model) === family);
+        for (const [tier, ids] of Object.entries(levels) as Array<[TeamTier, string[]]>) {
+            const enabled = candidates.filter(route => route.enabled && !route.archived);
+            const choice = ids.find(key => enabled.some(route => modelKey(route.model, family) === key)) ??
+                ids.find(key => candidates.some(route => route.discoveryStatus === 'present' && modelKey(route.model, family) === key));
+            const matching = candidates.filter(route => modelKey(route.model, family) === choice);
+            const live = matching.filter(route => route.enabled && !route.archived);
+            const variants = live.length ? live : matching.filter(route => route.discoveryStatus === 'present');
+            // Choose one concrete upstream ID for this slot. Exact IDs are
+            // required for cross-account rotation, even when labels match.
+            const selected = variants.find(route => family === 'antigravity' && route.model.toLowerCase() === choice + '-' + efforts[tier]) ??
+                variants.find(route => route.model.toLowerCase() === choice) ??
+                [...variants].sort((a, b) => b.model.localeCompare(a.model))[0];
+            for (const route of matching) if (route.model === selected?.model)
+                profiles[route.id] = { provider: family, tier, effort: efforts[tier] };
+        }
+    }
+    return profiles;
+}
+
+export type TeamWorkload = 'quick' | 'frontend' | 'coding' | 'deep' | 'general';
+export const teamWorkloads: readonly TeamWorkload[] = ['quick', 'frontend', 'coding', 'deep', 'general'];
+
+export function teamWorkload(text: string, mission: boolean): TeamWorkload {
+    const value = text.normalize('NFKC').toLowerCase();
+    if (/\b(architettur\w*|architect\w*|migration|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*)\b/u.test(value)) return 'deep';
+    if (/\b(frontend|css|layout|ui|ux|landing|microcopy|copywriting|design system|interfaccia)\b/u.test(value)) return 'frontend';
+    if (mission || /\b(codice|code|debug\w*|patch|bug|test|typescript|python|implement\w*)\b/u.test(value)) return 'coding';
+    if (value.length < 950 && /\b(riassum\w*|traduc\w*|riscriv\w*|estrai|format\w*|classific\w*|summari[sz]\w*|translat\w*|extract|rewrite)\b/u.test(value)) return 'quick';
+    return 'general';
+}

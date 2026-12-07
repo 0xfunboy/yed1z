@@ -62,6 +62,7 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
   for (let page = 0; page < 20; page++) {
     const url = endpoint(connection, connection.kind === 'ollama' ? '/api/tags' : '/models');
     if (connection.kind === 'gemini') { url.searchParams.set('pageSize', '1000'); if (pageToken) url.searchParams.set('pageToken', pageToken); }
+    if (connection.kind === 'anthropic' && pageToken) url.searchParams.set('after_id', pageToken);
     const response = await pinnedFetch(url, { headers: headers(connection, secret), signal }); quota = quotaHeaders(response.headers, response.status);
     if (!response.ok) throw await responseError(response,signal,quota,'Model discovery');
     const data = record(await readJSON(response, signal));
@@ -69,6 +70,7 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
     if (!rows || rows.length > 2000) throw new AdapterError('Incomplete model catalog. The previous catalog is preserved.');
     for (const item of rows) {
       const row = record(item);
+      if (connection.kind === 'anthropic' && row.lifecycle === 'retired') continue;
       let id = cleanLabel(row.id ?? row.model ?? row.name);
       if (connection.kind === 'gemini') id = id.replace(/^models\//, '');
       if (!id) throw new AdapterError('A model entry is missing its identifier. The previous catalog is preserved.');
@@ -80,10 +82,19 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
       if (advertised.includes('tools')) capabilities.push('tools');
       if (advertised.includes('embedding') || methods.includes('embedContent') || methods.includes('batchEmbedContents')) capabilities.push('embedding');
       if (advertised.includes('vision')) capabilities.push('vision');
-      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length);
-      models.set(id, { id, label: cleanLabel(row.displayName ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), capabilities, capabilitySource: advertised.length || methods.length ? 'provider' : 'unknown' });
+      if (connection.kind === 'anthropic') {
+        capabilities.push('chat', 'tools');
+        if (record(record(row.capabilities).image_input).supported === true) capabilities.push('vision');
+      }
+      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
+      const maxOutputTokens = connection.kind === 'anthropic' ? integer(row.max_tokens) : undefined;
+      models.set(id, { id, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? {maxOutputTokens} : {}), capabilities, capabilitySource: advertised.length || methods.length || connection.kind === 'anthropic' ? 'provider' : 'unknown' });
     }
     pageToken = connection.kind === 'gemini' && typeof data.nextPageToken === 'string' ? data.nextPageToken : undefined;
+    if (connection.kind === 'anthropic' && data.has_more === true) {
+      if (typeof data.last_id !== 'string' || !data.last_id) throw new AdapterError('Incomplete Claude model catalog. The previous catalog is preserved.');
+      pageToken = data.last_id;
+    }
     if (!pageToken) break;
     if (cursors.has(pageToken) || page === 19) throw new AdapterError('Incomplete paginated model catalog. The previous catalog is preserved.');
     cursors.add(pageToken);

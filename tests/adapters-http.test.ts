@@ -18,6 +18,65 @@ const signal = () => AbortSignal.timeout(5000);
 function conn(url: string, kind: AdapterConnection['kind'] = 'openai-compatible'): AdapterConnection { return { id: 'connection', label: 'Account A', kind, baseUrl: url }; }
 function json(res: ServerResponse, value: unknown) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); }
 
+test('Claude API discovers paginated models and preserves native tool IDs, thinking signature and effort', async () => {
+  const calls: Array<Record<string, any>> = [];
+  const model = 'claude-sonnet-5-5';
+  const app = await server(async (req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer fixture-claude-token');
+    assert.equal(req.headers['anthropic-version'], '2026-10-21');
+    if (req.url === '/v1/models') return json(res, {has_more:true,last_id:model,data:[
+      {id:model,display_name:'Claude Sonnet 5.5',max_input_tokens:200000,max_tokens:64000,capabilities:{image_input:{supported:true}}}
+    ]});
+    if (req.url === '/v1/models?after_id=' + model) return json(res,{has_more:false,data:[{id:'claude-haiku-5-5'}]});
+    assert.equal(req.url, '/v1/messages');
+    const sent = await body(req); calls.push(sent);
+    assert.deepEqual(sent.output_config,{effort:'medium'});
+    assert.deepEqual(sent.thinking,{type:'adaptive'});
+    res.writeHead(200, {'content-type':'text/event-stream','anthropic-ratelimit-requests-remaining':'17'});
+    const emit = (value: object) => res.write('data: ' + JSON.stringify(value) + '\n\n');
+    emit({type:'message_start',message:{usage:{input_tokens:27,cache_read_input_tokens:11}}});
+    if (calls.length === 1) {
+      emit({type:'content_block_start',index:0,content_block:{type:'thinking',thinking:'',signature:''}});
+      emit({type:'content_block_delta',index:0,delta:{type:'signature_delta',signature:'fixture-signature'}});
+      emit({type:'content_block_stop',index:0});
+      emit({type:'content_block_start',index:1,content_block:{type:'tool_use',id:'toolu_fixture',name:'lookup',input:{}}});
+      emit({type:'content_block_delta',index:1,delta:{type:'input_json_delta',partial_json:'{}'}});
+      emit({type:'content_block_stop',index:1});
+      emit({type:'message_delta',delta:{stop_reason:'tool_use'},usage:{output_tokens:8}});
+    } else {
+      assert.equal(sent.messages[1].content[0].signature,'fixture-signature');
+      assert.equal(sent.messages[1].content[1].id,'toolu_fixture');
+      assert.deepEqual(sent.messages[2].content,[{type:'tool_result',tool_use_id:'toolu_fixture',content:'blue'}]);
+      emit({type:'content_block_start',index:0,content_block:{type:'text',text:''}});
+      emit({type:'content_block_delta',index:0,delta:{type:'text_delta',text:'Blue.'}});
+      emit({type:'content_block_stop',index:0});
+      emit({type:'message_delta',delta:{stop_reason:'end_turn'},usage:{output_tokens:2}});
+    }
+    if (calls.length < 3) emit({type:'message_stop'});
+    res.end();
+  });
+  try {
+    const connection = conn(app.url + '/v1','anthropic'), secret = 'fixture-claude-token';
+    const catalog = await discoverModels(connection,secret,signal());
+    assert.deepEqual(catalog.models.map(item=>item.id),[model,'claude-haiku-5-5']);
+    assert.deepEqual(catalog.models[0].capabilities,['chat','tools','vision']);
+    assert.equal(catalog.models[0].maxOutputTokens,64000);
+    const deltas: string[] = [];
+    const request = { connection, secret, model:{id:model,reasoningEffort:'medium'}, signal:signal(),
+      tools:[{name:'lookup',description:'Look up colour',parameters:{type:'object'}}], onText:(value:string)=>deltas.push(value) };
+    const user = {role:'user' as const,content:'Look up the colour.'};
+    const first = await complete({...request,messages:[user]});
+    assert.equal(first.toolCalls[0].id,'toolu_fixture');
+    assert.equal(first.quota.remainingRequests,17);
+    assert.equal(first.usage?.inputTokens,38);
+    const history = [user,{role:'assistant' as const,content:'',toolCalls:first.toolCalls,providerMetadata:first.providerMetadata},
+      {role:'tool' as const,content:'blue',toolCallId:first.toolCalls[0].id}];
+    assert.equal((await complete({...request,messages:history})).text,'Blue.');
+    assert.deepEqual(deltas,['Blue.']);
+    await assert.rejects(complete({...request,messages:history}), /senza confermare la fine/);
+  } finally { await app.close(); }
+});
+
 test('Maya profiles send the native model and their own explicit mode on each request', async () => {
   const upstream: Array<Record<string, unknown>> = [];
   const app = await server(async (req, res) => {

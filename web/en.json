@@ -1,4 +1,10 @@
 {
+  "Modello automatico": "Automatic model",
+  "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
+  "Annulla attesa e scegli modello": "Leave queue and choose model",
+  "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",
+  "Il modello è ancora occupato": "The model is still busy",
+  "Chiave Claude Console": "Claude Console API key",
   "Progetto ed editor": "Project and editor",
   "In coda": "Queued",
   "Pianificazione": "Planning",

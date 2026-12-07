@@ -15,6 +15,7 @@ const PRESETS: ConnectionPreset[] = [
   { id: 'antigravity', label: 'Antigravity', kind: 'antigravity', authentication: 'runtime-login', docsUrl: 'https://antigravity.google/docs/ide/extensions/acp', description: 'Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP.' },
   { id: 'openai', label: 'OpenAI API', kind: 'openai-responses', authentication: 'api-key', defaultUrl: 'https://api.openai.com/v1', description: 'Chiave API e discovery dei modelli.' },
   { id: 'gemini', label: 'Gemini API', kind: 'gemini', authentication: 'api-key', defaultUrl: 'https://generativelanguage.googleapis.com/v1beta', description: 'Chiave API Google e catalogo Gemini.' },
+  { id: 'anthropic', label: 'Claude API', kind: 'anthropic', authentication: 'api-key', defaultUrl: 'https://api.anthropic.com/v1', description: 'Chiave Claude Console e catalogo Anthropic.' },
   { id: 'ollama', label: 'Ollama', kind: 'ollama', authentication: 'optional-key', defaultUrl: 'http://127.0.0.1:11434', description: 'Modelli locali sul coordinator o su un endpoint configurato.' },
   { id: 'lmstudio', label: 'LM Studio', kind: 'openai-compatible', authentication: 'optional-key', defaultUrl: 'http://127.0.0.1:1234/v1', description: 'Server locale compatibile OpenAI.' },
   { id: 'gemrouter', label: 'GemRouter', kind: 'openai-compatible', authentication: 'optional-key', description: 'Il tuo router come ulteriore fornitore di inferenza.' },
@@ -48,7 +49,7 @@ function presetFor(provider: Provider): ConnectionPresetId {
 /** Accept a copied API method URL as well as its base URL; never retain URL credentials or queries. */
 function baseUrl(value: string, preset: ConnectionPreset): string {
   let parsed = endpoint(value);
-  parsed = preset.kind === 'ollama' ? parsed.replace(/\/api\/(?:tags|chat|generate|embed)$/, '') : parsed.replace(/\/(?:chat\/completions|responses|models)$/, '');
+  parsed = preset.kind === 'ollama' ? parsed.replace(/\/api\/(?:tags|chat|generate|embed)$/, '') : parsed.replace(/\/(?:chat\/completions|responses|models|messages)$/, '');
   if (preset.kind === 'openai-compatible' && new URL(parsed).pathname === '/') parsed += '/v1';
   return parsed;
 }

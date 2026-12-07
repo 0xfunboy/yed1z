@@ -10,7 +10,7 @@ export const integer = (value: unknown): number | undefined => Number.isSafeInte
 export const cleanLabel = (value: unknown, fallback = ''): string => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 300) : fallback;
 
 export function baseURL(connection: AdapterConnection): URL {
-  const fallback = connection.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : connection.kind === 'openai-responses' ? 'https://api.openai.com/v1' : undefined;
+  const fallback = connection.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : connection.kind === 'anthropic' ? 'https://api.anthropic.com/v1' : connection.kind === 'openai-responses' ? 'https://api.openai.com/v1' : undefined;
   let url: URL;
   try { url = new URL(connection.baseUrl ?? fallback ?? ''); } catch { throw new Error('Configure a valid inference endpoint.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Inference endpoint must use HTTP(S), without embedded credentials, query or fragment.');
@@ -20,12 +20,13 @@ export function baseURL(connection: AdapterConnection): URL {
 export function endpoint(connection: AdapterConnection, suffix: string): URL {
   const url = baseURL(connection);
   if (connection.kind === 'ollama') url.pathname = url.pathname.replace(/\/(?:api|v1)$/, '');
-  else url.pathname = url.pathname.replace(/\/(?:chat\/completions|responses|embeddings)$/, '');
+  else url.pathname = url.pathname.replace(/\/(?:chat\/completions|responses|embeddings|messages)$/, '');
   url.pathname = url.pathname.replace(/\/$/, '') + suffix;
   return url;
 }
 export function headers(connection: AdapterConnection, secret?: string): Headers {
   const result = new Headers({ 'content-type': 'application/json', accept: 'application/json' });
+  if (connection.kind === 'anthropic') result.set('anthropic-version', '2026-10-21');
   if (secret) result.set(connection.kind === 'gemini' ? 'x-goog-api-key' : 'authorization', connection.kind === 'gemini' ? secret : `Bearer ${secret}`);
   return result;
 }

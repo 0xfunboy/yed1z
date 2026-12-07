@@ -23,6 +23,7 @@ import { effectiveTaskRole, READ_TOOLS, TEAM_TOOLS, WRITE_TOOLS } from '../team-
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
+import { teamReasoningEffort } from '../shared/team-models.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -78,9 +79,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 initialRouteId = allowedModel.requestedRouteId;
                 preferredRouteId = initialRouteId;
             }
+            const preferred = this.store.get<ModelRoute>('model', preferredRouteId);
+            const preferredProvider = preferred && this.store.get<Provider>('provider', preferred.providerId);
+            const localQueue = preferredProvider?.tag === 'local' || preferredProvider?.tag === 'cluster' || preferredProvider?.kind === 'ollama';
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 user, projectId: run.projectId, accessUse: run.mode === 'chat' ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
+                ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
                 automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
                 alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
@@ -91,7 +96,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
                 minimumContextTokens: estimateTokens(task.instruction) + 1500,
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
-                maxWaitMs: run.routing?.maxWaitMs ?? (run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
+                maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? 120000 : run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
                     run.phase = wait.positionKnown === false
@@ -240,7 +245,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             } : undefined;
             try {
                 nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
+                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, reasoningEffort: teamReasoningEffort(provider, route) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
@@ -359,7 +364,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.reserveCall(run, task);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                 startedHttp = true;
-                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum },
+                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, reasoningEffort: teamReasoningEffort(provider, route) },
                     secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                     onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                     onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }); });

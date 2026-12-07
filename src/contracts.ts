@@ -18,6 +18,7 @@ export type { ProviderAccessPolicy, ProviderAccessIssue } from './provider-acces
 export type { RunCapability, RunGrant, RunAccess, RunAccessView } from './run-access.ts';
 export type RequestedMode = 'auto' | 'chat' | 'mission';
 export interface RoutingPreferences {
+    intentRouting?: boolean;
     accountSelection?: 'same-model';
     strategy: 'auto' | 'pinned';
     fallbackRouteIds: string[];
@@ -119,7 +120,7 @@ export interface Telemetry extends HardwareMeasurements {
     details?: Record<string, unknown>;
     error?: string;
 }
-export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'ollama' | 'gemini' | 'codex' | 'antigravity';
+export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'ollama' | 'gemini' | 'codex' | 'antigravity' | 'anthropic';
 export interface Provider {
     id: string;
     label: string;
@@ -349,6 +350,7 @@ export interface ProjectJourneyNote { id: string; authorId: string; authorName: 
 export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; }
 export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
 export interface Conversation {
+    intentRouting?: boolean;
     messageWindow?: {total:number; before:number};
     journeySourceThreadId?: string;
     accountSelection?: 'same-model' | 'pinned';
@@ -756,6 +758,7 @@ export interface ProjectExecutionContext {
 }
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
+    teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];

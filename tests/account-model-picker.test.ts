@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelRoute } from '../src/contracts.ts';
+import { teamModelProfiles } from '../src/shared/team-models.ts';
 import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 class AccountCatalogApi extends FixtureApi {
@@ -30,6 +31,38 @@ class AccountCatalogApi extends FixtureApi {
 function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
+
+for (const native of [false,true]) test(`team picker curates the same cloud slots and keeps local models in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  api.state.workbenchFeatures = {workspaceGit:false,catalogRefresh:true,isolatedAntigravityText:true};
+  for (const [family, kinds, catalog] of [
+    ['codex', 'codex', ['gpt-6-luna','gpt-6.1-sol','gpt-6.2-astra','gpt-6.1-terra']],
+    ['claude', 'anthropic', ['claude-haiku-5-5','claude-sonnet-5-5','claude-opus-5-5','claude-fable-5-2']],
+    ['agy', 'antigravity', ['gemini-4-hydrogen','gemini-4-carbon','gemini-4-neon','claude-opus-5-5']]
+  ] as const) {
+    api.state.providers.push({id:family,ownerId:'u1',label:family,kind:kinds,enabled:true,nodeIds:[],resourceGroupIds:[],createdAt:now});
+    api.state.accounts.push({id:family,providerId:family,ownerId:'u1',label:family,status:'ready',shared:false,hasSecret:true});
+    api.state.models.push(...catalog.map((model, index): ModelRoute => ({
+      id:`${family}-${index}`, accountId:family, providerId:family, model, label:model, nodeIds:[], resourceGroupIds:[], capabilities:['chat','tools'], enabled:true, discoveryStatus:'present'
+    })));
+  }
+  api.state.teamModels = teamModelProfiles(api.state.models, api.state.providers);
+  assert.equal(Object.keys(api.state.teamModels).length,9);
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const dialog = ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  assert.ok(dialog.querySelector('[data-model-key="team-auto"]'));
+  for (const family of ['codex','claude','agy']) {
+    for (const index of [0,1,2]) assert.ok(dialog.querySelector(`[data-route-id="${family}-${index}"]`), family + '-' + index);
+    assert.equal(dialog.querySelector(`[data-route-id="${family}-3"]`),null);
+  }
+  assert.match(dialog.textContent!,/Leggero · Ragionamento low/);
+  assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
+  ui.click('[data-model-key="team-auto"]');
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
+});
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {
   ui.click('[data-view="connections"]');
   const buttons=Array.from(connectionCard(ui.root).querySelectorAll<HTMLButtonElement>('button')).filter(button=>button.textContent?.trim()==='Scegli modello');

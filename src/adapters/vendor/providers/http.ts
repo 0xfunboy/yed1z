@@ -6,6 +6,7 @@ import type {
 import { parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
 import { observedLimits, type ObservedLimits } from './limits.ts';
+import { claudeBody, claudeResult, claudeStream } from './claude.ts';
 
 type JsonObject = Record<string, unknown>;
 type ErrorDetails = ObservedLimits & { status?: number; code?: string };
@@ -74,12 +75,14 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
           const events = parseSse(response.body, signal);
           if (request.profile.kind === 'openai-compatible') result = await chatStream(events, request);
           else if (request.profile.kind === 'openai-responses') result = await responsesStream(events, request, url);
+          else if (request.profile.kind === 'anthropic') result = claudeResult(await claudeStream(events, request.onText), request, url, true);
           else result = await geminiStream(events, request, url);
         } else if (contentType.includes('json')) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
           const value: unknown = parseJson(raw);
           if (request.profile.kind === 'openai-compatible') result = chatJson(object(value), request);
           else if (request.profile.kind === 'openai-responses') result = responsesJson(object(value), request, url);
+          else if (request.profile.kind === 'anthropic') result = claudeResult(value, request, url);
           else result = geminiJson(value, request, url);
         } else {
           await response.body?.cancel();
@@ -172,9 +175,9 @@ async function readBody(response: Response, signal: AbortSignal, limit: number, 
   }
 }
 function endpoint(profile: Profile): URL {
-  if (!['openai-compatible', 'openai-responses', 'gemini'].includes(profile.kind)) throw new HttpProviderError('This profile requires its external agent runtime, not the HTTP adapter.');
+  if (!['openai-compatible', 'openai-responses', 'gemini', 'anthropic'].includes(profile.kind)) throw new HttpProviderError('This profile requires its external agent runtime, not the HTTP adapter.');
   let url: URL;
-  try { url = new URL(profile.baseUrl || (profile.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1')); }
+  try { url = new URL(profile.baseUrl || (profile.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : profile.kind === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')); }
   catch { throw new HttpProviderError('The provider base URL is invalid.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new HttpProviderError('The provider URL must use HTTP or HTTPS without embedded credentials.');
   if (!profile.model.trim()) throw new HttpProviderError('The model ID is empty.');
@@ -185,7 +188,7 @@ function endpoint(profile: Profile): URL {
     else url.pathname = `${path}/models/${encodeURIComponent(profile.model.replace(/^models\//, ''))}:streamGenerateContent`;
     url.searchParams.set('alt', 'sse');
   } else {
-    const suffix = profile.kind === 'openai-responses' ? '/responses' : '/chat/completions';
+    const suffix = profile.kind === 'openai-responses' ? '/responses' : profile.kind === 'anthropic' ? '/messages' : '/chat/completions';
     url.pathname = path.endsWith(suffix) ? path : path + suffix;
   }
   return url;
@@ -194,6 +197,7 @@ function requestHeaders(request: CompletionRequest): Headers {
   const headers = new Headers(request.profile.headers ?? {});
   headers.set('content-type', 'application/json');
   headers.set('accept', 'text/event-stream, application/json');
+  if (request.profile.kind === 'anthropic') headers.set('anthropic-version', '2026-10-21');
   if (request.apiKey) {
     if (request.profile.kind === 'gemini') headers.set('x-goog-api-key', request.apiKey);
     else headers.set('authorization', `Bearer ${request.apiKey}`);
@@ -238,7 +242,7 @@ function prepareHistory(request: CompletionRequest, url: URL): Message[] {
     const ids = new Set(calls.map(call => call.id));
     const complete = ids.size === calls.length && outputs.length === calls.length && calls.every(call => outputs.filter(output => output.toolCallId === call.id).length === 1);
     const matching = sameMetadata(original.providerMetadata, request, url);
-    const nativeRequiresContext = request.profile.kind === 'gemini' || request.profile.kind === 'openai-responses';
+    const nativeRequiresContext = request.profile.kind === 'gemini' || request.profile.kind === 'openai-responses' || request.profile.kind === 'anthropic';
     if (!complete || (nativeRequiresContext && !matching)) {
       const requested = calls.map(call => `${call.name}(${call.arguments})`).join('\n');
       prepared.push({ role: 'assistant', content: `${original.content}${original.content ? '\n\n' : ''}Historical tool requests${complete ? '' : ' (incomplete exchange; do not assume execution)'}:\n${requested}` });
@@ -260,6 +264,7 @@ function prepareHistory(request: CompletionRequest, url: URL): Message[] {
 }
 function requestBody(request: CompletionRequest, messages: Message[], url: URL): JsonObject {
   const profile = request.profile;
+  if (profile.kind === 'anthropic') return claudeBody(request, messages);
   if (profile.kind === 'openai-compatible') {
     const body: JsonObject = { model: profile.maya?.baseModel ?? profile.model,
       ...(profile.maya ? { ablate: profile.maya.ablate } : {}), messages: messages.map(message => {

@@ -124,7 +124,14 @@ export class AntigravityBackend implements ExternalBackend {
       }, { signal }));
       sessionId = request.resumeId || string(setup.sessionId);
       if (!sessionId) throw new Error('Antigravity did not return an ACP session ID.');
-      await this.setModel(rpc, setup, sessionId, request.profile.model.trim(), signal);
+      const options = await this.setModel(rpc, setup, sessionId, request.profile.model.trim(), signal);
+      const effort = request.profile.reasoningEffort;
+      const thinking = options.find(option => option.category === 'thought_level' && option.type === 'select');
+      if (effort && thinking && selectValues(thinking.options).includes(effort) && thinking.currentValue !== effort) {
+        const result = record(await rpc.request('session/set_config_option', { sessionId, configId: thinking.id, value: effort }, { signal }));
+        const updated = Array.isArray(result.configOptions) ? result.configOptions.map(record).find(option => option.id === thinking.id) : undefined;
+        if (updated?.currentValue !== effort) throw new Error('Antigravity did not confirm the requested reasoning effort.');
+      }
       if (signal.aborted) throw cancelled();
       prompting = true;
       // Keep this request alive during cancellation so the agent can acknowledge it.
@@ -159,19 +166,20 @@ export class AntigravityBackend implements ExternalBackend {
     }
   }
 
-  private async setModel(rpc: JsonRpcProcess, setup: Record<string, unknown>, sessionId: string, model: string, signal: AbortSignal): Promise<void> {
-    if (!model || model === 'current' || model === 'default') return;
+  private async setModel(rpc: JsonRpcProcess, setup: Record<string, unknown>, sessionId: string, model: string, signal: AbortSignal): Promise<Record<string, unknown>[]> {
     const configs = Array.isArray(setup.configOptions) ? setup.configOptions.map(record) : [];
+    if (!model || model === 'current' || model === 'default') return configs;
     const config = configs.find(option => option.category === 'model' && option.type === 'select');
     if (config) {
       if (!selectValues(config.options).includes(model)) {
         throw new Error('The selected model is not offered to this Antigravity ACP client. Choose a model in the official CLI or use "current".');
       }
-      if (config.currentValue === model) return;
+      if (config.currentValue === model) return configs;
       const result = record(await rpc.request('session/set_config_option', { sessionId, configId: config.id, value: model }, { signal }));
-      const updated = Array.isArray(result.configOptions) ? result.configOptions.map(record).find(option => option.id === config.id) : undefined;
+      const updatedOptions = Array.isArray(result.configOptions) ? result.configOptions.map(record) : [];
+      const updated = updatedOptions.find(option => option.id === config.id);
       if (!updated || updated.currentValue !== model) throw new Error('Antigravity did not confirm the requested model change.');
-      return;
+      return updatedOptions;
     }
     // Compatibility with agents exposing the earlier ACP model selector.
     const models = record(setup.models);
@@ -180,5 +188,6 @@ export class AntigravityBackend implements ExternalBackend {
       throw new Error('Antigravity did not advertise the requested model. Use "current" to keep the official CLI selection.');
     }
     if (models.currentModelId !== model) await rpc.request('session/set_model', { sessionId, modelId: model }, { signal });
+    return [];
   }
 }

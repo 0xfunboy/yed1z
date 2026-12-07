@@ -6,6 +6,9 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   const input = value === undefined ? {} : object(value);
   const strategy = input.strategy ?? defaults?.strategy ?? 'auto';
   assert(strategy === 'auto' || strategy === 'pinned', 400, 'ROUTING', 'Strategia di routing non valida.');
+  assert(input.intentRouting === undefined || typeof input.intentRouting === 'boolean', 400, 'ROUTING', 'La scelta automatica del modello richiede un valore booleano.');
+  const intentRouting = input.intentRouting ?? (input.strategy === undefined ? defaults?.intentRouting : undefined);
+  assert(intentRouting === undefined || (typeof intentRouting === 'boolean' && (!intentRouting || strategy === 'auto')), 400, 'ROUTING', 'La scelta per richiesta richiede il routing Auto.');
   const accountSelection = input.accountSelection ?? (input.strategy === undefined ? defaults?.accountSelection : undefined);
   assert(accountSelection === undefined || (accountSelection === 'same-model' && strategy === 'auto'), 400, 'ROUTING', 'La selezione automatica degli account richiede il routing Auto.');
   const explicitAlternatives = input.fallbackRouteIds !== undefined;
@@ -22,7 +25,7 @@ export function routingPreferences(user: User, catalog: Catalog, value: unknown,
   const inputTokensEstimate = input.inputTokensEstimate === null ? undefined : input.inputTokensEstimate === undefined ? defaults?.inputTokensEstimate : integer(input.inputTokensEstimate, 4096, 0, 10_000_000);
   const outputTokensEstimate = input.outputTokensEstimate === null ? undefined : input.outputTokensEstimate === undefined ? defaults?.outputTokensEstimate : integer(input.outputTokensEstimate, 1024, 0, 1_000_000);
   const minimumQualityTier = input.minimumQualityTier === null ? undefined : input.minimumQualityTier === undefined ? defaults?.minimumQualityTier : integer(input.minimumQualityTier, 0, 0, 10);
-  return { strategy, fallbackRouteIds, ...(accountSelection ? {accountSelection} : {}), ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
+  return { strategy, fallbackRouteIds, ...(intentRouting === undefined ? {} : { intentRouting }), ...(accountSelection ? {accountSelection} : {}), ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
     ...(optimization === undefined ? {} : { optimization: optimization as RoutingPreferences['optimization'] }),
     ...(inputTokensEstimate === undefined ? {} : { inputTokensEstimate }),
     ...(outputTokensEstimate === undefined ? {} : { outputTokensEstimate }),
@@ -35,7 +38,7 @@ export function routingInput(user: User, catalog: Catalog, value: unknown): Rout
   const raw = object(value);
   const normalized = routingPreferences(user, catalog, raw);
   const input: Record<string, unknown> = {};
-  for (const key of ['strategy','fallbackRouteIds','accountSelection','maxWaitMs','inputTokensEstimate','outputTokensEstimate','minimumQualityTier','optimization'] as const) {
+  for (const key of ['strategy','fallbackRouteIds','accountSelection','maxWaitMs','inputTokensEstimate','outputTokensEstimate','minimumQualityTier','optimization','intentRouting'] as const) {
     // Preserve omission as inheritance; a partial reset must not introduce the
     // default Auto strategy or erase a project's existing authorized pool.
     if (raw[key] !== undefined) input[key] = raw[key] === null ? null : normalized[key];

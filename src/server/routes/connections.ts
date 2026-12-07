@@ -140,10 +140,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
     if (pathname === '/api/providers' && method === 'POST') {
         operator(user);
         const b = await body(req);
-        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity'].includes(String(b.kind)), 400, 'PROVIDER', 'Tipo provider non valido.');
+        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity', 'anthropic'].includes(String(b.kind)), 400, 'PROVIDER', 'Tipo provider non valido.');
         const p: Provider = { id: id('prv'), label: str(b.label, 'Nome', 120), kind: b.kind as Provider['kind'], nodeIds: b.nodeIds ? textList(b.nodeIds) : [], resourceGroupIds: b.resourceGroupIds ? textList(b.resourceGroupIds) : [], enabled: true, ownerId: user.id, createdAt: now() };
         if (!['codex', 'antigravity'].includes(p.kind))
-            p.baseUrl = endpoint(b.baseUrl ?? (p.kind === 'openai-responses' ? 'https://api.openai.com/v1' : p.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : undefined));
+            p.baseUrl = endpoint(b.baseUrl ?? (p.kind === 'openai-responses' ? 'https://api.openai.com/v1' : p.kind === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : p.kind === 'anthropic' ? 'https://api.anthropic.com/v1' : undefined));
         else
             p.command = p.kind === 'codex' ? 'codex' : 'agy';
         if (b.tag !== undefined) {

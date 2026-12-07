@@ -38,6 +38,8 @@ import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
 import { classifyRequest } from './intent.ts';
+import { IntentClassifier } from './intent-classifier.ts';
+import { teamModelProfiles } from './shared/team-models.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -72,6 +74,7 @@ export class Application {
     loadTimer?: NodeJS.Timeout;
     private readonly engineSwitches = new Set<Promise<void>>();
     private readonly sshInspector = new SshInspector();
+    private readonly intentClassifier: IntentClassifier;
     private catalogTimer?: NodeJS.Timeout;
     private catalogRefresh?: Promise<void>;
     streams = new Map<string, Set<ServerResponse>>();
@@ -121,6 +124,7 @@ export class Application {
         complete?: Completion;
     }) {
         this.config = options.config;
+        this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
         this.store = new Store(options.directory);
         this.store.recover();
         this.dashboardUsage = new DashboardUsage(this.store.db);
@@ -224,6 +228,7 @@ export class Application {
             providers,
             accounts,
             models,
+            teamModels: teamModelProfiles(models, providers),
             connectionHealth: new ConnectionHealth(this.catalog).list(user),
             nodes: this.config.nodes.filter(n=>this.workbench.canBrowseNode(user,n.id)).map(n => { const { telemetry, ...visible } = n; return visible; }),
             links: this.catalog.measuredLinks().filter(link=>this.workbench.canBrowseNode(user,link.from)&&this.workbench.canBrowseNode(user,link.to)),
@@ -762,9 +767,10 @@ export class Application {
         if (pathname === '/api/conversations' && method === 'POST') {
             const b = await body(req), project = this.store.projectFor(user, str(b.projectId, 'Progetto'));
             assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
+            assert(b.intentRouting === undefined || typeof b.intentRouting === 'boolean' && (!b.intentRouting || !b.routeId), 400, 'ROUTING', 'Scegli Auto o un modello per la conversazione.');
             if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection);
             assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 100000, 413, 'LIMIT', 'Archivio personale pieno: esporta le conversazioni prima di crearne altre.');
-            const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, messages: [], createdAt: now(), updatedAt: now() };
+            const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
             this.store.put('conversation', c);
             this.changed(user, c.projectId);
             json(res, 201, c);
@@ -945,11 +951,29 @@ export class Application {
                         'Apri in VS Code la cartella di lavoro e usa il progetto associato prima di avviare la squadra.');
                 }
             }
+            const routing = b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing);
+            let classifierWorkload: Awaited<ReturnType<IntentClassifier['classify']>>;
+            if (this.config.intentClassifier && !b.routeId && typeof b.text === 'string') {
+                const conversation = this.store.own<Conversation>(user, 'conversation', key);
+                const project = this.store.projectFor(user, conversation.projectId);
+                const auto = routing?.intentRouting ?? conversation.intentRouting ?? project.routing?.intentRouting;
+                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+                if (auto && !intent.service && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
+                    const disconnected = new AbortController();
+                    const onClose = () => disconnected.abort();
+                    res.once('close', onClose);
+                    try {
+                        if (res.destroyed) return;
+                        classifierWorkload = await this.intentClassifier.classify(b.text, intent.mode === 'mission', AbortSignal.any([disconnected.signal, this.shutdown.signal]));
+                        if (res.destroyed || this.shutdown.signal.aborted) return;
+                    } finally { res.removeListener('close', onClose); }
+                }
+            }
             const run = this.orchestrator.start(user, key, {
                 text: b.text,
                 routeId: b.routeId ? str(b.routeId, 'Modello') : undefined,
                 mode,
-                routing: b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing),
+                routing, classifierWorkload,
                 attachmentIds,
                 permissions: p,
                 maxIterations: integer(b.maxIterations, 3, 1, 6),

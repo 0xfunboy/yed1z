@@ -24,6 +24,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     { id: 'antigravity', label: 'Antigravity', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
     { id: 'openai', label: 'OpenAI API', detail: t('Basta la tua API key'), mark: 'OAI', url: 'https://api.openai.com/v1' },
     { id: 'gemini', label: 'Gemini API', detail: t('Basta la tua API key'), mark: '✦', url: 'https://generativelanguage.googleapis.com/v1beta' },
+    { id: 'anthropic', label: 'Claude API', detail: t('Chiave Claude Console'), mark: 'CL', url: 'https://api.anthropic.com/v1' },
     { id: 'ollama', label: 'Ollama', detail: t('Modelli sulla tua rete'), mark: 'OL', url: 'http://127.0.0.1:11434' },
     { id: 'lmstudio', label: 'LM Studio', detail: t('Modelli sulla tua rete'), mark: 'LM', url: 'http://127.0.0.1:1234/v1' },
     { id: 'gemrouter', label: 'GemRouter', detail: t('Un altro fornitore di inferenza'), mark: 'GR', url: '' },
@@ -107,7 +108,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
-    url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !existing; urlField.hidden = native || !!existing || ['openai', 'gemini'].includes(choice.value);
+    url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !existing; urlField.hidden = native || !!existing || ['openai', 'gemini', 'anthropic'].includes(choice.value);
     secretField.hidden = native; shared.disabled = native; shared.checked = !native && repairing?.shared === true;
     if (api.native) requestSecret.checked = !repairing;
     nodeChecks.hidden = native || !!existing; groupChecks.hidden = native || !!existing;

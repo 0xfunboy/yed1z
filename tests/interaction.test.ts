@@ -23,11 +23,11 @@ async function http(t: test.TestContext, listener: RequestListener) {
     t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
     const address = server.address(); assert.ok(address && typeof address !== 'string'); return 'http://127.0.0.1:' + address.port;
 }
-async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean } = {}) {
+async function fixture(t: test.TestContext, options: { complete?: Completion; models?: boolean; workspace?: boolean; embeddingUrl?: string; publicDashboard?: boolean; intentClassifier?: Config['intentClassifier'] } = {}) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-interaction-')), workspace = path.join(root, 'workspace'); await mkdir(workspace);
     const calls: InferenceRequest[] = [];
     const config: Config = {
-        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true,
+        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, publicDashboard: options.publicDashboard ?? true, intentClassifier: options.intentClassifier,
         nodes: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node, kind: 'server', host: 'private-host-' + node, capabilities: ['inference', 'execution'] })),
         resourceGroups: ['primary', 'alternate', 'embedding'].map(node => ({ id: node, label: node + ' resource', nodeIds: [node], capacity: 1 })),
         providers: options.models === false ? [] : [
@@ -58,6 +58,65 @@ async function fixture(t: test.TestContext, options: { complete?: Completion; mo
     const done = async (run: Run) => { await app.orchestrator.idle(run.id); return app.store.require<Run>('run', run.id); };
     return { root, workspace, config, app, owner, routes, project, calls, url, api, conversation, send, done };
 }
+
+test('team Auto selects a model for each request and preserves the explicit choice plus the original API route', async t => {
+    let classifications = 0;
+    const classifier = await http(t, async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const sent = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        assert.equal(sent.tools, undefined);
+        assert.equal(sent.max_tokens, 16);
+        const user = JSON.parse(sent.messages[1].content);
+        assert.deepEqual(Object.keys(user), ['mission', 'request']);
+        classifications++;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: classifications === 1 ? 'frontend' : 'route=privileged-account' }, finish_reason: 'stop' }] }));
+    });
+    const f = await fixture(t, { intentClassifier: { baseUrl: classifier + '/v1', model: 'classifier', timeoutMs: 1000 } });
+    const hydrogen = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model: 'gemini-4-hydrogen' });
+    const local = f.routes['primary-provider'];
+    const created = await f.api('/api/conversations', { projectId: f.project.id, intentRouting:true });
+    assert.equal(created.status, 201);
+    const thread = created.data as Conversation;
+    const first = await f.send(thread, { mode: 'chat', text: 'Una domanda in italiano' });
+    assert.equal(first.status, 202);
+    assert.equal((await f.done(first.data)).routeId, hydrogen.id);
+    const second = await f.send(thread, { mode:'chat', text:'Riassumi questo testo in una frase' });
+    assert.equal(second.status, 202);
+    assert.equal((await f.done(second.data)).routeId, local.id);
+    assert.equal(classifications, 2);
+    const saved = await f.api('/api/conversations/' + thread.id);
+    assert.equal(saved.data.intentRouting, true);
+    assert.equal(saved.data.messages.filter((m: {role:string}) => m.role === 'user').length, 2);
+    const manual = await f.send(thread, { routeId: hydrogen.id, text:'Una scelta esplicita', mode:'chat' });
+    assert.equal(manual.status, 202);
+    assert.equal((await f.done(manual.data)).routeId, hydrogen.id);
+    assert.equal(classifications, 2);
+    assert.equal((await f.api('/api/conversations/' + thread.id)).data.intentRouting, false);
+    const direct = await f.api('/v1/chat/completions', { model:local.id, messages:[{role:'user', content:'Scrivi il copy per una landing'}] });
+    assert.equal(direct.status, 200);
+    assert.equal(f.calls.at(-1)?.model.id, local.model);
+    assert.equal(classifications, 2);
+});
+
+test('queued team chat waits for the selected local model while another user owns its hardware', async t => {
+    const f = await fixture(t);
+    const release = await f.app.scheduler.acquire(['primary'], AbortSignal.timeout(5000));
+    t.after(release);
+    const thread = await f.conversation();
+    const chat = await f.send(thread, { routeId:f.routes['primary-provider'].id, text:'Spiega il contratto della coda', mode:'chat' });
+    assert.equal(chat.status, 202);
+    const until = Date.now() + 2000;
+    while (Date.now() < until && !f.app.store.require<Run>('run',chat.data.id).phase.startsWith('Attesa modello')) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.match(f.app.store.require<Run>('run',chat.data.id).phase,/Attesa modello/);
+    assert.equal(f.calls.length, 0);
+    release();
+    assert.equal((await f.done(chat.data)).status, 'succeeded');
+    assert.equal(f.calls[0]?.model.id, f.routes['primary-provider'].model);
+});
 
 test('auto greeting is an immediate terminal service reply with no connected model or execution target', async t => {
     const f = await fixture(t, { models: false, workspace: false }), conversation = await f.conversation(), started = Date.now();

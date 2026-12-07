@@ -2,7 +2,7 @@ import type { Message, ToolDefinition, ToolCall, ChatToolDelta, Usage, ProviderM
 
 export type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest };
 export type { ChatContentPart, ChatToolDelta } from './vendor/core/types.ts';
-export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity';
+export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity' | 'anthropic';
 
 /** Trusted server configuration. Secrets are supplied separately, never returned in catalog data. */
 export interface AdapterConnection {

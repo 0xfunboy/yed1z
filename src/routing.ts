@@ -24,6 +24,7 @@ export interface RouteRequirements {
     accessUse?: ProviderAccessUse;
     /** Reserve derives this from its strategy; callers cannot downgrade auto routing. */
     accessAccountRotation?: boolean;
+    ownCodexOnly?: boolean;
     creditTokens?: number;
     plannedWorker?: {antigravityWriter: boolean};
     accountSelection?: 'same-model';
@@ -104,6 +105,8 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (options.ownCodexOnly && provider.kind === 'codex' && (account.ownerId !== user.id || account.status !== 'ready'))
+            return deny('PROVIDER_ACCESS_POLICY', 'La scelta automatica usa i profili Codex personali attivi del richiedente.');
         if (account.accessIssue) return deny(isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
         const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
         if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);

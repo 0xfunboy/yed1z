@@ -260,6 +260,7 @@ export class CodexBackend implements ExternalBackend {
       const started = record(await rpc.request('turn/start', {
         threadId, cwd: request.cwd, input: [{ type: 'text', text: request.prompt, text_elements: [] }],
         approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy, ...modelOverride,
+        ...(request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {}),
       }, { signal }));
       const turn = record(started.turn);
       turnId = string(turn.id);

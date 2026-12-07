@@ -50,8 +50,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' && !failed ? ui.t('Preparazione della risposta…') : ''))); article.append(body);
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
+    const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
     const notice = ui.el('div', 'chat-failure');
-    notice.append(ui.el('strong', '', capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
+    notice.append(ui.el('strong', '', queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
       ui.el('p', '', capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : (ui.run?.error || ui.t('Puoi recuperare la domanda e riprovare.'))));
     if (ui.recover) notice.append(ui.button(ui.t('Scegli modello e recupera domanda'), ui.recover, {className:'button small',icon:'chip'}));
     article.append(notice);

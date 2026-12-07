@@ -39,6 +39,8 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     maxEmbeddingChars?: number;
 }
 export interface Config {
+    /** Dedicated loopback endpoint for bounded, tool-free request classification. */
+    intentClassifier?: { baseUrl: string; model: string; timeoutMs: number };
     /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
     gitOrigins?: string[];
     defaultEmbeddingProviderId?: string;
@@ -71,6 +73,14 @@ export function loadConfig(file: string): Config {
     const cfg = { ...base, ...raw } as Config;
     str(cfg.bind, 'Bind', 200);
     cfg.port = integer(cfg.port, 8081, 0, 65535);
+    if (cfg.intentClassifier !== undefined) {
+        const classifier = object(cfg.intentClassifier);
+        const url = new URL(endpoint(classifier.baseUrl));
+        assert(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname) &&
+            url.pathname.replace(/\/$/u, '') === '/v1' && !!url.port && Number(url.port) !== cfg.port,
+        400, 'CONFIG', 'Il classificatore richiede un endpoint dedicato http://127.0.0.1:PORTA/v1.');
+        cfg.intentClassifier = { baseUrl: url.href, model: str(classifier.model, 'Modello classificatore', 200), timeoutMs: integer(classifier.timeoutMs, 1200, 200, 3000) };
+    }
     if (cfg.gitOrigins !== undefined) {
         cfg.gitOrigins = textList(cfg.gitOrigins, 32).map(raw => {
             const url = new URL(raw);
@@ -141,7 +151,7 @@ export function loadConfig(file: string): Config {
         if (p.maxConcurrent !== undefined) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
         if (p.maxEmbeddingChars !== undefined)
             assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, 'CONFIG', 'maxEmbeddingChars deve essere un intero tra 32 e 4096.');
-        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity'].includes(p.kind), 400, 'CONFIG', 'Provider non valido.');
+        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity', 'anthropic'].includes(p.kind), 400, 'CONFIG', 'Provider non valido.');
         if (p.baseUrl)
             p.baseUrl = endpoint(p.baseUrl);
         for (const model of p.models ?? []) if (model.aliases !== undefined)
