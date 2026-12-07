@@ -31,6 +31,10 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
             json(res,200,await context.workbench.projectFiles(user,projectId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,parts[3]==='file',signal));return true;
         }
         if(method==='POST' && parts.length===5 && parts[3]==='workspace') {
+            if(parts[4]==='editor') {
+                const input=await body(req);
+                json(res,200,await context.workbench.editorProjectFolder(user,projectId,input.machineIdentity,signal));return true;
+            }
             if(parts[4]==='preview') {json(res,200,await context.workbench.previewBinding(user,projectId,await body(req),signal));return true;}
             if(parts[4]==='bind') { const input=await body(req),{previewId,...settings}=input;const result=await context.serializeWorkspaceEdit(()=>context.workbench.bind(user,projectId,str(previewId,'Anteprima'),signal,settings));context.changed(user,projectId);json(res,200,result);return true; }
         }

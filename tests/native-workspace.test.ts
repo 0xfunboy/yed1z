@@ -58,7 +58,7 @@ test('native harness selects a verified editor project and blocks a new mission 
   for (const text of ['Cambia il file di configurazione', 'Ciao, mi fai una folder test qui? /home/funboy/']) {
     input.value = text; input.dispatchEvent(new f.dom.window.Event('input'));
     assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
-    assert.match(f.root.querySelector('#composer-next')!.textContent!,/\/srv\/project.*Usa la cartella aperta/su);
+    assert.match(f.root.querySelector('#composer-next')!.textContent!,/\/srv\/project.*Apri cartella del progetto/su);
   }
   assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });

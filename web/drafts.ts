@@ -55,6 +55,10 @@ export class DraftSync {
     const work = this.write(key); this.pending.set(key, work);
     try { await work; } finally { this.pending.delete(key); }
   }
+  async flush(key: string): Promise<boolean> {
+    await this.save(key);
+    return !this.unavailable(key) && !this.dirty.has(key) && !this.conflicts.has(key);
+  }
   private async write(key: string): Promise<void> {
     await this.load(key);
     if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key)) return;

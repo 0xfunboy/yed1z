@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
-import { chooseEditorFolder, editorFolder, importSshConfig } from './workbench-host.ts';
+import { chooseEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openVerifiedProjectFolder } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -59,6 +59,15 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private abortAll(){for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new Error('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
+  private async openProjectFolder(value: unknown) {
+    if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value)) throw new Error('Progetto non valido.');
+    const response = await (await this.client()).request('POST', `/api/projects/${value}/workspace/editor`,
+      { machineIdentity: await editorMachineIdentity() }, AbortSignal.timeout(35_000));
+    const directory = await boundedJson(response) as { path?: string; error?: string } | null;
+    if (!response.ok || typeof directory?.path !== 'string')
+      throw new Error(directory?.error || 'La cartella del progetto non è disponibile da questa finestra. Controlla la connessione Remote SSH.');
+    return openVerifiedProjectFolder(directory.path);
+  }
   private async message(raw:unknown):Promise<void>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
     if(message.type==='configure'){await this.configure();return;}
@@ -78,8 +87,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder')&&typeof message.id==='string'&&message.id.length<=120){
-      try { const data = message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+      try { const data = message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
+        : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
         : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }
       catch(error){await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{code:'editor_observation',error:error instanceof Error?error.message:'Osservazione dell’editor non riuscita.'}});}

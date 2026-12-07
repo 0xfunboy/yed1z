@@ -1,6 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
-import type { WorkspaceEditorProposal } from '../src/workbench-types.ts';
+import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 
@@ -31,7 +31,8 @@ export interface ClientApi {
   openIdeSurface?(surface: IdeSurface): Promise<void>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
-  chooseEditorFolder?(): Promise<void>;
+  chooseEditorFolder?(): Promise<EditorFolderHandoff>;
+  openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
   onSelection?(handler: (selection: { name: string; content: string }) => void): () => void;
@@ -215,7 +216,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
-    chooseEditorFolder: () => hostRequest<void>({ type: 'chooseEditorFolder' }),
+    chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
+    openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),
     saveFile(name, content, mime) {
       if (saving) return Promise.reject(new Error(t('Completa prima l’esportazione in corso.')));

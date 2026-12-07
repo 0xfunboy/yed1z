@@ -5509,6 +5509,19 @@ body:has(.native-harness) { padding: 0; }
 .native-binding-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .native-binding-field select { width: 100%; font-size: 12px; padding: 6px; }
 .native-binding-feedback { display: flex; flex-direction: column; gap: 8px; }
+.editor-folder-dialog { width: min(460px, calc(100vw - 24px)); }
+.editor-folder-dialog :is(.dialog-header, .dialog-body) { padding: clamp(12px, 4vw, 18px); }
+.editor-folder-dialog .dialog-body { display: flex; flex-direction: column; gap: 12px; }
+.editor-folder-location { display: grid; gap: 5px; }
+.editor-folder-dialog .native-binding-path { padding: 8px 10px; background: var(--raised); border-radius: 6px; color: var(--text); }
+.editor-folder-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+:root[data-theme] .editor-folder-actions .button {
+  flex: 1 1 155px; min-height: 34px; margin: 0; padding: 7px 10px; white-space: normal; text-align: center;
+}
+.editor-folder-status { margin: 0; }
+.editor-folder-status:empty { display: none; }
+.editor-folder-dialog .form-error { margin: 0; overflow-wrap: anywhere; order: 1; }
+.editor-folder-dialog .text-button { align-self: flex-start; }
 @media (max-width: 360px) {
   :root[data-theme] .native-harness .composer-tools .model-button { flex-basis: calc(100% - 36px); }
   :root[data-theme] .native-harness #mode-select { margin-left: 31px; }

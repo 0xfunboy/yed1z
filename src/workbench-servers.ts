@@ -245,6 +245,15 @@ export class WorkbenchServers {
         return attestation;
     }
 
+    async editorProjectFolder(user: User, projectId: string, machineIdentity: unknown, signal: AbortSignal): Promise<{ path: string }> {
+        const project = this.store.projectFor(this.actor(user), projectId);
+        const directory = projectExecutionContext(this.config, project).directory;
+        assert(directory, 409, 'WORKSPACE_MISSING', 'Associa una cartella al progetto nella Control Room.');
+        const editor = editorProposal({ path: directory, machineIdentity });
+        const proof = await this.attestEditorProject(user, project, editor, signal);
+        return { path: proof.path };
+    }
+
     async editorContext(user: User, editor: WorkspaceEditorProposal, discover: boolean, signal: AbortSignal): Promise<EditorWorkspaceContext> {
         const actor = this.actor(user);
         const projects = this.store.all<Project>('project').filter(project =>

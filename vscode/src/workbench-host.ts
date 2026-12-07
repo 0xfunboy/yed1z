@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import type { WorkspaceEditorProposal } from '../../src/workbench-types.ts';
+import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../../src/workbench-types.ts';
 import { previewSshImport } from '../../src/workbench-server-import.ts';
 
 /** Observes the extension host, never a path or identity supplied by the webview. */
@@ -17,22 +17,43 @@ export async function editorFolder(interactive = true): Promise<WorkspaceEditorP
   if (!chosen) return;
   const canonical = await realpath(chosen.uri.fsPath);
   if (!(await stat(canonical)).isDirectory()) throw new Error('La cartella dell’editor non è disponibile.');
+  return { path: canonical, machineIdentity: await editorMachineIdentity() };
+}
+
+export async function editorMachineIdentity(): Promise<string> {
   let identity: string;
   try { identity = (await readFile('/etc/machine-id', 'utf8')).trim(); }
   catch { throw new Error('Questo host non espone un’identità macchina verificabile. Usa Remote SSH sul server del progetto oppure il selettore cartelle del gateway.'); }
   if (!/^[a-f0-9]{32}$/i.test(identity)) throw new Error('Identità macchina non valida: associazione automatica non disponibile.');
-  return { path: canonical, machineIdentity: 'machine-sha256:' + createHash('sha256').update('yed1z-machine-v1\0' + identity.toLowerCase()).digest('hex') };
+  return 'machine-sha256:' + createHash('sha256').update('yed1z-machine-v1\0' + identity.toLowerCase()).digest('hex');
 }
 
-export async function chooseEditorFolder(): Promise<void> {
+async function openFolder(uri: vscode.Uri): Promise<EditorFolderHandoff> {
+  const folders = vscode.workspace.workspaceFolders;
+  const current = folders?.length === 1 ? folders[0]?.uri : undefined;
+  if (current?.scheme === uri.scheme && current.authority === uri.authority &&
+      current.path.replace(/\/+$/u, '') === uri.path.replace(/\/+$/u, '')) return 'unchanged';
+  const opened = await vscode.commands.executeCommand('vscode.openFolder', uri, { forceReuseWindow: true });
+  return opened === false ? 'cancelled' : 'requested';
+}
+
+export async function openVerifiedProjectFolder(directory: string): Promise<EditorFolderHandoff> {
+  const canonical = await realpath(directory);
+  if (canonical !== directory || !(await stat(canonical)).isDirectory()) throw new Error('La cartella del progetto è cambiata. Riapri la destinazione dalla chat.');
+  const remote = vscode.workspace.workspaceFolders?.find(folder => folder.uri.scheme === 'vscode-remote')?.uri;
+  return openFolder(remote ? remote.with({ path: canonical, query: '', fragment: '' }) : vscode.Uri.file(canonical));
+}
+
+export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
   const folders = await vscode.window.showOpenDialog({
-    title: 'yed1z · Open project folder', canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
+    title: 'yed1z · Scegli la cartella del progetto', openLabel: 'Apri cartella',
+    canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
     defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
   });
   const chosen = folders?.[0];
-  if (chosen && ['file', 'vscode-remote'].includes(chosen.scheme)) {
-    await vscode.commands.executeCommand('vscode.openFolder', chosen, { forceReuseWindow: true });
-  }
+  if (!chosen) return 'cancelled';
+  if (!['file', 'vscode-remote'].includes(chosen.scheme)) throw new Error('Scegli una cartella del filesystem locale o remoto di VS Code.');
+  return openFolder(chosen);
 }
 
 /** Explicit file chooser; never scans keys, follows Include, or runs ProxyCommand. */

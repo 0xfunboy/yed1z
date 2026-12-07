@@ -89,6 +89,13 @@ test('editor turns cannot start work on another host, and text chat retains the 
     assert.equal(observed.projectId,f.project.id);
     const wrong = {...editor,machineIdentity:'machine-sha256:'+'1'.repeat(64)};
     assert.deepEqual(await (await post('/api/workbench/editor',{editor:wrong,discover:true})).json(),{editor:wrong});
+    const folderUrl = `/api/projects/${f.project.id}/workspace/editor`;
+    const folder = await post(folderUrl, {machineIdentity:editor.machineIdentity,path:root});
+    assert.equal(folder.status, 200);
+    assert.deepEqual(await folder.json(), {path:editor.path}, 'The coordinator supplies the registered path.');
+    const differentHost = await post(folderUrl, {machineIdentity:wrong.machineIdentity});
+    assert.equal(differentHost.status, 409);
+    assert.equal((await differentHost.json()).code, 'EDITOR_WORKSPACE_MISMATCH');
     const reject = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:wrong});
     assert.equal(reject.status,409);
     assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_MISMATCH');

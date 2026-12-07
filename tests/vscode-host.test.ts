@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdtemp, rm, readFile, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -93,6 +93,55 @@ test('editor folder proposal observes the real host and ignores forged webview p
 test('Extensions uses a fixed native command and cannot accept a webview command override',async t=>{
   const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});
   await h.wait(()=>h.commands.length>0);assert.deepEqual(h.commands,['workbench.view.extensions']);
+});
+test('opening a project folder keeps the remote authority and uses only the attested path', async t => {
+  const h = await host(t);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-editor-handoff-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const project = path.join(await realpath(root), 'project');
+  await mkdir(project);
+  const authority = 'ssh-remote+team';
+  const remoteUri = (directory: string) => ({
+    ...h.uri(directory), scheme:'vscode-remote', authority,
+    with: ({path}: {path:string}) => ({...h.uri(path), scheme:'vscode-remote', authority}),
+  });
+  h.vscode.workspace.workspaceFolders = [{name:'Root',uri:remoteUri(root)}];
+  h.vscode.env.remoteName = 'ssh-remote';
+  const proposed: unknown[] = [];
+  let allowed = true;
+  const endpoint = await server(t, (req, res) => {
+    assert.equal(req.url, '/api/projects/project/workspace/editor');
+    let raw = '';
+    req.on('data', chunk => { raw += chunk; });
+    req.on('end', () => {
+      proposed.push(JSON.parse(raw));
+      res.statusCode = allowed ? 200 : 409;
+      res.end(JSON.stringify(allowed ? {path:project} : {error:'Server del progetto diverso.'}));
+    });
+  });
+  h.connect(endpoint);
+  const start = () => h.send({type:'openProjectFolder',id:'open-'+proposed.length,projectId:'project',path:'/etc',authority:'other',machineIdentity:'fake'});
+  const opened = await start();
+  assert.equal(opened.data, 'requested');
+  assert.deepEqual(proposed, [{machineIdentity:'machine-sha256:'+createHash('sha256').update('yed1z-machine-v1\0'+(await readFile('/etc/machine-id','utf8')).trim().toLowerCase()).digest('hex')}]);
+  assert.equal(h.commandCalls[0]?.command, 'vscode.openFolder');
+  assert.equal((h.commandCalls[0]?.args[0] as {path:string}).path, project);
+  assert.equal((h.commandCalls[0]?.args[0] as {authority:string}).authority, authority);
+  assert.deepEqual(h.commandCalls[0]?.args[1], {forceReuseWindow:true});
+  allowed = false;
+  assert.equal((await start()).ok, false);
+  assert.equal(h.commandCalls.length, 1);
+});
+test('the native folder picker reports cancellation and the already-open folder', async t => {
+  const h = await host(t);
+  const folder = h.uri('/current');
+  h.vscode.workspace.workspaceFolders = [{name:'Current',uri:folder}];
+  let picked: typeof folder | undefined;
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>picked ? [picked] : undefined});
+  assert.equal((await h.send({type:'chooseEditorFolder',id:'cancel'})).data, 'cancelled');
+  picked = h.uri('/current/');
+  assert.equal((await h.send({type:'chooseEditorFolder',id:'same'})).data, 'unchanged');
+  assert.equal(h.commandCalls.length, 0);
 });
 test('native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments',async t=>{
   const h=await host(t);let gatewayCalls=0;
