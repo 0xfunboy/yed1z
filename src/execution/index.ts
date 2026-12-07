@@ -32,6 +32,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false):ToolDefin
   if(target.kind==='local') tools.push({name:'query_typescript',description:'Read-only TS/JS analysis of the explicitly supplied local workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.',
     parameters:schema({path:string('TS/JS source path'),mode:{type:'string',enum:['symbols','diagnostics','definition','references']},line:{type:'integer',minimum:1},column:{type:'integer',minimum:1},files:{type:'array',maxItems:23,items:string('Related TS/JS source path')}},['path','mode'])});
   if(!readOnly){
+    tools.push({name:'create_directory',description:'Create an empty directory in the assigned workspace. The parent must exist. Approval is required. Never substitute a workspace path for an explicitly requested location outside this workspace.',parameters:schema({path:string('Relative directory path within the workspace')},['path'])});
     tools.push({name:'write_file',description:'Propose a text file change. Approval and stale-hash checks occur before the write.',parameters:schema({path:string('Relative file path'),content:string('Full new text'),expectedSha256:string('Hash from read_file when modifying existing text')},['path','content'])});
     tools.push({name:'apply_patch',description:'Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.',
       parameters:schema({path:string('Relative file path'),expectedSha256:string('Current hash from read_file'),edits:{type:'array',minItems:1,maxItems:32,items:schema({before:string('Unique exact source fragment'),after:string('Replacement text')},['before','after'])}},['path','expectedSha256','edits'])});
@@ -51,6 +52,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
     case 'list_files':operation={kind:'list',directory:str('directory',true)};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':operation={kind:'search',query:str('query')!,directory:str('directory',true)};break;
+    case 'create_directory':operation={kind:'create-directory',path:str('path')!};break;
     case 'write_file':operation={kind:'write',path:str('path')!,content:str('content')!,expectedSha256:str('expectedSha256',true)};break;
     case 'apply_patch': {
       const path=str('path')!,expectedSha256=str('expectedSha256')!;

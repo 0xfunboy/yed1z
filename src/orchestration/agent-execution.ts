@@ -19,7 +19,7 @@ import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
-import { effectiveTaskRole, READ_TOOLS, TEAM_TOOLS, WRITE_TOOLS } from '../team-profile.ts';
+import { effectiveTaskRole, NATIVE_WRITE_TOOLS, READ_TOOLS, TEAM_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
@@ -207,7 +207,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const cwd = await realpath(path.resolve(root, project.workspace ?? '.'));
             assert(cwd === root || cwd.startsWith(root + path.sep), 403, 'WORKSPACE', 'Workspace fuori dal target.');
             const nativeRole = effectiveTaskRole(this.store, run, task);
-            if (nativeRole) assert((readOnly ? READ_TOOLS : WRITE_TOOLS).every(tool => nativeRole.tools.includes(tool)), 409, 'NATIVE_ROLE_SCOPE', 'Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.');
+            if (nativeRole) assert((readOnly ? READ_TOOLS : NATIVE_WRITE_TOOLS).every(tool => nativeRole.tools.includes(tool)), 409, 'NATIVE_ROLE_SCOPE', 'Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.');
             this.reserveCall(run, task);
             let nativeMaximum = 0;
             const nativeStarted = performance.now();
@@ -463,7 +463,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (accepted && ['delegate_task','send_task_message','cancel_task'].includes(call.name)) mutatingToolCompleted = true;
                     continue;
                 }
-                const effect = (call.name === 'write_file' || call.name === 'apply_patch') ? 'write' : call.name === 'run_command' ? 'command' : undefined;
+                const effect = ['write_file', 'apply_patch', 'create_directory'].includes(call.name) ? 'write' : call.name === 'run_command' ? 'command' : undefined;
                 const args = canonicalToolArguments(call.arguments);
                 const digest = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args])) : undefined;
                 const completed = digest && run.operations?.find(op => op.digest === digest && (op.reconciliation?.outcome === 'applied' || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === 'succeeded'));
@@ -497,7 +497,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
                 const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
                 const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
-                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                 if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');

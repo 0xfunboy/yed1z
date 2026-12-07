@@ -31,6 +31,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
+  if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});

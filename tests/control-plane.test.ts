@@ -315,6 +315,40 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
 });
 
+test('Auto creates a requested folder only after approval and records proof of the effect', async t => {
+  const f = await fixture(t, { completion: async request => {
+    const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
+    if (role === 'primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the empty directory test.',dependsOn:[]}]}));
+    if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) {
+      assert.ok(request.tools?.some(tool => tool.name === 'create_directory'));
+      return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'test'})}], finishReason:'tool_calls'};
+    }
+    if (role === 'coder') return result('Created test.');
+    assert.equal(role, 'reviewer');
+    assert.equal(request.tools?.some(tool => tool.name === 'create_directory'), false);
+    return result(JSON.stringify({approved:true,issues:[],summary:'Test directory created.',methodCandidate:null}));
+  } });
+  f.app.config.targets[0]!.commands[0]!.argv = [process.execPath, '-e', 'if(!require("node:fs").statSync("test").isDirectory())process.exit(1)'];
+  const conversation = f.conversation();
+  const response = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
+    text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1
+  }});
+  assert.equal(response.status, 202, JSON.stringify(response.data));
+  assert.equal(response.data.mode, 'mission');
+  const runId = response.data.id;
+  const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === runId && approval.status === 'pending');
+  await eventually(() => Boolean(pending()));
+  await assert.rejects(stat(path.join(f.workspace, 'test')), {code:'ENOENT'});
+  f.app.orchestrator.decide(f.alice.user, pending()!.id, true);
+  await f.app.orchestrator.idle(runId);
+  const run = f.app.store.require<Run>('run', runId);
+  assert.equal(run.status, 'succeeded', run.error);
+  assert.equal((await stat(path.join(f.workspace, 'test'))).isDirectory(), true);
+  const evidence = f.app.store.all<Evidence>('evidence').find(item => item.runId === runId && item.title === 'create_directory');
+  assert.equal(evidence?.ok, true);
+  assert.equal(run.operations?.find(operation => operation.evidenceId === evidence?.id)?.state, 'succeeded');
+});
+
 async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean;critical?:boolean}={}){
   const calls:Array<{model:string;role:string}>=[];let deploymentDirectory='';
   const endpoint=await httpFixture(t,(req,res)=>{

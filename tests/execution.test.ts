@@ -16,6 +16,28 @@ async function fixture(t:test.TestContext){
   const run=(operation:Operation,approve?:(a:ExecutionApproval)=>Promise<boolean>)=>execute({target,operation,signal:new AbortController().signal,approve:approve??(async request=>{approvals.push(request);return true;})});
   return {root,releaseRoot,runnerState,target,run,approvals};
 }
+test('directory creation requires the workspace write approval and records the actual directory', async t => {
+  const f = await fixture(t);
+  const operation = { kind: 'create-directory' as const, path: 'test' };
+  assert.equal((await f.run(operation, async () => false)).denied, true);
+  await assert.rejects(stat(path.join(f.root, 'test')), { code: 'ENOENT' });
+  const output = await f.run(operation);
+  assert.equal(output.ok, true);
+  assert.deepEqual(output.data, { path: 'test', directory: path.join(f.root, 'test'), created: true });
+  assert.equal(output.evidence[0]?.kind, 'create-directory');
+  assert.equal(f.approvals[0]?.kind, 'write');
+  assert.equal((await stat(path.join(f.root, 'test'))).isDirectory(), true);
+  assert.equal((await f.run(operation)).ok, true);
+  assert.equal(f.approvals.length, 1, 'An existing directory requires no new approval.');
+  await symlink(f.releaseRoot, path.join(f.root, 'escape'));
+  for (const invalid of ['../test', f.releaseRoot + '/test', 'escape/test', '.ssh/test', 'missing/test']) {
+    assert.equal((await f.run({ ...operation, path: invalid })).ok, false, invalid);
+  }
+  assert.equal(f.approvals.length, 1);
+  await assert.rejects(executeTool({ name: 'create_directory', arguments: { path: 'read-only' } }, {
+    target: f.target, signal: new AbortController().signal, approve: async () => true
+  }, true), /unavailable/);
+});
 test('read, bounded search and listing use configured project workspace',async t=>{
   const f=await fixture(t);await writeFile(path.join(f.root,'README.md'),'Hello\nmethod: verify first\n');await mkdir(path.join(f.root,'node_modules'));await writeFile(path.join(f.root,'node_modules','hidden.txt'),'method: excluded');
   const read=await f.run({kind:'read',path:'README.md'});assert.equal(read.ok,true);assert.match(read.output,/SHA256 [a-f0-9]{64}/);

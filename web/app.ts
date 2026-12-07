@@ -8,7 +8,7 @@ import { mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
-import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
+import { classifyRequest, requestsWorkspaceChange } from '../src/intent.ts';
 import { conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
@@ -1794,9 +1794,9 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : this.t('Chat diretta · una risposta dal modello selezionato.');
-    if (!this.sending && !blocker && !guide && requestsSoftwareDelivery(input.value)) {
+    if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
       if (mode.value === 'chat') {
-        this.q('#composer-status').textContent = this.operator ? this.t('Per creare e scaricare file, seleziona Auto o Squadra.') : this.t('Per creare file nel workspace serve un operatore del progetto.');
+        this.q('#composer-status').textContent = this.operator ? (this.english ? 'To change files or folders, select Auto or Team.' : 'Per modificare file o cartelle, seleziona Auto o Squadra.') : (this.english ? 'Changing the workspace requires a project operator.' : 'Per modificare il workspace serve un operatore del progetto.');
       } else if (!this.autonomy.write) {
         this.q('#composer-status').textContent = this.t('La squadra chiederà conferma prima di scrivere nel workspace.');
       }
@@ -1856,9 +1856,11 @@ export class ControlRoom {
       label: ''
     };
     if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.editorProjectMatch) {
+      const directory = this.data?.executionContexts?.find(context => context.projectId === this.projectId)?.directory;
+      const message = this.english ? 'To edit this project, open its folder in VS Code.' : 'Per modificare questo progetto, apri la sua cartella in VS Code.';
       return this.editorLookup?.pending
         ? { text: this.english ? 'Finding the project for the open editor folder…' : 'Ricerca del progetto per la cartella aperta…', label: '' }
-        : { text: this.english ? 'Open the project folder in VS Code to run the team here.' : 'Apri la cartella del progetto in VS Code per far lavorare la squadra qui.',
+        : { text: directory ? `${message} ${directory}` : message,
           label: this.english ? 'Use open folder' : 'Usa la cartella aperta', action: () => this.openEditorProject() };
     }
     if (intent.mode === 'chat' && this.activeChat?.phase.startsWith('Attesa modello') && this.activeChat.tasks.some(task => task.status === 'queued')) {

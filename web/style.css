@@ -5637,6 +5637,24 @@ body:has(.native-harness) { padding: 0; }
 .messages .message > .chat-failure { margin-top: 6px; border-radius: 6px; }
 :root[data-theme] .native-harness .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
 :root[data-theme] .native-harness .messages .message .message-body { font-size: 13px; }
+#mode-select { color-scheme: dark; }
+:root[data-theme=light] #mode-select { color-scheme: light; }
+#mode-select option { background-color: var(--raised); color: var(--text); }
+#mode-select option:disabled { color: var(--muted); }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  #mode-select, #mode-select::picker(select) { appearance: base-select; }
+  #mode-select::picker(select) {
+    min-width: max-content;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--text);
+    font: inherit;
+  }
+  #mode-select option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
+  #mode-select option:is(:hover, :focus-visible) { background: var(--hover); }
+}
 @media (max-width: 480px) {
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
   :root[data-theme] .messages > .message.user { width: calc(100% - 12px); }

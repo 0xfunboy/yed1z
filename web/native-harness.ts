@@ -138,7 +138,7 @@ export function mountNativeHarness(root: HTMLElement, api: ClientApi, options: W
     else if (project) await openFolderPicker({ projectId: project.id });
   }
 
-  listen(q('#mobile-menu'), 'click', () => selectDrawer('sections', true));
+  listen(q('#mobile-menu'), 'click', () => selectDrawer('conversations', true));
   listen(q('#native-conversations'), 'click', () => openDrawer('conversations'));
   listen(q('#native-new-conversation'), 'click', () => q('#new-conversation').click());
   for (const name of ['conversations', 'sections'] as const) {

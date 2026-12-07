@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyRequest, requestsSoftwareDelivery } from '../src/intent.ts';
+import { classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange } from '../src/intent.ts';
+
+test('colloquial requests to create a folder go to the team; questions stay in chat', () => {
+  for (const request of [
+    'Ciao, mi fai una folder test qui? /home/funboy/',
+    'Buongiorno! Mi crei una cartella test?',
+    'Could you create a folder named test?',
+    'mkdir test'
+  ]) {
+    assert.equal(classifyRequest(request).mode, 'mission', request);
+    assert.equal(classifyRequest(request, { mode: 'chat' }).service, 'delivery-guidance', request);
+    assert.equal(requestsWorkspaceChange(request), true, request);
+    assert.equal(requestsSoftwareDelivery(request), false, request);
+  }
+  for (const request of [
+    'Ciao, come faccio a creare una cartella test?',
+    'Hello, what does mkdir test do?',
+    'Crea una cartella test, ma mostrami il comando solo in chat',
+    'Spiega «mi fai una folder test?»'
+  ]) assert.equal(classifyRequest(request).mode, 'chat', request);
+});
 
 test('Auto sends requests to produce working software to the team, independent of model', () => {
   for (const request of [

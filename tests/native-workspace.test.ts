@@ -46,6 +46,7 @@ test('native harness selects a verified editor project and blocks a new mission 
   const api = new NativeApi();
   api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,editorWorkspace:true};
   api.state.projects.push({...api.state.projects[0],id:'editor-project',name:'Editor checkout'});
+  api.state.executionContexts = [{projectId:'p1',configured:true,directory:'/srv/project',commands:[],deployments:[]}];
   const f = await setup(t,api);
   const picker = f.root.querySelector<HTMLSelectElement>('#project-select')!;
   await f.flush();
@@ -54,8 +55,10 @@ test('native harness selects a verified editor project and blocks a new mission 
   assert.match(f.root.querySelector('#native-context-label')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
   picker.value = 'p1'; picker.dispatchEvent(new f.dom.window.Event('change'));
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
-  input.value = 'Cambia il file di configurazione'; input.dispatchEvent(new f.dom.window.Event('input'));
-  assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
-  assert.match(f.root.querySelector('#composer-next')!.textContent!,/Usa la cartella aperta/);
+  for (const text of ['Cambia il file di configurazione', 'Ciao, mi fai una folder test qui? /home/funboy/']) {
+    input.value = text; input.dispatchEvent(new f.dom.window.Event('input'));
+    assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
+    assert.match(f.root.querySelector('#composer-next')!.textContent!,/\/srv\/project.*Usa la cartella aperta/su);
+  }
   assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });

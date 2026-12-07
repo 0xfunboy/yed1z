@@ -67,6 +67,7 @@ export type Operation =
   | { kind: 'list'; directory?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }
+  | { kind: 'create-directory'; path: string }
   | { kind: 'write'; path: string; content: string; expectedSha256?: string }
   | { kind: 'command'; recipeId: string; captureOutputs?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
@@ -148,5 +149,5 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','write','command','verify','deploy','git-sync','trash-workbench-entry'].includes(kind);
+  return ['prepare','create-directory','write','command','verify','deploy','git-sync','trash-workbench-entry'].includes(kind);
 }

@@ -236,8 +236,8 @@ export class Orchestrator {
     }
     serviceAnswer(user: User, project: Project, intent: ServiceIntent): string {
         if (intent === 'delivery-guidance') return ['operator', 'admin'].includes(user.role)
-            ? 'Hai selezionato Chat. Per creare i file invia la richiesta in Auto o Squadra. Potrai autorizzare le scritture e scaricare la consegna dopo le verifiche.'
-            : 'Per creare file nel workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.';
+            ? 'Hai selezionato Chat diretta. Per modificare file o cartelle nel workspace, invia la richiesta in Auto o Squadra. Potrai autorizzare le modifiche quando sono pronte.'
+            : 'Per modificare il workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.';
         if (intent === 'greeting') return `Ciao ${user.name}, ci sono. Dimmi cosa vuoi sapere o quale risultato vuoi ottenere.`;
         if (intent === 'thanks') return 'Prego. La conversazione e il contesto restano nel progetto, pronti per il prossimo passo.';
         if (intent === 'presence') return 'Sì, il coordinator è online e pronto. Puoi farmi una domanda o assegnare un lavoro alla squadra.';

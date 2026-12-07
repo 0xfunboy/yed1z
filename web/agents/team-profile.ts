@@ -11,7 +11,7 @@ interface Options {
   modal(title: string, description?: string, className?: string): {dialog: HTMLDialogElement; body: HTMLElement};
 }
 const readTools = ['list_files', 'read_file', 'search_files', 'query_typescript'];
-const writeTools = [...readTools, 'write_file', 'apply_patch', 'run_command'];
+const writeTools = [...readTools, 'write_file', 'apply_patch', 'run_command', 'create_directory'];
 
 /** A project profile is versioned server state. Editing a human-readable role
  * never changes the actor's own permissions or invents provider capabilities. */

@@ -56,6 +56,10 @@ test('native conversations, keyboard drawer tabs and streaming refresh preserve 
   f.view.update(structuredClone(f.state), f.state.projects[0], 'control', f.state.conversations[0]!.id);
   assert.equal(f.dom.window.document.activeElement, action); assert.equal(input.value, 'unfinished draft');
   assert.equal(f.root.querySelector('#native-conversation-title')?.textContent, f.state.conversations[0]!.title);
+  f.root.querySelector<HTMLButtonElement>('#mobile-menu')!.click();
+  assert.equal(tab.getAttribute('aria-selected'), 'true');
+  assert.equal(f.root.querySelector<HTMLElement>('#native-history')!.hidden, false);
+  assert.equal(f.dom.window.document.activeElement?.id, 'history-search');
   const shortcut = new f.dom.window.KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true });
   input.dispatchEvent(shortcut); assert.equal(shortcut.defaultPrevented, false, 'Native VS Code shortcuts belong to the editor.');
 });

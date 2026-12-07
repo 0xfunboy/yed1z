@@ -5,7 +5,8 @@ import type { RoleAuthority, RoleDefinition, TeamLimits, TeamProfile } from './t
 import { assert, hash, now, object, str } from './util.ts';
 
 export const READ_TOOLS = ['list_files', 'read_file', 'search_files', 'query_typescript'];
-export const WRITE_TOOLS = [...READ_TOOLS, 'write_file', 'apply_patch', 'run_command'];
+export const NATIVE_WRITE_TOOLS = [...READ_TOOLS, 'write_file', 'apply_patch', 'run_command'];
+export const WRITE_TOOLS = [...NATIVE_WRITE_TOOLS, 'create_directory'];
 export const TEAM_TOOLS = ['delegate_task', 'inspect_task', 'send_task_message', 'cancel_task', 'read_task_messages'];
 export const LEGACY_TEAM_LIMITS: TeamLimits = { maxTasks: 8, maxParallel: 6, maxWriterParallel: 1,
     maxDelegationDepth: 3, maxModelCalls: 48, maxOutputTokens: 64000, maxDurationMs: 3600000, planRepairAttempts: 2 };

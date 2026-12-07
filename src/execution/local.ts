@@ -128,6 +128,33 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     }
     return result(request, startedAt, matches.join('\n') || 'No matches in the bounded scan.', { matches: matches.length, bounded: true });
   }
+  if (op.kind === 'create-directory') {
+    let destination: string;
+    let parent: Awaited<ReturnType<typeof lstat>>;
+    try {
+      destination = await workspace.resolve(op.path, true);
+      if (destination === root) throw new Error('Choose a directory below the workspace root.');
+      parent = await lstat(await workspace.resolve(path.dirname(op.path)));
+      if (!parent.isDirectory()) throw new Error('The parent directory must already exist.');
+      const current = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (current) {
+        if (!current.isDirectory()) throw new Error('That path is already occupied by another filesystem entry.');
+        return result(request, startedAt, `Directory already exists: ${destination}`, { path: op.path, directory: destination, created: false });
+      }
+    } catch (error) {
+      return { ok: false, output: error instanceof Error ? error.message : 'Invalid directory path.', evidence: [] };
+    }
+    const detail = `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nCreate directory: ${destination}`;
+    if (!await approval(request, 'write', `Crea cartella ${op.path}`, detail)) return denied();
+    const approvedDestination = await workspace.resolve(op.path, true);
+    const currentParent = await lstat(path.dirname(approvedDestination));
+    if (approvedDestination !== destination || parent.dev !== currentParent.dev || parent.ino !== currentParent.ino) throw new Error('Directory path changed during approval.');
+    await mkdir(destination, { mode: 0o700 });
+    if (!(await lstat(await workspace.resolve(op.path))).isDirectory()) throw new Error('Cannot confirm the created directory.');
+    return result(request, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
+  }
   if (op.kind === 'write') {
     if (typeof op.content !== 'string' || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes('\0')) throw new Error('Text file exceeds 500 KB or is invalid.');
     await workspace.resolve(op.path, true); let before: string | undefined;

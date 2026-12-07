@@ -14,15 +14,18 @@ function normalized(text: string): string {
 
 function asksForChatOnly(value: string): boolean {
   return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value)
-    || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:alcun file|nessun file|file)|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?files)(?=$|[.,;!?])/u.test(value);
+    || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value);
 }
 
+const greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
 const requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
 const deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
+const directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
 
-function requestedOutput(value: string): 'inline' | 'workspace' | undefined {
+function requestedOutput(value: string): 'inline' | 'workspace' | 'directory' | undefined {
   if (asksForChatOnly(value)) return 'inline';
-  const request = value.replace(requestPrefix, '');
+  const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
+  if (directoryAction.test(request)) return 'directory';
   const action = deliveryAction.exec(request);
   if (!action) return;
   const object = request.slice(action[0].length).trimStart();
@@ -40,6 +43,11 @@ function requestedOutput(value: string): 'inline' | 'workspace' | undefined {
 /** A successful run for a workspace deliverable must include evidence. */
 export function requestsSoftwareDelivery(text: string): boolean {
   return requestedOutput(normalized(text)) === 'workspace';
+}
+
+export function requestsWorkspaceChange(text: string): boolean {
+  const output = requestedOutput(normalized(text));
+  return output === 'workspace' || output === 'directory';
 }
 
 export function asksForAllDeliveries(text: string): boolean {
@@ -72,12 +80,13 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
     ];
     for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
   }
+  const output = requestedOutput(value);
   if (options.mode === 'chat') {
-    if (requestedOutput(value) === 'workspace') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare una consegna nel workspace.' };
+    if (output === 'workspace' || output === 'directory') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
     return { mode: 'chat', kind: 'conversation', reason: 'Conversazione selezionata esplicitamente.' };
   }
-  const output = requestedOutput(value);
   if (output === 'inline') return { mode: 'chat', kind: 'conversation', reason: 'Risposta richiesta in chat.' };
+  if (output === 'directory') return { mode: 'mission', kind: 'work', reason: 'Richiesta di creare una cartella nel workspace.' };
   if (output === 'workspace') return { mode: 'mission', kind: 'work', reason: 'Richiesta di creare o modificare un artefatto nel workspace.' };
   const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
   if (configChange.test(value.replace(requestPrefix, ''))) return { mode: 'mission', kind: 'work', reason: 'Richiesta di modificare un file o una configurazione.' };
