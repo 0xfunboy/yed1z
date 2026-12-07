@@ -30,6 +30,29 @@ delegare gli account API configurati secondo i diritti del provider.
 [Accesso Anthropic](https://code.claude.com/docs/en/legal-and-compliance) ·
 [Piani Antigravity](https://antigravity.google/docs/plans)
 
+## Una connessione per il team
+
+Per condividere Claude, il titolare collega una chiave del progetto
+Anthropic Console da **Account e connessioni → Claude API**. Poi apre
+**Accesso** sulla scheda dell’account, sceglie Cooper e Math fra gli
+utenti yed1z registrati e salva. Il titolare ha già accesso. I tre usano
+lo stesso catalogo e la stessa quota del provider con le proprie
+identità yed1z. Il coordinator mantiene credenziale e consumi associati
+alla connessione e attribuisce i lavori alla persona che li avvia.
+Una prova HTTP con Anthropic simulato verifica tre identità sullo stesso
+account, conversazioni distinte, quota comune, accesso negato a un utente
+esterno e revoca selettiva.
+
+| Provider | Connessione di servizio |
+|---|---|
+| Claude | Chiave API Anthropic Console, già supportata e delegabile con accessi nominativi. |
+| OpenAI e Codex | Una chiave di servizio OpenAI può alimentare la connessione OpenAI API esistente. Per condividere l’automazione del runtime Codex, OpenAI documenta un principal nel workspace gestito con workload identity federation. Questa modalità CLI richiede abilitazione e integrazione dedicate. |
+| Google e Antigravity | Una chiave Gemini API può alimentare la connessione Gemini API esistente. Per la CLI Antigravity in ambiente Enterprise, Google documenta Application Default Credentials. Il percorso Enterprise va integrato e collaudato sul progetto Google Cloud del team. |
+
+[Accesso Anthropic](https://code.claude.com/docs/en/legal-and-compliance) ·
+[Identità di servizio OpenAI e Codex](https://developers.openai.com/api/docs/guides/workload-identity-federation) ·
+[Antigravity Enterprise](https://antigravity.google/docs/enterprise/#setting-up-application-default-credentials-adc)
+
 ## Scelta automatica e coda
 
 - **Traduzioni, sintesi ed estrazioni.** Preferenza ai modelli locali,

@@ -706,6 +706,64 @@ test('account owner grants and revokes individual routes without exposing the gr
  assert.equal((await f.api('/v1/chat/completions',{model:route.id,messages:[{role:'user',content:'test'}]},peer.token)).status,404);
 });
 
+test('one Claude connection serves three named yed1z users with separate conversations and a shared quota', async t => {
+    const secret = 'fixture-claude-team-secret';
+    const model = 'claude-sonnet-5-5';
+    const requests: string[] = [];
+    const endpoint = await http(t, async (req, res) => {
+        assert.equal(req.headers.authorization, 'Bearer ' + secret);
+        assert.equal(req.headers['anthropic-version'], '2026-10-21');
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/v1/models') {
+            res.end(JSON.stringify({ data: [{ id: model, max_input_tokens: 200000 }], has_more: false }));
+            return;
+        }
+        assert.equal(req.url, '/v1/messages');
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const sent = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        assert.equal(sent.model, model);
+        assert.deepEqual(sent.output_config, { effort: 'medium' });
+        const request = sent.messages.at(-1).content.map((part: { text: string }) => part.text).join('');
+        requests.push(request);
+        res.setHeader('anthropic-ratelimit-requests-remaining', String(20 - requests.length));
+        res.end(JSON.stringify({ content: [{ type: 'text', text: 'Risposta del team' }], stop_reason: 'end_turn', usage: { input_tokens: 20, output_tokens: 4 } }));
+    });
+    const f = await fixture(t, { models: false, complete: completeHttp });
+    const cooper = f.app.store.createUser('Cooper', 'operator');
+    const math = f.app.store.createUser('Math', 'operator');
+    const outsider = f.app.store.createUser('Esterno', 'member');
+    f.app.store.put('project', { ...f.project, memberIds: [cooper.user.id, math.user.id, outsider.user.id] });
+    const connected = await f.api('/api/connections', { preset: 'anthropic', label: 'Claude team', baseUrl: endpoint + '/v1', secret });
+    assert.equal(connected.status, 200);
+    assert.equal(connected.data.status, 'ready');
+    const route = connected.data.models.find((m: ModelRoute) => m.model === model) as ModelRoute;
+    const access = '/api/accounts/' + route.accountId + '/delegates';
+    assert.equal((await f.api(access, { userIds: [cooper.user.id, math.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
+    for (const actor of [f.owner, cooper, math]) {
+        const bootstrap = await f.api('/api/bootstrap', undefined, actor.token);
+        assert.ok(bootstrap.data.models.some((m: ModelRoute) => m.id === route.id));
+        assert.ok(!JSON.stringify(bootstrap.data).includes(secret));
+        const opened = await f.api('/api/conversations', { projectId: f.project.id, intentRouting: true }, actor.token);
+        assert.equal(opened.status, 201);
+        const message = 'Spiega il contratto per ' + actor.user.name;
+        const started = await f.api('/api/conversations/' + opened.data.id + '/messages', { text: message, mode: 'chat' }, actor.token);
+        assert.equal(started.status, 202);
+        const run = await f.done(started.data);
+        assert.equal(run.status, 'succeeded', run.error);
+        assert.equal(run.ownerId, actor.user.id);
+        assert.equal(run.routeId, route.id);
+        assert.ok(requests.at(-1)?.includes(message));
+    }
+    assert.equal(requests.length, 3);
+    assert.equal(f.app.store.require<Account>('account', route.accountId).quota?.remainingRequests, 17);
+    const direct = { model: route.id, messages: [{ role: 'user', content: 'Controllo accesso' }] };
+    assert.equal((await f.api('/v1/chat/completions', direct, outsider.token)).status, 404);
+    assert.equal((await f.api(access, { userIds: [cooper.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
+    assert.equal((await f.api('/v1/chat/completions', direct, math.token)).status, 404);
+    assert.equal(requests.length, 3);
+});
+
 test('browser loopback login and cookie mutations work alongside a configured public origin; untrusted origins remain blocked',async t=>{
  const f=await fixture(t);f.config.publicOrigin='https://control.example.test';
  const login=await fetch(f.url+'/api/login',{method:'POST',headers:{Origin:f.url,'content-type':'application/json'},body:JSON.stringify({token:f.owner.token})});
