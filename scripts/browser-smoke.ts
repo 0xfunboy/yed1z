@@ -320,6 +320,19 @@ try {
         for (const theme of ['dark', 'light'] as const) await check(`chat-${width}-${theme}`, async () => {
             await appearance(page, theme);
             const result = await layout(page, `chat-${width}-${theme}`);
+            const bubbles = await page.evaluate(() => {
+                const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
+                return {
+                    prompt: bounds('#messages .message.user'),
+                    reply: bounds('#messages .message.assistant:not(.service)'),
+                    composer: bounds('#composer'),
+                };
+            });
+            const { prompt, reply, composer } = bubbles;
+            assert.ok(Math.abs(reply.left - composer.left) <= 1 && Math.abs(reply.right - composer.right) <= 1,
+                `Model reply should span the composer: ${JSON.stringify(bubbles)}`);
+            assert.ok(Math.abs(prompt.right - composer.right) <= 1 && prompt.width <= composer.width * 0.95,
+                `User prompt should be narrower and right-aligned: ${JSON.stringify(bubbles)}`);
             for (const selector of ['#message-input', '#send']) {
                 assert.ok(await page.locator(selector).isVisible(), `${selector} hidden`);
                 const box = await page.locator(selector).boundingBox();
