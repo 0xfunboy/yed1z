@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T18:36:14.070194+00:00",
-  "revision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
-  "qualificationRevision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
-  "sourceRevision": "e7eb87a41272d5ec38a41a911e54f3d474f8876b",
-  "sourceTree": "c9f7f3dc66bb61940a353bfb6ed10ee9639851d0",
+  "generatedAt": "2026-12-07T18:50:54.565336+00:00",
+  "revision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+  "qualificationRevision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+  "sourceRevision": "6a2b20d25ab0dda4a29f9d193f31e21119e4f048",
+  "sourceTree": "ea34cb6d55cd9b01a83b2fa3be597783acc86d51",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+  "runtimeArtifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "498ddad0607307b68e19125e8103679750dea12011ac49492b82e02a5c909b48",
-  "vsixBytes": 1508142,
+  "vsixSha256": "5861a0d26a2494c20c22ca079211faec7a5de077cfa88b0d2d0eb6b67a4c9571",
+  "vsixBytes": 1509509,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 788,
-      "passed": 788,
+      "total": 789,
+      "passed": 789,
       "failed": 0,
       "skipped": 0
     },
@@ -73,19 +73,22 @@
     "officialVSCode": {
       "editor": "VS Code 1.146 ufficiale",
       "chromium": "158.0.8127.0",
-      "fixtureInference": true,
-      "sameWindow": true,
-      "noFolderPicker": true,
-      "approvalInChat": true,
-      "directoryInEditorRoot": true,
-      "savedProjectUnchanged": true
+      "fixture": true,
+      "width": 297,
+      "keyboardProjectChoice": true,
+      "startAtProjects": true,
+      "projectHistoryIsolation": true,
+      "existingConversationResumed": true,
+      "newProjectCreated": true,
+      "explicitNewConversation": true,
+      "sameEditorWindow": true
     },
     "vscodeInstalled": {
       "verifiedFiles": 27,
-      "vsixSha256": "498ddad0607307b68e19125e8103679750dea12011ac49492b82e02a5c909b48"
+      "vsixSha256": "5861a0d26a2494c20c22ca079211faec7a5de077cfa88b0d2d0eb6b67a4c9571"
     },
     "publicWeb": {
-      "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+      "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
       "view": {
         "editAvailable": true,
         "unchangedTextCannotBeRewritten": true,
@@ -102,29 +105,29 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 172
+            "elapsedMs": 188
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 200
+            "elapsedMs": 240
           }
         ]
       },
       "credential": "owner"
     },
-    "editorRootFixture": [
-      "A request from the open folder created a directory there after approval without reopening VS Code.",
-      "The saved project directory stayed in place. The evidence covers paths changed through tools.",
-      "An unauthorized host and a protected file were rejected. A separate large file was untouched."
+    "editorStartupFixture": [
+      "An attested existing project was suggested. The user selected the project and resumed its conversation with no change of editor window.",
+      "Switching projects showed only each project’s conversations.",
+      "A new project had no conversations until the user chose New conversation."
     ]
   },
   "deployment": {
-    "deployedAt": "2026-12-07T19:35:24.677585+01:00",
-    "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
-    "previousDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-root/runtime/d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "deployedAt": "2026-12-07T19:49:42.363720+01:00",
+    "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "previousDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-start/runtime/3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configPreserved": true,
@@ -144,37 +147,37 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+    "head": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/editor-root-2026-12-07/validation.json"
+    "release/evidence/editor-start-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/editor-root-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#root-della-finestra-vs-code",
+  "evidenceDirectory": "release/evidence/editor-start-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#root-della-finestra-vs-code",
+  "verification": "docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "5d60d62e85630524e312423cfe3659a8e921c38f",
-    "runtimeArtifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
-    "evidenceDirectory": "release/evidence/message-edit-2026-12-07",
+    "revision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+    "runtimeArtifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "evidenceDirectory": "release/evidence/editor-root-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+    "runtimeCommit": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
     "conclusion": "success",
-    "databaseId": 47892065499,
+    "databaseId": 47895143957,
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47892065499"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47895143957"
   },
   "limits": [
-    "The official VS Code editor root-flow test used a temporary filesystem and fixture inference.",
-    "Execution in a root that differs from the saved project uses API models and verifies touched paths. Project command recipes and releases require the saved destination.",
-    "The final VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
+    "Official VS Code exercised the two-step startup against a temporary coordinator with synthetic projects, conversation history and inference.",
+    "The public web smoke used an existing conversation without editing it. The startup picker is specific to the extension.",
+    "The updated VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
     "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],
   "priorArchive": {

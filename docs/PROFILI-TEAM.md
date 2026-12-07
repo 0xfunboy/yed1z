@@ -465,3 +465,25 @@ verificate le tre associazioni API di Cooper.
 Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
 `editor-root-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
 finestra senza attività e verificare su `/health` il digest ripristinato.
+
+## Avvio guidato in VS Code
+
+Apri il pannello yed1z e scegli un progetto esistente oppure **Nuovo
+progetto**. La lista indica quale progetto è associato alla cartella già
+aperta. Dopo la scelta, cerca una conversazione di quel progetto o
+seleziona **Nuova conversazione**. Il pulsante **Progetti** riporta alla
+scelta precedente. Il lavoro nell’editor usa la root della finestra
+corrente. Nuovo progetto chiede il nome e usa quella root al momento
+dell’invio. Le destinazioni condivise si impostano dal portale.
+
+Sono passati 789 test locali, 51 scenari Chromium, smoke e packaging VSIX.
+In VS Code 1.146 ufficiale, con un pannello di 297 px e dati di prova, il
+collaudo ha scelto un progetto da tastiera, ripreso una conversazione,
+verificato la separazione fra progetti e creato un progetto con una nuova
+conversazione esplicita nella stessa finestra. Qwen per Copilot ha risposto
+in JSON e SSE in produzione con la chiave del titolare. Sono state
+verificate le tre associazioni API di Cooper.
+
+Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
+`editor-start-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
+finestra senza attività e verificare su `/health` il digest ripristinato.

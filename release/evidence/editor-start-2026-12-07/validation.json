@@ -1,0 +1,102 @@
+{
+  "sourceRevision": "6a2b20d25ab0dda4a29f9d193f31e21119e4f048",
+  "revision": "5de716fba8c5c7dc555a0a817e96c81af7a67da5",
+  "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 789,
+      "passed": 789,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "officialVSCode": {
+      "editor": "VS Code 1.146 ufficiale",
+      "chromium": "158.0.8127.0",
+      "fixture": true,
+      "width": 297,
+      "keyboardProjectChoice": true,
+      "startAtProjects": true,
+      "projectHistoryIsolation": true,
+      "existingConversationResumed": true,
+      "newProjectCreated": true,
+      "explicitNewConversation": true,
+      "sameEditorWindow": true
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "5861a0d26a2494c20c22ca079211faec7a5de077cfa88b0d2d0eb6b67a4c9571"
+    },
+    "publicWeb": {
+      "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+      "view": {
+        "editAvailable": true,
+        "unchangedTextCannotBeRewritten": true,
+        "cancelled": true
+      },
+      "clientErrors": []
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 188
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 240
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "editorStartupFixture": [
+      "An attested existing project was suggested. The user selected the project and resumed its conversation with no change of editor window.",
+      "Switching projects showed only each project’s conversations.",
+      "A new project had no conversations until the user chose New conversation."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T19:49:42.363720+01:00",
+    "artifactDigest": "3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "previousDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-start/runtime/3ee7f724dd4aea3f63771c175c354ef29b1df2dee7698dd16d46f9114044f1ee",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47895143957,
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47895143957"
+  }
+}

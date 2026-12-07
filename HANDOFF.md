@@ -1,6 +1,10 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 19:35 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 19:49 Europe/Rome.**
+Runtime **5de716f**. Il pannello VS Code apre la scelta del progetto,
+seguita dalla scelta della conversazione. [Uso, prove e rollback](docs/PROFILI-TEAM.md#avvio-guidato-in-vs-code).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 19:35 Europe/Rome.**
 Runtime **20470de**. In VS Code le richieste usano la root già aperta
 nella finestra. Il gateway verifica la destinazione durante l’invio.
 [Uso, prove e rollback](docs/PROFILI-TEAM.md#root-della-finestra-vs-code).
