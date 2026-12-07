@@ -39,6 +39,14 @@ test('classic HUD plots recorded API and harness samples on opening, retains dat
   await new Promise(resolve=>setImmediate(resolve));
   const el = (id:string)=>w.document.getElementById(id)!;
   const value=(id:string)=>el(id).textContent!;
+  w.eval('applyAppearance(); openAdminModal(); toggleKeyVisibility()');
+  assert.equal((el('admin-key-input') as HTMLInputElement).type,'text');
+  assert.equal(el('btn-toggle-key-eye').getAttribute('aria-label'),'Nascondi chiave');
+  w.eval("closeAdminModal(); openAdminModal(); applyLanguage('en')");
+  assert.equal((el('admin-key-input') as HTMLInputElement).type,'password');
+  assert.equal(el('btn-toggle-key-eye').getAttribute('aria-label'),'Show key');
+  assert.equal(w.document.querySelector('.modal-close-btn svg')?.getAttribute('data-icon'),'close');
+  w.eval("closeAdminModal(); applyLanguage('it')");
   assert.match(value('scope-caption'),/2 inferenze misurate/);
   assert.ok(new Set(pixels.map(p=>p[0])).size>=2,'Points span the chart on the first fetch');
   assert.equal(value('node01-gpu-load'),'0%');
