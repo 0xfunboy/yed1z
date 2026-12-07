@@ -1,0 +1,313 @@
+{
+  "sourceRevision": "99c3c200aad9be80b945087c56c1f921866568e4",
+  "revision": "6c02f031cf569d30fd89088337e305192989b420",
+  "artifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 778,
+      "passed": 778,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "browserOriginAndConversationChecks": [
+      {
+        "label": "Chromium 1366",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 1366,
+          "screenHeight": 900,
+          "x": 403,
+          "y": 30.953125,
+          "right": 963,
+          "bottom": 869.046875
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 480",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 480,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 468,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Chromium 320",
+        "visible": 13,
+        "hidden": 2,
+        "geometry": {
+          "size": 320,
+          "screenHeight": 900,
+          "x": 12,
+          "y": 20,
+          "right": 308,
+          "bottom": 880
+        },
+        "keyboardOriginFilters": true
+      },
+      {
+        "label": "Messages clearly distinguish request and response, and show actual local inference",
+        "widths": [
+          1366,
+          480,
+          320
+        ]
+      },
+      {
+        "label": "models",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      },
+      {
+        "label": "connections",
+        "origins": [
+          "cloud",
+          "local"
+        ]
+      }
+    ],
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "checks": [
+        {
+          "label": "Microsoft VS Code 1.146",
+          "visible": 13,
+          "hidden": 2,
+          "geometry": {
+            "size": 297,
+            "screenHeight": 834,
+            "x": 12,
+            "y": 20,
+            "right": 285,
+            "bottom": 814
+          },
+          "keyboardOriginFilters": true
+        },
+        {
+          "label": "Native composer",
+          "selectedOrigin": "local"
+        },
+        {
+          "label": "Native messages",
+          "distinctRoles": true,
+          "actualResponseOrigin": "local"
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "extension": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "installedFilesVerified": 27,
+      "vsixSha256": "0c3f6a934884b477c8762c58b64903e0b8e3bb939c0712ac83af19f1ab1e0471"
+    },
+    "publicWeb": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "dashboard": 200,
+          "telemetry": 200
+        },
+        {
+          "width": 1366,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 480,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "width": 320,
+          "automaticPicker": true,
+          "localAndHydrogenVisible": true,
+          "keyboardOriginFilters": true,
+          "keyboardClose": true
+        },
+        {
+          "actualLiveQwen4": true,
+          "questionAndResponse": true,
+          "localOrigin": true,
+          "savedExplicitChoice": true
+        },
+        {
+          "view": "models",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        },
+        {
+          "view": "connections",
+          "origins": [
+            "cloud",
+            "local"
+          ]
+        }
+      ],
+      "errors": []
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 204
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 205
+          }
+        ]
+      },
+      "glmAfterAirewardReconnected": {
+        "model": "glm-5.3-flash",
+        "status": 200,
+        "code": null,
+        "terminal": true
+      },
+      "credential": "owner"
+    },
+    "qwen4RemoteEngine": {
+      "host": "aireward-llm",
+      "runtime": "llama.cpp b13046",
+      "cpuOnly": true,
+      "slots": 1,
+      "contextTokens": 32768,
+      "runtimeArchiveSha256": "a54bf0b79e28349f5a4e4bbe35b5ac8eb172823583cb96fce0eb9d04e3bbedef",
+      "modelSha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
+      "modelBytes": 36007915296,
+      "modelRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
+      "modelVerification": "SHA-256 verified on destination after transfer",
+      "observedCgroupPeakBytes": 18158223360,
+      "reachability": "Aireward rebooted twice during transfer. Resumed copy passed SHA-256. CPU inference and CUDA GLM were verified after reconnection.",
+      "probe": {
+        "model": "qwen4-35b-a3b-uncensored",
+        "tests": [
+          {
+            "name": "catalogue, authentication and one observed slot",
+            "pass": true
+          },
+          {
+            "name": "chat SSE",
+            "elapsedMs": 801,
+            "pass": true
+          },
+          {
+            "name": "tool invocation and continuation",
+            "elapsedMs": 5142,
+            "pass": true
+          }
+        ]
+      }
+    },
+    "qwen4Mission": {
+      "runtimeCommit": "058a02f2391b4ecb6b14d00c0f7b2d7abbca4a59",
+      "workspace": "isolated canary; no writes or application release",
+      "result": {
+        "status": "succeeded",
+        "verification": true,
+        "plan": {
+          "status": "succeeded",
+          "requested": true,
+          "actual": true
+        },
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "succeeded"
+          }
+        ]
+      }
+    }
+  },
+  "providerRegistration": {
+    "deployedAt": "2026-12-07T17:35:15.078062+01:00",
+    "artifactDigest": "e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac",
+    "previousDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-qwen4-chat/runtime/e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configChange": "Dedicated Qwen4 CPU provider, slot, and preferred mission planner",
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T17:39:39.312911+01:00",
+    "artifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "previousDigest": "e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-qwen4-chat/runtime/31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47869018075"
+  }
+}

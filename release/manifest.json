@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T15:59:46.221172+00:00",
-  "revision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
-  "qualificationRevision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
-  "sourceRevision": "80dc157abb297da9adeda67555487f043c88c80d",
-  "sourceTree": "c8b1e7082a5fe4a192d813ae6793cd2f056b0637",
+  "generatedAt": "2026-12-07T16:41:18.660058+00:00",
+  "revision": "6c02f031cf569d30fd89088337e305192989b420",
+  "qualificationRevision": "6c02f031cf569d30fd89088337e305192989b420",
+  "sourceRevision": "99c3c200aad9be80b945087c56c1f921866568e4",
+  "sourceTree": "cb2555b776913d4a483e608f42588cb7e51ff708",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+  "runtimeArtifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "6ecfb7b3716f61ae2da59526df0b416f1d5fde3da5aa7f7aa1bc9dd488e568df",
-  "vsixBytes": 1505128,
+  "vsixSha256": "0c3f6a934884b477c8762c58b64903e0b8e3bb939c0712ac83af19f1ab1e0471",
+  "vsixBytes": 1505971,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 777,
-      "passed": 777,
+      "total": 778,
+      "passed": 778,
       "failed": 0,
       "skipped": 0
     },
@@ -70,10 +70,10 @@
     "chromium": 51,
     "chromiumVersion": "158.0.8127.0",
     "chromiumErrors": [],
-    "browserOriginChecks": [
+    "browserOriginAndConversationChecks": [
       {
         "label": "Chromium 1366",
-        "visible": 12,
+        "visible": 13,
         "hidden": 2,
         "geometry": {
           "size": 1366,
@@ -87,7 +87,7 @@
       },
       {
         "label": "Chromium 480",
-        "visible": 12,
+        "visible": 13,
         "hidden": 2,
         "geometry": {
           "size": 480,
@@ -101,7 +101,7 @@
       },
       {
         "label": "Chromium 320",
-        "visible": 12,
+        "visible": 13,
         "hidden": 2,
         "geometry": {
           "size": 320,
@@ -114,8 +114,12 @@
         "keyboardOriginFilters": true
       },
       {
-        "label": "Auto made a local choice and completed a chat",
-        "actualResponseOrigin": "local"
+        "label": "Messages clearly distinguish request and response, and show actual local inference",
+        "widths": [
+          1366,
+          480,
+          320
+        ]
       },
       {
         "label": "models",
@@ -132,30 +136,31 @@
         ]
       }
     ],
-    "visualFixtureViewports": {
-      "dark": 1024,
-      "light": 320
-    },
     "officialVSCode": {
       "editor": "VS Code 1.146 official server",
       "checks": [
         {
           "label": "Microsoft VS Code 1.146",
-          "visible": 12,
+          "visible": 13,
           "hidden": 2,
           "geometry": {
             "size": 297,
-            "screenHeight": 808,
+            "screenHeight": 834,
             "x": 12,
             "y": 20,
             "right": 285,
-            "bottom": 788
+            "bottom": 814
           },
           "keyboardOriginFilters": true
         },
         {
           "label": "Native composer",
           "selectedOrigin": "local"
+        },
+        {
+          "label": "Native messages",
+          "distinctRoles": true,
+          "actualResponseOrigin": "local"
         }
       ]
     },
@@ -163,7 +168,7 @@
       "extension": "funboy.haloforge",
       "version": "1.0.0-rc.6",
       "installedFilesVerified": 27,
-      "vsixSha256": "6ecfb7b3716f61ae2da59526df0b416f1d5fde3da5aa7f7aa1bc9dd488e568df"
+      "vsixSha256": "0c3f6a934884b477c8762c58b64903e0b8e3bb939c0712ac83af19f1ab1e0471"
     },
     "publicWeb": {
       "browser": "158.0.8127.0",
@@ -194,6 +199,12 @@
           "keyboardClose": true
         },
         {
+          "actualLiveQwen4": true,
+          "questionAndResponse": true,
+          "localOrigin": true,
+          "savedExplicitChoice": true
+        },
+        {
           "view": "models",
           "origins": [
             "cloud",
@@ -211,7 +222,7 @@
       "errors": []
     },
     "publicInference": {
-      "after": {
+      "qwenCopilot": {
         "model": "qwen38-uncensored-gufo",
         "catalogue": 200,
         "checks": [
@@ -219,25 +230,94 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 197
+            "elapsedMs": 204
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 225
+            "elapsedMs": 205
           }
         ]
       },
-      "credential": "owner",
-      "engine": "resident"
+      "glmAfterAirewardReconnected": {
+        "model": "glm-5.3-flash",
+        "status": 200,
+        "code": null,
+        "terminal": true
+      },
+      "credential": "owner"
+    },
+    "qwen4RemoteEngine": {
+      "host": "aireward-llm",
+      "runtime": "llama.cpp b13046",
+      "cpuOnly": true,
+      "slots": 1,
+      "contextTokens": 32768,
+      "runtimeArchiveSha256": "a54bf0b79e28349f5a4e4bbe35b5ac8eb172823583cb96fce0eb9d04e3bbedef",
+      "modelSha256": "15de1f950864ffa55ab2dcfe1da06addb69cff87e83538afed2165024d329e05",
+      "modelBytes": 36007915296,
+      "modelRevision": "81a0b3d826fcfb27cdc3a04ee91df94218a451d7",
+      "modelVerification": "SHA-256 verified on destination after transfer",
+      "observedCgroupPeakBytes": 18158223360,
+      "reachability": "Aireward rebooted twice during transfer. Resumed copy passed SHA-256. CPU inference and CUDA GLM were verified after reconnection.",
+      "probe": {
+        "model": "qwen4-35b-a3b-uncensored",
+        "tests": [
+          {
+            "name": "catalogue, authentication and one observed slot",
+            "pass": true
+          },
+          {
+            "name": "chat SSE",
+            "elapsedMs": 801,
+            "pass": true
+          },
+          {
+            "name": "tool invocation and continuation",
+            "elapsedMs": 5142,
+            "pass": true
+          }
+        ]
+      }
+    },
+    "qwen4Mission": {
+      "runtimeCommit": "058a02f2391b4ecb6b14d00c0f7b2d7abbca4a59",
+      "workspace": "isolated canary; no writes or application release",
+      "result": {
+        "status": "succeeded",
+        "verification": true,
+        "plan": {
+          "status": "succeeded",
+          "requested": true,
+          "actual": true
+        },
+        "tasks": [
+          {
+            "role": "primary",
+            "status": "succeeded"
+          },
+          {
+            "role": "researcher",
+            "status": "succeeded"
+          },
+          {
+            "role": "reviewer",
+            "status": "succeeded"
+          },
+          {
+            "role": "tester",
+            "status": "succeeded"
+          }
+        ]
+      }
     }
   },
   "deployment": {
-    "deployedAt": "2026-12-07T16:58:02.063000+01:00",
-    "artifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
-    "previousDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-cloud-locale/runtime/e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "deployedAt": "2026-12-07T17:39:39.312911+01:00",
+    "artifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
+    "previousDigest": "e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-qwen4-chat/runtime/31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configPreserved": true,
@@ -257,37 +337,38 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+    "head": "6c02f031cf569d30fd89088337e305192989b420",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/cloud-locale-2026-12-07/validation.json"
+    "release/evidence/qwen4-chat-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/cloud-locale-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#origine-dellinferenza",
+  "evidenceDirectory": "release/evidence/qwen4-chat-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#qwen4-come-orchestratore",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#origine-dellinferenza",
+  "verification": "docs/PROFILI-TEAM.md#qwen4-come-orchestratore",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "c5aaa36eda6f94c2981ef4c8f568838bdef56072",
-    "runtimeArtifactDigest": "b861a56a89a3bd89dc2e2646f568df3ac7e4d38f059da890ef044fa2ea549acc",
-    "evidenceDirectory": "release/evidence/team-quotas-2026-12-07",
+    "revision": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+    "runtimeArtifactDigest": "e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06",
+    "evidenceDirectory": "release/evidence/cloud-locale-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "982af2e8b2169df3a4c5bed165f91153ebdcf4e7",
+    "runtimeCommit": "6c02f031cf569d30fd89088337e305192989b420",
     "conclusion": "success",
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47860446759"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47869018075"
   },
   "limits": [
-    "The origin label describes inference placement independently of the workspace. A generic endpoint is unclassified unless configured with an explicit origin.",
-    "Auto response origin was tested in a fixture. The public web checks inspected configuration and presentation without generating on cloud accounts.",
-    "Production Qwen checks used the owner credential and a warm engine. Three active Cooper bindings and the Gufo and Strix bridge processes were preserved.",
-    "The official VS Code host used fixture data for this increment. The previous qualification records the remote SSH editor and subscription runtime checks."
+    "Qwen4 is the preferred planner for automatic missions. Explicit model selections and the roles configured on the project retain precedence.",
+    "The Qwen4 mission used a real CPU endpoint, an isolated workspace and the first Qwen4 runtime. The final deployment corrected explicit selection persistence and passed a public chat with Qwen4.",
+    "Qwen4 is provisioned for one concurrent chat at 32768 tokens. Vision and performance at larger windows were outside this check.",
+    "VS Code ran the final VSIX inside Microsoft VS Code with a synthetic project. The installed SSH host package matches all 27 files.",
+    "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],
   "priorArchive": {
     "historical": true,

@@ -1,6 +1,12 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 16:58 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 17:39 Europe/Rome.**
+Runtime **6c02f03**. Qwen4 35B A3B Uncensored è disponibile nel catalogo
+Locale ed è il planner preferito per le missioni Auto. La chat distingue
+richieste e risposte su Web e VS Code. Le conversazioni riaperte conservano
+il modello esplicito. [Uso, collaudo e rollback](docs/PROFILI-TEAM.md#qwen4-come-orchestratore).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 16:58 Europe/Rome.**
 Runtime **982af2e**. Cloud e Locale sono riconoscibili nel selettore modelli,
 nel catalogo, nelle connessioni e nelle risposte. Il VSIX è aggiornato
 sull’host SSH del Gateway. Ricaricare le finestre aperte con **Developer:

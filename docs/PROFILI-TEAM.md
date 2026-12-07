@@ -129,6 +129,53 @@ usarlo stabilmente serve misurare memoria e latenza con il carico del
 cluster. L’endpoint del classificatore deve avere risorse dedicate.
 [Pesi e revisione GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF/tree/81a0b3d826fcfb27cdc3a04ee91df94218a451d7)
 
+## Qwen4 come orchestratore
+
+Seleziona **Qwen4 35B A3B Uncensored** dal filtro **Locale** per usarlo
+direttamente in chat. Per le missioni con **Modello automatico** è la
+preferenza di pianificazione del coordinator. Una scelta esplicita nella
+conversazione prevale. I ruoli della squadra conservano i modelli del progetto.
+La chat Auto continua a scegliere in base al tipo di richiesta.
+
+Il motore usa llama.cpp `b13046`, il GGUF `Q4_K_M`, una finestra di
+32.768 token e uno slot sulla CPU di aireward. Il gateway lo raggiunge
+via tunnel SSH privato con autenticazione. CPU e RTX 3090 hanno slot
+distinti. La RAM CPU ha un limite del servizio. Durante le prove il
+cgroup Qwen4 ha raggiunto circa 17 GiB. Il catalogo riporta chat e strumenti.
+[Pesi GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) ·
+[Runtime llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13046).
+
+Il runtime `6c02f03` è online dal 7 dicembre 2026 alle 17:39 Europe/Rome.
+Le conversazioni riaperte conservano il modello scelto anche quando il
+progetto usa Auto. Sono passati 778 test e 51 scenari Chromium.
+La prova con i pesi reali ha coperto il catalogo con autenticazione, lo
+streaming, lo strumento echo e il turno successivo. In un workspace
+canary, prima della correzione della riapertura, Qwen4 ha pianificato
+una missione in sola lettura, svolto l’ispezione e la revisione e
+completato la verifica configurata. Sono passati il collaudo
+pubblico di Qwen4, i test dell’API Qwen di Cooper in JSON e SSE e una
+richiesta GLM dopo la riconnessione di aireward.
+
+La chat usa una scheda **Richiesta** rientrata e una scheda
+**Orchestratore** con modello, account e sede dell’inferenza. I messaggi
+del servizio hanno una loro etichetta. Verifica eseguita a 320, 480 e
+1366 px e nel workbench VS Code ufficiale. Il VSIX è aggiornato
+sull’host SSH del Gateway. Eseguire **Developer: Reload Window**.
+
+I template sono `systemd/yed1z-qwen4-cpu.service` su aireward e
+`systemd/yed1z-qwen4-tunnel.service` sul coordinator. Il provider
+`aireward-qwen4-cpu` usa il gruppo dedicato con capacità uno e osserva
+`/slots`. La preferenza si configura con
+`defaultMissionPlanner = {"providerId":"aireward-qwen4-cpu","model":"qwen4-35b-a3b-uncensored"}`.
+Le credenziali rimangono nei file privati dei due host. Per ripristinare
+la prima build Qwen4 usare il drop-in in `qwen4-chat-fix-20261207T173939`
+e verificare il digest `e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac`.
+Per ritirare anche Qwen4 disabilitare il provider, ripristinare config e
+drop-in dal backup privato `qwen4-chat-20261207T173515` e verificare il digest
+`e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06`.
+Conservare database e ricevute correnti. Il backup include il VSIX precedente.
+[Dati del collaudo](../release/evidence/qwen4-chat-2026-12-07/validation.json).
+
 ## Origine dell’inferenza
 
 Il selettore modelli di Web e VS Code offre **Tutti**, **Cloud** e **Locale**.
@@ -138,7 +185,7 @@ la sua origine non è dichiarata. La cartella di lavoro può essere su una
 macchina diversa dal modello. Con **Modello automatico** la risposta indica
 la fonte registrata dal coordinator per quel turno.
 
-Il runtime `982af2e` è online dal 7 dicembre 2026 alle 16:58 Europe/Rome.
+Il runtime `982af2e` fu attivato il 7 dicembre 2026 alle 16:58 Europe/Rome.
 Sono passati 777 test, build, smoke, confezione VSIX e 51 scenari Chromium.
 I filtri sono stati provati con tastiera a 320, 480 e 1366 px, nel sito
 pubblico e nel workbench VS Code 1.146 ufficiale. Il nuovo VSIX è installato
