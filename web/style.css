@@ -4779,6 +4779,44 @@ textarea,
 .model-choice-tag { font:600 .62rem var(--mono); border:1px solid currentColor; border-radius:.3rem; padding:.12rem .27rem; color:var(--muted); }
 .model-choice-tag.tag-sota { color:var(--lime); }
 .model-choice-tag.tag-fast { color:var(--cyan); }
+.inference-origin {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  flex: none;
+  padding: .12rem .38rem;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border-radius: .32rem;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: var(--muted);
+  font: 600 .68rem/1.35 var(--mono);
+  white-space: nowrap;
+}
+.inference-origin[data-inference-origin="local"] { color: var(--lime); }
+.inference-origin[data-inference-origin="cloud"] { color: var(--cyan); }
+.inference-origin .icon { width: .86rem; height: .86rem; flex: none; color: inherit; }
+.inference-origin-compact { padding: .14rem; }
+.model-origin-filter { display: flex; flex-wrap: wrap; gap: .3rem; }
+.model-origin-filter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  min-height: 28px;
+  padding: .18rem .58rem;
+  border: 1px solid var(--line);
+  border-radius: .36rem;
+  color: var(--muted);
+  font-size: .76rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.model-origin-filter button:hover { background: var(--hover); }
+.model-origin-filter button[aria-pressed="true"] { color: var(--text); border-color: var(--muted); background: var(--raised); }
+.model-origin-filter .icon { width: .9rem; height: .9rem; }
+.model-origin-filter [data-origin-filter="cloud"] .icon { color: var(--cyan); }
+.model-origin-filter [data-origin-filter="local"] .icon { color: var(--lime); }
+.connection-card .provider-kind { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
 .model-choice-footer > .button { margin:.4rem .45rem .2rem 0; max-width:100%; white-space:normal; }
 .model-policy-summary { margin:.15rem 0 .4rem; line-height:1.5; color:var(--muted); }

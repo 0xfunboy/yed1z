@@ -928,7 +928,7 @@ test('model shortcuts select a single logical model and explicit account links f
   assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/);
   assert.doesNotMatch(root.querySelector('#model-label')!.textContent!, /Lavoro|Secondo/);
   click('#model-picker');
-  const selected = root.querySelector('dialog [aria-pressed="true"]')!;
+  const selected = root.querySelector('dialog .model-option[aria-pressed="true"]')!;
   assert.match(selected.textContent!, /2 account abilitati/);
   const exact = await setup(t,api,win=>win.history.replaceState(null,'',hash+'&route=second-route'));
   assert.match(exact.root.querySelector('#model-label')!.textContent!, /Secondo/);
@@ -1174,7 +1174,8 @@ test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi
   const search = dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='local nsfw';search.dispatchEvent(new dom.window.Event('input'));
   assert.equal(dialog.querySelectorAll('.model-option').length,1); assert.equal(dialog.querySelector('.model-option')?.getAttribute('data-route-id'),'glm-abliterated');
-  assert.deepEqual(Array.from(dialog.querySelectorAll('.model-choice-tag')).map(el=>el.textContent),['FAST','LOCAL','NSFW']);
+  assert.equal(dialog.querySelector('.model-option [data-inference-origin="local"]')?.textContent,'Locale');
+  assert.deepEqual(Array.from(dialog.querySelectorAll('.model-choice-tag')).map(el=>el.textContent),['FAST','NSFW']);
   search.value='sonnet';search.dispatchEvent(new dom.window.Event('input'));
   dialog.querySelector<HTMLButtonElement>('.model-option')!.click(); await flush();
   assert.equal(root.querySelector('#model-label')!.textContent,'Claude Sonnet 4.6 (Thinking)');

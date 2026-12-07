@@ -35,7 +35,7 @@ import { ProjectJourney } from './project-journey.ts';
 import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestId } from './project-developers.ts';
 import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
 import { providerAccessNotice } from './provider-access.ts';
-import { catalogSource } from './catalog-source.ts';
+import { catalogSource, inferenceOrigin, type InferenceOrigin } from './catalog-source.ts';
 import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { mountNativeHarness } from './native-harness.ts';
@@ -231,6 +231,16 @@ export class ControlRoom {
   private q<T extends HTMLElement = HTMLElement>(selector: string): T { const node = this.root.querySelector<T>(selector); if (!node) throw new Error(`UI node missing: ${selector}`); return node; }
   private el<K extends ElementTag>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] { const node = this.document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
   private icon(name: string): SVGSVGElement { const svg = this.document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); const path = this.document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', paths[name] ?? paths.info!); svg.append(path); return svg; }
+  private inferenceBadge(origin: InferenceOrigin, compact = false): HTMLElement {
+    const badge = this.el('span', 'inference-origin' + (compact ? ' inference-origin-compact' : ''));
+    badge.dataset.inferenceOrigin = origin;
+    const label = origin === 'local' ? this.t('Locale') : origin === 'cloud' ? 'Cloud' : 'Endpoint';
+    badge.title = origin === 'local' ? this.t('Inferenza su risorse locali')
+      : origin === 'cloud' ? this.t('Inferenza su un provider cloud') : this.t('Origine dell’inferenza non dichiarata');
+    badge.append(this.icon(origin === 'local' ? 'chip' : origin === 'cloud' ? 'cloud' : 'plug'),
+      this.el('span', compact ? 'sr-only' : '', label));
+    return badge;
+  }
   private button(label: string, action: () => void | Promise<void>, options: { className?: string; icon?: string; disabled?: boolean; title?: string } = {}): HTMLButtonElement { const button = this.el('button', options.className ?? 'button', label); button.type = 'button'; if (options.icon) button.prepend(this.icon(options.icon)); if (options.disabled) button.disabled = true; if (options.title) { button.title = options.title; if (!label) button.setAttribute('aria-label', options.title); } button.addEventListener('click', () => { void this.perform(button, action); }); return button; }
   private pill(status: string, text?: string): HTMLElement { return this.el('span', `pill ${statusTone(status)}`, text ?? this.labels[status] ?? status); }
   private field(label: string, input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, note?: string): HTMLElement {
@@ -1584,7 +1594,7 @@ export class ControlRoom {
       for (const message of conversation.messages.slice(-this.messageLimit)) {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const key = JSON.stringify([message, this.document.documentElement.lang, this.data?.user.name, this.canWrite,
-          this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label,
+          this.data?.workbenchFeatures?.projectJourney, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
           run?.mode, run?.status, run?.error, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
@@ -1707,6 +1717,8 @@ export class ControlRoom {
     return renderMessage(message, {
       ...this.viewControls(), userName: this.data!.user.name,
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
+      inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
+        ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : undefined,
       artifacts: this.data?.artifacts ?? [], run: this.data?.runs.find(item => item.id === message.runId), labels: this.labels,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover,
@@ -1761,7 +1773,18 @@ export class ControlRoom {
     const blocker = this.composerBlocker(intent, guide);
     this.q<HTMLButtonElement>('#mission-settings').disabled = !this.operator;
     mode.title = this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
-    this.q('#model-label').textContent = this.automaticModel ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
+    const automatic = this.automaticModel, modelLabel = this.q('#model-label');
+    modelLabel.textContent = automatic ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
+    const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
+    const badge = this.q('#model-picker').querySelector<HTMLElement>('.inference-origin');
+    if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
+      badge?.remove();
+      if (currentOrigin) {
+        const indicator = this.inferenceBadge(currentOrigin, true);
+        indicator.lang = this.document.documentElement.lang;
+        modelLabel.before(indicator);
+      }
+    }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
     const sendButton = this.q<HTMLButtonElement>('#send');
     sendButton.title = guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio yed1z') : this.t('Invia all’orchestratore');
@@ -2825,7 +2848,9 @@ export class ControlRoom {
     const groups = new Map<string,ModelRoute[]>();
     for (const model of routes) {
       const name = family(model);
-      const text = [name,model.label,model.model,model.id,model.providerId,this.provider(model.providerId)?.label,this.account(model.accountId)?.label,...model.capabilities].join(' ').toLocaleLowerCase();
+      const origin = inferenceOrigin(providers.get(model.providerId));
+      const text = [name,model.label,model.model,model.id,model.providerId,providers.get(model.providerId)?.label,this.account(model.accountId)?.label,
+        origin, origin === 'local' ? this.t('Locale') : '', ...model.capabilities].join(' ').toLocaleLowerCase();
       if ((this.catalogFamily && name !== this.catalogFamily) || !words.every(word => text.includes(word))) continue;
       const group = groups.get(name) ?? []; group.push(model); groups.set(name,group);
     }
@@ -2839,7 +2864,9 @@ export class ControlRoom {
     }
     for (const [source, models] of groups) {
       const section = this.el('section','catalog-group'), head = this.el('header','catalog-heading');
-      head.append(this.icon(models.some(m => this.provider(m.providerId)?.tag === 'local' || this.provider(m.providerId)?.tag === 'cluster') ? 'chip' : 'cloud'),this.el('h3','',source));
+      const origins = new Set(models.map(model => inferenceOrigin(providers.get(model.providerId))));
+      head.append(this.el('h3','',source));
+      if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
       const byAccount = new Map<string,ModelRoute[]>();
       for (const model of models) { const list = byAccount.get(model.accountId) ?? []; list.push(model); byAccount.set(model.accountId,list); }
@@ -2858,6 +2885,7 @@ export class ControlRoom {
           const row = this.el('article','catalog-route'); row.dataset.catalogRoute = model.id;
           const what = this.el('div','catalog-name'); what.append(this.el('strong','',model.label),this.el('code','',model.model));
           const facts = this.el('div','catalog-facts');
+          if (origins.size > 1) facts.append(this.inferenceBadge(inferenceOrigin(providers.get(model.providerId))));
           const profile = data.teamModels?.[model.id];
           if (profile) facts.append(this.el('span','role-tag',this.teamModelDetail(profile)));
           if (model.contextWindow) facts.append(this.el('span','',this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
@@ -3058,11 +3086,17 @@ export class ControlRoom {
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
     for (const provider of this.data!.providers) {
-      const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl].join(' ').toLocaleLowerCase();
+      const origin = inferenceOrigin(provider);
+      const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       const providerAccounts = this.data!.accounts.filter(item => item.providerId === provider.id);
       const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter(account => [account.label, this.labels[account.status], this.data!.user.id === account.ownerId ? this.t('personale') : '', account.shared ? this.t('condiviso') : '', ...this.data!.models.filter(model => model.accountId === account.id).flatMap(route => [route.label, route.model, ...route.capabilities])].join(' ').toLocaleLowerCase().includes(query));
       if (query && !accounts.length && !providerSearch.includes(query)) continue;
-      const card = this.el('article', 'card connection-card'); const heading = this.el('div', 'row'); const copy = this.el('div', 'grow'); copy.append(this.el('h3', '', provider.label), this.el('p', 'provider-kind', `${provider.tag === 'gemrouter' ? 'GemRouter · ' : ''}${provider.kind}`)); heading.append(this.el('div', 'provider-logo', initials(provider.label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato'))); card.append(heading);
+      const card = this.el('article', 'card connection-card'), heading = this.el('div', 'row'), copy = this.el('div', 'grow');
+      const source = this.el('p', 'provider-kind');
+      source.append(this.inferenceBadge(origin), this.el('span', '', provider.kind));
+      copy.append(this.el('h3', '', provider.label), source);
+      heading.append(this.el('div', 'provider-logo', initials(provider.label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
+      card.append(heading);
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
@@ -3510,6 +3544,24 @@ export class ControlRoom {
     const search = this.input('search', '', this.t('Cerca per modello o tag'));
     search.setAttribute('aria-label', this.t('Cerca per modello o tag'));
     searchWrap.append(search);
+    let originFilter: '' | 'cloud' | 'local' = '';
+    if (!accountId && !providerFilter) {
+      const filters = this.el('div', 'model-origin-filter');
+      filters.setAttribute('role', 'group');
+      filters.setAttribute('aria-label', this.t('Origine del modello'));
+      for (const [value, label, icon] of [['', this.t('Tutti'), undefined], ['cloud', 'Cloud', 'cloud'], ['local', this.t('Locale'), 'chip']] as const) {
+        const filter = this.button(label, () => {
+          originFilter = value;
+          for (const button of filters.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === filter));
+          list.scrollTop = 0;
+          render();
+        }, { icon });
+        filter.dataset.originFilter = value || 'all';
+        filter.setAttribute('aria-pressed', String(value === originFilter));
+        filters.append(filter);
+      }
+      searchWrap.append(filters);
+    }
     const list = this.el('div', 'model-options');
     const footer = this.el('div','model-choice-footer');
     let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...this.routing, fallbackRouteIds: [...this.routing.fallbackRouteIds] };
@@ -3662,7 +3714,8 @@ export class ControlRoom {
         const account = this.account(accountId), provider = this.provider(account?.providerId);
         const historyOpen = list.querySelector<HTMLDetailsElement>('.account-catalog-history')?.open ?? false;
         const catalogue = source.filter(route => route.accountId === accountId).map(model => ({ model, ...modelPresentation(model, provider ?? {id:model.providerId,kind:'openai-compatible'}) }))
-          .filter(item => words.every(word => [item.label,item.model.model,...item.tags].join(' ').toLocaleLowerCase().includes(word)))
+          .filter(item => words.every(word => [item.label,item.model.model,...item.tags,inferenceOrigin(provider),
+            inferenceOrigin(provider) === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase().includes(word)))
           .sort((a,b) => b.tier-a.tier || a.label.localeCompare(b.label));
         const selectable = (model: ModelRoute) => !accountModelReason(model) && this.usableRoute(model,taskWrites,!task);
         const present = catalogue.filter(item => item.model.discoveryStatus === 'present');
@@ -3686,7 +3739,8 @@ export class ControlRoom {
           option.disabled=selectionPending || !(canActivate || selectable(model)); option.setAttribute('aria-pressed',String(selected));
           if (canActivate) option.dataset.activateRouteId=model.id;
           const text=this.el('span','model-choice-text'), head=this.el('span','model-choice-head'), tags=this.el('span','model-choice-tags');
-          for (const tag of item.tags) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
+          tags.append(this.inferenceBadge(inferenceOrigin(provider)));
+          for (const tag of item.tags.filter(tag => tag !== 'LOCAL')) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
           head.append(this.el('strong','model-choice-name',item.label),tags); text.append(head);
           const profile = this.data?.teamModels?.[model.id];
           const facts = [reason || (inactive ? (this.english?'Disabled in yed1z · reported by the provider':'Disattivato in yed1z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
@@ -3720,17 +3774,22 @@ export class ControlRoom {
           && account?.status === 'ready' && !account.accessIssue && account.accessPolicy?.permissions.rotate === false
           && this.provider(route.providerId)?.enabled;
       }) : [];
+      const originsByRoute = new Map([...routes, ...archivedPersonal].map(route => [route.id, inferenceOrigin(this.provider(route.providerId))]));
       const choices = (!task ? pickerModelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,archivedPersonal)
         : modelChoices(this.data,routes,route => !compatibilityReason(route),selectedId,!task).map(choice=>({...choice,accessChoices:[choice]})))
-        .filter(choice => words.every(word => (choice.label.toLowerCase()+' '+choice.keywords).includes(word)));
+        .map(choice => ({ ...choice, origins: new Set(choice.ids.map(id => originsByRoute.get(id) ?? 'endpoint')) }))
+        .filter(choice => {
+          const keywords = [choice.label, choice.keywords, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
+          return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
+        });
       summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
       const alternateCuda = this.el('details', 'account-catalog-history cuda-model-alternatives');
       alternateCuda.open = list.querySelector<HTMLDetailsElement>('.cuda-model-alternatives')?.open ?? false;
       alternateCuda.append(this.el('summary','fine-print',this.english ? 'More RTX 3090 models' : 'Altri modelli RTX 3090'));
-      const curateCuda = !this.data.teamModels && !task && !providerFilter && !words.length &&
+      const curateCuda = !this.data.teamModels && !task && !providerFilter && !originFilter && !words.length &&
         choices.some(choice => choice.compatible && choice.eligibleAccounts > 0 && choice.model.providerId === 'cuda-glm');
       list.replaceChildren();
-      if (!task && !accountId && !providerFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
+      if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
         const option = this.el('button', 'model-option team-auto-option' + (this.automaticModel ? ' selected' : ''));
         option.type = 'button'; option.dataset.modelKey = 'team-auto'; option.setAttribute('aria-pressed', String(this.automaticModel));
         const description = this.el('span', 'model-choice-text');
@@ -3762,7 +3821,8 @@ export class ControlRoom {
         const text = this.el('span','model-choice-text');
         const title = this.el('strong','model-choice-name',choice.label);
         const tags = this.el('span','model-choice-tags');
-        for (const tag of choice.tags) {
+        for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
+        for (const tag of choice.tags.filter(tag => tag !== 'LOCAL')) {
           const chip=this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag);
           if (tag === 'SOTA' || tag === 'FAST') chip.title=this.t('Categoria del catalogo, non una misura di qualità o velocità. Il router usa soltanto le stime esplicite disponibili.');
           tags.append(chip);
@@ -3809,7 +3869,7 @@ export class ControlRoom {
         (secondary ? alternateCuda : list).append(option);
       }
       if (alternateCuda.childElementCount > 1) list.append(alternateCuda);
-      if (!choices.length) list.append(this.el('p','empty',words.length ? this.t('Nessun modello corrisponde alla ricerca.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (!choices.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
         if (this.editorWorkspaceEnabled && !this.editorProjectMatch) hint.append(' ', this.button(this.english ? 'Use open folder' : 'Usa la cartella aperta', () => { dialog.close(); void this.openEditorProject(); }, {className:'text-button'}));

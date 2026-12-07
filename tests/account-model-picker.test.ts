@@ -58,10 +58,21 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
     assert.equal(dialog.querySelector(`[data-route-id="${family}-3"]`),null);
   }
   assert.match(dialog.textContent!,/Leggero · Ragionamento low/);
+  assert.equal(dialog.querySelector('[data-route-id="qwen"] [data-inference-origin="local"]')?.textContent,'Locale');
+  assert.equal(dialog.querySelector('[data-route-id="codex-0"] [data-inference-origin="cloud"]')?.textContent,'Cloud');
+  ui.click('[data-origin-filter="local"]');
+  assert.equal(dialog.querySelector('[data-origin-filter="local"]')?.getAttribute('aria-pressed'),'true');
   assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
+  assert.equal(dialog.querySelector('[data-inference-origin="cloud"]'),null);
+  assert.equal(dialog.querySelector('[data-model-key="team-auto"]'),null);
+  ui.click('[data-origin-filter="cloud"]');
+  assert.ok(dialog.querySelector('[data-route-id="codex-0"]'));
+  assert.equal(dialog.querySelector('[data-inference-origin="local"]'),null);
+  ui.click('[data-origin-filter="all"]');
   ui.click('[data-model-key="team-auto"]');
   await ui.flush();
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
+  assert.equal(ui.root.querySelector('#model-picker [data-inference-origin]'),null);
 });
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {
   ui.click('[data-view="connections"]');

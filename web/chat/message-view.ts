@@ -6,6 +6,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   userName: string;
   modelLabel?: string;
   accountLabel?: string;
+  inferenceBadge?: HTMLElement;
   artifacts: readonly Artifact[];
   run?: Run;
   labels: Record<string, string>;
@@ -24,6 +25,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (message.source === 'service') meta.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
   if (message.routeId) {
     meta.append(ui.el('span', 'message-model truncate', [ui.modelLabel ?? ui.t('Modello precedente'), ui.accountLabel].filter(Boolean).join(' · ')));
+    if (ui.inferenceBadge) meta.append(ui.inferenceBadge);
   }
   meta.append(ui.el('time', 'timestamp', ui.time(message.createdAt))); article.append(meta);
   if (message.actions?.length) {
