@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T22:42:15.040836+00:00",
-  "revision": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
-  "qualificationRevision": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
-  "sourceRevision": "7eb653ef61daecd49ecce2064bda820899207445",
-  "sourceTree": "306e9064aa3e6f6dda25a78f310212a840d15997",
+  "generatedAt": "2026-12-07T22:49:57.661213+00:00",
+  "revision": "25ce57d98ddb66509013347152184cca7a7c8169",
+  "qualificationRevision": "25ce57d98ddb66509013347152184cca7a7c8169",
+  "sourceRevision": "d162416996b899b2a823fbeabf616a29af4a9b5b",
+  "sourceTree": "e6753c095984815fe6c9b20557a8a16e2bca71bf",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+  "runtimeArtifactDigest": "7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74",
-  "vsixBytes": 1524691,
+  "vsixSha256": "c715dae5fb68b4f1546cf5ed1187bd021a7b8807548e337f0bd6375650d99b4b",
+  "vsixBytes": 1525218,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -56,66 +56,72 @@
   },
   "validation": {
     "tests": {
-      "tests": 811,
-      "pass": 811,
+      "tests": 812,
+      "pass": 812,
       "fail": 0,
+      "cancelled": 0,
       "skipped": 0
     },
     "chromium": 52,
-    "chatLayouts": 9,
+    "chatLayouts": 14,
+    "baselineLayouts": 14,
     "officialEditor": true,
     "productionVerified": true,
-    "detail": "release/evidence/user-bubbles-2026-12-07/validation.json"
+    "detail": "release/evidence/table-controls-2026-12-07/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-07-chat-width/runtime/79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
-    "previousDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-user-bubbles/runtime/e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
-    "artifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
-    "previousVsixSha256": "9027f382b8237cf9326ac948d07ac5939e5fd121225497286cabadc66302da3a",
-    "oldDropSha256": "784546845047ad0c26dbd79bf2803f37375cb68e07717482c0915a214664837c",
-    "newDropSha256": "6075955e5850f5f4293a0098ba2f108856ca82a32698dadd767423d40a6ab50b",
-    "vsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74",
-    "deployedAt": "2026-12-07T23:41:45.215666+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-07-user-bubbles/runtime/e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+    "previousDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-table-controls/runtime/7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
+    "artifactDigest": "7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
+    "previousVsixSha256": "43a5dad8f03c5af8d65365a02cdbdef8fde3044b8ad2b34ad0fa72cb08e35f74",
+    "oldDropSha256": "6075955e5850f5f4293a0098ba2f108856ca82a32698dadd767423d40a6ab50b",
+    "newDropSha256": "4eec7556d2965be477cd253c79c0ff1f0d924178e0cdf1a310a0037c0d03aa03",
+    "vsixSha256": "c715dae5fb68b4f1546cf5ed1187bd021a7b8807548e337f0bd6375650d99b4b",
+    "deployedAt": "2026-12-07T23:49:57.661213+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configUnchanged": true,
     "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
     "publicQwenCatalogue": true,
     "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
     "rollbackExecuted": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
+    "head": "25ce57d98ddb66509013347152184cca7a7c8169",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/user-bubbles-2026-12-07/validation.json"
+    "release/evidence/table-controls-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/user-bubbles-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat",
+  "evidenceDirectory": "release/evidence/table-controls-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#consultare-una-tabella-nel-pannello-di-vs-code",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat",
+  "verification": "docs/PROFILI-TEAM.md#consultare-una-tabella-nel-pannello-di-vs-code",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "ddc7de01aff0fc8fda99c262dde4f5f9d937d268",
-    "runtimeArtifactDigest": "79f45eeadcb4cc9394818e348c7f1b273f90075a3dc689c80293e58c2ca22e11",
-    "evidenceDirectory": "release/evidence/chat-width-2026-12-07",
+    "revision": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
+    "runtimeArtifactDigest": "e7bc7e478da3454be45bd6929c7eebda7bd01238cc25a08fc4ce2d8615d1a0ea",
+    "evidenceDirectory": "release/evidence/user-bubbles-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "4923e6f422ea924d6b2fa022d1942789b1a89f90",
+    "runtimeCommit": "25ce57d98ddb66509013347152184cca7a7c8169",
     "conclusion": "success",
-    "databaseId": 47936522722,
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47936522722"
+    "databaseId": 47937975600,
+    "headSha": "25ce57d98ddb66509013347152184cca7a7c8169",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47937975600"
   },
   "limits": [
-    "Layout comparisons used a synthetic conversation with short and long replies, a table and code in Chromium and the official VS Code workbench.",
-    "Public Qwen generation used the owner credential. The three Cooper bindings were verified separately."
+    "The two client screenshots and geometry measurements use a synthetic conversation in an isolated coordinator. Public table checks use synthetic messages in browser memory with the deployed application assets.",
+    "Public Qwen JSON and SSE used the owner credential with the model resident. The three Cooper key bindings were compared separately."
   ],
   "priorArchive": {
     "historical": true,

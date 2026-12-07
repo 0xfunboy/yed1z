@@ -1,6 +1,9 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 23:41 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 23:49 Europe/Rome.**
+Runtime **25ce57d**. Le tabelle della chat si adattano al contenuto e quelle ampie scorrono dentro il messaggio. I selettori Modalità e Approvazione sono centrati sul Web e nel pannello VS Code. Il logo è centrato nella barra del sito. [Guida e schermate](docs/PROFILI-TEAM.md#consultare-una-tabella-nel-pannello-di-vs-code) · [Misure e collaudo](release/evidence/table-controls-2026-12-07/validation.json). Il backup privato `table-controls-*` conserva il drop-in e il VSIX precedenti per il ripristino.
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 23:41 Europe/Rome.**
 Runtime **4923e6f**. Le richieste utente sono compatte e allineate a destra, mentre le risposte dei modelli occupano tutta la colonna di lettura sul Web e nel pannello VS Code. [Guida e schermate](docs/PROFILI-TEAM.md#leggere-le-risposte-nella-chat) · [Misure e collaudo](release/evidence/user-bubbles-2026-12-07/validation.json). Per il ripristino il backup privato `user-bubbles-*` conserva il drop-in precedente e il relativo VSIX.
 
 **Aggiornamento precedente del 7 dicembre 2026 alle 23:35 Europe/Rome.**

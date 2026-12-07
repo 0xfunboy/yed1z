@@ -8,6 +8,7 @@ la confezione precedente, il VSIX e il bridge Strix.
 
 | Percorso | Contenuto |
 |---|---|
+| [Tabelle e controlli della chat](evidence/table-controls-2026-12-07/validation.json) | Leggibilità delle colonne, scorrimento durante lo streaming, allineamento del logo e dei selettori. |
 | [Messaggi utente compatti a destra](evidence/user-bubbles-2026-12-07/validation.json) | Posizione e larghezza delle richieste, risposte a tutta colonna e prove su Web e VS Code. |
 | [Larghezza delle risposte in chat](evidence/chat-width-2026-12-07/validation.json) | Misure Web e VS Code, verifica del CSS pubblico, catalogo Gemini osservato. |
 | [Catalogo per famiglia e macchina](evidence/model-directory-2026-12-07/validation.json) | Catalogo Antigravity osservato dalla CLI, ordine dei modelli, icone, workbench VS Code e controlli pubblici. |

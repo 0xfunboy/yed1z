@@ -600,3 +600,7 @@ Per ripristinare questa distribuzione, il backup privato `model-layout-*` conser
 I tuoi messaggi compaiono a destra. Una domanda breve occupa lo spazio del suo contenuto. Per una richiesta lunga, la bolla arriva al 94% della colonna fino a un massimo di 46 rem, poi il testo va a capo. Le risposte dell’orchestratore occupano tutta la colonna, anche durante lo streaming. Le tabelle ampie scorrono dentro il messaggio. [Esempio Web](../release/evidence/user-bubbles-2026-12-07/web.png) · [Esempio in VS Code](../release/evidence/user-bubbles-2026-12-07/vscode.png).
 
 Per aggiungere un profilo Antigravity apri **Account e connessioni → Antigravity → Aggiungi account** e completa il login Google. Il gateway aggiorna il catalogo della connessione e propone Hydrogen, Carbon e Neon quando la CLI ufficiale li espone. Google assegna Carbon e Neon ai profili Google AI Pro idonei, Ultra ed Enterprise. In yed1z puoi anche collegare **Gemini API** con la sua chiave e il suo catalogo. [Modelli e piani Antigravity](https://antigravity.google/docs/models/).
+
+### Consultare una tabella nel pannello di VS Code
+
+Una tabella breve occupa la larghezza del suo contenuto. Se le colonne superano lo spazio disponibile, scorri orizzontalmente dentro la tabella. Da tastiera, raggiungila con Tab e usa ← e →. Puoi continuare a leggere la stessa colonna mentre il modello aggiunge righe. Le celle conservano gli allineamenti indicati nel Markdown anche sul sito. [Prove nel browser e in VS Code](../release/evidence/table-controls-2026-12-07/validation.json).
