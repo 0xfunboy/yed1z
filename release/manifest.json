@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T18:09:37.485045+00:00",
-  "revision": "5d60d62e85630524e312423cfe3659a8e921c38f",
-  "qualificationRevision": "5d60d62e85630524e312423cfe3659a8e921c38f",
-  "sourceRevision": "0c0c2af573173af96cc828b5513596640d610511",
-  "sourceTree": "4fe6fca8c69b149b0763958dcbee4df33389fb4b",
+  "generatedAt": "2026-12-07T18:36:14.070194+00:00",
+  "revision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+  "qualificationRevision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+  "sourceRevision": "e7eb87a41272d5ec38a41a911e54f3d474f8876b",
+  "sourceTree": "c9f7f3dc66bb61940a353bfb6ed10ee9639851d0",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+  "runtimeArtifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "f8fcc761367939f9eed944102688130ea82605f75f92a1351c1c5592bdc74324",
-  "vsixBytes": 1509661,
+  "vsixSha256": "498ddad0607307b68e19125e8103679750dea12011ac49492b82e02a5c909b48",
+  "vsixBytes": 1508142,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 787,
-      "passed": 787,
+      "total": 788,
+      "passed": 788,
       "failed": 0,
       "skipped": 0
     },
@@ -71,51 +71,27 @@
     "chromiumVersion": "158.0.8127.0",
     "chromiumErrors": [],
     "officialVSCode": {
+      "editor": "VS Code 1.146 ufficiale",
       "chromium": "158.0.8127.0",
-      "checks": [
-        {
-          "label": "VS Code 1.146 ufficiale",
-          "dimensions": {
-            "width": 297,
-            "inside": true,
-            "visible": true
-          },
-          "newReply": true,
-          "prefixPreserved": true,
-          "removedFollowUp": true,
-          "existingDraftPreserved": true
-        }
-      ]
+      "fixtureInference": true,
+      "sameWindow": true,
+      "noFolderPicker": true,
+      "approvalInChat": true,
+      "directoryInEditorRoot": true,
+      "savedProjectUnchanged": true
     },
     "vscodeInstalled": {
       "verifiedFiles": 27,
-      "vsixSha256": "f8fcc761367939f9eed944102688130ea82605f75f92a1351c1c5592bdc74324"
+      "vsixSha256": "498ddad0607307b68e19125e8103679750dea12011ac49492b82e02a5c909b48"
     },
     "publicWeb": {
-      "artifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+      "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
       "view": {
         "editAvailable": true,
         "unchangedTextCannotBeRewritten": true,
         "cancelled": true
       },
       "clientErrors": []
-    },
-    "chromiumRewrite": {
-      "chromium": "158.0.8127.0",
-      "checks": [
-        {
-          "label": "Web",
-          "dimensions": {
-            "width": 480,
-            "inside": true,
-            "visible": true
-          },
-          "newReply": true,
-          "prefixPreserved": true,
-          "removedFollowUp": true,
-          "existingDraftPreserved": true
-        }
-      ]
     },
     "publicInference": {
       "qwenCopilot": {
@@ -126,30 +102,29 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 159
+            "elapsedMs": 172
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 213
+            "elapsedMs": 200
           }
         ]
       },
       "credential": "owner"
     },
-    "rewriteFixture": [
-      "A new run receives the retained prefix and edited request without the replaced turns.",
-      "Attachments are retained and original activities and the replaced transcript are recorded.",
-      "A concurrent append, a retry, an unauthorized editor and an open activity cannot overwrite the transcript.",
-      "Delivery lookup reads only the visible version after the edit."
+    "editorRootFixture": [
+      "A request from the open folder created a directory there after approval without reopening VS Code.",
+      "The saved project directory stayed in place. The evidence covers paths changed through tools.",
+      "An unauthorized host and a protected file were rejected. A separate large file was untouched."
     ]
   },
   "deployment": {
-    "deployedAt": "2026-12-07T19:08:27.843273+01:00",
-    "artifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
-    "previousDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-message-edit/runtime/1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "deployedAt": "2026-12-07T19:35:24.677585+01:00",
+    "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "previousDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-root/runtime/d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configPreserved": true,
@@ -169,36 +144,36 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5d60d62e85630524e312423cfe3659a8e921c38f",
+    "head": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/message-edit-2026-12-07/validation.json"
+    "release/evidence/editor-root-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/message-edit-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#modifica-e-reinvio-in-chat",
+  "evidenceDirectory": "release/evidence/editor-root-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#root-della-finestra-vs-code",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#modifica-e-reinvio-in-chat",
+  "verification": "docs/PROFILI-TEAM.md#root-della-finestra-vs-code",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "c142d2b6d1db5acb3e971565c9fbe4a1bd293f30",
-    "runtimeArtifactDigest": "234a5df11a172c01cbe301ff2dfea89d9746159aa8b9836fdfc510e83ebe113f",
-    "evidenceDirectory": "release/evidence/editor-folder-2026-12-07",
+    "revision": "5d60d62e85630524e312423cfe3659a8e921c38f",
+    "runtimeArtifactDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "evidenceDirectory": "release/evidence/message-edit-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "5d60d62e85630524e312423cfe3659a8e921c38f",
+    "runtimeCommit": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
     "conclusion": "success",
+    "databaseId": 47892065499,
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47887024309",
-    "workflowName": "Verify source and deliverables"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47892065499"
   },
   "limits": [
-    "Web and official VS Code editor rewrite requests used isolated projects and fixture inference.",
-    "On the public site the edit dialog was opened and cancelled without editing an existing conversation.",
+    "The official VS Code editor root-flow test used a temporary filesystem and fixture inference.",
+    "Execution in a root that differs from the saved project uses API models and verifies touched paths. Project command recipes and releases require the saved destination.",
     "The final VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
     "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],

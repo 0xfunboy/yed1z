@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 19:08 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 19:35 Europe/Rome.**
+Runtime **20470de**. In VS Code le richieste usano la root già aperta
+nella finestra. Il gateway verifica la destinazione durante l’invio.
+[Uso, prove e rollback](docs/PROFILI-TEAM.md#root-della-finestra-vs-code).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 19:08 Europe/Rome.**
 Runtime **5d60d62**. Da una richiesta personale puoi aprire **Modifica
 messaggio** e scegliere **Salva e reinvia**. La conversazione riparte dal
 messaggio corretto. [Uso, prove e rollback](docs/PROFILI-TEAM.md#modifica-e-reinvio-in-chat).

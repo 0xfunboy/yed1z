@@ -374,6 +374,9 @@ esposto da `/health` con quello del runtime ripristinato.
 
 ## Apertura della cartella da VS Code
 
+Questa sezione documenta il runtime precedente. Il flusso corrente usa la
+[root della finestra VS Code](#root-della-finestra-vs-code).
+
 Se una richiesta di scrittura riguarda un progetto diverso dalla cartella
 aperta, il compositore offre **Apri cartella del progetto**. Il dialogo
 mostra il percorso registrato. Il coordinatore risolve la destinazione
@@ -434,3 +437,31 @@ durante una finestra senza attività e verificare su `/health` il digest
 del runtime selezionato. Il runtime precedente legge la versione
 corrente del transcript; il backup è una fotografia anteriore al
 rilascio.
+
+## Root della finestra VS Code
+
+Con `/home/funboy` già aperta nell’editor, scrivi la richiesta in **Auto**.
+Il lavoro parte da quella root nella stessa finestra. Con più cartelle
+aperte, il pannello usa la root del file attivo oppure la prima root.
+L’eventuale approvazione di una scrittura è disponibile in **Squadra**.
+
+Il coordinator conferma macchina, percorso e permessi del runner al
+momento dell’invio. Una root diversa da quella salvata nel progetto vale
+per il singolo lavoro. In quel caso si usano i modelli via API e la
+verifica riguarda i percorsi modificati. Le ricette e le CLI native del
+progetto richiedono la destinazione salvata e verificata. Per usare la
+nuova build in una finestra già aperta, esegui **Developer: Reload Window**
+una volta.
+
+Sono passati 788 test, 51 scenari Chromium, smoke e packaging VSIX. In
+VS Code 1.146 ufficiale una richiesta con inferenza simulata ha creato
+`test` nella root di prova dopo l’approvazione. La finestra e la
+sottocartella salvata nel progetto sono rimaste le stesse. La prova
+automatica ha bloccato una lettura privata e completato la verifica
+senza includere i pesi presenti nella root. In produzione, Qwen per
+Copilot ha risposto in JSON e SSE con la chiave del titolare. Sono state
+verificate le tre associazioni API di Cooper.
+
+Per il rollback usare il drop-in e il VSIX precedenti nel backup privato
+`editor-root-*`. Applicare [la procedura RC6](ROLLOUT-RC6.md) durante una
+finestra senza attività e verificare su `/health` il digest ripristinato.

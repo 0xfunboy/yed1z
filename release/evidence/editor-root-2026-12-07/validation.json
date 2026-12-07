@@ -1,0 +1,99 @@
+{
+  "sourceRevision": "e7eb87a41272d5ec38a41a911e54f3d474f8876b",
+  "revision": "20470dedefeda61831841b1aa5d3fda81cbe10b1",
+  "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 788,
+      "passed": 788,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "officialVSCode": {
+      "editor": "VS Code 1.146 ufficiale",
+      "chromium": "158.0.8127.0",
+      "fixtureInference": true,
+      "sameWindow": true,
+      "noFolderPicker": true,
+      "approvalInChat": true,
+      "directoryInEditorRoot": true,
+      "savedProjectUnchanged": true
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "498ddad0607307b68e19125e8103679750dea12011ac49492b82e02a5c909b48"
+    },
+    "publicWeb": {
+      "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+      "view": {
+        "editAvailable": true,
+        "unchangedTextCannotBeRewritten": true,
+        "cancelled": true
+      },
+      "clientErrors": []
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 172
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 200
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "editorRootFixture": [
+      "A request from the open folder created a directory there after approval without reopening VS Code.",
+      "The saved project directory stayed in place. The evidence covers paths changed through tools.",
+      "An unauthorized host and a protected file were rejected. A separate large file was untouched."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T19:35:24.677585+01:00",
+    "artifactDigest": "d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "previousDigest": "1cf3d6149e13882d01b9d67ec12777d99cbdb3af25986fce3a1012f7da0895a4",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-editor-root/runtime/d242373c575a602a47eb507cbb4dcc24a4d49334b434049d2427eea6228fb796",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47892065499,
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47892065499"
+  }
+}
