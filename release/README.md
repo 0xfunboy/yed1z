@@ -8,6 +8,7 @@ la confezione precedente, il VSIX e il bridge Strix.
 
 | Percorso | Contenuto |
 |---|---|
+| [Catalogo per famiglia e macchina](evidence/model-directory-2026-12-07/validation.json) | Catalogo Antigravity osservato dalla CLI, ordine dei modelli, icone, workbench VS Code e controlli pubblici. |
 | [Prove del workbench e dei comandi chat](evidence/square-workbench-2026-12-07/validation.json) | Misure di layout, clipboard, pannello VS Code, dashboard e controlli dopo il rollout. |
 | `release/manifest.json` | Versione, revisione qualificata di codice/bundle, runtime, VSIX, provenienza e risultati. |
 | `release/checkout.json` nello ZIP | Commit effettivamente esportato con i successivi documenti e prove. |

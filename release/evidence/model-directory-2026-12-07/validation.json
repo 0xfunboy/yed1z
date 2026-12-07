@@ -1,0 +1,333 @@
+{
+  "sourceRevision": "75302efd524c81c88dd322571dc8af821ce29e24",
+  "revision": "7669fafd4e14635270fbd3a509cbf2726324438c",
+  "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "tests": 811,
+      "pass": 811,
+      "fail": 0,
+      "skipped": 0
+    },
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 52,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "dashboardCanary": {
+      "checks": [
+        {
+          "name": "hardware",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "hardware",
+          "width": 1440,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 320,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 480,
+          "overflow": false
+        },
+        {
+          "name": "fleet",
+          "width": 1440,
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    "hardwareIcons": [
+      {
+        "width": 320,
+        "errors": [],
+        "themeToggled": true,
+        "operatorKeyEye": true,
+        "maskedOnReopen": true,
+        "labels": [
+          "it",
+          "en"
+        ]
+      },
+      {
+        "width": 480,
+        "errors": [],
+        "themeToggled": true,
+        "operatorKeyEye": true,
+        "maskedOnReopen": true,
+        "labels": [
+          "it",
+          "en"
+        ]
+      },
+      {
+        "width": 1440,
+        "errors": [],
+        "themeToggled": true,
+        "operatorKeyEye": true,
+        "maskedOnReopen": true,
+        "labels": [
+          "it",
+          "en"
+        ]
+      }
+    ],
+    "webCatalogFixture": {
+      "picker": [
+        "claude",
+        "local:[\"aireward\"]",
+        "local:[\"strix01\",\"strix02\"]",
+        "gemini",
+        "gpt"
+      ],
+      "catalog": [
+        "claude",
+        "local:[\"aireward\"]",
+        "local:[\"strix01\",\"strix02\"]",
+        "gemini",
+        "gpt"
+      ],
+      "searchByModel": [
+        "local:[\"aireward\"]"
+      ],
+      "buttonsWithoutName": []
+    },
+    "nativeCatalogFixture": {
+      "picker": [
+        "claude",
+        "local:[\"aireward\"]",
+        "local:[\"strix01\",\"strix02\"]",
+        "gemini",
+        "gpt"
+      ],
+      "catalog": [
+        "claude",
+        "local:[\"aireward\"]",
+        "local:[\"strix01\",\"strix02\"]",
+        "gemini",
+        "gpt"
+      ],
+      "searchByModel": [
+        "local:[\"aireward\"]"
+      ],
+      "buttonsWithoutName": []
+    },
+    "officialEditor": {
+      "chromium": "158.0.8127.0",
+      "editor": "VS Code 1.146 ufficiale",
+      "fixture": true
+    },
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "extensionFilesComparedByteForByte": 26,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "vsixSha256": "8e8c3dcb4c226266caa36a7e453aa9969c6548f55e9e18adf5579970270cb562",
+      "host": "01-EVO-X3",
+      "version": "1.0.0-rc.6"
+    },
+    "publicWeb": {
+      "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+      "view": {
+        "pickerIds": [
+          "local:[\"aireward\"]",
+          "local:[\"strix01\",\"strix02\"]",
+          "gemini",
+          "gemma",
+          "gpt"
+        ],
+        "catalogIds": [
+          "claude",
+          "local:[\"strix01\"]",
+          "local:[\"aireward\"]",
+          "local:[\"strix01\",\"strix02\"]",
+          "gemini",
+          "gemma",
+          "gpt"
+        ],
+        "humanNames": [
+          "01-EVO-X3 + 02-EVO-X3"
+        ],
+        "coverage": "Antigravity · 1/3 fasce del team. Ultimo catalogo: 1 modello distinto. Fasce mancanti: forte, bilanciato.\nVedi account",
+        "claudeWizard": true,
+        "observedEffortsInDetails": true,
+        "layout": {
+          "view": 1366,
+          "body": 1366
+        },
+        "dashboards": [
+          {
+            "path": "/",
+            "wide": 480,
+            "status": 200
+          },
+          {
+            "path": "/cockpit",
+            "wide": 480,
+            "status": 200
+          }
+        ]
+      },
+      "clientErrors": []
+    },
+    "publicInferenceWithOwnerKey": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": 200,
+      "checks": [
+        {
+          "stream": true,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 179
+        },
+        {
+          "stream": false,
+          "status": 200,
+          "terminal": true,
+          "elapsedMs": 219
+        }
+      ]
+    },
+    "officialAntigravity": {
+      "method": "official CLI in ephemeral sessions, no inference",
+      "cliVersion": "1.5.25",
+      "observedAt": "2026-12-07T20:46:04.493Z",
+      "profiles": [
+        {
+          "activeRoutes": 0,
+          "models": [
+            {
+              "id": "gemini-4-hydrogen",
+              "label": "Gemini 4 Hydrogen"
+            }
+          ],
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "cliModelCommandExitCode": 0
+        },
+        {
+          "activeRoutes": 1,
+          "models": [
+            {
+              "id": "gemini-4-hydrogen",
+              "label": "Gemini 4 Hydrogen"
+            }
+          ],
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "cliModelCommandExitCode": 0
+        }
+      ]
+    },
+    "activeAntigravityAfterRollout": {
+      "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+      "profiles": [
+        {
+          "models": [
+            {
+              "model": "gemini-4-hydrogen",
+              "efforts": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ]
+            }
+          ],
+          "preservedEnabledRoutes": true
+        }
+      ],
+      "metadataOnly": true,
+      "refreshedAt": "2026-12-07T20:55:15Z"
+    },
+    "initialBrowserPass": {
+      "assertionsPassed": 52,
+      "clientErrors": [],
+      "networkFailures": [
+        {
+          "page": "primary",
+          "url": "/api/me/position",
+          "error": "net::ERR_ABORTED"
+        }
+      ],
+      "fullRerunPassed": true
+    }
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T21:55:11.532166+01:00",
+    "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "previousDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-model-layout/runtime/6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "onlyConfigChanges": {
+      "aireward-qwen4-cpu": {
+        "inferenceHostNodeIds": [
+          "aireward"
+        ],
+        "inferenceDevice": "cpu"
+      },
+      "local-encoder": {
+        "inferenceHostNodeIds": [
+          "strix01"
+        ],
+        "inferenceDevice": "cpu"
+      },
+      "cuda-glm": {
+        "inferenceDevice": "gpu"
+      },
+      "cuda-deepseek": {
+        "inferenceDevice": "gpu"
+      },
+      "cuda-qwen": {
+        "inferenceDevice": "gpu"
+      },
+      "strix-deepseek": {
+        "inferenceDevice": "gpu"
+      },
+      "strix-qwen": {
+        "inferenceDevice": "gpu"
+      }
+    },
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47916445895,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47916445895"
+  }
+}

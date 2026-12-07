@@ -576,3 +576,21 @@ Le tabelle nelle risposte supportano intestazioni e allineamenti. Quando una tab
 La selezione da tastiera riprende un’interazione di Codex. Il richiamo della cronologia e la copia di blocchi sono presenti anche in Claude Code. [Codex](https://learn.chatgpt.com/docs/developer-commands?surface=cli) · [Claude Code, modalità interattiva](https://code.claude.com/docs/en/interactive-mode#command-history) · [Claude Code, copia delle risposte](https://code.claude.com/docs/en/commands).
 
 Per il rollback di questo incremento, il backup privato `square-*` contiene il drop-in precedente, il pacchetto `previous.vsix` e la copia coerente dello stato. Verificare su `/health` il digest precedente registrato nel dossier. [Procedura di rollout e ripristino](ROLLOUT-RC6.md).
+
+## Scegliere per famiglia e macchina
+
+Apri **Catalogo modelli**. Trovi prima **Claude**, poi i modelli **locali** raggruppati per macchina. Seguono le altre famiglie cloud. Anche il selettore della chat usa questo ordine. Se la tua identità può configurare una fonte e manca Claude, **Collega Claude** apre direttamente la configurazione Claude API. Per un modello servito da un’altra fonte, puoi vedere quale connessione lo offre.
+
+| Dove gira l’inferenza su questo impianto | Cosa trovi |
+|---|---|
+| 01-EVO-X3 + 02-EVO-X3 | Qwen Gufo e DeepSeek distribuiti sui due Strix. |
+| aireward-llm | Qwen4 35B su CPU. GLM, DeepSeek e Qwen CUDA sulla RTX 3090. |
+| 01-EVO-X3 | MiniLM su CPU per gli embedding, consultabile nel catalogo. |
+
+La posizione fisica è indicata da `inferenceHostNodeIds` e, quando disponibile, da `inferenceDevice`. I campi `nodeIds` e `resourceGroupIds` conservano la loro funzione di ammissione. Qwen4 può quindi comparire su aireward senza prenotarne la RTX 3090. Un motore in standby continua a far parte del catalogo della macchina.
+
+**Antigravity** ha tre fasce di selezione. Il modello leggero, quello bilanciato e quello forte richiedono tre identità di modello effettivamente offerte dalla CLI ufficiale. Sul profilo selezionabile al collaudo del 7 dicembre, sia `agy models` sia il selettore ACP esponevano **Gemini 4 Hydrogen**. I quattro livelli Low, Medium, High e XHigh sono impostazioni dello stesso modello. In **Dettagli** trovi i livelli osservati per il modello selezionato e nel catalogo trovi le fasce ancora scoperte. Il catalogo si aggiorna con il profilo collegato. [Guida ufficiale ai modelli Antigravity](https://antigravity.google/docs/models/).
+
+Il collaudo con tre modelli Claude collegati è visibile in queste schermate del progetto di prova. [Catalogo Web](../release/evidence/model-directory-2026-12-07/web-catalog-fixture.png) · [Selettore in VS Code](../release/evidence/model-directory-2026-12-07/vscode-picker-fixture.png).
+
+Per ripristinare questa distribuzione, il backup privato `model-layout-*` conserva il drop-in, il VSIX precedente e la configurazione originale in `state/config.json`. Le uniche modifiche alla configurazione operativa descrivono CPU, GPU e posizione dei modelli. Il dossier identifica il digest atteso per il ripristino. [Prove e identità](../release/evidence/model-directory-2026-12-07/validation.json) · [Procedura di rollback](ROLLOUT-RC6.md).

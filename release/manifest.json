@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T20:32:56.455234+00:00",
-  "revision": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
-  "qualificationRevision": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
-  "sourceRevision": "edeb07301520a4eb896af23991f6f2305d60b026",
-  "sourceTree": "575db985eb53f4998b3e578e6ffd6428308a59b9",
+  "generatedAt": "2026-12-07T20:56:36.879002+00:00",
+  "revision": "7669fafd4e14635270fbd3a509cbf2726324438c",
+  "qualificationRevision": "7669fafd4e14635270fbd3a509cbf2726324438c",
+  "sourceRevision": "75302efd524c81c88dd322571dc8af821ce29e24",
+  "sourceTree": "7ade84e9ba28311cd8f511b65b0e8d2d5263cc1b",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+  "runtimeArtifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "ef43954390aaa0d4d67df8d6ef6c47cca8b9a41fa9a4726355062f56e4ab6316",
-  "vsixBytes": 1519700,
+  "vsixSha256": "8e8c3dcb4c226266caa36a7e453aa9969c6548f55e9e18adf5579970270cb562",
+  "vsixBytes": 1524669,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -56,26 +56,53 @@
   },
   "validation": {
     "tests": {
-      "tests": 802,
-      "pass": 802,
+      "tests": 811,
+      "pass": 811,
       "fail": 0,
       "skipped": 0
     },
     "chromium": 52,
-    "dashboardCases": 24,
-    "pageCases": 27,
+    "activeAntigravityModels": 1,
     "officialEditor": true,
     "productionVerified": true,
-    "detail": "release/evidence/square-workbench-2026-12-07/validation.json"
+    "detail": "release/evidence/model-directory-2026-12-07/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-07T21:32:03.677721+01:00",
-    "artifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
-    "previousDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-square/runtime/78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "deployedAt": "2026-12-07T21:55:11.532166+01:00",
+    "artifactDigest": "6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
+    "previousDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-model-layout/runtime/6ad4bfffb8e376d55f5280555dc75c548964c314489c0f09654039268ce7708f",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "configPreserved": true,
+    "onlyConfigChanges": {
+      "aireward-qwen4-cpu": {
+        "inferenceHostNodeIds": [
+          "aireward"
+        ],
+        "inferenceDevice": "cpu"
+      },
+      "local-encoder": {
+        "inferenceHostNodeIds": [
+          "strix01"
+        ],
+        "inferenceDevice": "cpu"
+      },
+      "cuda-glm": {
+        "inferenceDevice": "gpu"
+      },
+      "cuda-deepseek": {
+        "inferenceDevice": "gpu"
+      },
+      "cuda-qwen": {
+        "inferenceDevice": "gpu"
+      },
+      "strix-deepseek": {
+        "inferenceDevice": "gpu"
+      },
+      "strix-qwen": {
+        "inferenceDevice": "gpu"
+      }
+    },
     "qwenAndBridgeProcessesPreserved": true,
     "profilesVisibleToOwner": {
       "codex": [
@@ -92,35 +119,35 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
+    "head": "7669fafd4e14635270fbd3a509cbf2726324438c",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/square-workbench-2026-12-07/validation.json"
+    "release/evidence/model-directory-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/square-workbench-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#comandi-e-lettura-delle-risposte",
+  "evidenceDirectory": "release/evidence/model-directory-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#scegliere-per-famiglia-e-macchina",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#comandi-e-lettura-delle-risposte",
+  "verification": "docs/PROFILI-TEAM.md#scegliere-per-famiglia-e-macchina",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "d58beb09476cb0c6702ec883e0fcc0defd15d021",
-    "runtimeArtifactDigest": "9325fa1e4a64e095ab4285ba5b1a3ea4acdfe601dfa95bc7cc5b0d4ad3fd0c73",
-    "evidenceDirectory": "release/evidence/search-and-alignment-2026-12-07",
+    "revision": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
+    "runtimeArtifactDigest": "78d7388cda81af2016fd274ab6904def67d22913989e56d1781421f926dfd445",
+    "evidenceDirectory": "release/evidence/square-workbench-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "638411803d4e8a2a1cfa5b8c12c1171dadc2017d",
+    "runtimeCommit": "7669fafd4e14635270fbd3a509cbf2726324438c",
     "conclusion": "success",
-    "databaseId": 47912326338,
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47912326338"
+    "databaseId": 47916445895,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47916445895"
   },
   "limits": [
-    "Browser and official VS Code clipboard and keyboard tests used a private fixture workspace. The public Web check used the owner identity.",
-    "Layout dimensions refer to Chromium and the installed VS Code workbench. Desktop native window decoration and OS menus belong to the host.",
+    "Claude ordering with three real distinct model IDs was exercised against the fixture catalogue. The owner production view had no connected Claude model.",
+    "Google entitlement and quotas cannot be inferred from discovery; the live check examined model selection and supported effort levels without sending prompts.",
     "The public JSON and SSE checks used the owner key. Existing Cooper bindings were verified separately."
   ],
   "priorArchive": {

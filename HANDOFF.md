@@ -1,6 +1,9 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 21:32 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 21:55 Europe/Rome.**
+Runtime **7669faf**. Nel catalogo compaiono prima Claude e poi i modelli locali raggruppati per macchina. In produzione, la CLI Antigravity di Robinx espone Gemini 4 Hydrogen con quattro livelli di effort. Il catalogo mostra la copertura di una delle tre fasce del team. [Guida e schermate](docs/PROFILI-TEAM.md#scegliere-per-famiglia-e-macchina) · [Dossier di verifica](release/evidence/model-directory-2026-12-07/validation.json).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 21:32 Europe/Rome.**
 Runtime **6384118**. La Control Room Web e l’estensione supportano il menu
 `/`, il richiamo del prompt con ↑ e la copia delle risposte e dei blocchi
 di codice. Bordi squadrati e righe allineate su entrambi i client e
