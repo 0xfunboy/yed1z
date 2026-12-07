@@ -1,6 +1,11 @@
 # yed1z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 18:02 Europe/Rome.**
+**Aggiornamento corrente del 7 dicembre 2026 alle 18:40 Europe/Rome.**
+Runtime **07ed8df**. Auto riconosce le richieste di creare cartelle e avvia
+la squadra nel workspace autorizzato. Il selettore della modalità segue
+il tema e il menu sinistro di VS Code apre Conversazioni. [Uso, prove e rollback](docs/PROFILI-TEAM.md#scrittura-nel-workspace-e-menu-di-vs-code).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 18:02 Europe/Rome.**
 Runtime **b4385b2**. Qwen4 35B A3B è il modello di base delle conversazioni
 Auto del team e il planner preferito delle missioni Auto. Le nuove chat
 ereditano il progetto. Ogni conversazione esistente conserva la scelta

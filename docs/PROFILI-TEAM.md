@@ -333,3 +333,41 @@ e la risposta pubblica Qwen. Per ripristinare il VSIX usare la copia
 precedente conservata nel backup del rollout.
 
 [Manifest e prove](../release/manifest.json)
+
+## Scrittura nel workspace e menu di VS Code
+
+La richiesta «Ciao, mi fai una folder test qui? /home/funboy/» era stata
+classificata come chat diretta anche con Auto selezionato. Il coordinatore
+ha quindi avviato Qwen4 in lettura. Il riconoscimento condiviso ora
+inoltra la richiesta di creazione alla squadra. Una domanda come «Come
+faccio a creare una cartella?» resta in chat. In Chat diretta è il
+coordinatore a indicare Auto o Squadra per una modifica sul disco.
+
+In VS Code, apri la cartella associata al progetto. Il messaggio sopra il
+compositore indica il percorso quando l'editor è aperto altrove. Con
+Auto, «Crea una cartella test qui» può generare una richiesta di scrittura
+che riporta la destinazione assoluta. Lo strumento per i modelli HTTP
+accetta percorsi relativi al workspace e richiede un padre esistente.
+Registra la creazione osservata e applica i permessi di scrittura
+della missione, i ruoli e la quarantena già configurati. Un worktree Git
+conserva nel commit le cartelle che contengono file tracciati. Per
+eseguire il nuovo strumento su SSH serve il runner con capacità
+`create-directory`. I runner precedenti rifiutano questa operazione prima
+dell'invio e continuano a servire le operazioni già supportate.
+
+| Collaudo | Esito |
+|---|---|
+| Suite, build, smoke e VSIX | 782 test superati. Bundle e VSIX prodotti e verificati. |
+| Chromium | 51 scenari generali. Il menu aperto segue entrambi i temi e risponde alla tastiera. |
+| VS Code 1.146 ufficiale | Tema chiaro e scuro, riapertura di Conversazioni dopo Strumenti e focus sulla ricerca. |
+| Missione locale con modello fixture | Prima dell'approvazione la cartella è assente. Dopo l'approvazione il filesystem e la ricevuta attestano la creazione. |
+| Produzione | Digest verificato su `yed1z.ai`. Menu verificato sul sito. Catalogo Qwen Copilot e risposte JSON e SSE hanno restituito HTTP 200 con chiave del titolare. Tre associazioni API di Cooper conservate. |
+
+Il rollout ha aggiornato il coordinatore e il VSIX sul server 01-EVO-X3.
+La prova di scrittura ha usato una cartella isolata. I runner SSH e
+l'esecuzione di una missione folder con Qwen4 reale non sono stati
+collaudati in produzione in questo incremento. Il precedente runtime e
+il backup privato `workspace-chat-*` consentono il ripristino secondo
+[la procedura di rollout RC6](ROLLOUT-RC6.md). Prima di riavviare il
+coordinatore verificare l'assenza di attività e confrontare il digest
+esposto da `/health` con quello del runtime ripristinato.

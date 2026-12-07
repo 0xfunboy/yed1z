@@ -1,0 +1,143 @@
+{
+  "sourceRevision": "5796016a48cae3f0ab8f8b5f31dcd68140459961",
+  "revision": "07ed8df7b4f09dbcdbebcae3df75386e23c74023",
+  "artifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+  "validation": {
+    "node": "v24.18.0",
+    "tests": {
+      "total": 782,
+      "passed": 782,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": true,
+    "typecheck": true,
+    "build": true,
+    "smoke": true,
+    "vsix": true,
+    "chromium": 51,
+    "chromiumVersion": "158.0.8127.0",
+    "chromiumErrors": [],
+    "browserModeMenu": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "label": "Web",
+          "mode": [
+            {
+              "theme": "dark",
+              "open": true,
+              "background": "rgb(36, 39, 44)",
+              "option": "rgb(36, 39, 44)",
+              "text": "rgb(234, 237, 241)"
+            },
+            {
+              "theme": "light",
+              "open": true,
+              "background": "rgb(238, 238, 240)",
+              "option": "rgb(238, 238, 240)",
+              "text": "rgb(32, 35, 41)"
+            }
+          ]
+        }
+      ]
+    },
+    "officialVSCode": {
+      "editor": "VS Code 1.146 official server",
+      "checks": [
+        {
+          "label": "VS Code 1.146",
+          "mode": [
+            {
+              "theme": "dark",
+              "open": true,
+              "background": "rgb(36, 39, 44)",
+              "option": "rgb(36, 39, 44)",
+              "text": "rgb(234, 237, 241)"
+            },
+            {
+              "theme": "light",
+              "open": true,
+              "background": "rgb(238, 238, 240)",
+              "option": "rgb(238, 238, 240)",
+              "text": "rgb(32, 35, 41)"
+            }
+          ]
+        },
+        {
+          "label": "Hamburger reopens Conversations after Tools, search receives focus"
+        }
+      ]
+    },
+    "vscodeInstalled": {
+      "verifiedFiles": 27,
+      "vsixSha256": "eafbfeb25de0f196abac60b2169994f19db9adb43f08bfe672e2a521af101c19"
+    },
+    "publicWeb": {
+      "artifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+      "contrast": {
+        "scheme": "light",
+        "background": "rgb(238, 238, 240)",
+        "option": "rgb(238, 238, 240)",
+        "open": true
+      },
+      "clientErrors": []
+    },
+    "publicInference": {
+      "qwenCopilot": {
+        "model": "qwen38-uncensored-gufo",
+        "catalogue": 200,
+        "checks": [
+          {
+            "stream": true,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 188
+          },
+          {
+            "stream": false,
+            "status": 200,
+            "terminal": true,
+            "elapsedMs": 237
+          }
+        ]
+      },
+      "credential": "owner"
+    },
+    "workspaceFixture": [
+      "Auto classifies the colloquial request as a mission; explicit chat shows workflow guidance.",
+      "The editor mismatch blocks a new mission and shows the registered path.",
+      "An absent directory remains absent before approval.",
+      "After approval the filesystem and a durable write operation confirm creation.",
+      "Read-only roles, protected paths, out-of-workspace paths and symlinks are denied."
+    ]
+  },
+  "deployment": {
+    "deployedAt": "2026-12-07T18:40:33.238872+01:00",
+    "artifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+    "previousDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-workspace-chat/runtime/12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configPreserved": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "profilesVisibleToOwner": {
+      "codex": [
+        "balanced",
+        "light",
+        "strong"
+      ],
+      "claude": [],
+      "antigravity": [
+        "light"
+      ]
+    },
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47881610988",
+    "workflowName": "Verify source and deliverables"
+  }
+}

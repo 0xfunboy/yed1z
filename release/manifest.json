@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-07T17:04:30.511670+00:00",
-  "revision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
-  "qualificationRevision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
-  "sourceRevision": "f66522347ac798450af932618ddea435b44c0a47",
-  "sourceTree": "b44289c74f7381faa27f52a4b41fc04c26057bfd",
+  "generatedAt": "2026-12-07T17:42:09.521025+00:00",
+  "revision": "07ed8df7b4f09dbcdbebcae3df75386e23c74023",
+  "qualificationRevision": "07ed8df7b4f09dbcdbebcae3df75386e23c74023",
+  "sourceRevision": "5796016a48cae3f0ab8f8b5f31dcd68140459961",
+  "sourceTree": "55370c56d1aa8db27a9e6ea0b7f751ab227f4696",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+  "runtimeArtifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-control-room-1.0.0-rc.6.vsix",
-  "vsixSha256": "0cd7db8f5382a8a7777d5e1e3d3c3d69f1a71785e231321eea1fe8fb6fb4762f",
-  "vsixBytes": 1506251,
+  "vsixSha256": "eafbfeb25de0f196abac60b2169994f19db9adb43f08bfe672e2a521af101c19",
+  "vsixBytes": 1506703,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -57,8 +57,8 @@
   "validation": {
     "node": "v24.18.0",
     "tests": {
-      "total": 779,
-      "passed": 779,
+      "total": 782,
+      "passed": 782,
       "failed": 0,
       "skipped": 0
     },
@@ -70,165 +70,70 @@
     "chromium": 51,
     "chromiumVersion": "158.0.8127.0",
     "chromiumErrors": [],
-    "browserOriginAndConversationChecks": [
-      {
-        "label": "Chromium 1366",
-        "visible": 13,
-        "hidden": 2,
-        "geometry": {
-          "size": 1366,
-          "screenHeight": 900,
-          "x": 403,
-          "y": 30.953125,
-          "right": 963,
-          "bottom": 869.046875
-        },
-        "keyboardOriginFilters": true
-      },
-      {
-        "label": "Chromium 480",
-        "visible": 13,
-        "hidden": 2,
-        "geometry": {
-          "size": 480,
-          "screenHeight": 900,
-          "x": 12,
-          "y": 20,
-          "right": 468,
-          "bottom": 880
-        },
-        "keyboardOriginFilters": true
-      },
-      {
-        "label": "Chromium 320",
-        "visible": 13,
-        "hidden": 2,
-        "geometry": {
-          "size": 320,
-          "screenHeight": 900,
-          "x": 12,
-          "y": 20,
-          "right": 308,
-          "bottom": 880
-        },
-        "keyboardOriginFilters": true
-      },
-      {
-        "label": "Messages clearly distinguish request and response, and show actual local inference",
-        "widths": [
-          1366,
-          480,
-          320
-        ]
-      },
-      {
-        "label": "models",
-        "origins": [
-          "cloud",
-          "local"
-        ]
-      },
-      {
-        "label": "connections",
-        "origins": [
-          "cloud",
-          "local"
-        ]
-      }
-    ],
+    "browserModeMenu": {
+      "browser": "158.0.8127.0",
+      "checks": [
+        {
+          "label": "Web",
+          "mode": [
+            {
+              "theme": "dark",
+              "open": true,
+              "background": "rgb(36, 39, 44)",
+              "option": "rgb(36, 39, 44)",
+              "text": "rgb(234, 237, 241)"
+            },
+            {
+              "theme": "light",
+              "open": true,
+              "background": "rgb(238, 238, 240)",
+              "option": "rgb(238, 238, 240)",
+              "text": "rgb(32, 35, 41)"
+            }
+          ]
+        }
+      ]
+    },
     "officialVSCode": {
       "editor": "VS Code 1.146 official server",
       "checks": [
         {
-          "label": "Microsoft VS Code 1.146",
-          "visible": 13,
-          "hidden": 2,
-          "geometry": {
-            "size": 297,
-            "screenHeight": 834,
-            "x": 12,
-            "y": 20,
-            "right": 285,
-            "bottom": 814
-          },
-          "keyboardOriginFilters": true
+          "label": "VS Code 1.146",
+          "mode": [
+            {
+              "theme": "dark",
+              "open": true,
+              "background": "rgb(36, 39, 44)",
+              "option": "rgb(36, 39, 44)",
+              "text": "rgb(234, 237, 241)"
+            },
+            {
+              "theme": "light",
+              "open": true,
+              "background": "rgb(238, 238, 240)",
+              "option": "rgb(238, 238, 240)",
+              "text": "rgb(32, 35, 41)"
+            }
+          ]
         },
         {
-          "label": "Native composer",
-          "selectedOrigin": "local"
-        },
-        {
-          "label": "Native messages",
-          "distinctRoles": true,
-          "actualResponseOrigin": "local"
-        },
-        {
-          "label": "New native thread inherits the team default after a fixed conversation"
+          "label": "Hamburger reopens Conversations after Tools, search receives focus"
         }
       ]
     },
     "vscodeInstalled": {
-      "extension": "funboy.haloforge",
-      "version": "1.0.0-rc.6",
-      "installedFilesVerified": 27,
-      "vsixSha256": "0cd7db8f5382a8a7777d5e1e3d3c3d69f1a71785e231321eea1fe8fb6fb4762f"
+      "verifiedFiles": 27,
+      "vsixSha256": "eafbfeb25de0f196abac60b2169994f19db9adb43f08bfe672e2a521af101c19"
     },
     "publicWeb": {
-      "browser": "158.0.8127.0",
-      "checks": [
-        {
-          "dashboard": 200,
-          "telemetry": 200
-        },
-        {
-          "width": 1366,
-          "automaticPicker": true,
-          "localAndHydrogenVisible": true,
-          "keyboardOriginFilters": true,
-          "keyboardClose": true
-        },
-        {
-          "width": 480,
-          "automaticPicker": true,
-          "localAndHydrogenVisible": true,
-          "keyboardOriginFilters": true,
-          "keyboardClose": true
-        },
-        {
-          "width": 320,
-          "automaticPicker": true,
-          "localAndHydrogenVisible": true,
-          "keyboardOriginFilters": true,
-          "keyboardClose": true
-        },
-        {
-          "actualLiveQwen4": true,
-          "questionAndResponse": true,
-          "localOrigin": true,
-          "defaultWithoutExplicitSelection": true
-        },
-        {
-          "view": "models",
-          "origins": [
-            "cloud",
-            "local"
-          ]
-        },
-        {
-          "view": "connections",
-          "origins": [
-            "cloud",
-            "local"
-          ]
-        }
-      ],
-      "errors": []
-    },
-    "publicTeamDefault": {
-      "user": "Math",
-      "route": "qwen4-35b-a3b-uncensored",
-      "status": "succeeded",
-      "teamDefaultWithoutExplicitSelection": true
+      "artifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+      "contrast": {
+        "scheme": "light",
+        "background": "rgb(238, 238, 240)",
+        "option": "rgb(238, 238, 240)",
+        "open": true
+      },
+      "clientErrors": []
     },
     "publicInference": {
       "qwenCopilot": {
@@ -239,35 +144,34 @@
             "stream": true,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 235
+            "elapsedMs": 188
           },
           {
             "stream": false,
             "status": 200,
             "terminal": true,
-            "elapsedMs": 402
+            "elapsedMs": 237
           }
         ]
       },
       "credential": "owner"
     },
-    "fixtureDefaultPolicy": [
-      "Funboy, Cooper and Math inherit Qwen4 without selecting a route",
-      "A cloud route outside the approved pool cannot receive an Auto prompt",
-      "The local slot queues a request while occupied",
-      "An approved specialist is selected before generation for a matching request",
-      "An approved larger context handles an input that exceeds the local prompt budget",
-      "An existing fixed conversation keeps its model and deterministic greetings bypass inference"
+    "workspaceFixture": [
+      "Auto classifies the colloquial request as a mission; explicit chat shows workflow guidance.",
+      "The editor mismatch blocks a new mission and shows the registered path.",
+      "An absent directory remains absent before approval.",
+      "After approval the filesystem and a durable write operation confirm creation.",
+      "Read-only roles, protected paths, out-of-workspace paths and symlinks are denied."
     ]
   },
   "deployment": {
-    "deployedAt": "2026-12-07T18:02:12.059112+01:00",
-    "artifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
-    "previousDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-default-conversation/runtime/51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "deployedAt": "2026-12-07T18:40:33.238872+01:00",
+    "artifactDigest": "12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
+    "previousDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-07-workspace-chat/runtime/12629179c416c63306cf19f52a8eb324957efea6c09504ff5052f66c3f4a646f",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "configChange": "Team conversation default points to the existing Qwen4 CPU route",
+    "configPreserved": true,
     "qwenAndBridgeProcessesPreserved": true,
     "profilesVisibleToOwner": {
       "codex": [
@@ -284,36 +188,37 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+    "head": "07ed8df7b4f09dbcdbebcae3df75386e23c74023",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/default-conversation-2026-12-07/validation.json"
+    "release/evidence/workspace-chat-2026-12-07/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/default-conversation-2026-12-07",
-  "operationalIncrement": "docs/PROFILI-TEAM.md#predefinito-delle-conversazioni",
+  "evidenceDirectory": "release/evidence/workspace-chat-2026-12-07",
+  "operationalIncrement": "docs/PROFILI-TEAM.md#scrittura-nel-workspace-e-menu-di-vs-code",
   "handoff": "docs/PROFILI-TEAM.md",
-  "verification": "docs/PROFILI-TEAM.md#predefinito-delle-conversazioni",
+  "verification": "docs/PROFILI-TEAM.md#scrittura-nel-workspace-e-menu-di-vs-code",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "6c02f031cf569d30fd89088337e305192989b420",
-    "runtimeArtifactDigest": "31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9",
-    "evidenceDirectory": "release/evidence/qwen4-chat-2026-12-07",
+    "revision": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+    "runtimeArtifactDigest": "51ea1fda3f2733cdaa5fff8a04bb82975123ef24908c689a170901113b786b16",
+    "evidenceDirectory": "release/evidence/default-conversation-2026-12-07",
     "historical": true
   },
   "ci": {
-    "runtimeCommit": "b4385b207ef15544cff2b330ab028bb231dfa4a1",
+    "runtimeCommit": "07ed8df7b4f09dbcdbebcae3df75386e23c74023",
     "conclusion": "success",
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47873759481"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47881610988",
+    "workflowName": "Verify source and deliverables"
   },
   "limits": [
-    "Qwen4 on aireward CPU remains the preferred default with one slot and a 32768-token configured window.",
-    "Specialists and larger windows were exercised through authorized fixtures; production default text chat was tested using Funboy and Math.",
-    "The official VS Code host used fixture data for this increment. The final VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
+    "Directory creation was tested in an isolated workspace with fixture inference.",
+    "Remote runners were not replaced for this increment. Their existing operations are compatible, and directory creation requires an updated runner.",
+    "The official VS Code host used fixture data for UI checks. The final VSIX was separately installed on the coordinator SSH host and verified byte for byte.",
     "The public Qwen Copilot endpoint was verified using the owner credential with the existing Qwen3.8 engine online. The three Cooper bindings were preserved."
   ],
   "priorArchive": {
