@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 14:12 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 14:23 Europe/Rome.**
+
+Il selettore e il catalogo mostrano **Claude Opus, Sonnet e Haiku** come scelte per il terminale personale. VS Code apre la CLI con il modello scelto e il portale mostra il comando equivalente. I modelli **Codex** rilevati tornano visibili nel selettore con lo stato di invio sospeso. La politica che esclude l’uso a consumo e la configurazione del team mantengono gli stessi byte. Il runtime pubblico `efaf7cea6c8d` corrisponde a `71424a8971f4`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
+
+La suite ha superato 853 test. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. L'alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell'operatore. Il backup privato del rollout conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-subscription-picker-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 14:12 Europe/Rome.**
 
 Il coordinator blocca le fonti a consumo e i collegamenti HTTP arbitrari. I motori locali dichiarati sono disponibili a funboy, Cooper e Math con i rispettivi utenti. I profili cloud restano personali. Codex conserva il catalogo con l’inferenza sospesa finché il runtime non consente di garantire il blocco degli extra. Antigravity personale in sandbox usa `useG1Credits: false`. Claude Pro usa il terminale personale e le impostazioni del titolare. Il runtime pubblico `799aa164eaae` corrisponde a `11585f400e67`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
 

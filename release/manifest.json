@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T14:12:28.691074+01:00",
-  "revision": "11585f400e673708d435cb619303b8809234cea3",
-  "qualificationRevision": "11585f400e673708d435cb619303b8809234cea3",
-  "sourceRevision": "fa692e58f4675eca768ad5cd36410cd9770a6fba",
-  "sourceTree": "373263abcff844157cd12bba890fa8fa26d73c65",
+  "generatedAt": "2026-12-08T14:23:28.511629+01:00",
+  "revision": "71424a8971f4c55e1e428e7629a967d25364de8e",
+  "qualificationRevision": "71424a8971f4c55e1e428e7629a967d25364de8e",
+  "sourceRevision": "1e713d217e92b9c1f9c323fd031e93a4652f6559",
+  "sourceTree": "930bc9abdb010bd9f36f35f1a4312d85df3e3dfe",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+  "runtimeArtifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808",
-  "vsixBytes": 2136198,
+  "vsixSha256": "bbdf060d04d46083dbaa3f1c21b8fdf31092bb62aa512a88d33b2a1544dde25d",
+  "vsixBytes": 2137808,
   "validation": {
     "tests": {
       "tests": 853,
@@ -39,23 +39,23 @@
       "skipped": 0
     },
     "chromium": 55,
-    "interactionChecks": 36,
+    "interactionChecks": 52,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-included-usage-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-subscription-picker-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-claude-subscription/runtime/3ce7d764bbf8d7019a547dd23c67faa4dbe146cbc8728082438c4f23e03a8570",
-    "previousDigest": "3ce7d764bbf8d7019a547dd23c67faa4dbe146cbc8728082438c4f23e03a8570",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-included-usage/runtime/799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
-    "artifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
-    "previousVsixSha256": "18389d5deb400e3e767dc9a41b48b9b48684e8d7d9cdabadc71f42466c49de4d",
-    "oldDropSha256": "0d343a27ec1ede0eb0dec13266c07d10f745724db703c771361a186ce385fb69",
-    "newDropSha256": "a92787083918045d745e8a9e93c211101cd7df2daf1e882f573bcb2c4c02cdd7",
-    "vsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808",
-    "oldConfigSha256": "41611f51db13e9c43790f0f7a406d2710b60a07c1e07f9ac936d9abb9334f815",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-included-usage/runtime/799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "previousDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-subscription-picker/runtime/efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "artifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "previousVsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808",
+    "oldDropSha256": "a92787083918045d745e8a9e93c211101cd7df2daf1e882f573bcb2c4c02cdd7",
+    "newDropSha256": "6a84524c9da7160b41608f8327ec357bf170048f635d8d8b8c9c01764b0a690f",
+    "vsixSha256": "bbdf060d04d46083dbaa3f1c21b8fdf31092bb62aa512a88d33b2a1544dde25d",
+    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
     "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "deployedAt": "2026-12-08T14:12:28.691074+01:00",
+    "deployedAt": "2026-12-08T14:23:28.511629+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -75,36 +75,36 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "11585f400e673708d435cb619303b8809234cea3",
+    "head": "71424a8971f4c55e1e428e7629a967d25364de8e",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-included-usage-2026-12-08/validation.json"
+    "release/evidence/yed1z-subscription-picker-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-included-usage-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-subscription-picker-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-included-usage-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-subscription-picker-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "26a8fb4a12584b04959e0cc1ccca12b89b5632a1",
-    "runtimeArtifactDigest": "3ce7d764bbf8d7019a547dd23c67faa4dbe146cbc8728082438c4f23e03a8570",
-    "evidenceDirectory": "release/evidence/yed1z-claude-subscription-2026-12-08",
-    "vsixSha256": "18389d5deb400e3e767dc9a41b48b9b48684e8d7d9cdabadc71f42466c49de4d"
+    "revision": "11585f400e673708d435cb619303b8809234cea3",
+    "runtimeArtifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "evidenceDirectory": "release/evidence/yed1z-included-usage-2026-12-08",
+    "vsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48067608065,
-    "headSha": "11585f400e673708d435cb619303b8809234cea3",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48067608065"
+    "databaseId": 48069554876,
+    "headSha": "71424a8971f4c55e1e428e7629a967d25364de8e",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48069554876"
   },
   "limits": [
     "The Chromium and VS Code interaction checks use isolated repositories. The public browser checks active source policy and the wizard using read-only API requests.",
     "The live Qwen JSON/SSE request used the operator credential. Cooper’s existing bindings were checked separately.",
-    "VS Code launched a Claude CLI fixture in a real integrated terminal. No cloud model was invoked. The Antigravity sandbox test verified read-only off settings with a fixture. Claude personal terminal usage follows Anthropic account settings."
+    "The VS Code terminal launched a Claude CLI fixture with --model sonnet. No cloud inference was invoked. Codex remains paused in the coordinator under the existing included-usage policy."
   ],
   "priorArchive": {
     "historical": true,

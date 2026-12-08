@@ -1,0 +1,631 @@
+{
+  "revision": "71424a8971f4c55e1e428e7629a967d25364de8e",
+  "sourceRevision": "1e713d217e92b9c1f9c323fd031e93a4652f6559",
+  "artifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 853,
+    "pass": 853,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "browserScenarios": 55,
+  "browserChecks": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "clientValidation": {
+    "editorVersion": "1.146.0",
+    "checks": 52,
+    "surfaces": [
+      {
+        "surface": "vscode",
+        "checks": 13,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "native terminal launches a CLI fixture on the actual editor root with no API key",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          },
+          {
+            "desc": "observed Codex model is visible once while paid dispatch remains unavailable",
+            "passed": true
+          },
+          {
+            "desc": "Codex opens guidance with the observed model ID",
+            "passed": true
+          },
+          {
+            "desc": "three searchable Claude subscription options",
+            "passed": true
+          },
+          {
+            "desc": "Sonnet launches the selected native alias",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "desktop",
+        "checks": 13,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          },
+          {
+            "desc": "observed Codex model is visible once while paid dispatch remains unavailable",
+            "passed": true
+          },
+          {
+            "desc": "Codex opens guidance with the observed model ID",
+            "passed": true
+          },
+          {
+            "desc": "three searchable Claude subscription options",
+            "passed": true
+          },
+          {
+            "desc": "web handoff identifies the selected native alias",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "mobile",
+        "checks": 13,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          },
+          {
+            "desc": "observed Codex model is visible once while paid dispatch remains unavailable",
+            "passed": true
+          },
+          {
+            "desc": "Codex opens guidance with the observed model ID",
+            "passed": true
+          },
+          {
+            "desc": "three searchable Claude subscription options",
+            "passed": true
+          },
+          {
+            "desc": "web handoff identifies the selected native alias",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "web-panel",
+        "checks": 13,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          },
+          {
+            "desc": "observed Codex model is visible once while paid dispatch remains unavailable",
+            "passed": true
+          },
+          {
+            "desc": "Codex opens guidance with the observed model ID",
+            "passed": true
+          },
+          {
+            "desc": "three searchable Claude subscription options",
+            "passed": true
+          },
+          {
+            "desc": "web handoff identifies the selected native alias",
+            "passed": true
+          }
+        ]
+      }
+    ]
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicSources": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "strictSources": true,
+      "officialAccountChoices": true,
+      "noPaidEnrollment": true,
+      "subscriptionGuidance": true,
+      "claudeModelCatalogue": true,
+      "claudeSonnetCommand": true,
+      "codexCatalogue": true,
+      "codexAndAntigravity": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 0,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T13:23:56.546Z"
+  },
+  "liveCodexCatalogue": {
+    "observedCodexModelIds": [
+      "gpt-6-luna",
+      "gpt-6.1-sol",
+      "gpt-6.2-astra"
+    ],
+    "codexCoordinatorPaused": true,
+    "includedUsageOnly": true
+  },
+  "publicAssets": {
+    "artifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "checkedAt": "2026-12-08T14:23:42.629107+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "fcd1626aebb15f99fc2f77089e4d2818973953b17bfa22efdd5cf0830cf19f6d",
+        "/assets/app.js?v=e5e14db76862ef8e": "e5e14db76862ef8eaa3d952bf94c90941094397cb1ccba1bd337d1c87beab9d3",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "fcd1626aebb15f99fc2f77089e4d2818973953b17bfa22efdd5cf0830cf19f6d",
+        "/assets/app.js?v=e5e14db76862ef8e": "e5e14db76862ef8eaa3d952bf94c90941094397cb1ccba1bd337d1c87beab9d3",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicQwen": {
+    "artifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T14:23:42.645318+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 343
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 265
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "bbdf060d04d46083dbaa3f1c21b8fdf31092bb62aa512a88d33b2a1544dde25d"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-included-usage/runtime/799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "previousDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-subscription-picker/runtime/efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "artifactDigest": "efaf7cea6c8d45647147b3142e0e4ded8f0225e8e069718fd0c5b9387a5d4902",
+    "previousVsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808",
+    "oldDropSha256": "a92787083918045d745e8a9e93c211101cd7df2daf1e882f573bcb2c4c02cdd7",
+    "newDropSha256": "6a84524c9da7160b41608f8327ec357bf170048f635d8d8b8c9c01764b0a690f",
+    "vsixSha256": "bbdf060d04d46083dbaa3f1c21b8fdf31092bb62aa512a88d33b2a1544dde25d",
+    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "deployedAt": "2026-12-08T14:23:28.511629+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48069554876,
+    "headSha": "71424a8971f4c55e1e428e7629a967d25364de8e",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48069554876"
+  }
+}
