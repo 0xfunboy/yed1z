@@ -1,4 +1,4 @@
-import { access, lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -86,6 +86,12 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
   const track = (socket: Socket) => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); return socket; };
   try {
     await mkdir(channels); await mkdir(cwd);
+    const subscriptionFlags: string[] = [];
+    if (connection.includedUsageOnly) {
+      const settings = path.join(temp, 'subscription-settings.json');
+      await writeFile(settings, '{"useG1Credits":false}\n', { mode: 0o400 });
+      subscriptionFlags.push('--ro-bind', settings, dataDir + '/settings.json');
+    }
     for (const [i, host] of endpoints.entries()) {
       const server = createServer(client => {
         track(client);
@@ -111,6 +117,7 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
       '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
       '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home', '--dir', dataDir, '--dir', inside + '/.config',
       '--ro-bind', token, dataDir + '/antigravity-oauth-token',
+      ...subscriptionFlags,
       '--ro-bind', channels, '/channels', '--ro-bind', process.execPath, '/runtime/node', '--ro-bind', binary, '/runtime/agy',
       '--ro-bind', cwd, cwd, '--chdir', cwd, '--', '/runtime/node', '-e', relay, endpoints.join(','),
       'acp', '--sandbox', '--disable-telemetry', '--include-default-customizations=false', '--gemini-dir', inside + '/.gemini', '--app-data-dir', 'antigravity-cli'];

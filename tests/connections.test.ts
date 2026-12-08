@@ -79,6 +79,48 @@ test('CLI and local policy retires legacy sources without rewriting conversation
   assert.equal(draft.routing?.intentRouting, true);
 });
 
+test('included usage shares configured engines with exactly the selected team and blocks paid or unproven dispatch', async t => {
+  const provider = (id: string, kind: SeedProvider['kind']): SeedProvider => ({
+    id, kind, label: id, tag: kind === 'openai-compatible' ? 'local' : undefined,
+    baseUrl: kind === 'openai-compatible' ? 'http://127.0.0.1:1/v1' : undefined,
+    nodeIds: [], resourceGroupIds: [], enabled: true, sharedAccount: false,
+    models: [{ model: id, label: id, capabilities: ['chat'] }],
+  });
+  const f = await fixture(t, [provider('local-qwen', 'openai-compatible'), provider('codex', 'codex'), provider('antigravity', 'antigravity')]);
+  const [localAccount] = f.catalog.accounts(f.owner).filter(account => account.providerId === 'local-qwen');
+  const personal = f.catalog.accounts(f.owner).find(account => account.providerId === 'codex')!;
+  f.store.put<Account>('account', { ...personal, status: 'ready', grantedUserIds: [f.other.id] });
+  const installed = f.store.all<ModelRoute>('model');
+  const local = installed.find(model => model.providerId === 'local-qwen')!;
+  const codex = installed.find(model => model.providerId === 'codex')!;
+  f.store.put('model', { ...codex, enabled: true, discoveryStatus: 'present' });
+  const paid = f.store.put<Provider>('provider', { ...provider('old-console', 'claude-cli'), ownerId: f.owner.id, createdAt: now() });
+  const consoleAccount = f.catalog.addAccount(f.owner, paid.id, 'Console', 'sk-ant-api-fixture-key');
+  f.config.includedUsageOnly = true;
+  f.config.inferenceTeamUserIds = [f.owner.id, f.member.id, f.other.id];
+
+  const router = new RouteRouter(f.catalog);
+  for (const user of [f.owner, f.member, f.other]) {
+    assert.equal(f.catalog.accounts(user).find(account => account.id === localAccount.id)?.shared, true);
+    const lease = await router.reserve({ user, preferredRouteId: local.id, strategy: 'pinned', purpose: 'chat', maxWaitMs: 0, signal: signal() });
+    assert.equal(lease.route.id, local.id);
+    lease.release();
+  }
+  assert.equal(f.catalog.models(f.viewer).length, 0);
+  assert.equal(f.catalog.canUseAccount(f.other, personal), false);
+  assert.equal(f.catalog.canUseAccount(f.owner, consoleAccount), false);
+  assert.equal(f.catalog.retiredRoute(codex.id), true);
+  await assert.rejects(router.reserve({ user: f.owner, preferredRouteId: codex.id, strategy: 'pinned', purpose: 'chat', nativeAllowed: true, signal: signal() }), isError('INCLUDED_USAGE_ONLY'));
+  await assert.rejects(f.catalog.discover(f.owner, consoleAccount.id, signal()), isError('INFERENCE_SOURCE'));
+  for (const preset of ['claude-cli', 'anthropic', 'openai', 'gemini', 'gemrouter', 'custom'] as const) {
+    await assert.rejects(f.connections.connect(f.owner, { preset, baseUrl: 'http://127.0.0.1:8080/v1' }, signal()), isError('INCLUDED_USAGE_ONLY'));
+  }
+  assert.deepEqual(f.connections.options(f.owner).presets.map(preset => preset.id).sort(), ['antigravity', 'codex']);
+  assert.equal(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'isolated'}), undefined);
+  assert.ok(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'service'}));
+  assert.equal(f.store.get<Account>('account', consoleAccount.id)?.hasSecret, true);
+});
+
 test('Claude Code declares three aliases, rejects subscription tokens and keeps the official CLI turn text-only', async t => {
   const f = await fixture(t);
   f.config.cliAndLocalOnly = true;

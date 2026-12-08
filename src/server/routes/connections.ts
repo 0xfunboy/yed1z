@@ -13,7 +13,6 @@ import type { Store } from '../../store.ts';
 import { AppError,assert,endpoint,id,integer,now,safeError,str,textList } from '../../util.ts';
 import { operator } from '../auth.ts';
 import { body,json } from '../http.ts';
-import { effectiveAccessPolicy } from '../../provider-access.ts';
 import { reviewProviderAccess } from '../provider-access-review.ts';
 
 export interface ConnectionRoutesContext {
@@ -160,6 +159,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
 
     if (pathname === '/api/accounts' && method === 'POST') {
         const b = await body(req);
+        assert(!context.config.includedUsageOnly || !b.secret, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
         assert(b.accessPolicy===undefined && b.authKind===undefined && b.accessIssue===undefined,400,'INVALID','La policy di accesso è determinata dal server e dal metodo effettivo del provider.');
         const a = context.catalog.addAccount(user, str(b.providerId, 'Provider'), str(b.label, 'Nome account', 120), b.secret ? str(b.secret, 'Credenziale', 65536) : undefined, b.shared === true);
         context.changed(user);
@@ -180,11 +180,13 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         assert(!account.removedAt,404,'NOT_FOUND','Account rimosso.');
         const provider=context.store.require<Provider>('provider',account.providerId);
         const native=['antigravity','codex'].includes(provider.kind);
-        const accessPolicy=effectiveAccessPolicy(provider,account);
+        assert(context.catalog.canUseAccount(user, account), 404, 'NOT_FOUND', 'Account non disponibile.');
+        const accessPolicy=context.catalog.accountAccess(account).accessPolicy!;
         const team=new Set(context.store.all<Project>('project').filter(p=>p.ownerId===user.id || p.memberIds.includes(user.id)).flatMap(p=>[p.ownerId,...p.memberIds]));
         const eligible=context.store.all<User>('user').filter(u=>accessPolicy.permissions.delegate && u.id!==user.id && u.role!=='viewer' && (user.role==='admin' || team.has(u.id)) &&
             (!native || ['operator','admin'].includes(u.role))).map(({id,name,role})=>({id,name,role}));
         if (method==='PUT') {
+            assert(!context.catalog.managedTeamSource(provider), 409, 'INFERENCE_TEAM', 'L’accesso al modello locale è gestito dall’elenco del team.');
             const input=await body(req), allowed=new Set(eligible.map(u=>u.id));
             const userIds=[...new Set(textList(input.userIds,128))];
             assert((!userIds.length && input.shared===false) || accessPolicy.permissions.delegate,403,'PROVIDER_ACCESS_POLICY',accessPolicy.reason);

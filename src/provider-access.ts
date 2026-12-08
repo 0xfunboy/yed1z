@@ -22,7 +22,7 @@ const DISABLED = { interactive: false, orchestrate: false, delegate: false, rota
 
 /** The installed native adapter does not implement Gemini API/Cloud/Enterprise
  * authentication selection. Metadata claiming such a mode cannot enable it. */
-export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>): ProviderAccessPolicy {
+export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean): ProviderAccessPolicy {
     const stored = account.accessPolicy;
     if (provider.kind === 'claude-cli') return {
         version: 1, authKind: 'api', source: 'configuration', permissions: { ...(account.hasSecret ? PERSONAL : DISABLED) },
@@ -46,7 +46,7 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account:
         source: 'configuration', permissions: {
             interactive: stored?.permissions.interactive !== false,
             orchestrate: stored?.permissions.orchestrate !== false,
-            delegate: stored?.permissions.delegate !== false,
+            delegate: !(includedUsageOnly && provider.kind === 'codex') && stored?.permissions.delegate !== false,
             rotate: stored?.permissions.rotate !== false
         },
         reason: provider.kind === 'codex' ? 'Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato.'

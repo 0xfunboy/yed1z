@@ -16,7 +16,7 @@ import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
 import { InferenceLoadMonitor } from './inference-load.ts';
-import { inferenceSourceAllowed } from './inference-sources.ts';
+import { inferenceSourceAllowed, localInferenceSource } from './inference-sources.ts';
 import { lifecycleJournal,lifecycleResources } from './lifecycle-journal.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
@@ -99,13 +99,29 @@ export class Catalog {
         return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
     }
     sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
-        return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+        const { cliAndLocalOnly, includedUsageOnly } = this.config;
+        if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+        return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some(item =>
+            item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
+    }
+    managedTeamSource(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
+        return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
+    }
+    teamCanAccess(user: User, provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
+        return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds!.includes(user.id);
+    }
+    subscriptionDispatchDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile'>): string | undefined {
+        if (!this.config.includedUsageOnly) return;
+        if (provider.kind === 'codex') return 'Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.';
+        if (provider.kind === 'antigravity' && account.nativeProfile !== 'isolated')
+            return 'Questo profilo Antigravity richiede un account isolato con extra disabilitati.';
     }
     retiredRoute(id: string | undefined): boolean {
-        if (!id || !this.config.cliAndLocalOnly) return false;
+        if (!id || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
         const route = this.store.get<ModelRoute>('model', id);
         const provider = route && this.store.get<Provider>('provider', route.providerId);
-        return !!provider && !this.sourceAllowed(provider);
+        const account = route && this.store.get<Account>('account', route.accountId);
+        return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
     }
     seed(user: User): void {
         // A removed provider may still have account routes in the persistent store.
@@ -145,12 +161,17 @@ export class Catalog {
     }
     accountAccess(account: Account): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
-        const accessPolicy = effectiveAccessPolicy(provider, account);
+        const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
+        const denial = this.subscriptionDispatchDenial(provider, account);
+        if (denial) {
+            accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
+            accessPolicy.reason = denial;
+        }
         if (provider.kind === 'antigravity' && !account.accessPolicy) {
             // Additive lazy migration: keep identity, profile, historical grants and
             // quotas intact. Old grants no longer authorize this personal runtime.
             const current = this.store.require<Account>('account', account.id);
-            this.store.put('account', { ...current, accessPolicy });
+            this.store.put('account', { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
         }
         return { ...account, accessPolicy };
     }
@@ -170,6 +191,7 @@ export class Catalog {
         if (account.removedAt) return false;
         const provider = this.store.get<Provider>('provider', account.providerId);
         if (!provider || !this.sourceAllowed(provider)) return false;
+        if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
         const policy = this.accountAccess(account).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
     }
@@ -181,7 +203,9 @@ export class Catalog {
             const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'
                 : account.status === 'cooldown' && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? 'ready' : account.status;
             const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
-            return { ...published, quota, status, ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel } : {}) };
+            const provider = this.store.require<Provider>('provider', account.providerId);
+            return { ...published, ...(this.managedTeamSource(provider) && { shared: true }), quota, status,
+                ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel } : {}) };
         });
     }
     effectiveQuota(account: Account, accounts?: Account[]): Quota | undefined {
@@ -222,6 +246,8 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
+        const billingDenial = this.subscriptionDispatchDenial(provider, account);
+        if (billingDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', billingDenial);
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
         const quota = this.effectiveQuota(account);
@@ -236,7 +262,8 @@ export class Catalog {
         return { route:this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account), quota }, connection, secret: this.store.secret(account.id) };
     }
     connection(p: Provider, a: Account): AdapterConnection {
-        const connection: AdapterConnection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : undefined };
+        const connection: AdapterConnection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : undefined,
+            includedUsageOnly: this.config.includedUsageOnly };
         if (p.kind === 'codex') {
             const dir = privateRuntimeDirectory(path.join(this.store.directory, 'accounts', a.id));
             connection.env = { ...connection.env, CODEX_HOME: dir };
@@ -249,6 +276,7 @@ export class Catalog {
     addAccount(user: User, providerId: string, label: string, secret?: string, shared = false): Account {
         const p = this.store.require<Provider>('provider', providerId);
         assert(this.sourceAllowed(p), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
+        assert(this.teamCanAccess(user, p), 404, 'NOT_FOUND', 'Connessione non disponibile.');
         if (p.kind === 'claude-cli') assert(!shared && isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Claude Code richiede una chiave Claude Console personale.');
         assert(p.ownerId === user.id || this.config.providers.some(s => s.id === p.id) || this.store.all<Account>('account').some(a => a.providerId === p.id && a.shared), 404, 'NOT_FOUND', 'Connessione non disponibile.');
         const native = p.kind === 'codex' || p.kind === 'antigravity';
@@ -334,8 +362,10 @@ export class Catalog {
     }> {
         const account = this.store.own<Account>(user, 'account', accountId);
         assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
-        const provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
+        const provider = this.store.require<Provider>('provider', account.providerId);
         assert(provider.enabled && this.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
+        assert(this.teamCanAccess(user, provider), 404, 'NOT_FOUND', 'Connessione non disponibile.');
+        const connection = this.connection(provider, account);
         if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
         const accessPolicy=effectiveAccessPolicy(provider,account);
         assert(accessPolicy.permissions.interactive,403,'PROVIDER_ACCESS_POLICY',accessPolicy.reason);

@@ -89,7 +89,7 @@ Per i modelli locali cerca il nome della macchina. Sotto **aireward-llm** trovi 
 |---|---|
 | Codex ufficiale | Profilo CLI sul coordinator, abilitato a usare il runtime ufficiale. Completa il [device login](#login-codex). |
 | Antigravity ufficiale | Profilo CLI sul coordinator, consenso Google e risposta al login in corso. Vedi [accesso Antigravity](#login-antigravity). |
-| Claude Code CLI | Per la chat YED1Z usa la CLI sul coordinator con una chiave personale Claude Console. Per l’abbonamento esegui il [login direttamente nel terminale](#login-claude). |
+| Claude Code CLI | Apri la CLI ufficiale nel terminale con il tuo [abbonamento personale](#login-claude). |
 | Ollama, LM Studio | Indica la base raggiungibile dal coordinator. Il rilevamento cerca i servizi locali previsti e gli endpoint già configurati. Per un altro host inserisci il suo indirizzo o quello del bridge. |
 | Altro server locale | Indica l’URL del servizio compatibile e la credenziale richiesta. Un motore privo di catalogo può usare ID modello dichiarati esplicitamente dall’operatore. |
 
@@ -118,10 +118,12 @@ Su `01-EVO-X3` apri il terminale SSH e controlla `claude --version`. Per usare i
 
 Nel pannello YED1Z di VS Code, apri **⋯ → Usa abbonamento Claude → Apri nel terminale**. La stessa azione è disponibile in **Collega un account → Claude Code CLI**. Conferma la macchina e la cartella mostrate da VS Code. In Remote SSH, Claude Code usa l’accesso personale configurato su quell’host. Il terminale gestisce la sessione, mentre la coda delle missioni YED1Z usa le proprie rotte. Dal Web trovi le istruzioni per arrivare al terminale sul server del progetto.
 
-Per usare Claude dalla chat YED1Z, apri **Collega un account → Claude Code CLI** e inserisci una **chiave personale Claude Console**. La CLI conferma il metodo di autenticazione in locale. Una chat diretta verifica se Haiku, Sonnet o Opus risponde. Gli alias vengono proposti dalla configurazione e i limiti dell’abbonamento da 5 ore e 7 giorni non sono letti da questa integrazione. [Accesso ufficiale](https://code.claude.com/docs/en/authentication) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
+Per restare nella quota Pro, disattiva **Utilizzo extra** nelle impostazioni Anthropic. Il coordinator esclude Claude Console dalle connessioni, dai modelli e dalle missioni. [Impostazioni utilizzo](https://claude.ai/settings/usage) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
 
 <a id="account"></a>
 ## Account, deleghe e quote
+
+L’installazione del team usa `includedUsageOnly` per ammettere i motori locali dichiarati dal coordinator ed escludere le fonti a consumo. `inferenceTeamUserIds` dà a funboy, Cooper e Math accesso a questi motori tramite i rispettivi utenti. Codex conserva login e catalogo personali, ma l’inferenza rimane in pausa finché il runtime non può garantire il blocco degli extra. Antigravity personale in sandbox usa `useG1Credits: false`.
 
 In **Account e connessioni** puoi cercare una connessione, esaminare i modelli di un account, verificarlo, aggiungere un altro profilo o aprire **Consumi**. Un operatore può aprire un modello e correggere il nome visibile, la finestra di contesto o le capacità dichiarate di conversazione, chiamata di tool, embedding e visione. Usa valori verificati per la specifica versione del motore.
 

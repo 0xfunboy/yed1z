@@ -15,8 +15,10 @@ export function publicTelemetry(values: Telemetry[]): Telemetry[] {
 }
 
 export function publicBootstrap(version: string, config: Config, catalog: Catalog, store: Store): Bootstrap {
-  const configured = new Set(config.providers.filter(p => !['codex', 'antigravity'].includes(p.kind) && (p.tag === 'cluster' || p.tag === 'local' || p.nodeIds.length > 0)).map(p => p.id));
-  const sharedAccounts = new Set(store.all<Account>('account').filter(a => a.shared && configured.has(a.providerId)).map(a => a.id));
+  const eligible = config.providers.filter(p => catalog.sourceAllowed(p) && !['codex', 'antigravity'].includes(p.kind) && (p.tag === 'cluster' || p.tag === 'local' || p.nodeIds.length > 0));
+  const configured = new Set(eligible.map(p => p.id));
+  const managed = new Set(eligible.filter(p => catalog.managedTeamSource(p)).map(p => p.id));
+  const sharedAccounts = new Set(store.all<Account>('account').filter(a => !a.removedAt && (managed.has(a.providerId) || a.shared && configured.has(a.providerId))).map(a => a.id));
   const providers = store.all<Provider>('provider').filter(p => configured.has(p.id)).map(p => ({
     id: p.id, label: p.label, kind: p.kind, tag: p.tag, nodeIds: p.nodeIds,
     inferenceHostNodeIds: p.inferenceHostNodeIds, inferenceDevice: p.inferenceDevice,

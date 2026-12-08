@@ -786,6 +786,8 @@ export interface ProjectExecutionContext {
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
     cliAndLocalOnly?: boolean;
+    includedUsageOnly?: boolean;
+    managedInferenceTeam?: boolean;
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;

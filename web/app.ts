@@ -3951,10 +3951,14 @@ export class ControlRoom {
       const empty = this.el('details','catalog-group catalog-empty-source'); empty.dataset.modelSection = 'claude';
       empty.open = openGroups.has('claude');
       empty.append(this.modelSectionHeading({id:'claude',title:'Claude',order:0},true));
-      const line = this.el('div','catalog-coverage',this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.');
+      const line = this.el('div','catalog-coverage', data.includedUsageOnly
+        ? (this.english ? 'Claude Code is available in your personal terminal.' : 'Claude Code è disponibile nel tuo terminale personale.')
+        : (this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.'));
       const preset = data.cliAndLocalOnly ? 'claude-cli' : 'anthropic';
       const connection = data.providers.find(provider => provider.kind === preset && provider.enabled);
-      if (this.canWrite && (this.operator || connection))
+      if (this.canWrite && data.includedUsageOnly)
+        line.append(this.button(this.english ? 'Use Claude subscription' : 'Usa abbonamento Claude', () => this.claudeSubscriptionDialog(), {className:'button small',icon:'terminal'}));
+      else if (this.canWrite && (this.operator || connection))
         line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, preset), {className:'button small',icon:'plug'}));
       empty.append(line); page.append(empty);
     }
@@ -4231,7 +4235,9 @@ export class ControlRoom {
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
-        const scope = account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
+        const managedTeam = this.data!.managedInferenceTeam && inferenceOrigin(provider) === 'local';
+        const scope = managedTeam ? (this.english ? 'Shared with the team' : 'Condiviso con il team')
+          : account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
         const row = this.el('section','connection-account');
         const status = account.accessIssue?.kind === 'authentication' || native && account.status === 'unknown'
           ? (this.english ? 'Sign-in needed' : 'Accesso richiesto')
@@ -4244,6 +4250,8 @@ export class ControlRoom {
         row.append(this.el('p','fine-print', [scope, this.english ? `${found} in catalogue` : `${found} a catalogo`,
           account.catalogObservedAt && (this.english ? `Updated ${this.relativeTime(account.catalogObservedAt)}` : `Aggiornato ${this.relativeTime(account.catalogObservedAt)}`)].filter(Boolean).join(' · ')));
         if (account.accessIssue) row.append(this.el('p','fine-print',account.accessIssue.message));
+        if (this.data!.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
+          row.append(this.el('p','fine-print',account.accessPolicy.reason));
         const details = this.el('details', 'account-connection-details');
         details.open = this.expandedAccountDetails.has(account.id);
         details.addEventListener('toggle', () => {
@@ -4259,14 +4267,14 @@ export class ControlRoom {
         details.append(tags);
         const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
-        const accessNote = providerAccessNotice(this.document, provider, account); if (accessNote) details.append(accessNote);
+        const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
         const actions = this.el('div', 'card-actions');
-        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length }));
+        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
         if (owned && this.canWrite && (!native || this.operator)) {
           actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
           if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
           if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Restore access' : 'Ripristina accesso', () => this.accessReviewDialog(account, models), {className:'button small subtle'}));
-          if (this.operator && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'text-button', icon: 'people' }));
+          if (this.operator && !managedTeam && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'text-button', icon: 'people' }));
         }
         row.append(actions,details);
         card.append(row);
@@ -4292,7 +4300,7 @@ export class ControlRoom {
       () => { name.value = account.suggestedLabel!; name.focus(); }, {className:'text-button'}));
     const secret = this.input(this.api.native ? 'checkbox' : 'password');
     secret.autocomplete = 'off';
-    if (!native) {
+    if (!native && !this.data?.includedUsageOnly) {
       const keyOptions = this.el('details','advanced');
       keyOptions.append(this.el('summary','',this.english?'Replace API key':'Cambia chiave API'),
         this.field(this.api.native ? (this.english?'Enter a new key in VS Code':'Inserisci una nuova chiave in VS Code') : 'API key',secret));
@@ -4323,7 +4331,7 @@ export class ControlRoom {
     form.addEventListener('submit', event => {
       event.preventDefault();
       void this.formAction(save,error,async () => {
-        await this.api.request('PATCH',endpoint,{label:name.value,...(this.operator && provider.kind !== 'antigravity' && quotaDomain.value !== (account.quotaDomain ?? '') ? {quotaDomain:quotaDomain.value} : {}),...(!native && (this.api.native
+        await this.api.request('PATCH',endpoint,{label:name.value,...(this.operator && provider.kind !== 'antigravity' && quotaDomain.value !== (account.quotaDomain ?? '') ? {quotaDomain:quotaDomain.value} : {}),...(!native && !this.data?.includedUsageOnly && (this.api.native
           ? (secret.checked ? {requestSecret:true} : {}) : (secret.value ? {secret:secret.value} : {})))});
         secret.value = '';
         if (epoch !== this.identityEpoch) return;
@@ -5097,6 +5105,13 @@ export class ControlRoom {
     const actions = this.el('div', 'dialog-actions');
     const error = this.el('p', 'form-error'); error.hidden = true;
     const open = this.api.openClaudeSubscription;
+    if (this.data?.includedUsageOnly) {
+      const settings = this.el('a', 'text-button', english ? 'Claude usage settings' : 'Impostazioni utilizzo Claude');
+      settings.href = 'https://claude.ai/settings/usage'; settings.target = '_blank'; settings.rel = 'noopener noreferrer';
+      body.append(this.el('p', 'fine-print', english
+        ? 'Keep extra usage off in your Claude account. The personal terminal follows Anthropic’s billing settings.'
+        : 'Tieni disattivato l’utilizzo extra nel tuo account Claude. Il terminale personale segue le impostazioni di fatturazione di Anthropic.'), settings);
+    }
     if (open) {
       body.append(this.el('p', '', english
         ? 'Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription.'
@@ -5147,7 +5162,7 @@ export class ControlRoom {
     drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);
     const provider = this.provider(model.providerId), native = provider && ['codex', 'antigravity'].includes(provider.kind);
     if (native) {
-      const access = providerAccessNotice(this.document, provider!, this.account(model.accountId)); if (access) body.append(access);
+      const access = providerAccessNotice(this.document, provider!, this.account(model.accountId), this.data?.includedUsageOnly); if (access) body.append(access);
       body.append(this.info(provider?.kind === 'antigravity'
         ? (this.english ? 'Personal interactive use requires the official runtime and the isolated environment verified by the coordinator. A valid login does not grant orchestration, delegation or automatic rotation.' : 'L’uso personale interattivo richiede il runtime ufficiale e l’ambiente isolato verificato dal coordinator. Il login valido non autorizza orchestrazione, deleghe o rotazione automatica.')
         : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));

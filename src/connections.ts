@@ -72,13 +72,15 @@ export class Connections {
   constructor(catalog: Catalog) { this.catalog = catalog; }
   private visible(user: User): Provider[] {
     const accountProviders = new Set(this.catalog.accounts(user).map(account => account.providerId));
-    return this.catalog.store.all<Provider>('provider').filter(provider => this.catalog.sourceAllowed(provider) &&
+    return this.catalog.store.all<Provider>('provider').filter(provider => this.catalog.sourceAllowed(provider) && this.catalog.teamCanAccess(user, provider) &&
       (provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some(p => p.id === provider.id)));
   }
   options(user: User): ConnectionOptions {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può collegare account.');
     const accounts = this.catalog.accounts(user), models = this.catalog.models(user);
-    return { presets: operator(user) ? structuredClone(PRESETS.filter(p => !this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(p.id))) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
+    const config = this.catalog.config;
+    const presets = PRESETS.filter(p => config.includedUsageOnly ? NATIVE.has(p.kind) : !config.cliAndLocalOnly || TEAM_PRESETS.has(p.id));
+    return { presets: operator(user) ? structuredClone(presets) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
   private managedAccount(user: User, id: string) {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di modifica.');
@@ -98,6 +100,7 @@ export class Connections {
   }
   editAccount(user: User, id: string, input: Record<string, unknown>): Account {
     const { account, provider } = this.managedAccount(user, id);
+    assert(this.catalog.canUseAccount(user, account), 409, 'INFERENCE_SOURCE', 'Questa sorgente è fuori dalla configurazione attiva.');
     assert(Object.keys(input).every(key => ['label','secret','quotaDomain'].includes(key)), 400, 'INVALID', 'Impostazione account non disponibile.');
     const label = str(input.label, 'Nome account', 120).trim();
     assert(label.length > 0, 400, 'INVALID', 'Inserisci un nome per l’account.');
@@ -107,6 +110,7 @@ export class Connections {
     // Saving a credential is distinct from renaming or reading a catalogue.
     const secret = optional(input.secret,'Chiave API',65536);
     if (secret) {
+      assert(!this.catalog.config.includedUsageOnly, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
       assert(provider.kind !== 'claude-cli' || isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.');
       assert(!NATIVE.has(provider.kind), 400, 'NATIVE_AUTH', 'Usa l’accesso ufficiale del provider.');
       assert(!this.catalog.config.providers.find(item=>item.id===provider.id)?.secretEnv || !account.configuredDefault,
@@ -266,12 +270,16 @@ export class Connections {
     const selected = presetId(body.preset) ?? (provider ? presetFor(provider) : undefined);
     assert(selected, 400, 'PRESET', 'Scegli il tipo di connessione.');
     const preset = PRESETS.find(p => p.id === selected)!;
-    assert(!this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(selected), 409, 'INFERENCE_SOURCE', 'Questa installazione usa le CLI ufficiali e i server di inferenza locali.');
+    const config = this.catalog.config;
+    assert(!config.includedUsageOnly || NATIVE.has(preset.kind) || !!provider && this.catalog.sourceAllowed(provider),
+        409, 'INCLUDED_USAGE_ONLY', 'Usa una CLI ufficiale o un server di inferenza locale già autorizzato dal coordinator.');
+    assert(!config.cliAndLocalOnly || TEAM_PRESETS.has(selected) || !!provider && this.catalog.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Questa installazione usa le CLI ufficiali e i server di inferenza locali.');
     if (provider) assert(provider.kind === preset.kind, 400, 'PRESET', 'Tipo di connessione non corrispondente.');
     const native = NATIVE.has(preset.kind);
     const claude = preset.kind === 'claude-cli';
     if (native || claude) assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
     const secret = optional(body.secret, 'Credenziale', 65536);
+    assert(!config.includedUsageOnly || !secret, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
     assert(!claude || isClaudeConsoleKey(secret ?? (account ? store.secret(account.id) : undefined)), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console personale. I token di abbonamento non sono accettati.');
     assert(!native || !secret, 400, 'NATIVE_AUTH', 'Per questa CLI usa il login ufficiale, senza incollare API key o token.');
     const suppliedUrl = optional(body.baseUrl, 'URL', 4000);
@@ -422,7 +430,7 @@ export class Connections {
   }
   async detect(user: User, signal: AbortSignal): Promise<ConnectionDetection> {
     assert(operator(user), 403, 'FORBIDDEN', 'La ricerca dei server locali richiede un operatore.');
-    const candidates: Array<{ preset: ConnectionPresetId; label: string; baseUrl: string; provider?: Provider; account?: Account }> = [
+    const candidates: Array<{ preset: ConnectionPresetId; label: string; baseUrl: string; provider?: Provider; account?: Account }> = this.catalog.config.includedUsageOnly ? [] : [
       { preset: 'ollama', label: 'Ollama sul coordinator', baseUrl: 'http://127.0.0.1:11434' },
       { preset: 'lmstudio', label: 'LM Studio sul coordinator', baseUrl: 'http://127.0.0.1:1234/v1' }
     ];

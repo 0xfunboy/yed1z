@@ -17,6 +17,7 @@ export interface AdapterConnection {
   env?: Record<string, string>;
   /** Service-managed native profile directory, never supplied by a client. */
   isolatedProfilePath?: string;
+  includedUsageOnly?: boolean;
 }
 export interface ModelSelection extends GenerationOptions { id: string; contextWindow?: number; maxOutputTokens?: number; }
 export interface DiscoveredModel {

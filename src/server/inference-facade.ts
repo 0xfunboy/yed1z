@@ -46,7 +46,10 @@ function isPrefixBoundaryFailure(error: unknown): boolean {
 
 export async function apiFacade(context: InferenceFacadeContext, req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
     if (pathname === '/v1/models' && (req.method === 'GET' || req.method === 'HEAD')) {
-        const models = context.catalog.models(user).filter(m=>m.enabled), aliases=aliasRoutes(context.config,models);
+        const accounts = new Map(context.catalog.accounts(user).map(account => [account.id, account]));
+        const models = context.catalog.models(user).filter(model => model.enabled &&
+            (!context.config.includedUsageOnly || accounts.get(model.accountId)?.accessPolicy?.permissions.interactive !== false));
+        const aliases=aliasRoutes(context.config,models);
         const health = new ConnectionHealth(context.catalog);
         const data = models.map(m => {
             const provider = context.store.require<Provider>('provider', m.providerId);

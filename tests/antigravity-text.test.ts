@@ -27,13 +27,16 @@ test('Antigravity text namespace hides the project, protects the working directo
     const host = createServer(socket => socket.end()); await new Promise<void>(resolve => host.listen(0, '127.0.0.1', resolve));
     t.after(() => host.close());
     const address = host.address(); assert.ok(address && typeof address !== 'string');
-    const connection = {kind:'antigravity' as const,id:'test',label:'test',command:cli,isolatedProfilePath:profile};
+    const connection = {kind:'antigravity' as const,id:'test',label:'test',command:cli,isolatedProfilePath:profile,includedUsageOnly:true};
     let workspace = '';
     try { await withAntigravityText(connection, new AbortController().signal, async launch => {
         workspace = launch.cwd;
         const script = `const fs = require('fs'); const {connect} = require('net');
             if (fs.existsSync(process.argv[1])) process.exit(1);
             try { fs.writeFileSync('probe', 'test'); process.exit(2); } catch(e) { if(e.code !== 'EROFS') throw e; }
+            const settings = '/home/agent/.gemini/antigravity-cli/settings.json';
+            if (JSON.parse(fs.readFileSync(settings, 'utf8')).useG1Credits !== false) process.exit(4);
+            try { fs.writeFileSync(settings, '{"useG1Credits":true}'); process.exit(5); } catch(e) { if(e.code !== 'EROFS') throw e; }
             const socket = connect(Number(process.argv[2]), '127.0.0.1');
             socket.once('connect', () => process.exit(3)); socket.once('error', error => { if(error.code !== 'ECONNREFUSED') throw error; });`;
         await promisify(execFile)(launch.command, [...launch.args.slice(0,launch.args.indexOf('--')+1), '/runtime/node', '-e',script,marker,String(address.port)], {cwd:launch.cwd, timeout:8000});

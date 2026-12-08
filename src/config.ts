@@ -40,6 +40,8 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
 }
 export interface Config {
     cliAndLocalOnly?: boolean;
+    includedUsageOnly?: boolean;
+    inferenceTeamUserIds?: string[];
     /** Dedicated loopback endpoint for bounded, tool-free request classification. */
     intentClassifier?: { baseUrl: string; model: string; timeoutMs: number };
     /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
@@ -97,6 +99,10 @@ export function loadConfig(file: string): Config {
     }
     assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
     assert(cfg.cliAndLocalOnly === undefined || typeof cfg.cliAndLocalOnly === 'boolean', 400, 'CONFIG', 'cliAndLocalOnly deve essere booleano.');
+    assert(cfg.includedUsageOnly === undefined || typeof cfg.includedUsageOnly === 'boolean', 400, 'CONFIG', 'includedUsageOnly deve essere booleano.');
+    assert(cfg.inferenceTeamUserIds === undefined || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 &&
+        cfg.inferenceTeamUserIds.every(value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value)) &&
+        new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, 'CONFIG', 'Gli ID degli utenti del team di inferenza devono essere distinti e validi.');
     assert(cfg.requireConfiguredTargetGrants === undefined || typeof cfg.requireConfiguredTargetGrants === 'boolean', 400, 'CONFIG', 'requireConfiguredTargetGrants deve essere booleano.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     for (const key of ['defaultConversationModel', 'defaultMissionPlanner'] as const) {

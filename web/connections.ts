@@ -31,7 +31,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
     { id: 'lmstudio', label: 'LM Studio', detail: t('Modelli sulla tua rete'), mark: 'LM', url: 'http://127.0.0.1:1234/v1' },
     { id: 'gemrouter', label: 'GemRouter', detail: t('Un altro fornitore di inferenza'), mark: 'GR', url: '' },
     { id: 'custom', label: data.cliAndLocalOnly ? (english ? 'Other local server' : 'Altro server locale') : t('Altro endpoint'), detail: t('API compatibile OpenAI'), mark: 'API', url: '' },
-  ].filter(preset => !data.cliAndLocalOnly || ['codex', 'claude-cli', 'antigravity', 'ollama', 'lmstudio', 'custom'].includes(preset.id));
+  ].filter(preset => data.includedUsageOnly ? ['codex', 'antigravity'].includes(preset.id) :
+    !data.cliAndLocalOnly || ['codex', 'claude-cli', 'antigravity', 'ollama', 'lmstudio', 'custom'].includes(preset.id));
   const message = (error: unknown) => error instanceof Error ? error.message : t('Collegamento non riuscito.');
   const operator = ['admin', 'operator'].includes(data.user.role);
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] => {
@@ -61,6 +62,12 @@ export function mountConnectionWizard(options: WizardOptions): void {
   existingChoices.append(element('summary', '', t('Usa una connessione già configurata')), field(t('Connessione'), choice));
   if (!data.providers.length && operator) existingChoices.hidden = true;
   form.append(element('p', 'wizard-step', t('Scegli la connessione')), choices, existingChoices, selected);
+  if (data.includedUsageOnly && options.openClaudeSubscription) {
+    const subscription = element('button', 'button subtle', english ? 'Use Claude subscription' : 'Usa abbonamento Claude');
+    subscription.type = 'button';
+    subscription.addEventListener('click', () => { dialog.close(); options.openClaudeSubscription?.(); });
+    form.prepend(subscription);
+  }
   const detection = element('div', 'connection-detection');
   const detect = element('button', 'button subtle full', t('Rileva servizi locali e configurati')); detect.type = 'button';
   const detected = element('div', 'detected-services'); detected.setAttribute('aria-live', 'polite');
@@ -107,7 +114,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     requestId = newId(); accountId = repairing?.id; providerId = existing?.id; secret.value = ''; resultPanel.hidden = true; error.hidden = true;
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
-    const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
+    const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing, data.includedUsageOnly);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     if (claude) {
       selected.querySelector('p')!.textContent = english ? 'Use your subscription in the official terminal. Claude in the YED1Z chat requires a separately billed Console key.' : 'Usa il tuo abbonamento nel terminale ufficiale. Claude nella chat YED1Z richiede una chiave Console con fatturazione separata.';
@@ -122,8 +129,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
       selected.append(guide);
     }
     url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !claude && !existing; urlField.hidden = native || claude || !!existing || ['openai', 'gemini', 'anthropic'].includes(choice.value);
-    secretField.hidden = native; shared.disabled = native || claude; shared.checked = !native && !claude && repairing?.shared === true;
-    if (api.native) requestSecret.checked = !repairing;
+    secretField.hidden = native || data.includedUsageOnly === true; shared.disabled = native || claude || data.managedInferenceTeam === true; shared.checked = !native && !claude && repairing?.shared === true;
+    if (api.native) requestSecret.checked = !repairing && !data.includedUsageOnly;
     nodeChecks.hidden = native || !!existing; groupChecks.hidden = native || !!existing;
     for (const check of nodeChecks.querySelectorAll<HTMLInputElement>('input')) check.checked = existing?.nodeIds.includes(check.value) ?? false;
     for (const check of groupChecks.querySelectorAll<HTMLInputElement>('input')) check.checked = existing?.resourceGroupIds.includes(check.value) ?? false;
@@ -241,8 +248,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
     if (operator && !nodeChecks.hidden && nodesChanged) payload.nodeIds = Array.from(nodeChecks.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value);
     if (operator && !groupChecks.hidden && groupsChanged) payload.resourceGroupIds = Array.from(groupChecks.querySelectorAll<HTMLInputElement>('input:checked')).map(input => input.value);
     if (operator && (domainChanged || quotaDomain.value.trim())) payload.quotaDomain = quotaDomain.value.trim();
-    if (!native && api.native && requestSecret.checked) payload.requestSecret = true;
-    else if (!native && !api.native && secret.value) payload.secret = secret.value;
+    if (!data.includedUsageOnly && !native && api.native && requestSecret.checked) payload.requestSecret = true;
+    else if (!data.includedUsageOnly && !native && !api.native && secret.value) payload.secret = secret.value;
     secret.value = '';
     void api.request<ConnectResult>('POST', '/api/connections', payload).then(result => current(attempt) ? showResult(result) : undefined).catch(reason => { if (current(attempt)) { error.textContent = message(reason); error.hidden = false; } }).finally(() => { if (!current(attempt)) return; pending = false; for (const { control, disabled } of controls) control.disabled = disabled; detect.disabled = detecting; progress.hidden = true; });
   });

@@ -26,7 +26,10 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
 /** One model invocation only. Scheduling/retries/tool execution belong to the orchestrator. */
 export async function complete(request: InferenceRequest): Promise<InferenceResult> {
   if (request.connection.kind === 'ollama') return completeOllama(request);
-  if (request.connection.kind === 'claude-cli') return completeClaudeCli(request);
+  if (request.connection.kind === 'claude-cli') {
+    if (request.connection.includedUsageOnly) throw new AdapterError('Claude Console a consumo è disabilitato.', 409);
+    return completeClaudeCli(request);
+  }
   if (['codex', 'antigravity'].includes(request.connection.kind)) throw new AdapterError('Use runNativeAgent for an official coding-agent runtime.');
   baseURL(request.connection); // Reject query credentials before the shared transport.
   request.signal.throwIfAborted();

@@ -8,6 +8,7 @@
   "publicDashboard": true,
   "demo": false,
   "cliAndLocalOnly": true,
+  "includedUsageOnly": true,
   "telemetryIntervalMs": 10000,
   "nodes": [
     {"id":"strix01","label":"01-EVO-X3","kind":"strix","host":"01-EVO-X3","capabilities":["coordinator","inference","execution"],"telemetry":{"kind":"native","targetId":"coordinator"}},

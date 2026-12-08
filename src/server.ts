@@ -215,7 +215,7 @@ export class Application {
         const projects = this.store.all<Project>('project').filter(p => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === 'admin');
         const ids = new Set(projects.map(p => p.id));
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
-        const providers = this.store.all<Provider>('provider').filter(p => this.catalog.sourceAllowed(p) && (p.ownerId === user.id || providerIds.has(p.id))).map(p => { const { env, command, args, inferenceHostNodeIds, ...publicProvider } = p;
+        const providers = this.store.all<Provider>('provider').filter(p => this.catalog.sourceAllowed(p) && this.catalog.teamCanAccess(user, p) && (p.ownerId === user.id || providerIds.has(p.id))).map(p => { const { env, command, args, inferenceHostNodeIds, ...publicProvider } = p;
             return inferenceHostNodeIds ? { ...publicProvider, inferenceHostNodeIds: inferenceHostNodeIds.filter(id => this.workbench.canBrowseNode(user, id)) } : publicProvider; });
         const models = this.catalog.models(user);
         const chatDefault = this.config.defaultConversationModel;
@@ -231,6 +231,8 @@ export class Application {
         return {
             version: VERSION,
             cliAndLocalOnly: this.config.cliAndLocalOnly,
+            includedUsageOnly: this.config.includedUsageOnly,
+            managedInferenceTeam: !!this.config.inferenceTeamUserIds,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
