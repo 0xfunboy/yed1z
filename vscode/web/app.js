@@ -11902,19 +11902,18 @@
             const open = this.button("", () => this.selectProject(entry.id, true), { className: "button control-home-project", icon: "folder" });
             open.dataset.startProject = entry.id;
             const copy = this.el("span");
-            const location = this.workspaceLabel(entry, true);
-            const detail = this.el("small", "", entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location);
-            detail.id = "home-location-" + entry.id;
             open.setAttribute("aria-label", entry.name);
-            open.setAttribute("aria-describedby", detail.id);
-            copy.append(this.el("span", "", entry.name), detail);
+            copy.append(this.el("span", "", entry.name));
+            if (entry.targetId) {
+              const location = this.workspaceLabel(entry, true);
+              const detail = this.el("small", "", entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location);
+              detail.id = "home-location-" + entry.id;
+              open.setAttribute("aria-describedby", detail.id);
+              copy.append(detail);
+            }
             open.append(copy, this.icon("chevron"));
             item.append(open);
             if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
-            if (this.canBindDefaultFolder(entry)) {
-              item.classList.add("control-home-project-needs-folder");
-              item.append(this.defaultFolderButton(entry));
-            }
             list.append(item);
           }
           inner.append(list);
