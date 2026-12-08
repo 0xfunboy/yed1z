@@ -862,6 +862,20 @@ async function stopStrataEngine(spec, signal, legacySecret) {
 function localModel(provider) {
   return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
 }
+function inferenceOrigin(provider) {
+  if (!provider) return "endpoint";
+  if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+  if (localModel(provider)) return "local";
+  if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+  return "endpoint";
+}
+function inferenceProvenance(route, provider) {
+  return {
+    providerLabel: provider.label,
+    modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
+    origin: inferenceOrigin(provider)
+  };
+}
 function modelIdentity(route, provider) {
   const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
   if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
@@ -893,6 +907,44 @@ function inferenceNodeIds(route, provider, groups = []) {
 }
 function providerModelIdentity(route, provider, groups = []) {
   return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups) : []]);
+}
+var classifications = {
+  "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
+  "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
+  "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
+  "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
+  "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
+  "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
+  "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
+  "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
+  "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
+  "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
+  "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
+  "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
+  "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
+  "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
+  "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
+  "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
+  "deepseek-v4.1-flash": { tier: 7 },
+  "glm-5.3-flash": { tier: 7 },
+  "glm-5.3-flash-abliterated": { tier: 7 },
+  "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
+  "qwen38-uncensored-gufo": { tier: 6, fast: true },
+  "qwen3.8-flash-next-iq3_s": { tier: 6 },
+  "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
+  "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
+};
+function modelPresentation(route, provider, at = Date.now()) {
+  const config2 = classifications[route.model.toLowerCase()];
+  const estimate = route.routingEstimate;
+  const age = estimate ? at - Date.parse(estimate.observedAt) : Infinity;
+  const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config2?.tier ?? 0;
+  const tags = [];
+  if (config2?.flagship) tags.push("SOTA");
+  if (config2?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
+  if (localModel(provider)) tags.push("LOCAL");
+  if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
+  return { tier, tags, label: config2?.label ?? route.label };
 }
 
 // src/resource-quarantine.ts
@@ -12827,7 +12879,12 @@ function classifyRequest(text2, options = {}) {
       ["status", /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
       ["models", /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
     ];
-    for (const [service, pattern] of patterns) if (pattern.test(value2)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
+    for (const [service, pattern] of patterns) {
+      if (!pattern.test(value2)) continue;
+      if (options.mode === "chat" && options.explicitModel && (service === "greeting" || service === "thanks" || service === "presence"))
+        return { mode: "chat", kind: "conversation", reason: "Conversazione con il modello selezionato." };
+      return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
+    }
   }
   if (webSearchQuery(value2)) {
     const asksForWorkspace = value2.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
@@ -13478,6 +13535,7 @@ ${task.instruction}`,
       const nativeStarted = performance.now();
       let text2 = "";
       const collectedActions = [];
+      if (run.mode === "chat") task.inference = inferenceProvenance(route, provider);
       this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs, reasoningEffort: explicitEffort }, task.id);
       if (!readOnly) {
         await this.assertWorkspaceWritable(project);
@@ -13647,6 +13705,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         loadMs += Date.now() - activationStarted;
         checkAssignment(route.id);
         this.reserveCall(run, task);
+        if (isChat) task.inference = inferenceProvenance(route, provider);
         this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
         startedHttp = true;
         const deliver = (delta) => {
@@ -15290,7 +15349,7 @@ var Orchestrator = class {
       projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))
     ) ?? false);
     const text2 = str(input.text, "Messaggio", conversationMessageChars(intentRouting ? void 0 : manualRoute?.contextWindow));
-    const intent = classifyRequest(text2, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
+    const intent = classifyRequest(text2, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId });
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
     assert(!parentRun || parentRun.projectId === project.id, 400, "PROJECT", "La missione di origine appartiene a un altro progetto.");
     for (const key2 of input.attachmentIds ?? []) {
@@ -15405,6 +15464,7 @@ var Orchestrator = class {
     conversation.messages.push({
       id: sourceMessageId,
       role: "user",
+      authorLabel: user.name,
       text: text2,
       createdAt: now(),
       ...routeId ? { routeId } : {},
@@ -15696,10 +15756,17 @@ ${item.excerpt}`).join("\n\n"),
     this.store.put("conversation", conversation);
     let lastSave = 0;
     const result2 = await this.agent(user, project, run, task, true, signal, (delta) => {
+      const first = !message.text;
       message.routeId = task.routeId;
+      message.inference ??= task.inference;
       const offset = message.text.length;
       message.text += delta;
-      this.ephemeral(run, "message.delta", { messageId: message.id, delta, offset }, task.id);
+      this.ephemeral(run, "message.delta", {
+        messageId: message.id,
+        delta,
+        offset,
+        ...first ? { routeId: message.routeId, inference: message.inference } : {}
+      }, task.id);
       if (Date.now() - lastSave > 500) {
         lastSave = Date.now();
         const current = this.store.require("conversation", run.conversationId);
@@ -15710,6 +15777,7 @@ ${item.excerpt}`).join("\n\n"),
     });
     message.text = result2.text;
     message.routeId = task.routeId;
+    message.inference ??= task.inference;
     message.metrics = result2.metrics;
     message.reasoningSummary = task.reasoningSummary;
     message.thinkingMs = task.thinkingMs;
@@ -16472,7 +16540,7 @@ USER STEERING (${now()}):
 ${steer}`;
       const conversation = this.store.require("conversation", run.conversationId);
       const messageId = id("msg");
-      conversation.messages.push({ id: messageId, role: "user", text: steer, createdAt: now(), runId: run.id, status: "complete", attachmentIds });
+      conversation.messages.push({ id: messageId, role: "user", authorLabel: user.name, text: steer, createdAt: now(), runId: run.id, status: "complete", attachmentIds });
       conversation.updatedAt = now();
       this.store.put("conversation", conversation);
       const previous = run.checkpoint;
@@ -21164,7 +21232,7 @@ var Application = class {
         assert(typeof b.text === "string", 400, "INVALID", "Messaggio non valido.");
         const conversation = this.store.own(user, "conversation", key2);
         const project = this.store.projectFor(user, conversation.projectId);
-        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId });
         const editor = b.editorScope === null ? void 0 : editorProposal(b.editorScope);
         if (!intent.service) {
           editorScope = {};

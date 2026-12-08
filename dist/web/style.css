@@ -5423,7 +5423,11 @@ button.activity-compact-model:hover { color:var(--text); }
 .message-rewrite-dialog textarea { min-height: 120px; max-height: 48dvh; resize: vertical; }
 .message-rewrite-dialog .dialog-actions { flex-wrap: wrap; }
 .message-route { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-block-start: 4px; }
+.message-route-names { min-width: 0; }
 .message-route .message-model { max-width: none; color: var(--muted); overflow-wrap: anywhere; }
+.message-route .message-provider, .messages .message-author { color: var(--text); font-size: 11px; overflow-wrap: anywhere; }
+.messages .message-author { min-width: 0; }
+.message-route-status, .message-route-separator { color: var(--muted); font-size: 10px; }
 :root[data-theme] .messages .message .message-body {
   margin: 0;
   padding: 0;

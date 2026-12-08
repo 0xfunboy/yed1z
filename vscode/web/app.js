@@ -2704,7 +2704,12 @@
         ["status", /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
         ["models", /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
       ];
-      for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
+      for (const [service, pattern] of patterns) {
+        if (!pattern.test(value)) continue;
+        if (options.mode === "chat" && options.explicitModel && (service === "greeting" || service === "thanks" || service === "presence"))
+          return { mode: "chat", kind: "conversation", reason: "Conversazione con il modello selezionato." };
+        return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
+      }
     }
     if (webSearchQuery(value)) {
       const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
@@ -3848,6 +3853,20 @@
   function localModel(provider) {
     return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
   }
+  function inferenceOrigin(provider) {
+    if (!provider) return "endpoint";
+    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (localModel(provider)) return "local";
+    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+    return "endpoint";
+  }
+  function inferenceProvenance(route, provider) {
+    return {
+      providerLabel: provider.label,
+      modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
+      origin: inferenceOrigin(provider)
+    };
+  }
   function modelIdentity(route, provider) {
     const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
     if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
@@ -3913,13 +3932,6 @@
   }
 
   // web/catalog-source.ts
-  function inferenceOrigin(provider) {
-    if (!provider) return "endpoint";
-    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
-    if (localModel(provider)) return "local";
-    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
-    return "endpoint";
-  }
   function catalogSource(provider, nodes) {
     if (!provider) return "";
     if (provider.kind === "antigravity") return "Antigravity";
@@ -7627,7 +7639,9 @@
     else avatar.append(ui.el("span", "product-logo"));
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
-    meta.append(avatar, ui.el("strong", "", label), timestamp);
+    meta.append(avatar, ui.el("strong", "", label));
+    if (request && message.authorLabel) meta.append(ui.el("span", "message-author", message.authorLabel));
+    meta.append(timestamp);
     const canCopy = assistant && !!answer.trim() && message.status !== "streaming";
     const english = ui.document.documentElement.lang === "en";
     if (canCopy) {
@@ -7642,13 +7656,21 @@
       meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
     }
     header.append(meta);
-    if (assistant && (service || message.routeId)) {
+    if (assistant && (service || message.routeId || message.inference)) {
       const route = ui.el("div", "message-route");
       if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
       else {
-        const label2 = [ui.modelLabel ?? ui.t("Modello precedente"), ui.accountLabel].filter(Boolean).join(" \xB7 ");
-        const name = ui.el("span", "message-model", label2);
-        route.append(name);
+        const attempted = !message.inference && (message.status === "streaming" || message.status === "error" || message.status === "cancelled");
+        if (attempted) route.append(ui.el("span", "message-route-status", english ? "Attempt" : "Tentativo"));
+        const names = ui.el("span", "message-route-names");
+        if (ui.providerLabel) {
+          names.append(ui.el("span", "message-provider", ui.providerLabel));
+          const separator = ui.el("span", "message-route-separator", " \xB7 ");
+          separator.setAttribute("aria-hidden", "true");
+          names.append(separator);
+        }
+        names.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
+        route.append(names);
         if (ui.inferenceBadge) route.append(ui.inferenceBadge);
       }
       header.append(route);
@@ -10677,7 +10699,8 @@
         if (this.events.length > 300) this.events.splice(0, this.events.length - 300);
       }
       if (event.type === "message.delta" && event.data && this.data) {
-        const { messageId, delta, offset } = event.data;
+        const { messageId, delta, offset, routeId } = event.data;
+        const inference = event.data.inference;
         if (typeof messageId === "string" && typeof delta === "string") {
           let found = false;
           for (const conversation of this.data.conversations) {
@@ -10692,6 +10715,8 @@
                 if (offset + delta.length <= message.text.length) break;
                 message.text += delta.slice(message.text.length - offset);
               } else message.text += delta;
+              if (typeof routeId === "string") message.routeId = routeId;
+              if (inference && typeof inference.providerLabel === "string" && typeof inference.modelLabel === "string" && ["local", "cloud", "endpoint"].includes(inference.origin)) message.inference = inference;
               message.status = "streaming";
               if (conversation.id === this.conversationId) this.paintStream();
               break;
@@ -11517,6 +11542,7 @@
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
         for (const message of conversation.messages.slice(-this.messageLimit)) {
           const route = this.route(message.routeId), run = this.data?.runs.find((item) => item.id === message.runId);
+          const provider = this.provider(route?.providerId);
           const reauthAccountId = this.antigravityRecoveryAccount(message, run);
           const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
           const key = JSON.stringify([
@@ -11526,8 +11552,8 @@
             this.data?.workbenchFeatures?.projectJourney,
             this.data?.workbenchFeatures?.messageEditing,
             route?.label,
-            this.account(route?.accountId)?.label,
-            inferenceOrigin(this.provider(route?.providerId)),
+            provider?.label,
+            inferenceOrigin(provider),
             run?.operations?.map((op) => [op.id, op.state, op.evidenceId]),
             run?.worktree?.reviewArtifactId,
             run?.tasks.map((task) => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]),
@@ -11680,7 +11706,8 @@
     }
     messageElement(message, turnMetrics, reauthAccountId) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
-      const origin = inferenceOrigin(this.provider(route?.providerId));
+      const provider = this.provider(route?.providerId);
+      const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
       const run = this.data?.runs.find((item) => item.id === message.runId);
       const reauthenticate = reauthAccountId ? () => this.startAccountLogin(reauthAccountId, { stayInChat: true }) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
@@ -11689,10 +11716,10 @@
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
-        modelLabel: route?.label,
-        accountLabel: this.account(route?.accountId)?.label,
-        inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(origin) : void 0,
-        localInference: origin === "local",
+        modelLabel: inference?.modelLabel ?? route?.label,
+        providerLabel: inference?.providerLabel,
+        inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
+        localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
         run,
@@ -11752,7 +11779,7 @@
           const selected = this.q("#mode-select").value;
           const mode = selected === "steer" ? "auto" : selected;
           const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
-          const intent = classifyRequest(text.value, { mode, attachmentCount });
+          const intent = classifyRequest(text.value, { mode, attachmentCount, explicitModel: !this.automaticModel && !!this.routeId });
           if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value.length);
           if (blocker) throw new Error(blocker.text);
@@ -11985,7 +12012,11 @@
     }
     requestIntent() {
       const selected = this.q("#mode-select").value;
-      return classifyRequest(this.q("#message-input").value, { mode: selected === "steer" ? "auto" : selected, attachmentCount: this.selectedAttachments.length });
+      return classifyRequest(this.q("#message-input").value, {
+        mode: selected === "steer" ? "auto" : selected,
+        attachmentCount: this.selectedAttachments.length,
+        explicitModel: !this.automaticModel && !!this.routeId
+      });
     }
     needsControlledReviewer(primary) {
       if (!this.data?.workbenchFeatures?.isolatedAntigravityText) return false;
