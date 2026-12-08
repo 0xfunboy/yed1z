@@ -91,6 +91,16 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     if (previous?.open) panel.open = true;
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
   }
+  const previousMeasures = current.querySelector('.message-measure-toggle');
+  const nextMeasures = replacement.querySelector<HTMLButtonElement>('.message-measure-toggle');
+  const measuresPanel = replacement.querySelector<HTMLElement>('.measure-details');
+  if (nextMeasures && measuresPanel && previousMeasures) {
+    if (previousMeasures.getAttribute('aria-expanded') === 'true') {
+      nextMeasures.setAttribute('aria-expanded', 'true');
+      measuresPanel.hidden = false;
+    }
+    if (active === previousMeasures) traceFocus = nextMeasures;
+  }
   current.replaceWith(replacement);
   traceFocus?.focus({preventScroll:true});
   for (const { viewport, left, focus } of positions) {

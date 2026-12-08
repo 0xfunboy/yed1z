@@ -190,6 +190,7 @@ export class ControlRoom {
   private creatingConversation = false;
   private renderedConversationId = '';
   private renderedHistoryRevision = 0;
+  private threadOpening = false;
   private renderedMessages = new Map<string, { key: string; element: HTMLElement }>();
   private panelTriggers: Partial<Record<'sidebar' | 'team', HTMLElement>> = {};
 
@@ -271,6 +272,7 @@ export class ControlRoom {
   private finishStartup(showInterface = true): void {
     this.boot.hidden = true;
     this.interface.hidden = this.interface.inert = !showInterface;
+    if (showInterface) this.scrollOpenedThread(this.q('#messages'));
   }
 
   private startupError(error: unknown): void {
@@ -1161,8 +1163,10 @@ export class ControlRoom {
     const data = this.data!;
     const loaded = data.conversations.find(chat => chat.id === conversationId && chat.projectId === project.id);
     if (loaded) {
-      if (this.conversationId === loaded.id && !this.choosingHome) this.setView('control');
-      else this.selectConversation(loaded);
+      if (this.conversationId === loaded.id && !this.choosingHome) {
+        this.threadOpening = true;
+        this.setView('control');
+      } else this.selectConversation(loaded);
       return;
     }
     const epoch = this.identityEpoch, hash = this.win.location.hash;
@@ -1221,8 +1225,9 @@ export class ControlRoom {
     if (fromStart || this.data?.workbenchFeatures?.projectJourney) {
       this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',project:conversation.projectId,conversation:conversation.id}));
     }
+    this.threadOpening = true;
     this.render();
-    if (fromStart) this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus();
+    if (fromStart) this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus({ preventScroll: true });
   }
 
   private openRun(run: Run, view: 'control' | 'journey'): void {
@@ -1427,6 +1432,7 @@ export class ControlRoom {
     this.syncView();
     this.renderConnection(); this.renderHost(); this.renderFleet(); this.renderHistory(); this.renderTeam(); this.renderActivity(); this.updateComposer(); this.renderAttachments(); this.renderMessages();
     this.renderPage(); this.modelPickerRender?.(); this.workbench.update(this.data, this.project, this.view, this.conversationId);
+    this.scrollOpenedThread(this.q('#messages'));
     this.syncEditorWorkspace();
   }
 
@@ -1938,6 +1944,13 @@ export class ControlRoom {
     delete full.messageWindow;
     return full;
   }
+  private scrollOpenedThread(messages: HTMLElement): void {
+    // Startup and background views can render a chat before it has a layout.
+    if (!this.threadOpening || this.renderedConversationId !== this.conversationId || !messages.clientHeight) return;
+    messages.scrollTop = messages.scrollHeight;
+    this.threadOpening = false;
+  }
+
   private renderMessages(): void {
     const meter = this.q<HTMLButtonElement>('#composer-context');
     const report = this.latestChatContext()?.context;
@@ -1952,12 +1965,14 @@ export class ControlRoom {
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
-    const scrollAtBottom = changed || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
+    if (changed) this.threadOpening = !!conversation;
+    const scrollAtBottom = changed || this.threadOpening || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
     this.renderedConversationId = this.conversationId;
     this.renderedHistoryRevision = historyRevision;
     const previousScrollTop = messages.scrollTop;
-    const viewportTop = messages.getBoundingClientRect().top;
-    const anchor = Array.from(messages.querySelectorAll<HTMLElement>('[data-message-id]')).find(node => node.getBoundingClientRect().bottom > viewportTop);
+    const viewportTop = scrollAtBottom ? undefined : messages.getBoundingClientRect().top;
+    const anchor = viewportTop === undefined ? undefined :
+      Array.from(messages.querySelectorAll<HTMLElement>('[data-message-id]')).find(node => node.getBoundingClientRect().bottom > viewportTop);
     const anchorTop = anchor?.getBoundingClientRect().top;
     if (changed) this.renderedMessages.clear();
     const next: HTMLElement[] = [];
@@ -1995,16 +2010,22 @@ export class ControlRoom {
     } else {
       if (conversation.messageWindow?.before) next.push(this.button(this.english?'Load earlier messages':'Carica messaggi precedenti',()=>this.expandChat(conversation),{className:'history-more'}));
       if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
+      const measuresByRun = new Map<string, NonNullable<ChatMessage['metrics']>>();
+      for (const message of conversation.messages)
+        if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
       for (const message of conversation.messages.slice(-this.messageLimit)) {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
+        const turnMetrics = message.role === 'user' && message.runId
+          ? measuresByRun.get(message.runId) ?? (run?.mode === 'chat' ? run.tasks[0]?.metrics : undefined)
+          : undefined;
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
           run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
           run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]), run?.webQuery, run?.webResearch,
-          run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+          run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
-          const element = this.messageElement(message);
+          const element = this.messageElement(message, turnMetrics);
           if (rendered) replaceMessagePreservingTables(rendered.element, element);
           rendered = { key, element }; this.renderedMessages.set(message.id, rendered);
         }
@@ -2025,7 +2046,8 @@ export class ControlRoom {
     }
     for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
     if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages, conversation, changed);
-    if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+    if (this.threadOpening) this.scrollOpenedThread(messages);
+    else if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
     else if (anchor?.isConnected && anchorTop !== undefined) messages.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
     else messages.scrollTop = previousScrollTop;
   }
@@ -2115,7 +2137,7 @@ export class ControlRoom {
     await this.api.downloadFile(url, downloadFilename(name));
   }
 
-  private messageElement(message: ChatMessage): HTMLElement {
+  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics']): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const origin = inferenceOrigin(this.provider(route?.providerId));
     const run = this.data?.runs.find(item => item.id === message.runId);
@@ -2132,7 +2154,7 @@ export class ControlRoom {
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
       inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(origin) : undefined,
-      localInference: origin === 'local',
+      localInference: origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, labels: this.labels,
       copyText: async text => {
         try {
@@ -2553,6 +2575,7 @@ export class ControlRoom {
     if (closeSidebar) this.setPanelOpen('sidebar', false);
     this.syncNavigation(); this.renderInlineApprovals(); if (savePosition) this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
     if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
+    if (view === 'control') this.scrollOpenedThread(this.q('#messages'));
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Workspace e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni') };
@@ -4565,7 +4588,7 @@ export class ControlRoom {
     this.conversationHistory.clear();
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
-    this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear();
+    this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';

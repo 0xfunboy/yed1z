@@ -10,6 +10,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   accountLabel?: string;
   inferenceBadge?: HTMLElement;
   localInference?: boolean;
+  turnMetrics?: ChatMessage['metrics'];
   artifacts: readonly Artifact[];
   run?: Run;
   labels: Record<string, string>;
@@ -35,11 +36,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated
     && legacyToolAnswer.blocks.every(block => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
   const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
-  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio YED1Z') : ui.t('Orchestratore');
+  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
   article.setAttribute('aria-label', label);
-  const meta = ui.el('header', 'message-meta');
+  const header = ui.el('header', 'message-header');
+  const meta = ui.el('div', 'message-meta');
   const avatar = ui.el('span', 'message-avatar');
   avatar.setAttribute('aria-hidden', 'true');
   if (request) avatar.append(ui.icon('person'));
@@ -58,7 +60,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const title = ui.document.documentElement.lang === 'en' ? 'Edit message' : 'Modifica messaggio';
     meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
   }
-  article.append(meta);
+  header.append(meta);
   if (assistant && (service || message.routeId)) {
     const route = ui.el('div', 'message-route');
     if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
@@ -68,8 +70,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       route.append(name);
       if (ui.inferenceBadge) route.append(ui.inferenceBadge);
     }
-    article.append(route);
+    header.append(route);
   }
+  article.append(header);
   const actions = (message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
@@ -137,21 +140,49 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     article.append(files);
   }
-  if (ui.share) article.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Share with project' : 'Condividi nel progetto', ui.share, { className: 'text-button message-share', icon: 'share' }));
-  if (message.metrics) article.append(renderMetrics(message.metrics, ui));
-  if (message.runId) {
-    const run = ui.run;
-    if (run) {
-      const row = ui.el('div', 'response-metrics');
-      const label = run.mode === 'chat' && run.status === 'succeeded'
-        ? request ? ui.t('Apri attività') : ui.t('Risposta ricevuta')
-        : `${run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività')} · ${ui.labels[run.status]}`;
-      row.append(ui.button(label, () => ui.openRun(run), { className: 'context-chip message-activity', icon: 'activity' }));
-      article.append(row);
-    }
-  }
   if (message.status === 'error' || message.status === 'cancelled') { const row = ui.el('div', 'response-metrics'); row.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta'))); article.append(row); }
+  const footer = messageFooter(message, ui);
+  if (footer) article.append(footer);
   return article;
+}
+
+function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElement | undefined {
+  const run = message.runId ? ui.run : undefined;
+  const metrics = message.metrics ?? ui.turnMetrics;
+  if (!ui.share && !run && !metrics) return;
+  const footer = ui.el('footer', 'message-footer');
+  const actions = ui.el('div', 'message-footer-actions');
+  footer.append(actions);
+  if (ui.share) actions.append(ui.button(ui.t('Condividi'), ui.share, {
+    className: 'message-footer-action message-share', title: ui.t('Condividi nel progetto'), icon: 'share',
+  }));
+  if (run) {
+    const finished = run.mode === 'chat' && run.status === 'succeeded';
+    const label = finished ? ui.t('Risposta') : run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività');
+    const title = finished ? ui.t('Dettagli della risposta') : ui.labels[run.status] ?? label;
+    actions.append(ui.button(label, () => ui.openRun(run), {
+      className: 'message-footer-action message-activity', title, icon: finished ? 'conversations' : 'activity',
+    }));
+  }
+  if (metrics) {
+    const panel = renderMetrics(metrics, ui);
+    panel.id = 'message-measures-' + message.id;
+    panel.hidden = true;
+    const button = ui.el('button', 'message-footer-action message-measure-toggle', ui.t('Misure'));
+    button.type = 'button';
+    button.prepend(ui.icon('activity'));
+    button.append(ui.icon('down'));
+    button.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      button.setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) panel.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    });
+    button.setAttribute('aria-controls', panel.id);
+    button.setAttribute('aria-expanded', 'false');
+    actions.append(button);
+    footer.append(panel);
+  }
+  return footer;
 }
 
 const actionStates: Record<string, [string, string]> = {
@@ -208,33 +239,30 @@ function webSourceDetails(research: WebResearch | undefined, ui: MessageViewCont
   return panel;
 }
 
-function renderMetrics(metrics: ChatMessage['metrics'], ui: MessageViewContext): HTMLElement {
-  const row = ui.el('div', 'response-metrics stats-bar');
-  if (!metrics) return row;
-  const add = (parent: HTMLElement, label: string, amount: number | undefined, suffix: string, digits = 1) => {
+function renderMetrics(metrics: NonNullable<ChatMessage['metrics']>, ui: MessageViewContext): HTMLElement {
+  const panel = ui.el('div', 'measure-details');
+  const values = ui.el('div', 'measure-values');
+  const add = (label: string, amount: number | undefined, suffix: string, digits = 1) => {
     if (amount === undefined || !Number.isFinite(amount)) return;
     const chip = ui.el('span', 'stat-chip', `${label} `);
     chip.append(ui.el('b', '', ui.value(amount, suffix, digits)));
-    parent.append(chip);
+    values.append(chip);
   };
   const seconds = (milliseconds: number | undefined) => milliseconds === undefined ? undefined : milliseconds / 1000;
-  add(row, 'in', metrics.inputTokens, ' token', 0);
-  add(row, 'out', metrics.outputTokens, ' token', 0);
-  add(row, 'decode', metrics.decodeTokensPerSecond, ' tok/s');
-  if (metrics.prefillTokensPerSecond !== undefined) add(row, 'prefill', metrics.prefillTokensPerSecond, ' tok/s');
-  else add(row, 'prefill', seconds(metrics.prefillMs), ' s', 2);
-  if (metrics.contextWindow !== undefined) row.append(ui.el('span', 'stat-chip', ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === 'estimated' ? ui.t(' · stimato') : ''}`));
-  const details = ui.el('details', 'measure-details');
-  details.append(ui.el('summary', '', ui.t('Misure')));
-  const more = ui.el('div', 'measure-values');
-  add(more, ui.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
-  add(more, 'cache', metrics.cachedInputTokens, ' token', 0);
-  add(more, ui.t('coda'), seconds(metrics.queueMs), ' s', 2);
-  add(more, ui.t('contesto'), seconds(metrics.contextMs), ' s', 2);
-  add(more, ui.t('caricamento'), seconds(metrics.loadMs), ' s', 2);
-  add(more, 'TTFT', seconds(metrics.ttftMs), ' s', 2);
-  add(more, ui.t('durata'), seconds(metrics.durationMs), ' s', 2);
-  more.append(ui.el('span', 'fine-print', ui.t`Fonte ${metrics.source === 'unknown' ? ui.t('non disponibile') : metrics.source}`));
-  details.append(more); row.append(details);
-  return row;
+  add('Input', metrics.inputTokens, ' token', 0);
+  add('Output', metrics.outputTokens, ' token', 0);
+  add(ui.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
+  add('Cache', metrics.cachedInputTokens, ' token', 0);
+  add('Decode', metrics.decodeTokensPerSecond, ' tok/s');
+  if (metrics.prefillTokensPerSecond !== undefined) add('Prefill', metrics.prefillTokensPerSecond, ' tok/s');
+  else add('Prefill', seconds(metrics.prefillMs), ' s', 2);
+  if (metrics.contextWindow !== undefined) values.append(ui.el('span', 'stat-chip', ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === 'estimated' ? ui.t(' · stimato') : ''}`));
+  add(ui.t('coda'), seconds(metrics.queueMs), ' s', 2);
+  add(ui.t('Preparazione contesto'), seconds(metrics.contextMs), ' s', 2);
+  add(ui.t('caricamento'), seconds(metrics.loadMs), ' s', 2);
+  add('TTFT', seconds(metrics.ttftMs), ' s', 2);
+  add(ui.t('durata'), seconds(metrics.durationMs), ' s', 2);
+  add(ui.t('Ragionamento'), seconds(metrics.thinkingMs), ' s', 2);
+  panel.append(values, ui.el('span', 'fine-print', ui.t`Fonte ${metrics.source === 'unknown' ? ui.t('non disponibile') : metrics.source}`));
+  return panel;
 }

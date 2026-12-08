@@ -154,7 +154,11 @@ test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpr
   assert.match(ribbon.textContent!, /0% GPU/); assert.match(ribbon.textContent!, /Non rilevato/); assert.match(ribbon.textContent!, /Offline/);
   assert.equal(root.querySelector('.message-body img'), null);
   assert.match(root.querySelector('.message-body')!.parentElement!.parentElement!.textContent!, /contesto da mantenere/);
-  assert.match(root.querySelector('.response-metrics')!.textContent!, /in 0 token/);
+  const measurements = root.querySelector<HTMLElement>('.measure-details')!;
+  assert.equal(measurements.hidden, true);
+  click('.message-measure-toggle');
+  assert.equal(measurements.hidden, false);
+  assert.match(measurements.textContent!, /Input 0 token/);
   click('[data-view="infrastructure"]');
   const hardwareLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('.cluster-actions a'), link => [link.textContent, link.getAttribute('href')]);
   assert.deepEqual(hardwareLinks, [['Dashboard hardware', '/'], ['Fleet monitor', '/cockpit']]);
@@ -403,18 +407,52 @@ test('streaming updates only the changed turn and preserves expanded evidence, f
   const api=new FixtureApi();api.state.conversations[0]!.messages.push({id:'streaming',role:'assistant',text:'Inizio',status:'streaming',createdAt:now});
   const {root,dom,app}=await setup(t,api);
   const earlier=root.querySelector<HTMLElement>('[data-message-id=m2]')!;
-  const measures=earlier.querySelector<HTMLDetailsElement>('.measure-details')!;measures.open=true;
-  const summary=measures.querySelector<HTMLElement>('summary')!;summary.focus();
+  const measures=earlier.querySelector<HTMLElement>('.measure-details')!;
+  const toggle=earlier.querySelector<HTMLButtonElement>('.message-measure-toggle')!;toggle.click();toggle.focus();
   const text=earlier.querySelector('.message-body p')!.firstChild!;
   const selection=dom.window.getSelection()!,range=dom.window.document.createRange();range.selectNodeContents(text);selection.removeAllRanges();selection.addRange(range);
   const selected=selection.toString();
   api.emit({type:'message.delta',data:{messageId:'streaming',delta:' nuovo testo',offset:6}});
   await new Promise(resolve=>setTimeout(resolve,30));
-  assert.equal(root.querySelector('[data-message-id=m2]'),earlier);assert.equal(measures.open,true);assert.equal(dom.window.document.activeElement,summary);assert.equal(selection.toString(),selected);
+  assert.equal(root.querySelector('[data-message-id=m2]'),earlier);assert.equal(measures.hidden,false);assert.equal(dom.window.document.activeElement,toggle);assert.equal(selection.toString(),selected);
   assert.match(root.querySelector('[data-message-id=streaming]')!.textContent!,/Inizio nuovo testo/);
   // Revalidation still replaces stale content, instead of preserving withdrawn data.
   api.state.conversations[0]!.messages[1]!.text='Risposta corretta';await app.refresh();
   assert.notEqual(root.querySelector('[data-message-id=m2]'),earlier);assert.match(root.querySelector('[data-message-id=m2]')!.textContent!,/Risposta corretta/);
+  assert.equal(root.querySelector('[data-message-id=m2] .message-measure-toggle')?.getAttribute('aria-expanded'), 'true');
+  assert.equal(dom.window.document.activeElement, root.querySelector('[data-message-id=m2] .message-measure-toggle'));
+});
+
+test('request and response expose the metrics for their own turn only in the footer', async t => {
+  const api = new FixtureApi();
+  api.state.workbenchFeatures = { ...api.state.workbenchFeatures, projectJourney: true };
+  const run: Run = { ...runFixture('succeeded'), mode: 'chat' };
+  api.state.runs.push(run);
+  const [request, response] = api.state.conversations[0]!.messages;
+  request!.runId = response!.runId = run.id;
+  response!.metrics = { inputTokens: 184, outputTokens: 0, ttftMs: 200, source: 'provider' };
+  api.state.conversations[0]!.messages.push({ ...request!, id: 'm3', runId: 'other-run', text: 'Una domanda diversa' });
+  const { root, click, flush } = await setup(t, api);
+  for (const id of ['m1', 'm2']) {
+    const message = root.querySelector(`[data-message-id="${id}"]`)!;
+    const footer = message.querySelector('footer.message-footer')!;
+    const measurements = footer.querySelector<HTMLElement>('.measure-details')!;
+    const toggle = footer.querySelector<HTMLButtonElement>('.message-measure-toggle')!;
+    assert.deepEqual(Array.from(footer.querySelectorAll('button'), button => button.textContent), ['Condividi', 'Risposta', 'Misure']);
+    assert.equal(message.querySelectorAll('.stat-chip').length, measurements.querySelectorAll('.stat-chip').length);
+    assert.equal(measurements.hidden, true);
+    assert.equal(toggle.getAttribute('aria-controls'), measurements.id);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click(); await flush();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(measurements.hidden, false);
+    assert.match(measurements.textContent!, /Input 184 token/);
+    assert.match(measurements.textContent!, /Output 0 token/);
+  }
+  assert.equal(root.querySelector('[data-message-id="m2"] .message-header .message-meta strong')?.textContent, 'YED1Z');
+  assert.equal(root.querySelector('[data-message-id="m3"] .measure-details'), null);
+  click('[data-message-id="m1"] .message-activity'); await flush();
+  assert.equal(root.querySelector('#agent-drawer')?.getAttribute('aria-hidden'), 'false');
 });
 
 test('grafo usa le dipendenze effettive e il dettaglio agente riceve output live', async t => {
@@ -586,7 +624,7 @@ test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il 
   assert.equal(strip.closest('#agent-drawer')?.id, 'agent-drawer');
   const reply = root.querySelector<HTMLElement>('#messages .message.assistant')!;
   assert.match(reply.textContent!, /Qwen/);
-  assert.equal(reply.querySelector('.message-activity')?.textContent, 'Risposta ricevuta');
+  assert.equal(reply.querySelector('.message-activity')?.textContent, 'Risposta');
   click('#messages .message.assistant .message-activity'); await flush();
   assert.equal(strip.hidden, true, 'Inspecting earlier work keeps its receipt in the message');
   const current: Run = {...runFixture('queued'), id:'current', createdAt:'2099-01-01T00:00:00Z', phase:'Attesa modello · Strix'};
@@ -721,7 +759,7 @@ test('le risposte deterministiche sono etichettate come servizio e non come infe
   const request = root.querySelector('[data-message-id="m1"]')!;
   assert.equal(request.getAttribute('aria-label'), 'Richiesta');
   assert.equal(request.querySelector('.message-model'), null);
-  assert.equal(root.querySelector('[data-message-id="m2"]')?.getAttribute('aria-label'), 'Orchestratore');
+  assert.equal(root.querySelector('[data-message-id="m2"]')?.getAttribute('aria-label'), 'YED1Z');
   assert.equal(root.querySelector('[data-message-id="m2"] .message-route [data-inference-origin="local"]')?.textContent, 'Locale');
   Object.assign(message!, { source: 'service', routeId: undefined, metrics: undefined });
   await app.refresh();

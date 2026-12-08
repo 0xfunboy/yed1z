@@ -357,11 +357,65 @@ try {
         const response = await responsePromise, run = await response.json();
         assert.equal(response.status(), 202); assert.equal(run.intent, 'service'); assert.equal(run.status, 'succeeded'); assert.equal(run.budget.callsUsed, 0);
         await page.waitForFunction(() => document.querySelector('#messages')?.textContent?.includes('come stai?'));
-        await page.locator('#messages .message.assistant.service').last().getByRole('button', {name:/^(Risposta ricevuta|Reply received)$/}).waitFor();
+        await page.locator('#messages .message.assistant.service').last().getByRole('button', {name:/^(Risposta|Response)$/}).waitFor();
         await page.locator('#activity-strip').waitFor({state:'hidden'});
         assert.equal(await page.locator('#activity-strip > *').count(),0);
         assert.equal(modelCalls, 0);
         return { intent: run.intent, status: run.status, modelCalls, completionInTranscript:true, historicalBanner:false };
+    });
+    await check('long-chat-opens-on-the-latest-reply', async () => {
+        const chat = application!.store.put<Conversation>('conversation', {
+            id: 'qa-long-transcript', ownerId: user.id, projectId: project.id, title: 'Conversazione lunga di prova',
+            createdAt: now(), updatedAt: now(),
+            messages: Array.from({length: 32}, (_, index) => ({
+                id: `qa-transcript-turn-${index}`, role: index % 2 === 0 ? 'user' : 'assistant',
+                text: `Messaggio di prova ${index + 1} della conversazione.`, createdAt: now(), status: 'complete',
+            })),
+        });
+        const latest = chat.messages.at(-1)!;
+        const thread = await context.newPage();
+        observe(thread, 'latest-reply');
+        const assertAtLatest = async () => {
+            await thread.locator(`[data-message-id="${latest.id}"]`).waitFor();
+            await settled(thread);
+            const position = await thread.locator('#messages').evaluate((node: HTMLElement) => ({
+                remaining: node.scrollHeight - node.clientHeight - node.scrollTop,
+                scrollable: node.scrollHeight - node.clientHeight,
+            }));
+            assert.ok(position.scrollable > 1000, 'Fixture must overflow the transcript viewport');
+            assert.ok(position.remaining <= 2, `Transcript failed to open at its latest turn: ${JSON.stringify(position)}`);
+        };
+        try {
+            await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
+            await assertAtLatest();
+
+            const composer = thread.locator('#message-input');
+            await composer.fill('Bozza da conservare durante lo streaming');
+            const scrollback = await thread.locator('#messages').evaluate((node: HTMLElement) => {
+                node.scrollTop = 450;
+                return node.scrollTop;
+            });
+            const delta = '\n\n' + Array.from({length: 12}, () => 'Nuovo testo del turno in streaming.').join('\n\n');
+            application!.store.emit({ownerId: user.id, projectId: project.id, type: 'message.delta',
+                data: {messageId: latest.id, offset: latest.text.length, delta}});
+            await thread.locator(`[data-message-id="${latest.id}"].pending`).waitFor();
+            assert.equal(await thread.locator('#messages').evaluate((node: HTMLElement) => node.scrollTop), scrollback);
+            assert.equal(await composer.inputValue(), 'Bozza da conservare durante lo streaming');
+            assert.equal(await composer.evaluate((node: HTMLElement) => node === document.activeElement), true);
+
+            const choose = async (id: string) => {
+                if (!await thread.locator('#history').isVisible()) await thread.locator('#wb-activitybar [data-activity="conversations"]').click();
+                await thread.locator(`#history [data-conversation-id="${id}"]`).click();
+            };
+            await choose(conversation.id);
+            await thread.locator('[data-message-id="qa-user-message"]').waitFor();
+            await choose(chat.id);
+            await assertAtLatest();
+            return {opening:'direct link and conversation list', scrollbackPreserved:true, draftAndFocusPreserved:true, modelCalls:0};
+        } finally {
+            await thread.close();
+            application!.store.remove('conversation', chat.id);
+        }
     });
     await check('stream-preserves-earlier-reading-and-focus',async()=>{
         const stored=application!.store.require<Conversation>('conversation',conversation.id);
