@@ -6,9 +6,11 @@ import { apiPath, gatewayUrl, GatewayClient, consumeEvents, boundedJson } from '
 test('native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes',()=>{
   for(const value of ['/api/workbench/servers/configured%3Alocal-fixture/tree?path=%2Fhome%2Fteam%2FProgetto%20%C3%A8',
     '/api/workbench/servers/configured%3Acuda-home/verify','/api/workbench/servers/srv_one/file?path=%2Fwork%2Fa.ts',
+    '/api/workbench/servers/configured%3Alocal-fixture/repositories',
     '/api/projects/p1/files?path=src&cursor=YWJj','/api/projects/p1/file?path=README.md'])assert.equal(apiPath(value),value);
   for(const value of ['/api/workbench/servers/configured%253Acuda/tree','/api/workbench/servers/configured%3Acuda%2F..%2Fkeys/tree',
     '/api/workbench/servers/configured%3Acuda/tree?path=%2Fwork&token=private','/api/projects/p1/files?path=..%2Fsecret',
+    '/api/workbench/servers/configured%3Alocal-fixture/repositories?path=%2Fhome',
     '/api/projects/p1/files?path=src&path=etc','/api/projects/p1/file?path=%00','/api/other%3Apath',
     '/api/workbench/servers/configured%3Acuda/tree?redirect=https%3A%2F%2Fevil.invalid'])assert.throws(()=>apiPath(value));
 });

@@ -211,6 +211,44 @@ try {
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
     });
+    await check('sidebar-account-stays-below-long-repository-list', async () => {
+        const sidebarPage = await context.newPage();
+        observe(sidebarPage, 'sidebar-scroll');
+        const entries = Array.from({ length: 36 }, (_, index) => ({ name: `repo-${index + 1}`, path: `/projects/repo-${index + 1}`, kind: 'directory' }));
+        await sidebarPage.route('**/api/workbench/servers', (route: any) => route.fulfill({ json: { servers: [{
+            id: 'configured:qa-ssh', targetId: 'qa-ssh', label: 'Server QA', rootPath: '/projects', kind: 'ssh', canBrowse: true, canBind: true,
+        }] } }));
+        await sidebarPage.route('**/api/workbench/servers/*/repositories', (route: any) =>
+            route.fulfill({ json: { entries, rootPath: '/projects' } }));
+        try {
+            for (const width of [1366, 390]) {
+                await sidebarPage.setViewportSize({ width, height: 660 });
+                await sidebarPage.goto(`${origin}/control#project=${sshProject.id}&view=control`, { waitUntil: 'domcontentloaded' });
+                await sidebarPage.waitForFunction((id: string) => document.querySelector<HTMLSelectElement>('#project-select')?.value === id, sshProject.id);
+                const sidebar = sidebarPage.locator('#navigation-sidebar');
+                if (width <= 720 && !await sidebar.isVisible()) await sidebarPage.locator('#wb-toggle-sidebar').click();
+                const activities = width <= 720 ? '#wb-mobile-activities' : '#wb-activitybar';
+                await sidebarPage.locator(`${activities} [data-activity="git"]`).click();
+                const lastRepository = sidebar.locator('.wb-repository').last();
+                await lastRepository.waitFor();
+                assert.equal(await sidebar.locator('.wb-repository').count(), entries.length);
+                const footer = sidebar.locator('.sidebar-footer');
+                const before = await footer.boundingBox();
+                await lastRepository.locator('button').focus();
+                await settled(sidebarPage);
+                assert.deepEqual(await footer.boundingBox(), before);
+                assert.ok(await sidebar.locator('.sidebar-content').evaluate((node: HTMLElement) => node.scrollTop > 0));
+                assert.equal(await sidebar.evaluate((node: HTMLElement) => node.scrollTop), 0);
+                const last = await lastRepository.boundingBox();
+                assert.ok(before && last && last.y + last.height <= before.y + 1);
+                assert.ok(await sidebar.locator('#user-action').evaluate((button: HTMLElement) => {
+                    const box = button.getBoundingClientRect();
+                    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+                }));
+            }
+            return { widths: [1366, 390], repositories: entries.length };
+        } finally { await sidebarPage.close(); }
+    });
     await check('composer-commands-and-prompt-history', async () => {
         const input = page.locator('#message-input'), options = page.locator('#composer-commands');
         const callsBefore = modelCalls;

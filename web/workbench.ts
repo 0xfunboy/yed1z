@@ -188,6 +188,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     ++paneRevision;
     resumeExplorerSearch = undefined;
     closeSidebarContext();
+    if (shell.dataset.wbActivity !== layout.activity) q('.sidebar-content').scrollTop = 0;
     shell.dataset.wbActivity = layout.activity;
     for (const node of root.querySelectorAll<HTMLButtonElement>('button[data-activity]')) {
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
