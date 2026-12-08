@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Contesto, visibilità e attività della chat](evidence/omnirein-chat-workbench-2026-12-08/validation.json) | Web e VS Code, modelli per provider, diff e terminale, prove SSH e verifica delle API pubbliche. |
 | [Azioni del progetto e origine dei rami](evidence/omnirein-conversation-branch-2026-12-08/validation.json) | Ramo della conversazione, origine, azioni del progetto, verifiche Web e VS Code e pubblicazione. |
 | [Intestazione della conversazione](evidence/omnirein-execution-context-2026-12-08/validation.json) | Stato della chat, riquadro del contesto, verifiche Web e VS Code e pubblicazione. |
 | [Home, rinomina e lettura della chat](evidence/omnirein-home-chat-2026-12-08/validation.json) | Larghezze e cronologia su Web e VS Code, logo PNG trasparente, rinomina con ID e messaggi conservati, installazione e verifiche pubbliche. |

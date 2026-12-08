@@ -1,6 +1,14 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 01:31 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 01:52 Europe/Rome.**
+
+Nella chat, l’icona dell’occhio permette all’autore di condividere titolo e messaggi con i membri del progetto e di renderli nuovamente privati. Il composer mostra la percentuale stimata di contesto e apre il comando per compattare la cronologia. Nella risposta trovi la sintesi del provider quando disponibile e puoi espandere i comandi e i diff registrati. Il selettore separa i provider, compreso GemRouter. Indietro riapre la schermata precedente. Dalla Home, le impostazioni del progetto si abilitano dopo averlo scelto.
+
+Il runtime pubblico `6fb66e32b189` corrisponde alla revisione `aed5af647952`. Il VSIX corrispondente è installato su 01-EVO-X3. Per aprirlo in una finestra di VS Code già attiva esegui **Developer: Reload Window**. Sono passati 837 test automatici, 54 scenari del browser e 66 verifiche di interazione tra desktop, mobile, pannello stretto ed extension host VS Code 1.146.0. I test interattivi usano un progetto sintetico.
+
+Il browser sul sito pubblico ha eseguito 10 verifiche in sola lettura. La ricerca di Hydrogen ha mostrato una voce in Antigravity e una in GemRouter. Entrambi i runner SSH hanno eseguito operazioni in cartelle canary isolate. Dopo il rollout i quattro alias hanno restituito l’elenco richiesto sul rispettivo server. Sul servizio pubblico, l’alias Qwen di Cooper ha risposto alle prove JSON e streaming con la credenziale dell’operatore. Il backup privato `room-ui-20261208T015232-ga26qzu3` conserva i file per il ripristino. [Verifiche e identità del runtime](release/evidence/omnirein-chat-workbench-2026-12-08/validation.json) · [Selettore per provider](release/evidence/omnirein-chat-workbench-2026-12-08/desktop-providers.png) · [Diff in VS Code](release/evidence/omnirein-chat-workbench-2026-12-08/vscode-diff.png) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 01:31 Europe/Rome.**
 
 Il riquadro delle azioni riunisce Percorso, Aggiungi developer, Cluster e Crea ramo. Il dialogo mostra la conversazione di origine, il numero dell’ultimo messaggio da copiare e la sua anteprima. Con **Crea e apri ramo** la nuova conversazione si apre nello stesso progetto. Il collegamento Origine del ramo riporta al messaggio scelto. Il sito pubblico usa il runtime `fced2b75`, revisione `523466a`. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**.
 
