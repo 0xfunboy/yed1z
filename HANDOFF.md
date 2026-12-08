@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 15:33 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 15:45 Europe/Rome.**
+
+**Collega un account** presenta Claude Code con la stessa scheda di Codex e Antigravity. Il selettore e il catalogo indicano **Cloud** per Codex e Claude Code. La richiesta «Cerca le docs di Robinhood Chain online» completata con Qwen 3.8 Gufo restituisce le fonti ufficiali e gli estratti osservati. Gli abbonamenti personali Codex e Claude Code si aprono nel terminale. Il runtime pubblico `ff0b3c2bb447` corrisponde a `c79a888654b5`. [Guida a Codex e Claude](docs/GUIDA-PRODOTTO.md#login-codex)
+
+Superati 877 test e 58 scenari Chromium. Verificate schede e badge sul sito pubblico e in VS Code 1.146.0. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Verificati catalogo Qwen, risposte JSON e SSE con credenziale operatore e le tre associazioni API di Cooper. [Evidenze](release/evidence/yed1z-docs-search-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 15:33 Europe/Rome.**
 
 Nelle domande, le righe sopra e sotto il testo hanno più contrasto in entrambi i temi. **Codex** e **Claude Code** aprono il terminale personale dal selettore modelli e dal catalogo in VS Code. Dal Web si può copiare il comando per la sessione SSH. I due login ufficiali su 01-EVO-X3 sono attivi. La regola di solo uso incluso protegge l’invio dalla chat e dalle missioni. Il runtime pubblico `de24caeb378f` corrisponde a `166dc3327a36`. [Guida a Codex e Claude](docs/GUIDA-PRODOTTO.md#login-codex)
 

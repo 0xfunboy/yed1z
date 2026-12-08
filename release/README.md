@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Schede cloud e ricerca documentazione con Qwen](evidence/yed1z-docs-search-2026-12-08/validation.json) | Schede Cloud Web e VS Code, fonti ufficiali in chat Qwen e verifica API JSON/SSE. |
 | [Terminali personali e separatori delle domande](evidence/yed1z-personal-cli-2026-12-08/validation.json) | Avvio di Codex e Claude Code in VS Code, copia del comando sul Web e contrasto delle righe. |
 | [Accesso e pubblicazione nota](evidence/yed1z-login-share-2026-12-08/validation.json) | Entrata con chiave e verifica del riquadro di pubblicazione su Web e VS Code. |
 | [Pannello Misure](evidence/yed1z-metrics-caption-2026-12-08/validation.json) | Misure di domande e risposte senza la didascalia del provider su Web e VS Code. |
