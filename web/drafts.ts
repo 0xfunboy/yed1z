@@ -1,9 +1,11 @@
 import type { ConversationDraft } from '../src/session-types.ts';
 import type { ClientApi } from './api.ts';
 
-export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing'>;
-const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...(draft.routing && {routing:structuredClone(draft.routing)}) });
-const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing' | 'reasoningEffort'>;
+const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId,
+    ...(draft.routing && {routing:structuredClone(draft.routing)}), ...(draft.reasoningEffort !== undefined && {reasoningEffort:draft.reasoningEffort}) });
+const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort &&
+  JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
 
 /** Per-conversation optimistic concurrency. Never replace another client's unsent text silently. */
 export class DraftSync {
@@ -36,7 +38,7 @@ export class DraftSync {
       const local = this.values.get(key);
       if (this.dirty.has(key) && local && !same(local, remote)) {
         const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
-        if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker) { this.conflicts.add(key); this.conflict(key, remote); }
+        if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== undefined) { this.conflicts.add(key); this.conflict(key, remote); }
         return;
       }
       this.values.set(key, content(remote)); this.changed(key, remote);

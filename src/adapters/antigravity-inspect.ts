@@ -52,7 +52,7 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     if (currentModel) {
       // ACP's effort menu describes the current model. Other models can change the menu when selected.
       const offered = new Set(acpChoices(acpSelector(configs, 'thought_level')?.options).map(option => option.value));
-      const efforts = ['low', 'medium', 'high', 'xhigh', 'max'].filter(level => offered.has(level));
+      const efforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].filter(level => offered.has(level));
       if (efforts.length) currentModel.supportedReasoningEfforts = efforts;
     }
     const legacy = record(session.models);

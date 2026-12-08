@@ -142,7 +142,7 @@ test('missing Claude opens its own enrollment and Antigravity reports only obser
   assert.match(coverage.textContent!,/1\/3.*1 modello distinto.*forte, bilanciato/);
   const model=ui.root.querySelector('[data-catalog-route="h"]')!;
   assert.doesNotMatch(model.textContent!,/Sviluppatore|Usa come sviluppatore/);
-  ui.buttonText('Dettagli',model).click(); assert.match(ui.root.querySelector('dialog')!.textContent!,/low, medium, high, xhigh/);
+  ui.buttonText('Dettagli',model).click(); assert.match(ui.root.querySelector('dialog')!.textContent!,/Basso, Medio, Alto, Extra alto/);
   ui.root.querySelector<HTMLDialogElement>('dialog')!.close();
   ui.buttonText('Collega Claude').click();
   assert.equal(ui.root.querySelector('[data-preset="anthropic"]')?.getAttribute('aria-pressed'),'true');

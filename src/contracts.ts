@@ -201,6 +201,9 @@ export interface ModelRoute {
     /** Computed at read time from fresh capability probes and the configured declaration. */
     effectiveCapabilities?: string[];
     supportedReasoningEfforts?: string[];
+    defaultReasoningEffort?: string;
+    reasoningEffortFormat?: import('./model-reasoning.ts').ReasoningEffortFormat;
+    reasoningEffortsOverridden?: boolean;
     accountRouting?: AccountRoutingPolicy;
     /** Persisted identity of an operator-configured Project Maya request profile. */
     mayaAbliteration?: { baseModel: string };
@@ -319,6 +322,8 @@ export interface ChatMessage {
     text: string;
     createdAt: string;
     routeId?: string;
+    /** Explicit effort requested for the concrete model used for this turn. */
+    reasoningEffort?: string;
     runId?: string;
     status?: 'streaming' | 'complete' | 'error' | 'cancelled';
     metrics?: Metrics;
@@ -538,6 +543,7 @@ export interface Run {
     status: RunStatus;
     phase: string;
     routeId: string;
+    reasoningEffort?: string;
     tasks: AgentTask[];
     iteration: number;
     maxIterations: number;

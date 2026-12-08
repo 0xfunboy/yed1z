@@ -111,9 +111,11 @@ export async function inspectNative(options: { connection: AdapterConnection; cw
     const inspect = (cwd: string) => inspectCodex(profile(options.connection, { id: '' }), cwd, options.signal,
       options.timeoutMs ?? 30_000, options.connection.includedUsageOnly);
     const result = await (options.connection.includedUsageOnly ? withCodexTextDirectory(inspect) : inspect(options.cwd));
-    const models = (Array.isArray(result.models) ? result.models : []).map(value => {
-      const row = record(value); const contextWindow = count(row.context_window);
-      return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...(contextWindow ? { contextWindow } : {}), capabilities: ['chat', 'tools'] as Array<'chat' | 'tools'>, capabilitySource: 'provider' as const };
+    const models = result.models.map(row => {
+      const contextWindow = count(row.context_window);
+      return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...(contextWindow ? { contextWindow } : {}),
+        supportedReasoningEfforts: row.supportedReasoningEfforts, defaultReasoningEffort: row.defaultReasoningEffort,
+        capabilities: ['chat', 'tools'] as Array<'chat' | 'tools'>, capabilitySource: 'provider' as const };
     }).filter(row => row.id);
     return { models, quota: normalizeNativeQuota(result.quota), warnings: Array.isArray(result.warnings) ? result.warnings.filter(v => typeof v === 'string') as string[] : [], authenticated: record(result.account).state === 'authenticated', capabilities: record(result.capabilities), catalogComplete: result.catalogComplete === true, accountChecked: result.accountChecked === true, includedUsageCheck: result.includedUsageCheck };
   });

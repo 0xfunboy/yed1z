@@ -374,6 +374,41 @@ test('preset Codex avvia l’accesso ufficiale senza richiedere endpoint o chiav
   assert.ok(api.calls.some(item => item.path === '/api/accounts/account-new/login')); assert.equal(api.calls.some(item => item.path.endsWith('/discover')), false);
 });
 
+test('connections hide empty native duplicates and keep the original provider and account bindings', async t => {
+  const api = new FixtureApi();
+  for (const [kind, label] of [['codex', 'Codex'], ['antigravity', 'Antigravity']] as const) {
+    const active = { id: kind, kind, label: label + ' ufficiale', enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: now };
+    api.state.providers.push(active, { ...active, id: kind + '-empty', label });
+    api.state.accounts.push({
+      id: kind + '-personal', providerId: kind, ownerId: api.state.user.id,
+      label: 'Profilo ' + label, shared: false, hasSecret: false, status: 'ready',
+    });
+  }
+  api.state.providers.push({ ...api.state.providers[0]!, id: 'local-empty', label: 'Server locale di riserva' });
+  const { root, click, buttonText, dom } = await setup(t, api);
+  click('[data-view="connections"]');
+  for (const [kind, label] of [['codex', 'Codex'], ['antigravity', 'Antigravity']] as const) {
+    const cards = [...root.querySelectorAll<HTMLElement>('.connection-card')]
+      .filter(card => card.querySelector('h3')?.textContent === label);
+    assert.equal(cards.length, 1);
+    assert.match(cards[0]!.textContent!, new RegExp('Profilo ' + label));
+    assert.doesNotMatch(cards[0]!.textContent!, /Nessun account collegato/);
+    buttonText('Aggiungi account', cards[0]).click();
+    const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const select = dialog.querySelector<HTMLSelectElement>('.provider-select')!;
+    assert.equal(select.value, 'existing:' + kind);
+    assert.ok(![...select.options].some(option => option.value === 'existing:' + kind + '-empty'));
+    assert.equal(dialog.querySelector('.connect-selected strong')?.textContent, label);
+    dialog.close();
+  }
+  assert.ok([...root.querySelectorAll('.connection-card h3')].some(title => title.textContent === 'Server locale di riserva'));
+  const search = root.querySelector<HTMLInputElement>('#accounts-search')!;
+  search.value = 'Codex ufficiale'; search.dispatchEvent(new dom.window.Event('input'));
+  assert.deepEqual([...root.querySelectorAll('.connection-card h3')].map(title => title.textContent), ['Codex']);
+  assert.equal(api.state.providers.find(provider => provider.id === 'codex')?.label, 'Codex ufficiale');
+  assert.equal(api.calls.some(call => call.method === 'POST' && call.path === '/api/connections'), false);
+});
+
 test('una risposta 429 mantiene la bozza e non ruota né ripete il task automaticamente', async t => {
   const api = new FixtureApi(); api.fault = (_method, path) => path.endsWith('/messages') ? new ApiError('Quota esaurita', 429, 'rate_limit') : undefined;
   const { root, dom, flush } = await setup(t, api); const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Correggi il problema'; input.dispatchEvent(new dom.window.Event('input')); root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();

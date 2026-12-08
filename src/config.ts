@@ -6,6 +6,7 @@ import { validateResidency, type ResidencyPolicy } from './residency.ts';
 import type { LoadProbe } from './load-types.ts';
 import { validateLoadProbe } from './inference-load.ts';
 import { validateRouteCostEstimate } from './route-cost.ts';
+import { configuredReasoningEfforts, reasoningEffortFormat, supportsOperatorReasoning } from './model-reasoning.ts';
 import { assert, endpoint, integer, object, str, textList } from './util.ts';
 export interface Activation {
     targetId?: string;
@@ -29,6 +30,8 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
         aliases?: string[];
         contextWindow?: number;
         capabilities?: string[];
+        supportedReasoningEfforts?: string[];
+        reasoningEffortFormat?: ModelRoute['reasoningEffortFormat'];
         routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
     }>;
     secretEnv?: string;
@@ -201,7 +204,14 @@ export function loadConfig(file: string): Config {
                 bases.add(base.model);
             }
         }
-        for (const model of p.models ?? []) if (model.routingEstimate !== undefined) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+        for (const model of p.models ?? []) {
+            if (model.routingEstimate !== undefined) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+            if (model.supportedReasoningEfforts === undefined && model.reasoningEffortFormat === undefined) continue;
+            assert(supportsOperatorReasoning(p) && model.supportedReasoningEfforts !== undefined, 400, 'CONFIG',
+                'Dichiara i livelli di ragionamento soltanto per un motore locale Chat Completions.');
+            model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts);
+            if (model.reasoningEffortFormat !== undefined) model.reasoningEffortFormat = reasoningEffortFormat(model.reasoningEffortFormat);
+        }
         if (p.inferenceHostNodeIds !== undefined) {
             p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
             assert(p.inferenceHostNodeIds.every(id => nodes.has(id)), 400, 'CONFIG', 'Nodo di inferenza non configurato.');

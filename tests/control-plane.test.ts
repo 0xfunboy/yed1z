@@ -479,7 +479,7 @@ test('untrusted member cannot enter mission or native-CLI execution even with a 
 test('a personal Codex subscription answers the conversation HTTP API with no workspace and preserves billing denials', async t => {
   const localRequests: InferenceRequest[] = [];
   const original = 'Original local answer with the agreed lower-bound invariant.';
-  const codexAnswer = 'Included plan confirmed.';
+  const codexAnswer = 'Included plan confirmed with xhigh.';
   const f = await fixture(t, { completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
     assert.equal(request.model.id, 'planner');
@@ -502,8 +502,8 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal(discovered.account.codexIncludedUsage?.eligible, true);
   const conversation = f.conversation();
   const endpoint = `/api/conversations/${conversation.id}/messages`;
-  const send = async (text: string, routeId: string): Promise<Run> => {
-    const accepted = await f.api(endpoint, { body: { text, routeId, mode: 'chat' } });
+  const send = async (text: string, routeId: string, reasoningEffort?: string): Promise<Run> => {
+    const accepted = await f.api(endpoint, { body: { text, routeId, mode: 'chat', reasoningEffort } });
     assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
     await f.app.orchestrator.idle(accepted.data.id);
     const run = f.app.store.require<Run>('run', accepted.data.id);
@@ -516,11 +516,14 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const prompt = { text: 'Explain a binary search in two sentences.', routeId: route.id, mode: 'chat' };
   assert.equal((await f.api(endpoint, { body: prompt })).data.code, 'INCLUDED_USAGE_ONLY');
   f.config.codexNoReloadProfiles = { [account.id]: createHash('sha256').update('private_email').digest('hex') };
-  const run = await send(prompt.text, route.id);
+  assert.equal((await f.api(endpoint, { body: { ...prompt, reasoningEffort: 'max' } })).data.code, 'REASONING');
+  const run = await send(prompt.text, route.id, 'xhigh');
+  assert.equal(run.reasoningEffort, 'xhigh');
   assert.equal(localRequests.length, 1, 'Selected Codex must not fall back to HTTP inference.');
   const reply = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
   assert.equal(reply?.text, codexAnswer);
   assert.equal(reply?.routeId, route.id);
+  assert.equal(reply?.reasoningEffort, 'xhigh');
   const context = await f.api(`/api/runs/${run.id}/context?includeMessages=true`);
   assert.equal(context.status, 200);
   const [manifest] = context.data as ContextManifest[];
@@ -538,10 +541,52 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   ]);
   const turns = f.app.store.require<Conversation>('conversation', conversation.id).messages;
   assert.deepEqual(turns.filter(message => message.role === 'assistant').map(message => message.routeId), [localRoute, route.id, localRoute]);
+  assert.deepEqual(turns.map(message => message.reasoningEffort), [undefined, undefined, 'xhigh', 'xhigh', undefined, undefined]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   const other = f.conversation(f.bob.user);
   assert.equal((await f.api(`/api/conversations/${other.id}/messages`, { token:f.bob.token, body:prompt })).status, 404);
+});
+
+test('a configured local effort reaches chat and planning in its own wire dialect and stays out of worker requests', async t => {
+  const requests: InferenceRequest[] = [];
+  const f = await fixture(t, { completion: async request => {
+    requests.push(request);
+    const prompt = request.messages.at(-1)?.content ?? '';
+    const answer = prompt.includes('Return JSON only:') ? '{"tasks":[{"id":"read","title":"Inspect","role":"researcher","instruction":"Check the existing artifact.","dependsOn":[]}]}'
+      : request.model.id === 'reviewer' ? '{"approved":true,"issues":[],"summary":"Evidence reviewed."}' : 'Fixture answer.';
+    request.onText(answer);
+    return result(answer);
+  } });
+  await writeFile(path.join(f.workspace, 'product.ts'), 'export const answer = 42;\n');
+  const routeId = f.routes.planner.id;
+  const edit = (body: unknown) => f.api(`/api/models/${routeId}`, { method: 'PATCH', body });
+  assert.equal((await edit({ supportedReasoningEfforts: ['extra'] })).data.code, 'REASONING');
+  const options = await edit({ supportedReasoningEfforts: ['none', 'low'], reasoningEffortFormat: 'template' });
+  assert.equal(options.status, 200);
+  assert.deepEqual(options.data.supportedReasoningEfforts, ['none', 'low']);
+  const conversation = f.conversation();
+  const endpoint = `/api/conversations/${conversation.id}/messages`;
+  const send = async (text: string, reasoningEffort: string, mode: 'chat' | 'mission') => {
+    const accepted = await f.api(endpoint, { body: { text, routeId, reasoningEffort, mode } });
+    assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    const run = f.app.store.require<Run>('run', accepted.data.id);
+    assert.equal(run.status, 'succeeded', run.error);
+  };
+  assert.equal((await f.api(endpoint, { body: { text: 'Explain binary search.', reasoningEffort: 'low' } })).data.code, 'REASONING');
+  assert.equal((await f.api(endpoint, { body: { text: 'Explain binary search.', routeId, reasoningEffort: 'xhigh' } })).data.code, 'REASONING');
+  await send('Explain the fast search algorithm.', 'none', 'chat');
+  assert.equal(requests[0].model.enableThinking, false);
+  assert.equal(requests[0].model.reasoningEffort, undefined);
+  assert.equal(requests[0].model.templateReasoningEffort, undefined);
+  await send('Analyze the current project artifact and document the verification findings.', 'low', 'mission');
+  assert.equal(requests[1].model.templateReasoningEffort, 'low');
+  assert.equal(requests[1].model.enableThinking, true);
+  assert.ok(requests.length >= 4);
+  assert.ok(requests.slice(2).every(request => request.model.templateReasoningEffort === undefined && request.model.reasoningEffort === undefined));
+  assert.equal((await edit({ supportedReasoningEfforts: null })).status, 200);
+  assert.equal((await f.api(endpoint, { body: { text: 'Explain the change in approach.', routeId, reasoningEffort: 'low', mode: 'chat' } })).data.code, 'REASONING');
 });
 test('explicit model/account switch preserves history when the first account reaches its quota',async t=>{
   const requests:InferenceRequest[]=[];const f=await fixture(t,{completion:async request=>{requests.push(request);const text=`Reply from ${request.model.id}`;request.onText(text);return result(text);}}),conversation=f.conversation();

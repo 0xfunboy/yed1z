@@ -17,6 +17,7 @@ import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
 import { InferenceLoadMonitor } from './inference-load.ts';
 import { inferenceSourceAllowed, localInferenceSource } from './inference-sources.ts';
+import { builtInLocalReasoning } from './model-reasoning.ts';
 import { lifecycleJournal,lifecycleResources } from './lifecycle-journal.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
@@ -240,9 +241,16 @@ export class Catalog {
         return route ? {embedding:route.id} : {};
     }
     withObservedCapabilities(route: ModelRoute): ModelRoute {
-        const {effectiveCapabilities:_,...declared}=route;
-        const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+        const {effectiveCapabilities:_,...stored}=route;
         const provider = this.store.get<Provider>('provider', route.providerId);
+        const configured = !stored.reasoningEffortsOverridden && provider &&
+            this.config.providers.find(candidate => candidate.id === provider.id)?.models?.find(model => model.model === route.model);
+        const localReasoning = !stored.reasoningEffortsOverridden && provider && builtInLocalReasoning(provider, route.model);
+        const reasoning = configured && configured.supportedReasoningEfforts !== undefined
+            ? {supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat}
+            : localReasoning;
+        const declared = reasoning ? {...stored, ...reasoning} : stored;
+        const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
         const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat') : observed;
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
     }
@@ -541,9 +549,9 @@ export class Catalog {
         const isAuthenticated = !('authenticated' in result) || result.authenticated === true;
         const models = this.store.transaction(() => {
             if (isAuthenticated) {
-                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, supportedReasoningEfforts: undefined, discoveryStatus: 'missing', enabled: false });
+                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, ...(!old.reasoningEffortsOverridden ? {supportedReasoningEfforts: undefined, defaultReasoningEffort: undefined} : {}), discoveryStatus: 'missing', enabled: false });
             } else {
-                for (const old of known) this.store.put<ModelRoute>('model', { ...old, supportedReasoningEfforts: undefined, discoveryStatus: 'unverified', enabled: false });
+                for (const old of known) this.store.put<ModelRoute>('model', { ...old, ...(!old.reasoningEffortsOverridden ? {supportedReasoningEfforts: undefined, defaultReasoningEffort: undefined} : {}), discoveryStatus: 'unverified', enabled: false });
             }
             if (result.models.length) {
                 return result.models.map(m => {
@@ -551,7 +559,7 @@ export class Catalog {
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
@@ -575,7 +583,7 @@ export class Catalog {
         current.status = current.accessIssue ? 'error' : Date.parse(current.quota?.cooldownUntil ?? '') > Date.now() ? 'cooldown' :
             result.declaredOnly && current.status !== 'ready' || ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
         this.store.put('account', current);
-        return { models, account: current, warnings: result.warnings };
+        return { models: models.map(model => this.withObservedCapabilities(model)), account: current, warnings: result.warnings };
     }
     async login(user: User, accountId: string, onAuth: (event: { verificationUri: string; userCode?: string; respond?: (value:string)=>void }) => void, signal: AbortSignal): Promise<void> {
         assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'CLI riservate a operatori fidati.');

@@ -11,6 +11,7 @@ import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIO
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
 import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
+import { validateReasoningSelection } from './model-reasoning.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
 import type { Account, AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
@@ -123,6 +124,7 @@ export class Orchestrator {
         classifierWorkload?: TeamWorkload;
         rewrite?: ConversationRewrite;
         webSearch?: boolean;
+        reasoningEffort?: unknown;
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
@@ -202,9 +204,23 @@ export class Orchestrator {
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const routeId = chosen ? chosen.id : manualRouteId;
         const route = chosen || manualRoute;
-        const routing = intent.service ? undefined : selection
+        let routing = intent.service ? undefined : selection
             ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }
             : resolvedRouting;
+        let reasoningEffort: string | undefined;
+        if (input.reasoningEffort !== undefined) {
+            assert(input.routeId, 400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
+            assert(route, 404, 'NOT_FOUND', 'Modello non disponibile.');
+            const effort = validateReasoningSelection(route, input.reasoningEffort);
+            if (!intent.service) {
+                assert(intent.mode !== 'mission' || this.config.isolatedAntigravityText === true || !this.antigravityRoute(route.id),
+                    409, 'REASONING', 'In questa missione prepara il piano il coordinator. Scegli Chat diretta o un modello che prepara il piano.');
+                reasoningEffort = effort;
+                // An explicit effort belongs to the selected concrete model.
+                // Automatic account selection can still choose an authorized account for it.
+                routing = { ...resolvedRouting, fallbackRouteIds: [] };
+            }
+        }
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
             assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
@@ -250,7 +266,7 @@ export class Orchestrator {
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: editorRoot ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
                 ...(editor?.proof ? { editorWorkspace: editor.proof } : {}) },
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
-            status: 'queued', phase: intent.reason, routeId: routeId || 'service', tasks: [], iteration: 0,
+            status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
             budget: { maxModelCalls: intent.mode === 'chat' ? (webQuery ? webChatCalls : 1) + Math.max(0, chatReselections) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
@@ -266,7 +282,8 @@ export class Orchestrator {
         if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
             conversation.title = requestTitle(text);
         }
-        conversation.messages.push({ id: sourceMessageId, role: 'user', text, createdAt: now(), ...(routeId ? { routeId } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
+        conversation.messages.push({ id: sourceMessageId, role: 'user', text, createdAt: now(), ...(routeId ? { routeId } : {}),
+            ...(reasoningEffort ? { reasoningEffort } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
         const persist = () => this.store.transaction(() => {
             if (replaced) this.store.put('conversation-rewrite', {
                 id: id('rewrite'), ownerId: user.id, projectId: conversation.projectId, conversationId,
@@ -498,7 +515,8 @@ export class Orchestrator {
         const task = this.task(run, 'Orchestratore', 'primary', run.goal, run.routeId, []);
         run.tasks.push(task);
         this.save(run);
-        const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: run.routeId, runId: run.id, source: 'model', status: 'streaming' };
+        const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: run.routeId,
+            ...(run.reasoningEffort ? { reasoningEffort: run.reasoningEffort } : {}), runId: run.id, source: 'model', status: 'streaming' };
         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
         conversation.messages.push(message);
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();

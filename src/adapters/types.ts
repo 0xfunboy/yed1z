@@ -28,6 +28,7 @@ export interface DiscoveredModel {
   contextWindow?: number;
   capabilities: Array<'chat' | 'tools' | 'embedding' | 'vision'>;
   supportedReasoningEfforts?: string[];
+  defaultReasoningEffort?: string;
   capabilitySource: 'provider' | 'unknown';
 }
 export interface QuotaObservation {

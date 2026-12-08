@@ -5,14 +5,14 @@ import { quotaWindowLabel } from '../src/account-routing-policy.ts';
 import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
-import { mountConnectionWizard } from './connections.ts';
+import { connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsWorkspaceChange } from '../src/intent.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
-import { DraftSync } from './drafts.ts';
+import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
 import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
@@ -466,6 +466,15 @@ export class ControlRoom {
     this.q('#message-input').addEventListener('input', () => { this.updateComposer(); this.saveDraft(); });
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
+    this.q<HTMLSelectElement>('#reasoning-effort').addEventListener('change', event => {
+      const { value } = event.currentTarget as HTMLSelectElement;
+      const route = this.route(this.routeId);
+      if (this.automaticModel || !route || !this.projectId || !this.canWrite || this.readingSharedChat) return;
+      if (value && !route.supportedReasoningEfforts?.includes(value)) return;
+      const current = this.drafts.get(this.routingKey);
+      this.drafts.set(this.routingKey, { text: '', attachmentIds: [], ...current, routeId: route.id, reasoningEffort: value || null });
+      this.saveDraft();
+    });
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
     this.q('#open-journey').addEventListener('click', () => {
       this.setTeamDrawer(false);
@@ -2332,6 +2341,44 @@ export class ControlRoom {
     });
   }
 
+  private reasoningLabel(level: string): string {
+    const labels: Record<string, [string, string]> = {
+      none: ['Nessuno', 'None'], minimal: ['Minimo', 'Minimal'], low: ['Basso', 'Low'],
+      medium: ['Medio', 'Medium'], high: ['Alto', 'High'], xhigh: ['Extra alto', 'Extra high'], max: ['Massimo', 'Maximum']
+    };
+    return labels[level]?.[Number(this.english)] ?? level;
+  }
+
+  private reasoningPreference(route: ModelRoute): string | null | undefined {
+    const draft = this.drafts.get(this.routingKey);
+    const preferred = draft?.routeId === route.id && draft.reasoningEffort !== undefined
+      ? draft.reasoningEffort
+      : this.conversation?.messages.findLast(message => message.role === 'user' && message.routeId === route.id)?.reasoningEffort;
+    return preferred === null || preferred && route.supportedReasoningEfforts?.includes(preferred) ? preferred : undefined;
+  }
+
+  private updateReasoningSelect(route: ModelRoute | undefined, guide: boolean): void {
+    const levels = this.automaticModel ? [] : [...new Set(route?.supportedReasoningEfforts ?? [])];
+    const wrapper = this.q('#effort-control');
+    const select = this.q<HTMLSelectElement>('#reasoning-effort');
+    wrapper.hidden = !this.project || !levels.length;
+    select.disabled = wrapper.hidden || !this.canWrite || this.readingSharedChat || this.sending || guide;
+    if (wrapper.hidden || !route) return;
+    const signature = JSON.stringify([levels, this.english]);
+    if (select.dataset.options !== signature) {
+      wrapper.querySelector('label')!.textContent = this.english ? 'Reasoning' : 'Ragionamento';
+      const option = (level: string, label: string) => {
+        const element = this.el('option', '', label);
+        element.value = level;
+        return element;
+      };
+      select.replaceChildren(option('', this.english ? 'Default' : 'Predefinito'),
+        ...levels.map(level => option(level, this.reasoningLabel(level))));
+      select.dataset.options = signature;
+    }
+    select.value = this.reasoningPreference(route) ?? '';
+  }
+
   private updateComposer(): void {
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const mode = this.q<HTMLSelectElement>('#mode-select');
@@ -2349,6 +2396,7 @@ export class ControlRoom {
     const service = intent.kind === 'service';
     const active = this.activeChat ?? this.activeMission;
     const guide = mode.value === 'steer' && !service;
+    this.updateReasoningSelect(route, guide);
     const availability = this.availability(this.routeId, intent.mode === 'chat' && this.routing.strategy === 'pinned');
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
@@ -4467,17 +4515,17 @@ export class ControlRoom {
     page.append(copilot);
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
-    for (const provider of this.data!.providers) {
+    for (const { provider, accounts: providerAccounts } of connectionInventory(this.data!)) {
+      const label = connectionLabel(provider);
       const origin = inferenceOrigin(provider);
-      const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
-      const providerAccounts = this.data!.accounts.filter(item => item.providerId === provider.id);
+      const providerSearch = [label, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter(account => [account.label, this.labels[account.status], this.data!.user.id === account.ownerId ? this.t('personale') : '', account.shared ? this.t('condiviso') : '', ...this.data!.models.filter(model => model.accountId === account.id).flatMap(route => [route.label, route.model, ...route.capabilities])].join(' ').toLocaleLowerCase().includes(query));
       if (query && !accounts.length && !providerSearch.includes(query)) continue;
       const card = this.el('article', 'card connection-card'), heading = this.el('div', 'row'), copy = this.el('div', 'grow');
       const source = this.el('p', 'provider-kind');
       source.append(this.inferenceBadge(origin), this.el('span', '', provider.kind));
-      copy.append(this.el('h3', '', provider.label), source);
-      heading.append(this.el('div', 'provider-logo', initials(provider.label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
+      copy.append(this.el('h3', '', label), source);
+      heading.append(this.el('div', 'provider-logo', initials(label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
       card.append(heading);
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
@@ -4547,7 +4595,7 @@ export class ControlRoom {
 
   private editAccountDialog(provider: Provider, account: Account): void {
     const native = ['codex','antigravity'].includes(provider.kind);
-    const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, provider.label, 'account-edit-dialog');
+    const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), 'account-edit-dialog');
     const epoch = this.identityEpoch;
     const form = this.el('form'), name = this.input('text',account.label), error = this.el('p','form-error');
     name.required = true; name.maxLength = 120; error.hidden = true; error.setAttribute('role','alert');
@@ -5515,7 +5563,7 @@ export class ControlRoom {
     const { dialog, body } = this.modal(model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
     const identity = this.el('p','catalog-provenance');
     identity.append(this.el('code','',model.model));
-    if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? ' · Supported effort: ' : ' · Livelli di ragionamento disponibili: ') + model.supportedReasoningEfforts.join(', ')));
+    if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? ' · Supported effort ' : ' · Livelli di ragionamento ') + model.supportedReasoningEfforts.map(level => this.reasoningLabel(level)).join(', ')));
     body.append(identity);
     const health = this.el('div');
     const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
@@ -5690,8 +5738,11 @@ export class ControlRoom {
 
   private turnSettings(mission: boolean) {
     const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
+    const route = auto ? undefined : this.route(this.routeId);
+    const reasoningEffort = route && this.reasoningPreference(route);
     return {
       routeId: auto ? '' : this.routeId,
+      ...(reasoningEffort ? {reasoningEffort} : {}),
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:false, commands:false, deploy:false },
       maxIterations: autonomy.maxIterations,
@@ -5756,6 +5807,9 @@ export class ControlRoom {
       if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) this.drafts.delete(draftKey);
       if (viewing() && run && (!mission || intent.mode === 'mission')) { this.runId = run.id; this.taskId = ''; }
       if (!originalThread && thread && sentDraft.routing) this.routingOverrides.set(projectId+'/'+thread,structuredClone(sentDraft.routing));
+      if (!originalThread && thread && sentDraft.reasoningEffort !== undefined) {
+        this.drafts.set(projectId+'/'+thread, { ...sentDraft, text: '', attachmentIds: [] });
+      }
       await this.draftSync?.consume(draftKey, sentDraft);
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (viewing()) {
@@ -5800,16 +5854,26 @@ export class ControlRoom {
     const key = `${this.projectId}/${this.conversationId || 'new'}`, remote = this.draftConflicts.get(key);
     if (!remote) return;
     const { dialog, body } = this.modal(this.t('Due bozze per questa conversazione'), this.t('Un’altra finestra ha salvato una versione diversa. Entrambe restano disponibili finché scegli.'));
-    const local = this.el('textarea'); local.readOnly = true; local.rows = 7; local.value = this.drafts.get(key)?.text ?? '';
+    const localDraft = this.drafts.get(key);
+    const local = this.el('textarea'); local.readOnly = true; local.rows = 7; local.value = localDraft?.text ?? '';
     const other = this.el('textarea'); other.readOnly = true; other.rows = 7; other.value = remote.text;
-    body.append(this.field(this.t('Questa finestra'), local), this.field(this.t('Bozza sul coordinator'), other));
+    const compareEfforts = localDraft?.reasoningEffort !== remote.reasoningEffort;
+    const compareChoice = (draft: DraftContent | undefined) => {
+      if (!compareEfforts) return undefined;
+      const model = draft?.routeId && this.route(draft.routeId);
+      const effort = draft?.reasoningEffort ? this.reasoningLabel(draft.reasoningEffort) : this.english ? 'Default' : 'Predefinito';
+      return model ? `${model.label} · ${effort}` : effort;
+    };
+    body.append(this.field(this.t('Questa finestra'), local, compareChoice(localDraft)), this.field(this.t('Bozza sul coordinator'), other, compareChoice(remote)));
     for (const useLocal of [true, false]) body.append(this.button(useLocal ? this.t('Mantieni questa bozza') : this.t('Usa la bozza del coordinator'), async () => {
       this.draftConflicts.delete(key); await this.draftSync?.resolve(key, remote, useLocal); this.renderDraftConflict(); dialog.close();
     }, { className: 'button full' }));
   }
   private personalPickerDraft() {
     const routing = this.data?.workbenchFeatures?.personalPicker && this.routingOverrides.get(this.routingKey);
-    return routing ? {routing: structuredClone(routing)} : {};
+    const route = this.automaticModel ? undefined : this.route(this.routeId);
+    const reasoningEffort = route && this.reasoningPreference(route);
+    return { ...(routing ? {routing: structuredClone(routing)} : {}), ...(reasoningEffort !== undefined && {reasoningEffort}) };
   }
   private saveDraft(): void {
     if (!this.projectId || !this.canWrite || this.choosingHome || this.readingSharedChat) return;

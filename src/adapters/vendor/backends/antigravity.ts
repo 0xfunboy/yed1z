@@ -131,10 +131,14 @@ export class AntigravityBackend implements ExternalBackend {
       const options = await this.setModel(rpc, setup, sessionId, request.profile.model.trim(), signal);
       const effort = request.profile.reasoningEffort;
       const thinking = acpSelector(options, 'thought_level');
-      if (effort && thinking && acpChoices(thinking.options).some(option => option.value === effort) && thinking.currentValue !== effort) {
-        const result = record(await rpc.request('session/set_config_option', { sessionId, configId: thinking.id, value: effort }, { signal }));
-        const updated = Array.isArray(result.configOptions) ? result.configOptions.map(record).find(option => option.id === thinking.id) : undefined;
-        if (updated?.currentValue !== effort) throw new Error('Antigravity did not confirm the requested reasoning effort.');
+      if (effort) {
+        if (!thinking || !acpChoices(thinking.options).some(option => option.value === effort))
+          throw Object.assign(new Error('Antigravity non offre il livello di ragionamento richiesto per questo modello.'), {code:'REASONING'});
+        if (thinking.currentValue !== effort) {
+          const result = record(await rpc.request('session/set_config_option', { sessionId, configId: thinking.id, value: effort }, { signal }));
+          const updated = Array.isArray(result.configOptions) ? result.configOptions.map(record).find(option => option.id === thinking.id) : undefined;
+          if (updated?.currentValue !== effort) throw new Error('Antigravity did not confirm the requested reasoning effort.');
+        }
       }
       if (signal.aborted) throw cancelled();
       prompting = true;

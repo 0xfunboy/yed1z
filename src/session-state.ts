@@ -57,9 +57,12 @@ export class SessionState {
     const key = this.draftId(user, projectId, conversationId);
     const current = this.store.get<ConversationDraft>('ui-draft', key) ?? { projectId, conversationId, text: '', attachmentIds: [], routeId: '', revision: 0 };
     const retired = this.catalog?.retiredRoute(current.routeId);
+    const { reasoningEffort, ...draft } = current;
+    const route = typeof reasoningEffort === 'string' ? this.catalog?.models(user).find(model => model.id === current.routeId) : undefined;
+    const currentEffort = !retired && (reasoningEffort === null || typeof reasoningEffort === 'string' && route?.supportedReasoningEfforts?.includes(reasoningEffort));
     const routing = retired ? { strategy: 'auto' as const, intentRouting: true, fallbackRouteIds: [] }
       : current.routing && { ...current.routing, fallbackRouteIds: current.routing.fallbackRouteIds.filter(id => !this.catalog?.retiredRoute(id)) };
-    return { ...current, ...(retired && { routeId: '' }), routing, attachmentIds: current.attachmentIds.filter(id => {
+    return { ...draft, ...(retired && { routeId: '' }), ...(currentEffort && {reasoningEffort}), routing, attachmentIds: current.attachmentIds.filter(id => {
       const artifact = this.store.get<Artifact>('artifact', id);
       return artifact?.ownerId === user.id && artifact.projectId === projectId;
     }) };
@@ -67,7 +70,7 @@ export class SessionState {
 
   saveDraft(user: User, projectId: string, conversationId: string, raw: unknown): ConversationDraft {
     const key = this.draftId(user, projectId, conversationId), b = object(raw);
-    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
+    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'reasoningEffort', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, 'DRAFT_REVISION', 'Revisione della bozza richiesta.');
     const text = str(b.text, 'Bozza', MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, 'Modello', 200) : '';
@@ -86,7 +89,13 @@ export class SessionState {
         assert(policy.strategy && Array.isArray(policy.fallbackRouteIds),400,'ROUTING','La preferenza personale richiede strategia e alternative.');
         routing = policy as PickerPreference;
       }
-      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...(routing ? {routing} : {}), text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
+      const desiredEffort = b.reasoningEffort === undefined && current?.routeId === routeId ? current.reasoningEffort : b.reasoningEffort;
+      assert(desiredEffort == null || typeof desiredEffort === 'string' && desiredEffort.length <= 64, 400, 'DRAFT', 'Livello di ragionamento non valido.');
+      const route = typeof desiredEffort === 'string' ? this.catalog?.models(user).find(model => model.id === routeId) : undefined;
+      const reasoningEffort = desiredEffort === null || typeof desiredEffort === 'string' && route?.supportedReasoningEfforts?.includes(desiredEffort)
+        ? desiredEffort : undefined;
+      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...(routing ? {routing} : {}),
+        ...(reasoningEffort !== undefined && {reasoningEffort}), text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
       this.store.put('ui-draft', saved);
       return saved;
     });

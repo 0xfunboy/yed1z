@@ -5435,14 +5435,14 @@ button.activity-compact-model:hover { color:var(--text); }
 .messages .message-body > :last-child { margin-bottom: 0; }
 .messages .message > .response-metrics { padding: 8px 0 0; gap: 5px 8px; }
 .messages .message > .chat-failure { margin-top: 6px; border-radius: 6px; }
-:is(#mode-select, #approval-mode) { color-scheme: dark; }
-:root[data-theme=light] :is(#mode-select, #approval-mode) { color-scheme: light; }
-:is(#mode-select, #approval-mode) option { background-color: var(--raised); color: var(--text); }
-:is(#mode-select, #approval-mode) option:disabled { color: var(--muted); }
+:is(#mode-select, #approval-mode, #reasoning-effort) { color-scheme: dark; }
+:root[data-theme=light] :is(#mode-select, #approval-mode, #reasoning-effort) { color-scheme: light; }
+:is(#mode-select, #approval-mode, #reasoning-effort) option { background-color: var(--raised); color: var(--text); }
+:is(#mode-select, #approval-mode, #reasoning-effort) option:disabled { color: var(--muted); }
 @supports (appearance: base-select) and selector(::picker(select)) {
-  :is(#mode-select, #approval-mode), :is(#mode-select, #approval-mode)::picker(select) { appearance: base-select; }
-  :is(#mode-select, #approval-mode) { align-items: center; justify-content: space-between; line-height: 1.25; }
-  :is(#mode-select, #approval-mode)::picker(select) {
+  :is(#mode-select, #approval-mode, #reasoning-effort), :is(#mode-select, #approval-mode, #reasoning-effort)::picker(select) { appearance: base-select; }
+  :is(#mode-select, #approval-mode, #reasoning-effort) { align-items: center; justify-content: space-between; line-height: 1.25; }
+  :is(#mode-select, #approval-mode, #reasoning-effort)::picker(select) {
     min-width: max-content;
     padding: 4px;
     border: 1px solid var(--line);
@@ -5451,8 +5451,8 @@ button.activity-compact-model:hover { color:var(--text); }
     color: var(--text);
     font: inherit;
   }
-  :is(#mode-select, #approval-mode) option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
-  :is(#mode-select, #approval-mode) option:is(:hover, :focus-visible) { background: var(--hover); }
+  :is(#mode-select, #approval-mode, #reasoning-effort) option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
+  :is(#mode-select, #approval-mode, #reasoning-effort) option:is(:hover, :focus-visible) { background: var(--hover); }
 }
 @media (max-width: 480px) {
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }

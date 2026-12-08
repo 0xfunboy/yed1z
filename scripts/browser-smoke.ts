@@ -936,7 +936,17 @@ try {
             await ui.locator('.task-message-list').waitFor();
             for(const theme of ['dark','light'] as const) {await appearance(ui,theme);await layout(ui,`rc6-team-${theme}-1440`);}
             await ui.locator('#close-team').click();
-            for(const width of [320,480]) {await ui.setViewportSize({width,height:900});await ui.locator('#show-team').click();await layout(ui,`rc6-team-${width}`);await ui.keyboard.press('Escape');}
+            for(const width of [320,480]) {
+                await ui.setViewportSize({width,height:width===320 ? 450 : 900});
+                await ui.locator('#show-team').click();
+                await disclosure.locator('summary').click();
+                assert.equal(await disclosure.locator('.activity-node:visible').count(),5);
+                await disclosure.locator('[data-activity-node="evidence"]').scrollIntoViewIfNeeded();
+                assert.ok(await disclosure.locator('[data-activity-node="evidence"] .activity-copy small').isVisible());
+                await layout(ui,`rc6-team-${width}`);
+                await disclosure.locator('summary').click();
+                await ui.keyboard.press('Escape');
+            }
             // Browser zoom changes the effective CSS viewport. CSS `zoom:2`
             // alone does not trigger media queries and is not a faithful test.
             const zoomContext=await browser.newContext({viewport:{width:720,height:500},deviceScaleFactor:2,locale:'it-IT',storageState:await context.storageState(),reducedMotion:'reduce'});
@@ -1079,6 +1089,7 @@ try {
         const sizes: unknown[] = [];
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
+            await compact.setViewportSize({width:300,height:340});
             await compact.locator('#wb-toggle-team').click();
             const execution = compact.locator('#agent-drawer #execution-context');
             await execution.locator('summary').waitFor({state:'visible'});
@@ -1086,7 +1097,21 @@ try {
             assert.equal(await compact.locator('#execution-location').isVisible(),false);
             await execution.locator('summary').click();
             await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'visible'});
-            await execution.locator('summary').click();
+            const directory = execution.locator('#execution-location code');
+            assert.equal(await directory.innerText(),'/projects/team/Eliza/nested-checkout');
+            assert.equal(await directory.isVisible(),true);
+            const ribbon = execution.locator('#fleet-ribbon');
+            assert.equal(await ribbon.locator('.fleet-mini:visible').count(),1 + application!.config.nodes.length);
+            await ribbon.locator('.fleet-mini.badged').scrollIntoViewIfNeeded();
+            const drawer = compact.locator('#agent-drawer');
+            assert.ok(await drawer.evaluate((panel: HTMLElement) => {
+                const context = panel.querySelector<HTMLElement>('.execution-context-body')!;
+                return Math.abs(panel.clientHeight - innerHeight) <= 1 && panel.scrollTop > 0 && panel.scrollWidth <= panel.clientWidth + 1 && getComputedStyle(context).overflowY === 'visible';
+            }), 'The drawer scrolls to the hardware without an inner context scrollbar');
+            assert.ok(await compact.locator('#close-team').evaluate((button: HTMLElement) => {
+                const { top, bottom } = button.getBoundingClientRect();
+                return top >= 0 && bottom <= innerHeight;
+            }), 'Close stays reachable when scrolling the context');
             await compact.locator('#close-team').click();
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {

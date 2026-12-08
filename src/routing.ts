@@ -38,6 +38,7 @@ export interface RouteRequirements {
     /** Direct text chat can run outside the project filesystem. */
     isolatedChat?: boolean;
     minimumQualityTier?: number;
+    reasoningSelection?: { providerId: string; model: string; effort: string };
 }
 export interface RoutingRequest extends RouteRequirements {
     user: User;
@@ -115,6 +116,9 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model
+            || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
+            return deny('REASONING', 'La rotta non offre il livello selezionato per questo modello.');
         const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
         if (billingDenial) return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
         if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))

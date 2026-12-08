@@ -32,6 +32,46 @@ function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
 
+for (const native of [false, true]) test(`reasoning choices follow the model and are sent with the turn in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  api.state.conversationDefaults = {preferredRouteId:'qwen'};
+  const qwen = api.state.models.find(model => model.id === 'qwen')!;
+  qwen.supportedReasoningEfforts = ['none', 'low', 'medium', 'xhigh'];
+  api.state.models.push({...qwen, id:'other-effort', model:'second-engine', label:'Second engine', supportedReasoningEfforts:['minimal', 'high']});
+  api.state.models.push({...qwen, id:'no-effort', model:'third-engine', label:'Third engine', supportedReasoningEfforts:undefined});
+  const ui = await setup(t, api);
+  const effort = ui.root.querySelector<HTMLSelectElement>('#reasoning-effort')!;
+  const control = ui.root.querySelector<HTMLElement>('#effort-control')!;
+  const available = () => [...effort.options].map(option => [option.value, option.textContent]);
+  const selectModel = async (id: string) => {
+    ui.click('#model-picker');
+    ui.click(`dialog[open] [data-route-id="${id}"]`);
+    await ui.flush();
+  };
+  await selectModel('qwen');
+  assert.equal(control.hidden, false);
+  assert.deepEqual(available(), [['', 'Predefinito'], ['none', 'Nessuno'], ['low', 'Basso'], ['medium', 'Medio'], ['xhigh', 'Extra alto']]);
+  effort.value = 'xhigh';
+  effort.dispatchEvent(new ui.dom.window.Event('change'));
+  await selectModel('other-effort');
+  assert.deepEqual(available(), [['', 'Predefinito'], ['minimal', 'Minimo'], ['high', 'Alto']]);
+  assert.equal(effort.value, '');
+  await selectModel('no-effort');
+  assert.equal(control.hidden, true);
+  await selectModel('qwen');
+  effort.value = 'medium';
+  effort.dispatchEvent(new ui.dom.window.Event('change'));
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Spiega la differenza tra un thread e un processo.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send');
+  await ui.flush();
+  const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+  assert.equal(sent?.body.routeId, 'qwen');
+  assert.equal(sent?.body.reasoningEffort, 'medium');
+});
+
 for (const native of [false,true]) test(`team picker curates the same cloud slots and keeps local models in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;

@@ -14,7 +14,27 @@ interface WizardOptions {
   login(accountId: string, fallback?: { command?: string; docsUrl?: string }): Promise<void>;
 }
 
+function nativeConnectionKind(provider: Provider): 'codex' | 'antigravity' | undefined {
+  if (provider.kind === 'codex' || provider.kind === 'antigravity') return provider.kind;
+}
 
+export function connectionLabel(provider: Provider): string {
+  const kind = nativeConnectionKind(provider);
+  if (!kind || provider.label.trim().toLowerCase() !== `${kind} ufficiale`) return provider.label;
+  return kind === 'codex' ? 'Codex' : 'Antigravity';
+}
+
+export function connectionInventory(data: Pick<Bootstrap, 'providers' | 'accounts'>) {
+  const entries = data.providers.map(provider => ({
+    provider, accounts: data.accounts.filter(account => account.providerId === provider.id),
+  }));
+  const connectedKinds = new Set(entries.filter(entry => entry.accounts.length).map(entry => nativeConnectionKind(entry.provider)));
+  return entries.filter(({ provider, accounts }) => {
+    const kind = nativeConnectionKind(provider);
+    // Keep an unlinked native provider available until another instance has an account.
+    return !kind || accounts.length > 0 || !connectedKinds.has(kind);
+  });
+}
 
 export function mountConnectionWizard(options: WizardOptions): void {
   const { body, dialog, api, data } = options, document = body.ownerDocument;
@@ -45,8 +65,9 @@ export function mountConnectionWizard(options: WizardOptions): void {
   };
   const form = element('form', 'connection-wizard'); body.append(form);
   const choice = element('select', 'provider-select'); choice.setAttribute('aria-label', t('Servizio da collegare'));
-  for (const provider of data.providers.filter(item => operator || !['codex', 'antigravity'].includes(item.kind))) {
-    const option = element('option', '', t`${provider.label} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
+  const configured = connectionInventory(data).filter(({ provider }) => operator || !nativeConnectionKind(provider));
+  for (const { provider } of configured) {
+    const option = element('option', '', t`${connectionLabel(provider)} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
   }
   if (operator) for (const preset of presets) { const option = element('option', '', preset.label); option.value = preset.id; choice.append(option); }
   const choices = element('div', 'provider-tiles'); choices.setAttribute('aria-label', t('Scegli il provider'));
@@ -70,7 +91,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const selected = element('div', 'connect-selected');
   const existingChoices = element('details', 'advanced existing-connections');
   existingChoices.append(element('summary', '', t('Usa una connessione già configurata')), field(t('Connessione'), choice));
-  if (!data.providers.length && operator) existingChoices.hidden = true;
+  if (!configured.length && operator) existingChoices.hidden = true;
   form.append(element('p', 'wizard-step', t('Scegli la connessione')), choices, existingChoices, selected);
   const detection = element('div', 'connection-detection');
   const detect = element('button', 'button subtle full', t('Rileva servizi locali e configurati')); detect.type = 'button';
@@ -117,7 +138,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const repairing = existing && existing.id === options.existingAccount?.providerId ? options.existingAccount : undefined;
     requestId = newId(); accountId = repairing?.id; providerId = existing?.id; secret.value = ''; resultPanel.hidden = true; error.hidden = true;
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[aria-pressed][data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
-    selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
+    const label = existing ? connectionLabel(existing) : preset?.label ?? t('Scegli un servizio');
+    selected.replaceChildren(element('strong', '', repairing ? `${label} · ${repairing.label}` : label), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing, data.includedUsageOnly);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     if (claude) {
@@ -147,7 +169,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     quotaDomain.value = repairing?.quotaDomain ?? ''; quotaDomain.closest('label')!.hidden = kind === 'antigravity';
     const fixedNative = native && !!options.existing;
     advanced.hidden = native || claude;
-    choices.hidden = !!repairing || fixedNative; existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator; detection.hidden = !!repairing || fixedNative;
+    choices.hidden = !!repairing || fixedNative; existingChoices.hidden = !!repairing || fixedNative || !configured.length && operator; detection.hidden = !!repairing || fixedNative;
     form.querySelector<HTMLElement>('.wizard-step')!.hidden = choices.hidden && existingChoices.hidden;
     if (native && !repairing) {
       selected.querySelector('p')!.textContent = english ? 'A separate local profile will open the official sign-in for this account.' : 'Un profilo separato avvierà l’accesso ufficiale per questo account.';

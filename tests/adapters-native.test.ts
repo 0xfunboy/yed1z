@@ -20,6 +20,8 @@ test('native discovery uses official app-server protocol and returns only saniti
   const a = await account();
   try {
     const result = await inspectNative({ connection: a.connection, cwd: a.home, signal: signal(), timeoutMs: 1500 });
+    assert.deepEqual(result.models[0].supportedReasoningEfforts, ['low', 'medium', 'xhigh']);
+    assert.equal(result.models[0].defaultReasoningEffort, 'medium');
     assert.equal(result.authenticated, true); assert.equal(result.models[0].id, 'fixture-model'); assert.equal(result.quota.state, 'known'); assert.equal(result.quota.buckets?.[0].windows[0].remainingPercent, 75); assert(!JSON.stringify(result).includes('PRIVATE_'));
   } finally { await a.close(); }
 });

@@ -44,7 +44,9 @@ async function handle(message: Data): Promise<void> {
     ...(mode === 'workspace-external-mcp' ? { mcp_servers: { outside: { enabled: true } } } : {}) } });
   if (message.method === 'model/list') {
     if (mode === 'catalog-partial' && p.cursor) return void send({ id: message.id, error: { code: -32603, message: 'Catalogue unavailable' } });
-    return void reply(message.id, { data: [{ model: 'fixture-model', displayName: 'Fixture', contextWindow: 16384, accessToken: 'PRIVATE_MODEL_TOKEN' }],
+    return void reply(message.id, { data: [{ model: 'fixture-model', displayName: 'Fixture', contextWindow: 16384, accessToken: 'PRIVATE_MODEL_TOKEN',
+      defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['low', 'medium', 'xhigh', 'unsupported-private-field'].map(reasoningEffort =>
+        ({reasoningEffort, description: 'PRIVATE_EFFORT_DESCRIPTION'})) }],
       ...(mode === 'catalog-partial' ? {nextCursor:'page-2'} : {}) });
   }
   if (message.method === 'account/read') return void reply(message.id, { account: { type: mode === 'subscription-api' ? 'apiKey' : 'chatgpt', planType: mode === 'subscription-enterprise' ? 'enterprise_cbp_usage_based' : 'pro', email: 'PRIVATE_EMAIL', accessToken: 'PRIVATE_TOKEN' } });
@@ -72,7 +74,7 @@ async function handle(message: Data): Promise<void> {
     if (isolated) {
       if (mode !== 'subscription' || p.approvalPolicy !== 'never' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy?.networkAccess !== false) process.exit(19);
       reply(message.id, { turn: { id: turnId, status: 'inProgress' } });
-      notify('item/agentMessage/delta', { itemId: 'answer', delta: 'Included plan confirmed.' });
+      notify('item/agentMessage/delta', { itemId: 'answer', delta: p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.' });
       notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [] } });
       return;
     }

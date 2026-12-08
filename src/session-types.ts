@@ -17,6 +17,7 @@ export interface ConversationDraft {
   attachmentIds: string[];
   routeId: string;
   routing?: PickerPreference;
+  reasoningEffort?: string | null;
   revision: number;
   updatedAt?: string;
 }

@@ -7,6 +7,7 @@ import { ConnectionHealth } from '../../connection-health.ts';
 import type { ConnectionInput } from '../../connection-types.ts';
 import type { Connections } from '../../connections.ts';
 import type { Account,ModelRoute,Project,Provider,User } from '../../contracts.ts';
+import { configuredReasoningEfforts, reasoningEffortFormat, supportsOperatorReasoning } from '../../model-reasoning.ts';
 import { validateRouteCostEstimate } from '../../route-cost.ts';
 import { RouteRouter } from '../../routing.ts';
 import type { Store } from '../../store.ts';
@@ -25,6 +26,22 @@ export interface ConnectionRoutesContext {
     changed: (user: User, projectId?: string) => void;
     catalogChanged: (account: Account) => void;
     authenticate: () => User;
+}
+
+function updateReasoning(route: ModelRoute, provider: Provider, input: Record<string, unknown>, visible: ModelRoute): void {
+    if (input.supportedReasoningEfforts === undefined && input.reasoningEffortFormat === undefined) return;
+    assert(supportsOperatorReasoning(provider), 400, 'REASONING', 'Solo i motori locali compatibili con Chat Completions accettano livelli dichiarati dall’operatore.');
+    if (input.supportedReasoningEfforts === null) {
+        assert(input.reasoningEffortFormat === undefined, 400, 'REASONING', 'Rimuovi anche il formato insieme ai livelli dichiarati.');
+        delete route.supportedReasoningEfforts;
+        delete route.reasoningEffortFormat;
+        delete route.defaultReasoningEffort;
+        delete route.reasoningEffortsOverridden;
+        return;
+    }
+    route.supportedReasoningEfforts = configuredReasoningEfforts(input.supportedReasoningEfforts ?? visible.supportedReasoningEfforts);
+    route.reasoningEffortFormat = input.reasoningEffortFormat === undefined ? visible.reasoningEffortFormat : reasoningEffortFormat(input.reasoningEffortFormat);
+    route.reasoningEffortsOverridden = true;
 }
 
 /** Provider onboarding, identity and capability lifecycle share one HTTP surface. */
@@ -241,7 +258,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         const contextWindow = b.contextWindow === undefined ? undefined : integer(b.contextWindow, 16384, 4096, 2000000);
         const capabilities = b.capabilities ? textList(b.capabilities) : [];
         assert(capabilities.every(c => ['chat', 'tools', 'embedding', 'vision'].includes(c)), 400, 'CAPABILITY', 'Capacità non valida.');
-        const m = context.store.put<ModelRoute>('model', {
+        const m: ModelRoute = {
             id: id('mdl'),
             providerId,
             accountId,
@@ -253,9 +270,11 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             capabilities,
             capabilitySource: capabilities.length ? 'operator' : 'unknown',
             enabled: true
-        });
+        };
+        updateReasoning(m, provider, b, m);
+        context.store.put('model', m);
         context.changed(user);
-        json(res, 201, m);
+        json(res, 201, context.catalog.withObservedCapabilities(m));
         return true;
     }
 
@@ -280,6 +299,8 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         const b = await body(req);
         const m = context.store.require<ModelRoute>('model', key);
         assert(!context.store.own<Account>(user, 'account', m.accountId).removedAt,404,'NOT_FOUND','Account rimosso.');
+        if (b.supportedReasoningEfforts !== undefined || b.reasoningEffortFormat !== undefined)
+            updateReasoning(m, context.store.require<Provider>('provider', m.providerId), b, context.catalog.withObservedCapabilities(m));
         if (b.label !== undefined)
             m.label = str(b.label, 'Nome', 200);
         if (b.enabled !== undefined) {
@@ -302,7 +323,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         }
         context.store.put('model', m);
         context.changed(user);
-        json(res, 200, m);
+        json(res, 200, context.catalog.withObservedCapabilities(m));
         return true;
     }
 

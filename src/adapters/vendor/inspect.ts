@@ -3,9 +3,16 @@ import { JsonRpcProcess, RpcMethodError, record, string, bounded } from './backe
 import { codexArgs, confirmCodexProfile } from './backends/codex-profile.ts';
 import { codexIncludedUsage, type CodexIncludedUsage } from './backends/codex-entitlement.ts';
 import { NATIVE_CLIENT_INFO } from '../client-info.ts';
+import { validReasoningEffort } from '../../model-reasoning.ts';
 
 type Data = Record<string, unknown>;
-export interface ObservedModel { id: string; name: string; context_window?: number; }
+interface ObservedModel {
+  id: string;
+  name: string;
+  context_window?: number;
+  supportedReasoningEfforts?: string[];
+  defaultReasoningEffort?: string;
+}
 interface Window { name: string; used_percent: number; remaining_percent: number; window_minutes?: number; resets_at?: number; }
 interface Bucket { id: string; label: string; windows: Window[]; observed_at: string; }
 
@@ -41,7 +48,7 @@ export function quotaSnapshot(value: unknown): Data {
 }
 
 export async function inspectCodex(profile: Profile, cwd: string, signal: AbortSignal, timeoutMs: number,
-  includedUsage = false): Promise<Data & { includedUsageCheck?: CodexIncludedUsage }> {
+  includedUsage = false): Promise<Data & { models: ObservedModel[]; includedUsageCheck?: CodexIncludedUsage }> {
   const warnings: string[] = [];
   const models: ObservedModel[] = [];
   let catalogComplete = false;
@@ -82,8 +89,13 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
             if (!id || id.length > 300 || ids.has(id)) continue;
             ids.add(id);
             const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;
+            const efforts = Array.isArray(row.supportedReasoningEfforts)
+              ? [...new Set(row.supportedReasoningEfforts.slice(0, 32).map(option => record(option).reasoningEffort).filter(validReasoningEffort))] : [];
+            const defaultEffort = typeof row.defaultReasoningEffort === 'string' && efforts.includes(row.defaultReasoningEffort)
+              ? row.defaultReasoningEffort : undefined;
             models.push({ id, name: label(row.displayName ?? row.name, id),
-              ...(Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {}) });
+              ...(Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {}),
+              ...(efforts.length ? { supportedReasoningEfforts: efforts, defaultReasoningEffort: defaultEffort } : {}) });
           }
           cursor = string(result.nextCursor);
           if (!cursor) { catalogComplete = true; break; }

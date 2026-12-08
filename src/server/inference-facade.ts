@@ -57,6 +57,8 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 readiness: health.route(m),
                 owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
                 ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
+                ...(m.supportedReasoningEfforts?.length ? {supported_reasoning_efforts: m.supportedReasoningEfforts,
+                    ...(m.defaultReasoningEffort ? {default_reasoning_effort: m.defaultReasoningEffort} : {})} : {}),
                 aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
                 endpoints: ['codex', 'antigravity', 'claude-cli'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
         });
