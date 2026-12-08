@@ -5770,6 +5770,19 @@
       const inspector = iconButton(t("Squadra", "Team"), toggleInspector, "people");
       inspector.id = "wb-toggle-team";
       inspector.setAttribute("aria-controls", "agent-drawer");
+      const engineRoom = api.native ? api.openCockpit && button("Engine Room", () => api.openCockpit?.("/"), "server") : el("a", void 0, "wb-button");
+      if (engineRoom) {
+        if (engineRoom instanceof win.HTMLAnchorElement) {
+          engineRoom.href = "/";
+          engineRoom.target = "_blank";
+          engineRoom.rel = "noopener";
+          engineRoom.append(svg("server"), el("span", "Engine Room"));
+        }
+        engineRoom.id = "wb-engine-room";
+        engineRoom.setAttribute("aria-label", "Engine Room");
+        engineRoom.title = t("Engine Room \xB7 Sala macchine", "Engine Room \xB7 Hardware dashboard");
+        menu.append(engineRoom);
+      }
       menu.append(sidebar, inspector);
       updatePanelToggles();
       lastChromeKey = chromeKey();
