@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Accesso e pubblicazione nota](evidence/yed1z-login-share-2026-12-08/validation.json) | Entrata con chiave e verifica del riquadro di pubblicazione su Web e VS Code. |
 | [Pannello Misure](evidence/yed1z-metrics-caption-2026-12-08/validation.json) | Misure di domande e risposte senza la didascalia del provider su Web e VS Code. |
 | [Collegamento Engine Room](evidence/yed1z-engine-room-2026-12-08/validation.json) | Accesso alla dashboard hardware dalla barra superiore su Web e VS Code e prova pubblica. |
 | [Intestazione, azioni e posizione della chat](evidence/yed1z-message-layout-2026-12-08/validation.json) | Azioni nei messaggi, misure su richiesta e apertura sull’ultimo scambio in Web e VS Code. |

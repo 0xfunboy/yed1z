@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 15:04 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 15:20 Europe/Rome.**
+
+Su `/control`, senza sessione, si apre il dialogo di accesso con chiave personale. Il dialogo conserva la schermata di accesso dopo **Esc** e dopo una chiave errata. In **Condividi nel progetto**, il contatore e il pulsante **Pubblica nota** hanno una riga di azioni dedicata. Il runtime pubblico `385c79ab3a72` corrisponde a `7e30a89813a4`.
+
+Verificati accesso anonimo, accesso con chiave e spaziatura nel browser reale. Superati 871 test e 58 scenari Chromium. Il VSIX corrispondente è stato verificato in VS Code 1.146.0 ed è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. [Evidenze](release/evidence/yed1z-login-share-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 15:04 Europe/Rome.**
 
 Il pannello **Misure** di domande e risposte mostra i dati del turno senza la riga **Fonte provider**. Il runtime pubblico `7d5e0d348dc1` corrisponde a `ef5423e7d94b`.
 
