@@ -836,6 +836,13 @@ try {
                 assert.equal(logoPath, '/assets/logo.png');
                 assert.equal(await surface.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
                 assert.equal(await surface.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
+                for (const id of ['explorer', 'git']) {
+                    const activity = surface.locator(`#wb-activitybar [data-activity="${id}"]`);
+                    assert.ok(await activity.isDisabled());
+                    assert.equal(await activity.getAttribute('title'), 'Apri prima un progetto');
+                    assert.equal(await activity.evaluate((node: HTMLElement) => getComputedStyle(node).cursor), 'not-allowed');
+                }
+                assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"]').isDisabled(), false);
                 const homeRow = await surface.locator('.control-home-actions').evaluate((row: HTMLElement) => {
                     const [first, second] = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect());
                     const list = document.querySelector('.control-home-projects')!.getBoundingClientRect();

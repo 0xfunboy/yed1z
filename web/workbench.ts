@@ -111,7 +111,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (!project && (id === 'explorer' || id === 'git')) {
           node.disabled = true; node.title = t('Apri prima un progetto', 'Open a project first');
         }
-        node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
+        node.dataset.activity = id; node.setAttribute('aria-pressed', String(!node.disabled && layout.activity === id)); bar.append(node);
       }
     }
     const menu = q('#wb-menubar');
@@ -189,7 +189,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     resumeExplorerSearch = undefined;
     closeSidebarContext();
     shell.dataset.wbActivity = layout.activity;
-    for (const node of root.querySelectorAll<HTMLElement>('[data-activity]')) node.setAttribute('aria-pressed', String(node.dataset.activity === layout.activity));
+    for (const node of root.querySelectorAll<HTMLButtonElement>('button[data-activity]')) {
+      node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
+    }
     q('#wb-context-title').textContent = activityLabel(layout.activity);
     const isNavigation = ['settings','conversations'].includes(layout.activity);
     q('#wb-legacy-nav').hidden = !isNavigation;
@@ -580,7 +582,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   async function openFolderPicker(picker: FolderPickerOptions = {}) {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection') : t('Apri cartella sul server', 'Open server folder'));
+    const destination = data?.projects.find(entry => entry.id === picker.projectId);
+    const title = picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
+      : destination && !destination.targetId ? t('Imposta cartella predefinita', 'Set default folder') : t('Apri cartella sul server', 'Open server folder');
+    const { dialog: modal, body } = dialog(title, destination?.name);
     info(body, t('Lettura server…', 'Loading servers…'));
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();

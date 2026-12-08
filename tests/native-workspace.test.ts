@@ -23,6 +23,63 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
 });
 
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind an unconfigured project from Home without opening a conversation`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const project = api.state.projects[0]!;
+  delete project.targetId; delete project.workspace;
+  api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
+  const server = {id:'local-server', label:'Server di sviluppo', rootPath:'/workspaces', targetId:'local', kind:'local', canBrowse:true, canBind:true};
+  const directory = '/workspaces/project';
+  const base = `/api/projects/${project.id}/workspace`;
+  const requests: {method:string;path:string;body?:unknown}[] = [];
+  const fallback = api.request.bind(api);
+  api.request = async <T>(method: string, path: string, body?: unknown) => {
+    requests.push({method,path,body});
+    if (path === '/api/workbench/servers') return {servers:[server]} as T;
+    if (path.startsWith('/api/workbench/servers/local-server/tree?')) {
+      const current = new URLSearchParams(path.split('?')[1]).get('path') ?? server.rootPath;
+      const entries = current === server.rootPath ? [{name:'project',path:directory,kind:'directory'}] : [];
+      return {path:current,rootPath:server.rootPath,entries} as T;
+    }
+    if (path === base+'/preview') return {id:'preview-1',absolutePath:directory,relativePath:'project'} as T;
+    if (path === base+'/bind') {
+      Object.assign(project, {targetId:server.targetId,workspace:'project'});
+      api.state.executionContexts![0] = {
+        projectId:project.id, configured:true, target:{id:'local',label:server.label,kind:'local'}, directory, commands:[],deployments:[],
+      };
+      return project as T;
+    }
+    return fallback<T>(method,path,body);
+  };
+  const f = await setup(t, api, undefined, '');
+  for (const id of ['explorer','git']) {
+    const button = f.root.querySelector<HTMLButtonElement>(`#wb-activitybar [data-activity="${id}"]`)!;
+    assert.equal(button.disabled,true);
+    assert.equal(button.title,'Apri prima un progetto');
+  }
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
+  const selector = '#default-folder-project-' + project.id;
+  f.click(`[data-start-project="${project.id}"]`);
+  assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Imposta cartella predefinita');
+  f.click('#manage-workspace'); await f.flush();
+  assert.match(f.root.querySelector('dialog[open]')?.textContent ?? '', /Imposta cartella predefinita/);
+  f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  f.click('.control-home-back');
+  f.click(selector); await f.flush();
+  const dialog = f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  assert.match(dialog.textContent ?? '', new RegExp(project.name));
+  f.buttonText('project',dialog).click(); await f.flush();
+  f.buttonText('Usa questa cartella per il progetto',dialog).click(); await f.flush();
+  assert.deepEqual(requests.find(call => call.path === base+'/preview')?.body,{serverId:server.id,path:directory});
+  assert.equal(requests.some(call => call.path === base+'/bind'),false);
+  f.buttonText('Conferma associazione',dialog).click(); await f.flush();
+  assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
+  assert.equal(f.root.querySelector(selector),null);
+  assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
+  assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
+});
+
 test('native workspace delegates fixed IDE views and contextual portal links without loading filesystem or gateway Git credentials',async t=>{
   const api=new FixtureApi();api.native=true;const actions:unknown[]=[];
   Object.assign(api,{ideSurfaces:async()=>['explorer','sourceControl','remoteExplorer'].map(surface=>({surface,available:true})),

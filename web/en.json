@@ -1123,6 +1123,8 @@
   "Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.": "Choose a model for each role. The coordinator assigns accounts during the mission.",
   "{0} con quota ignota": "{0} with unknown quota",
   "Nessuna cartella predefinita": "No default folder",
+  "Imposta cartella predefinita": "Set default folder",
+  "Imposta la cartella predefinita per “{0}”": "Set the default folder for “{0}”",
   "Server predefinito non disponibile": "Default server unavailable",
   "Consegna verificata": "Verified delivery",
   "Apri consegna": "Open delivery",

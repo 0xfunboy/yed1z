@@ -421,7 +421,11 @@ export class ControlRoom {
     this.q('#older-threads').addEventListener('click', () => this.loadEarlierConversations());
     this.q('#new-project').addEventListener('click', () => this.projectDialog());
     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
-    this.q('#manage-workspace').addEventListener('click', () => this.projectDialog(this.project, 'execution'));
+    this.q('#manage-workspace').addEventListener('click', () => {
+      const project = this.project;
+      if (project && !project.targetId) this.setDefaultFolder(project.id);
+      else if (project) this.projectDialog(project, 'execution');
+    });
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
     this.q('#model-picker').addEventListener('click', () => {
       if (this.data?.user.id === 'guest') this.showLogin();
@@ -1386,7 +1390,10 @@ export class ControlRoom {
       if (project.id === this.projectId) { scope.textContent = projectLocation; scope.title = projectLocation; }
     }
     projectSelect.value = this.projectId;
-    this.q<HTMLButtonElement>('#manage-workspace').hidden = !this.project;
+    const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
+    const needsFolder = !!this.project && !this.project.targetId;
+    manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project);
+    manageWorkspace.textContent = this.t(needsFolder ? 'Imposta cartella predefinita' : 'Gestisci server e cartella');
     this.renderExecutionLocation();
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
@@ -2575,7 +2582,7 @@ export class ControlRoom {
       pane.replaceChildren(); this.homeKey = ''; return;
     }
     const projects = this.data!.projects;
-    const projectKey = (entry: Project) => [entry.id, entry.name, this.canManageProject(entry), this.workspaceLabel(entry, true)];
+    const projectKey = (entry: Project) => [entry.id, entry.name, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
     const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project
       ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
     if (key === this.homeKey) return;
@@ -2593,6 +2600,7 @@ export class ControlRoom {
       heading.append(this.el('p', 'control-home-project-name', project.name));
       if (this.canManageProject(project)) {
         const controls = this.el('div', 'control-home-project-controls');
+        if (this.canBindDefaultFolder(project)) controls.append(this.defaultFolderButton(project));
         controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
         heading.append(controls);
       }
@@ -2639,6 +2647,10 @@ export class ControlRoom {
           open.append(copy, this.icon('chevron'));
           item.append(open);
           if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
+          if (this.canBindDefaultFolder(entry)) {
+            item.classList.add('control-home-project-needs-folder');
+            item.append(this.defaultFolderButton(entry));
+          }
           list.append(item);
         }
         inner.append(list);
@@ -2675,6 +2687,25 @@ export class ControlRoom {
   }
 
   private get managesProject(): boolean { return this.canManageProject(this.project); }
+
+  private canBindDefaultFolder(project?: Project): boolean {
+    return this.operator && this.canManageProject(project) && !project?.targetId;
+  }
+
+  private setDefaultFolder(projectId: string): void {
+    const project = this.data?.projects.find(entry => entry.id === projectId);
+    if (!this.canBindDefaultFolder(project)) return;
+    void this.workbench.openFolderPicker({ projectId });
+  }
+
+  private defaultFolderButton(project: Project): HTMLButtonElement {
+    const button = this.button(this.t('Imposta cartella predefinita'), () => this.setDefaultFolder(project.id), {
+      className: 'button subtle project-default-folder', icon: 'folder',
+      title: this.t`Imposta la cartella predefinita per “${project.name}”`,
+    });
+    button.id = 'default-folder-project-' + project.id;
+    return button;
+  }
 
   private renameProjectButton(project: Project, showLabel: boolean): HTMLButtonElement {
     const title = this.t`Rinomina il progetto “${project.name}”`;
