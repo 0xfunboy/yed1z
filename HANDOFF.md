@@ -1,6 +1,14 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 16:22 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 16:37 Europe/Rome.**
+
+**Tutti**, **Cloud** e **Locale** occupano l’intera larghezza del selettore in una sola riga. I profili personali isolati Antigravity e Codex possono servire la chat senza cartella di progetto. Quando si torna a un modello ordinario il selettore riprende la politica del progetto. Il collaudo con fixture controlla i prompt nel passaggio locale, Codex e locale nella stessa conversazione. In produzione la conversazione Qwen, Antigravity e Qwen ha conservato i prompt. Antigravity ha richiesto la verifica dell’account. YED1Z ha mostrato la richiesta di verifica e la chat è proseguita con Qwen.
+
+Il profilo reale Codex segnala ancora crediti extra spendibili. Claude Pro usa la sessione personale ufficiale. [Guida a Codex](docs/GUIDA-PRODOTTO.md#login-codex) · [Guida a Claude](docs/GUIDA-PRODOTTO.md#login-claude)
+
+Superati 885 test, 58 scenari Chromium e la prova a pannello stretto in VS Code 1.146.0. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Verificati Qwen pubblico in JSON e streaming e le tre associazioni di Cooper. Il runtime pubblico `0da9149cf4a7` corrisponde a `ed690376707f`. [Evidenze](release/evidence/yed1z-picker-switch-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 16:22 Europe/Rome.**
 
 Codex entra nella chat testuale personale di YED1Z dal Web e da VS Code. Una prova HTTP con il processo app-server di test ha verificato la risposta anche senza cartella. In produzione, la CLI ha confermato il login ChatGPT, il catalogo e la presenza di crediti extra spendibili. La richiesta è stata bloccata prima dell’invio al modello. Per abilitare l’uso incluso servono l’assenza di crediti extra spendibili e la conferma del titolare che la ricarica automatica è disattivata. [Guida a Codex](docs/GUIDA-PRODOTTO.md#login-codex)
 
