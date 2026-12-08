@@ -75,6 +75,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         400, 'VISION_FALLBACK', 'vision_fallback accetta error oppure text-only.');
     const missingModel = input.model === undefined || (typeof input.model === 'string' && !input.model.trim());
     const selected = str(!responses && missingModel ? defaultChatModel : input.model, 'Modello'), available = context.catalog.models(user);
+    const familyScope = available.some(route => route.id === selected) ? 'provider' : 'api-model';
     const candidates = matchApiModel(context.config, available, selected);
     // ACP/CLI routes belong to conversations. Only HTTP routes can resolve a shared
     // underlying name here. Explicit route IDs still receive their usual policy errors.
@@ -85,7 +86,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const matches = httpMatches.length ? httpMatches : candidates;
     const preferences = routingPreferences(user, context.catalog, input.routing, { strategy: 'pinned', fallbackRouteIds: [] });
     const family = preferences.accountSelection === 'same-model';
-    assert(matches.length <= 1 || (family && accountsForModel(context.catalog, matches[0], matches, 'api-model').length === matches.length), 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
+    assert(matches.length <= 1 || (family && accountsForModel(context.catalog, matches[0], matches, familyScope).length === matches.length), 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
     const route = matches[0];
     assert(route, 404, 'MODEL', 'Modello non trovato.');
     const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
@@ -134,7 +135,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         ? Date.now() + 90_000 : undefined;
     const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
     const exhaustedAccounts = new Set<string>();
-    let remaining = family ? accountsForModel(context.catalog, route, available, 'api-model').filter(candidate => {
+    let remaining = family ? accountsForModel(context.catalog, route, available, familyScope).filter(candidate => {
         const kind = context.store.require<Provider>('provider', candidate.providerId).kind;
         return kind !== 'codex' && kind !== 'antigravity';
     }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
@@ -168,7 +169,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         const reservation = new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
             optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
             creditTokens: creditInput + (maxOutputTokens ?? 1),
-            accountSelection: preferences.accountSelection, familyScope: 'api-model', excludedAccountIds: exhaustedAccounts,
+            accountSelection: preferences.accountSelection, familyScope, excludedAccountIds: exhaustedAccounts,
             alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
             minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
         // Keep the edge connection alive even when this client is waiting for

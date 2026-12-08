@@ -1,4 +1,4 @@
-import type { ModelRoute, Provider } from '../contracts.ts';
+import type { ModelRoute, Provider, ResourceGroup } from '../contracts.ts';
 
 type ModelProvider = Pick<Provider, 'id' | 'tag'> & {kind:Provider['kind'] | 'cluster'};
 
@@ -12,6 +12,43 @@ export function modelIdentity(route: ModelRoute, provider: ModelProvider): strin
     const nativeDefault = (provider.kind === 'codex' || provider.kind === 'antigravity') && ['', 'current', 'default'].includes(route.model.toLowerCase());
     if (nativeDefault) return JSON.stringify([provider.id,route.model,route.accountId,route.id]);
     return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+}
+
+type Topology = Pick<ModelRoute, 'nodeIds' | 'resourceGroupIds'>;
+
+export function sameNodeIds(left: string[], right: string[]): boolean {
+    return left.length === right.length && left.every(id => right.includes(id));
+}
+
+/** Seed/discovery can refresh inherited bindings without erasing a route's own placement. */
+export function routeTopology(route: Partial<Topology> | undefined, current: Topology, previous: Topology = current): Topology {
+    if (!route) return {nodeIds: current.nodeIds, resourceGroupIds: current.resourceGroupIds};
+    return {
+        nodeIds: !route.nodeIds || sameNodeIds(route.nodeIds, previous.nodeIds ?? []) ? current.nodeIds : route.nodeIds,
+        resourceGroupIds: !route.resourceGroupIds || sameNodeIds(route.resourceGroupIds, previous.resourceGroupIds ?? []) ? current.resourceGroupIds : route.resourceGroupIds,
+    };
+}
+
+/** Placement identifies the installation selected by a user. Capacity locks are
+ * resolved separately and can cover more nodes than an individual route. */
+export function inferenceNodeIds(route: Pick<ModelRoute, 'nodeIds' | 'resourceGroupIds'>, provider: Pick<Provider, 'nodeIds' | 'resourceGroupIds' | 'inferenceHostNodeIds'>, groups: readonly ResourceGroup[] = []): string[] {
+    const groupNodes = (ids: string[]) => groups.filter(group => ids.includes(group.id)).flatMap(group => group.nodeIds);
+    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
+    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
+    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
+    const locations = [
+        !sameNodeIds(nodes, providerNodes) ? nodes : [],
+        provider.inferenceHostNodeIds ?? [],
+        explicitGroups,
+        providerNodes,
+        groupNodes(providerGroups)
+    ];
+    return [...new Set(locations.find(location => location.length))].sort();
+}
+
+/** Accounts rotate only within the selected provider and local installation. */
+export function providerModelIdentity(route: ModelRoute, provider: Provider, groups: readonly ResourceGroup[] = []): string {
+    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups) : []]);
 }
 
 interface Classification { tier: number; label?: string; flagship?: boolean; fast?: boolean }

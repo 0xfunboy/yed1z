@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { Store } from '../src/store.ts';
+import { availableTaskModels, configureTaskModelPool } from '../src/task-model-pool.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFile, mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
@@ -1292,6 +1293,39 @@ test('OpenAI HTTP clients can opt into account pooling by model name, while rout
     const pinned = await f.api('/v1/chat/completions',{...body,model:first.id});
     assert.equal(pinned.status,200);
     assert.equal(f.calls[1].connection.accountId,first.accountId);
+});
+
+test('exact local deployment rotates accounts only on its selected machine while a public model name retains its pool', async t => {
+    const f = await fixture(t);
+    const anchor = f.routes['primary-provider'];
+    for (const [node, quota] of [['primary', 20], ['alternate', 70]] as const) {
+        const account = f.app.catalog.addAccount(f.owner.user, anchor.providerId, node);
+        f.app.store.put('account', {...account, status:'ready'});
+        f.app.store.put<ModelRoute>('model', {...anchor, id:'model-'+node, accountId:account.id, nodeIds:[node], resourceGroupIds:[node]});
+        f.app.catalog.quota(account,{state:'known',source:'provider-headers',observedAt:now(),remainingRequests:quota});
+    }
+    const routing = {strategy:'auto',accountSelection:'same-model'};
+    const body = {messages:[{role:'user',content:'Hello from Copilot'}],routing};
+    const request = (model: string) => f.api('/v1/chat/completions',{...body,model});
+    const exact = await request(anchor.id);
+    assert.equal(exact.status,200); assert.equal(exact.data.model,'model-primary');
+    const named = await request(anchor.model);
+    assert.equal(named.status,200); assert.equal(named.data.model,'model-alternate');
+    const pool = configureTaskModelPool(f.app.catalog, f.owner.user, f.project, {coder:[anchor.id, 'model-primary', 'model-alternate']});
+    assert.deepEqual(pool?.coder,[anchor.id,'model-alternate']);
+    const project = f.app.store.put('project', {...f.project, taskModelPool:pool});
+    const run = {projectId:project.id, permissions:{write:true,commands:true},spec:{targetId:project.targetId, taskModelPool:pool}} as Run;
+    const planned = availableTaskModels(f.app.catalog,f.owner.user,run);
+    assert.equal(planned.length,2);
+    assert.notEqual(planned[0].key,planned[1].key);
+    assert.deepEqual(planned.map(choice => choice.facts?.profiles.length).sort(),[1,2]);
+    f.app.store.put('project', {...project,taskModelPool:{coder:['model-alternate']}});
+    const remaining = availableTaskModels(f.app.catalog,f.owner.user,run);
+    assert.deepEqual(remaining.map(choice => [choice.key, choice.requestedRouteId]),[[planned[1].key,'model-alternate']]);
+    assert.deepEqual(availableTaskModels(f.app.catalog,f.owner.user,run,anchor.id),[]);
+    f.app.catalog.seed(f.owner.user);
+    assert.deepEqual(f.app.store.require<ModelRoute>('model','model-alternate').nodeIds,['alternate']);
+    assert.deepEqual(f.app.store.require<ModelRoute>('model','model-alternate').resourceGroupIds,['alternate']);
 });
 
 test('changing a task model while admission is queued withdraws its old lease before dispatch', async t => {

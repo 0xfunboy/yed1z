@@ -1,3 +1,4 @@
+import { routeTopology } from './model-identity.ts';
 import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
@@ -116,7 +117,7 @@ export class Catalog {
                 this.store.put('account', a);
             }
             for (const route of this.store.all<ModelRoute>('model').filter(m => m.providerId === p.id))
-                this.store.put('model', { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
+                this.store.put('model', { ...route, ...routeTopology(route, p, previous), enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== 'missing' && (!native || route.discoveryStatus === 'present' || (route.discoveryStatus === undefined && route.enabled)) });
             if (a.removedAt) continue;
             const accountRoutes = this.store.all<ModelRoute>('model').filter(r => r.accountId === a.id);
             for (const m of models ?? []) {
@@ -126,7 +127,7 @@ export class Catalog {
                 const discoveryStatus = physical?.discoveryStatus === 'missing' ? 'missing' : old?.discoveryStatus ?? physical?.discoveryStatus;
                 // A seed can evolve until discovery or an operator takes ownership of the capabilities.
                 const useSeed = !old || (!old.capabilitiesOverridden && old.capabilitySource === 'operator' && old.discoveryStatus === undefined);
-                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
+                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, ...routeTopology(old, p), contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
             }
         }
     }
@@ -428,8 +429,7 @@ export class Catalog {
                         label: old && old.label !== m.model ? old.label : m.label,
                         model: m.model,
                         mayaAbliteration: m.mayaAbliteration,
-                        nodeIds: provider.nodeIds,
-                        resourceGroupIds: provider.resourceGroupIds,
+                        ...routeTopology(old, provider),
                         contextWindow: old?.contextWindow ?? m.contextWindow,
                         maxOutputTokens: old?.maxOutputTokens, routingEstimate: old?.routingEstimate ?? m.routingEstimate,
                         capabilities: old?.capabilities ?? m.capabilities ?? ['chat'],
@@ -483,7 +483,7 @@ export class Catalog {
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

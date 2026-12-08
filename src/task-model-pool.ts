@@ -1,6 +1,6 @@
 import type { Catalog } from './catalog.ts';
 import type { Account, ModelRoute, PlannedModel, Project, Provider, Run, User } from './contracts.ts';
-import { modelIdentity } from './model-identity.ts';
+import { modelIdentity, providerModelIdentity } from './model-identity.ts';
 import { routeQuotaSignal } from './account-routing-policy.ts';
 import { freshRouteEstimate } from './route-cost.ts';
 import { RouteRouter, type RouteRequirements } from './routing.ts';
@@ -38,7 +38,7 @@ export function configureTaskModelPool(catalog: Catalog, user: User, project: Pr
             assert(route,404,'NOT_FOUND','Uno dei modelli richiesti non è disponibile.');
             const provider = catalog.store.require<Provider>('provider',route.providerId);
             assert(compatible(route,provider,role,local),400,'TASK_MODEL_POOL','Modello incompatibile con il ruolo o il target del progetto.');
-            const identity = modelIdentity(route,provider);
+            const identity = providerModelIdentity(route,provider,catalog.config.resourceGroups);
             if (models.has(identity)) return false;
             models.add(identity);
             return true;
@@ -80,20 +80,28 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
     for (const entry of entries) {
         const { role, roleId } = entry;
         if (!entry.captured.length || !entry.current.length) continue;
-        const keys = (ids: string[]) => ids.flatMap(id => {
-            const route = catalog.store.get<ModelRoute>('model',id);
-            const provider = route && providers.get(route.providerId);
-            return route && provider ? [taskModelKey(role,route,provider,roleId)] : [];
-        });
-        const allowed = new Set(keys(entry.current));
+        const deployments = (ids: string[]) => {
+            const result = new Map<string, string>();
+            for (const id of ids) {
+                const route = catalog.store.get<ModelRoute>('model', id);
+                const provider = route && providers.get(route.providerId);
+                if (route && provider) result.set(providerModelIdentity(route, provider, catalog.config.resourceGroups), taskModelKey(role, route, provider, roleId));
+            }
+            return result;
+        };
+        const allowed = deployments(entry.current), requested = deployments(entry.captured);
         const observations = new Map(router.availability(user,{purpose:role,accountSelection:'same-model',nativeAllowed:local,
             ...plannedTaskRequirements(run)}).map(report=>[report.routeId,report.status]));
-        for (const key of new Set(keys(entry.captured))) {
-            if (!allowed.has(key)) continue;
+        for (const [identity, legacyKey] of requested) {
+            if (!allowed.has(identity)) continue;
+            // Keep persisted planner keys when unambiguous. New grants can include
+            // distinct installations that used to share one opaque key.
+            const collision = [...requested].some(([other, key]) => other !== identity && key === legacyKey);
+            const key = collision ? 'm_' + hash(JSON.stringify([legacyKey, identity])).slice(0, 24) : legacyKey;
             const routes = visible.filter(candidate => {
                 const provider = providers.get(candidate.providerId);
                 const account = catalog.store.get<Account>('account', candidate.accountId);
-                return (!concreteRouteId || candidate.id === concreteRouteId) && provider && account && effectiveAccessPolicy(provider, account).permissions.orchestrate && compatible(candidate,provider,role,local) && taskModelKey(role,candidate,provider,roleId) === key &&
+                return (!concreteRouteId || candidate.id === concreteRouteId) && provider && account && effectiveAccessPolicy(provider, account).permissions.orchestrate && compatible(candidate,provider,role,local) && providerModelIdentity(candidate,provider,catalog.config.resourceGroups) === identity &&
                     ['available','unknown','busy'].includes(observations.get(candidate.id) ?? '');
             });
             const route = routes[0];

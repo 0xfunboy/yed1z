@@ -1,3 +1,4 @@
+import { routeTopology, sameNodeIds } from './model-identity.ts';
 import { access, constants } from 'node:fs/promises';
 import path from 'node:path';
 import type { Account, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
@@ -35,7 +36,6 @@ interface NativeLogin {
 const optional = (value: unknown, name: string, max = 200): string | undefined => value === undefined || value === '' ? undefined : str(value, name, max).trim();
 const operator = (user: User): boolean => user.role === 'admin' || user.role === 'operator';
 const publicProvider = ({ command, args, env, ...provider }: Provider): PublicConnectionProvider => provider;
-const sameIds = (left: string[], right: string[]): boolean => left.length === right.length && left.every(value => right.includes(value));
 const closedRuns = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 function presetId(value: unknown): ConnectionPresetId | undefined {
   if (value === undefined) return;
@@ -302,7 +302,7 @@ export class Connections {
     }
     assert(nodeIds.every(key => this.catalog.config.nodes.some(node => node.id === key)) && resourceGroupIds.every(key => this.catalog.config.resourceGroups.some(group => group.id === key)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
     let previousTopology: Pick<Provider, 'nodeIds' | 'resourceGroupIds'> | undefined;
-    if (provider && (!sameIds(nodeIds, provider.nodeIds) || !sameIds(resourceGroupIds, provider.resourceGroupIds))) {
+    if (provider && (!sameNodeIds(nodeIds, provider.nodeIds) || !sameNodeIds(resourceGroupIds, provider.resourceGroupIds))) {
       assert(!this.catalog.config.providers.some(configured => configured.id === provider!.id), 409, 'CONFIGURED_PROVIDER', 'Questa connessione è definita nel file di configurazione del coordinator. Modifica nodi e risorse nel file e riavvia il servizio; il collegamento dell’account non li sovrascrive.');
       assert(operator(user) && provider.ownerId === user.id, 403, 'FORBIDDEN', 'Solo l’operatore proprietario può modificare i nodi e le risorse di questa connessione.');
       this.assertTopologyIdle(provider);
@@ -347,9 +347,7 @@ export class Connections {
       if (previousTopology) for (const route of store.all<ModelRoute>('model').filter(model => model.providerId === provider!.id)) {
         // Move inherited bindings together with the provider; retain explicit
         // per-model constraints, including constraints on other accounts.
-        store.put('model', { ...route,
-          nodeIds: sameIds(route.nodeIds, previousTopology.nodeIds) ? provider!.nodeIds : route.nodeIds,
-          resourceGroupIds: sameIds(route.resourceGroupIds, previousTopology.resourceGroupIds) ? provider!.resourceGroupIds : route.resourceGroupIds });
+        store.put('model', { ...route, ...routeTopology(route, provider!, previousTopology) });
       }
       store.put('account', account!);
       if (secret) store.setSecret(account!.id, secret);
@@ -406,7 +404,7 @@ export class Connections {
   private manualModels(provider: Provider, account: Account, models: string[]): void {
     const store = this.catalog.store, known = store.all<ModelRoute>('model').filter(m => m.accountId === account.id);
     store.transaction(() => {
-      for (const model of models) { const previous = known.find(m => m.model === model); store.put<ModelRoute>('model', { ...previous, id: previous?.id ?? id('mdl'), providerId: provider.id, accountId: account.id, model, label: previous?.label ?? model, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: previous?.contextWindow, capabilities: previous?.capabilities ?? ['chat'], capabilitySource: previous?.capabilitySource ?? 'operator', discoveryStatus: 'unverified', enabled: provider.enabled && !previous?.archived }); }
+      for (const model of models) { const previous = known.find(m => m.model === model); store.put<ModelRoute>('model', { ...previous, id: previous?.id ?? id('mdl'), providerId: provider.id, accountId: account.id, model, label: previous?.label ?? model, ...routeTopology(previous, provider), contextWindow: previous?.contextWindow, capabilities: previous?.capabilities ?? ['chat'], capabilitySource: previous?.capabilitySource ?? 'operator', discoveryStatus: 'unverified', enabled: provider.enabled && !previous?.archived }); }
       const current = store.require<Account>('account', account.id); current.status = 'unknown'; store.put('account', current);
     });
   }

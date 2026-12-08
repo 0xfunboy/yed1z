@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modelIdentity, modelPresentation } from '../src/model-identity.ts';
+import { inferenceNodeIds, routeTopology, modelIdentity, modelPresentation } from '../src/model-identity.ts';
 import type { ModelRoute } from '../src/contracts.ts';
 
 test('exact upstream IDs match across cloud accounts, CLI defaults and separate local deployments stay distinct', () => {
@@ -13,4 +13,15 @@ test('exact upstream IDs match across cloud accounts, CLI defaults and separate 
     assert.notEqual(modelIdentity(route,{id:'strix',kind:'cluster'}),modelIdentity(route,{id:'cuda',kind:'cluster'}));
     assert.notEqual(modelIdentity(route,cloud),modelIdentity({...route,mayaAbliteration:{baseModel:route.model}},cloud));
     assert.deepEqual(modelPresentation({...route,model:'qwen38-uncensored-gufo'},{id:'legacy-cluster',kind:'cluster'}).tags,['FAST','LOCAL','NSFW']);
+});
+
+test('specific route placement wins over shared locks, copied bindings defer to declared physical hosts', () => {
+    const route = {nodeIds:['b','a'], resourceGroupIds:[]};
+    const provider = {nodeIds:['a','b'], resourceGroupIds:[], inferenceHostNodeIds:['c']};
+    assert.deepEqual(routeTopology({}, provider), {nodeIds:['a','b'], resourceGroupIds:[]});
+    assert.deepEqual(inferenceNodeIds(route,provider),['c']);
+    assert.deepEqual(inferenceNodeIds({...route,nodeIds:['b']},provider),['b']);
+    const groups = [{id:'mesh',label:'Mesh',capacity:1,nodeIds:['b','a','a']}];
+    assert.deepEqual(inferenceNodeIds({nodeIds:['a'],resourceGroupIds:['mesh']},{nodeIds:['a'],resourceGroupIds:['mesh']},groups),['a']);
+    assert.deepEqual(inferenceNodeIds({...route,nodeIds:[],resourceGroupIds:['mesh']},{nodeIds:['c'],resourceGroupIds:[]},groups),['a','b']);
 });
