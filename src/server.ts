@@ -810,6 +810,10 @@ export class Application {
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'branch' && method === 'POST') {
             const input = await body(req);
             const parent = this.store.own<Conversation>(user, 'conversation', key);
+            if (input.expectedHistoryRevision !== undefined) {
+                assert(Number.isSafeInteger(input.expectedHistoryRevision) && Number(input.expectedHistoryRevision) >= 0, 400, 'INVALID', 'Revisione della conversazione non valida.');
+                assert((parent.historyRevision ?? 0) === input.expectedHistoryRevision, 409, 'CONVERSATION_CHANGED', 'La cronologia è cambiata. Riapri la scelta del messaggio di partenza.');
+            }
             const messageId = str(input.messageId, 'Messaggio');
             const index = parent.messages.findIndex(message => message.id === messageId);
             assert(index >= 0, 404, 'MESSAGE', 'Messaggio non trovato in questa conversazione.');
@@ -819,7 +823,7 @@ export class Application {
             const createdAt = now();
             const branch: Conversation = { ...parent, id: id('conv'), createdAt, updatedAt: createdAt, messages, historyRevision: undefined,
                 title: input.title === undefined ? ('Ramo · ' + parent.title).slice(0, 200) : str(input.title, 'Titolo', 200),
-                branch: { conversationId: parent.id, messageId, createdAt } };
+                branch: { conversationId: parent.id, messageId, messageNumber: index + 1, createdAt } };
             this.store.put('conversation', branch);
             this.changed(user, parent.projectId);
             json(res, 201, branch);

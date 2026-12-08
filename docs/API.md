@@ -743,7 +743,7 @@ leggere i segreti del coordinator.
 
 | Richiesta | Risultato |
 |---|---|
-| `POST /api/conversations/:id/branch` | Riceve `messageId` e un titolo opzionale. Restituisce un nuovo thread dello stesso progetto con prefisso stabile e origine. |
+| `POST /api/conversations/:id/branch` | Riceve `messageId`, un `title` facoltativo e, facoltativamente, `expectedHistoryRevision`. Restituisce il nuovo thread con il prefisso fino al messaggio incluso e l’origine in `branch.conversationId`, `branch.messageId` e `branch.messageNumber` (da 1). Una revisione diversa da quella attesa restituisce 409 `CONVERSATION_CHANGED`. |
 | `GET /api/runs/:id/events?after=N` | Fino a 200 eventi del run del proprietario, ordinati per ID, con `nextCursor` per la pagina seguente. |
 | `GET /api/accounts/:id/login` | Stato effimero accessibile al proprietario, riprende il dialogo di consenso dopo un refresh. |
 | `POST /api/accounts/:id/login/respond` | Per la richiesta Google in attesa accetta `operationId` e `code`, anche come URL di ritorno corrispondente. |

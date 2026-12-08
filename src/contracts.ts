@@ -363,7 +363,7 @@ export interface Conversation {
     messageWindow?: {total:number; before:number};
     journeySourceThreadId?: string;
     accountSelection?: 'same-model' | 'pinned';
-    branch?: { conversationId: string; messageId: string; createdAt: string };
+    branch?: { conversationId: string; messageId: string; messageNumber?: number; createdAt: string };
     id: string;
     projectId: string;
     ownerId: string;

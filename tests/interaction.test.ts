@@ -754,8 +754,12 @@ test('branch preserves a completed prefix and paged evidence is owner-scoped', a
     const f = await fixture(t), c = await f.conversation();
     const result = await f.send(c, { text:'come stai?', mode:'auto' });
     const parent = (await f.api('/api/conversations/' + c.id)).data;
-    const branch = await f.api('/api/conversations/' + c.id + '/branch', { messageId:parent.messages[0].id });
+    const branchPath = '/api/conversations/' + c.id + '/branch';
+    const stale = await f.api(branchPath, {messageId:parent.messages[0].id,expectedHistoryRevision:1});
+    assert.equal(stale.status,409); assert.equal(stale.data.code,'CONVERSATION_CHANGED');
+    const branch = await f.api(branchPath, { messageId:parent.messages[0].id,expectedHistoryRevision:0 });
     assert.equal(branch.status,201); assert.deepEqual(branch.data.messages,[parent.messages[0]]); assert.equal(branch.data.branch.conversationId,c.id);
+    assert.equal(branch.data.branch.messageNumber,1);
     await f.send(branch.data,{ text:'ciao', mode:'auto' });
     assert.deepEqual((await f.api('/api/conversations/' + c.id)).data.messages,parent.messages);
     for (let i=0;i<205;i++) f.app.store.emit({ ownerId:f.owner.user.id, projectId:c.projectId, runId:result.data.id, type:'test.step' });
