@@ -1,0 +1,496 @@
+{
+  "revision": "f21913bee4c9b0c923dbca4ed53fc60a2abc0528",
+  "sourceRevision": "c9b2538dbd8ff096733f6420db86204ab6bb585f",
+  "artifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 904,
+    "pass": 904,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "16f4b2c0acbb221ec5bb9981341c1cc115f8d3d30ece9252b6dad1295a26ddfb",
+      "style.css": "d959e9b37a8035bc96b200234a2031e9c99736abd13cd50aa98c7e4f44ed5847",
+      "index.html": "fef02ed348ed40c4f34fb1774b524d8c57fd5fde3d363fec824126aaaa0a00d4",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "picker": {
+      "clicked": 1,
+      "labelOnly": true,
+      "draftPreserved": true,
+      "profileDialog": false,
+      "pickerClosed": true,
+      "directChat": true,
+      "archivedRouteUnchanged": true,
+      "promptSubmitted": false
+    },
+    "claude": {
+      "sameThread": true,
+      "pickerClosed": true,
+      "draftPreserved": true,
+      "directChat": true,
+      "profileDialog": false
+    },
+    "panelWidth": 297,
+    "rendererErrors": []
+  },
+  "livePicker": {
+    "artifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "bootstrapArtifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "surface": "Public Chromium",
+    "errors": 0,
+    "persistedBrowserWrites": 0,
+    "checks": [
+      {
+        "width": 320,
+        "personalProfiles": 1,
+        "sonnetOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      },
+      {
+        "width": 1440,
+        "personalProfiles": 1,
+        "sonnetOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      }
+    ],
+    "observedProviderChat": "unknown",
+    "appSha256": "16f4b2c0acbb221ec5bb9981341c1cc115f8d3d30ece9252b6dad1295a26ddfb",
+    "ok": true
+  },
+  "liveConversation": {
+    "artifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "turns": [
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true
+      },
+      {
+        "model": "gpt-6.1-sol",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true
+      },
+      {
+        "model": "gemini-4-hydrogen",
+        "run": "failed",
+        "reply": "error",
+        "code": "ANTIGRAVITY_VERIFICATION_REQUIRED",
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": false
+      },
+      {
+        "model": "haiku",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true
+      },
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true
+      }
+    ],
+    "publicQwen": {
+      "id": "qwen38-uncensored-gufo",
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "fullFiveModelChain": false,
+    "ok": true,
+    "cleaned": true
+  },
+  "peerIsolation": {
+    "peerBootstrapExcludesPrivateProvider": true,
+    "peerBootstrapExcludesPrivateAccount": true,
+    "peerBootstrapExcludesPrivateRoutes": true,
+    "peerDiscoveryHTTPStatus": 404
+  },
+  "antigravityOfficialUsageProbe": {
+    "officialCliVersion": "1.5.26",
+    "officialCommand": "agy usage --json",
+    "existingIsolatedProfile": true,
+    "providerPaidUsageAllowed": false,
+    "generationAttempts": 0,
+    "reauthStarted": false,
+    "workspaceMounted": false,
+    "permittedDestinations": [
+      "www.googleapis.com",
+      "daily-cloudcode-pa.googleapis.com",
+      "play.googleapis.com"
+    ],
+    "deniedDestinations": [
+      "lh3.googleusercontent.com"
+    ],
+    "runtimeLogCategories": [
+      "provider-permission-denied",
+      "provider-verification"
+    ],
+    "authClasses": [
+      "verification-required",
+      "sign-in-needed"
+    ],
+    "authActionDomains": [
+      "accounts.google.com"
+    ],
+    "authActionKinds": [
+      "account-sign-in"
+    ],
+    "jsonOutput": false,
+    "exitCode": 1,
+    "quotaObservation": false
+  },
+  "previousQualification": {
+    "revision": "8e1a0ae34d5c70d103a2c9224f0da0c6f181d3c8",
+    "runtimeArtifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "evidenceDirectory": "release/evidence/yed1z-model-only-2026-12-08",
+    "vsixSha256": "ddf0795e8319bc436ff946652bc39f1d96eb2fe4853dfc9859a6b59be915be01"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-model-only/runtime/88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "previousDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-claude-personal/runtime/2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "artifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "previousVsixSha256": "ddf0795e8319bc436ff946652bc39f1d96eb2fe4853dfc9859a6b59be915be01",
+    "oldDropSha256": "8b717e816181a0274214cecb56df380c4dda0d2b83b74d285282f035f4c1a144",
+    "newDropSha256": "2dd7e543daf68a8b2d5b175ca51cd23b6ca73957f31dd8fc2a52d3ffdea23349",
+    "vsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66",
+    "oldConfigSha256": "00a5629a8b7cf04ecc442a4ead8ed794d02e83941af0f9a7c0cba2a8e25ab60c",
+    "newConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
+    "deployedAt": "2026-12-08T17:39:52.055908+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "codexExtraCreditsEnabledProfiles": 1,
+    "claudeOwnerOnly": true,
+    "claudeCatalogAliases": 3,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48108858114,
+    "headSha": "f21913bee4c9b0c923dbca4ed53fc60a2abc0528",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48108858114"
+  },
+  "limits": [
+    "Claude Code personal chat is pinned to the coordinator-bound owner and first-party subscription identity. It is unavailable to other operators, team missions and inference API clients.",
+    "Claude extra usage is disabled in the account settings according to its owner. The native CLI confirms the subscription identity before inference and receives no API key. It does not expose a machine-readable extra-usage toggle or quota windows here.",
+    "The public Antigravity canary was blocked by the official runtime pending account verification. The other four turns completed in the same conversation with verified prompt provenance.",
+    "The public Qwen JSON and SSE checks used an operator key. Three Cooper bindings and the original engine and bridge processes were preserved."
+  ]
+}
