@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Portale YED1Z](evidence/yed1z-portal-brand-2026-12-08/validation.json) | Nome pubblico nelle dashboard e nella Control Room, branding OMNIREIN in VS Code e controlli Qwen. |
 | [Provider cloud e macchine di inferenza](evidence/omnirein-inference-providers-2026-12-08/validation.json) | Catalogo, selettori, rotte locali, prove Web e VS Code e controlli sulle API pubbliche. |
 | [Cartella predefinita del progetto e contesto editor](evidence/omnirein-workspace-label-2026-12-08/validation.json) | Etichetta del workspace, confronto dei byte Web e VSIX, verifiche in Chromium e VS Code e controlli pubblici. |
 | [Gestione progetti, missioni e layout condiviso](evidence/omnirein-project-order-2026-12-08/validation.json) | Eliminazione con conferma, selettore lingua e gerarchia di squadra, misure in Chromium e VS Code e controlli pubblici. |

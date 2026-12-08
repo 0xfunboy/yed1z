@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T01:34:33.409078+00:00",
-  "revision": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
-  "qualificationRevision": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
-  "sourceRevision": "23f9b3b370d92fc33f362bca50a5205a28c4799f",
-  "sourceTree": "4d168534ca3418dee32e2351eab3302b967ad1a6",
+  "generatedAt": "2026-12-08T11:47:09.623234+01:00",
+  "revision": "d8d731e196c176fb1c5d076c4d002ac3a75422da",
+  "qualificationRevision": "d8d731e196c176fb1c5d076c4d002ac3a75422da",
+  "sourceRevision": "655435aa66b4a9d72d5849d5c47245543582dad0",
+  "sourceTree": "889f1127b628252e655c245805ed9d51291bf480",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+  "runtimeArtifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/omnirein-1.0.0-rc.6.vsix",
-  "vsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
-  "vsixBytes": 2151622,
+  "vsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36",
+  "vsixBytes": 2151665,
   "validation": {
     "tests": {
       "tests": 847,
@@ -39,21 +39,21 @@
       "skipped": 0
     },
     "chromium": 54,
-    "interactionChecks": 216,
+    "interactionChecks": 232,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/omnirein-inference-providers-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-portal-brand-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-workspace-label/runtime/dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
-    "previousDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-inference-providers/runtime/3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
-    "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
-    "previousVsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295",
-    "oldDropSha256": "34ec1f78cb8eac0259d3d29117cc196f5c1f7e74815649ff88b071f863b5cb6d",
-    "newDropSha256": "ce03e35b6405c60c819058c18806d03a129044e5a39dfbf6f2c6d0015cf4bba0",
-    "vsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
-    "deployedAt": "2026-12-08T02:34:33.409078+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-inference-providers/runtime/3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "previousDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-portal-brand/runtime/691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "previousVsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
+    "oldDropSha256": "ce03e35b6405c60c819058c18806d03a129044e5a39dfbf6f2c6d0015cf4bba0",
+    "newDropSha256": "4d77c4d2df1c75f3159ee310554aa760fd9b6784570970f4f91000b7a927c9f9",
+    "vsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36",
+    "deployedAt": "2026-12-08T11:47:09.623234+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configUnchanged": true,
@@ -67,38 +67,35 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
+    "head": "d8d731e196c176fb1c5d076c4d002ac3a75422da",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/omnirein-inference-providers-2026-12-08/validation.json"
+    "release/evidence/yed1z-portal-brand-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/omnirein-inference-providers-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-portal-brand-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/omnirein-inference-providers-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-portal-brand-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "historical": true,
-    "dossierCommit": "a0275f7675359ffb19a6e5808fec311bd00d7a07",
-    "revision": "c2bda7cd61926a1a8223d831a40af0b82d9e2389",
-    "runtimeArtifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
-    "evidenceDirectory": "release/evidence/omnirein-workspace-label-2026-12-08",
-    "vsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295"
+    "revision": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
+    "runtimeArtifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "evidenceDirectory": "release/evidence/omnirein-inference-providers-2026-12-08",
+    "vsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422"
   },
   "ci": {
     "conclusion": "success",
-    "headSha": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
-    "databaseId": 47963427846,
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47963427846"
+    "databaseId": 48043081233,
+    "headSha": "a97d5bb907a9d4ea7b673ec02eee7ded783dc8c2",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48043081233"
   },
   "limits": [
-    "Provider and machine grouping, same-model selection and the editor were exercised with fixtures. The live catalogue was inspected read-only.",
-    "Public Qwen JSON/SSE used the operator credential. Cooper’s existing bindings were checked separately.",
-    "Visual testing covers the recorded sizes, themes and clients."
+    "The browser and VS Code fixture runs test the name and shared client flow.",
+    "The live Qwen JSON/SSE request used the operator credential. Cooper’s existing bindings were checked separately."
   ],
   "priorArchive": {
     "historical": true,
@@ -140,5 +137,7 @@
         "updaterTimerActive": true
       }
     }
-  }
+  },
+  "product": "YED1Z",
+  "editorProduct": "OMNIREIN"
 }

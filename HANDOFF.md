@@ -1,6 +1,12 @@
-# OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
+# YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 02:34 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 11:47 Europe/Rome.**
+
+La Control Room Web e le due dashboard si chiamano **YED1Z**. In VS Code l’estensione si chiama **OMNIREIN** e il comando per collegarla apre la configurazione del portale YED1Z. Il runtime pubblico `691c9c211598` corrisponde a `d8d731e196c1`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 847 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico di Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `portal-brand-20261208T114704-jqk3d45k` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-portal-brand-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 02:34 Europe/Rome.**
 
 Nel catalogo e nei selettori Web e VS Code ogni provider cloud ha la propria sezione. I modelli locali sono raggruppati per la macchina che fornisce inferenza. Per i modelli distribuiti compare il gruppo completo dei nodi. Su aireward-llm i modelli della 3090 e Qwen4 su CPU condividono la sezione del server; Dual Strix riunisce i modelli che richiedono entrambi gli Strix. Scegliendo una macchina, la rotazione fra account resta su quella installazione. Un cambio di destinazione richiede un’alternativa autorizzata.
 

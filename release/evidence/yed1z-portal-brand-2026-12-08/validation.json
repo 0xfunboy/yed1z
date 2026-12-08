@@ -1,0 +1,442 @@
+{
+  "revision": "d8d731e196c176fb1c5d076c4d002ac3a75422da",
+  "sourceRevision": "655435aa66b4a9d72d5849d5c47245543582dad0",
+  "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "classic/app.js",
+    "classic/index.html",
+    "web/app.js",
+    "web/cockpit.html",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 847,
+    "pass": 847,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "browserScenarios": 54,
+  "browserChecks": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "clientValidation": {
+    "editorVersion": "1.146.0",
+    "checks": 232,
+    "surfaces": [
+      {
+        "surface": "vscode",
+        "checks": 58,
+        "brandChecks": [
+          {
+            "desc": "it header uses OMNIREIN",
+            "passed": true
+          },
+          {
+            "desc": "it title uses OMNIREIN",
+            "passed": true
+          },
+          {
+            "desc": "en header uses OMNIREIN",
+            "passed": true
+          },
+          {
+            "desc": "en title uses OMNIREIN",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "desktop",
+        "checks": 58,
+        "brandChecks": [
+          {
+            "desc": "it header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "it title uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en title uses YED1Z",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "mobile",
+        "checks": 58,
+        "brandChecks": [
+          {
+            "desc": "it header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "it title uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en title uses YED1Z",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "web-panel",
+        "checks": 58,
+        "brandChecks": [
+          {
+            "desc": "it header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "it title uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en header uses YED1Z",
+            "passed": true
+          },
+          {
+            "desc": "en title uses YED1Z",
+            "passed": true
+          }
+        ]
+      }
+    ]
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicAssets": {
+    "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "checkedAt": "2026-12-08T11:47:10.141821+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "ba119623172e8ffcbacc0ee10f493cb35b62cca004d754480022eb8e0c78436d",
+        "/assets/app.js?v=92864271fc10d67a": "92864271fc10d67ad885861768c117fb55c2932990afbc0616171c253aa1200a",
+        "/assets/style.css?v=9d2e37b37bfd5d71": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "ba119623172e8ffcbacc0ee10f493cb35b62cca004d754480022eb8e0c78436d",
+        "/assets/app.js?v=92864271fc10d67a": "92864271fc10d67ad885861768c117fb55c2932990afbc0616171c253aa1200a",
+        "/assets/style.css?v=9d2e37b37bfd5d71": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicQwen": {
+    "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T11:47:12.784272+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 238
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 241
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-inference-providers/runtime/3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "previousDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-portal-brand/runtime/691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
+    "previousVsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
+    "oldDropSha256": "ce03e35b6405c60c819058c18806d03a129044e5a39dfbf6f2c6d0015cf4bba0",
+    "newDropSha256": "4d77c4d2df1c75f3159ee310554aa760fd9b6784570970f4f91000b7a927c9f9",
+    "vsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36",
+    "deployedAt": "2026-12-08T11:47:09.623234+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48043081233,
+    "headSha": "a97d5bb907a9d4ea7b673ec02eee7ded783dc8c2",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48043081233"
+  }
+}
