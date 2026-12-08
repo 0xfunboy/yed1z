@@ -1,10 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 16:10 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 16:22 Europe/Rome.**
+
+Codex entra nella chat testuale personale di YED1Z dal Web e da VS Code. Una prova HTTP con il processo app-server di test ha verificato la risposta anche senza cartella. In produzione, la CLI ha confermato il login ChatGPT, il catalogo e la presenza di crediti extra spendibili. La richiesta è stata bloccata prima dell’invio al modello. Per abilitare l’uso incluso servono l’assenza di crediti extra spendibili e la conferma del titolare che la ricarica automatica è disattivata. [Guida a Codex](docs/GUIDA-PRODOTTO.md#login-codex)
+
+La CLI ufficiale di Claude ha risposto con Haiku usando l’abbonamento Pro. YED1Z apre il percorso personale attraverso il terminale o Controllo remoto. Sono verificati il comando e la partenza dal vero host VS Code con una fixture. La registrazione di una sessione remota sul servizio Anthropic resta da confermare. [Guida a Claude](docs/GUIDA-PRODOTTO.md#login-claude)
+
+Superati 883 test, 58 scenari Chromium e la prova in VS Code 1.146.0. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Verificati Qwen pubblico in JSON e streaming e le tre associazioni di Cooper. Il runtime pubblico `906a60dd3546` corrisponde a `5fb5808d5566`. [Evidenze](release/evidence/yed1z-native-subscriptions-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 16:10 Europe/Rome.**
 
 Chat, Agenti e Percorso mostrano il titolo salvato della conversazione. Le missioni conservano la richiesta originale, accessibile dai dettagli. Agenti, Conoscenza, Consegne e Workspace e Git condividono la stessa struttura e adattano le colonne allo spazio disponibile. Da **Workspace e Git** si apre direttamente l’elenco dei repository. Il runtime pubblico `fbf4e290a159` corrisponde a `b7ea569e44c1`.
 
-In VS Code, Copilot Agent può allegare `#yed1z_web_search` e cercare usando il gateway YED1Z. VS Code chiede conferma per ogni query. Le richieste di documentazione riconosciute consultano le fonti ufficiali. Per le ricerche generiche, in produzione è attivo **DuckDuckGo**. La fonte effettiva compare accanto ai risultati. Verificati i risultati per NASA, GNU Make e GitHub Actions sul gateway pubblico e una citazione NASA in chat con Qwen. [Guida alla ricerca in Copilot](docs/GUIDA-PRODOTTO.md#ricerca-web-in-github-copilot)
+In VS Code, Copilot Agent può allegare `#yed1z_web_search` e cercare usando il gateway YED1Z. VS Code chiede conferma per ogni query. Le richieste di documentazione riconosciute consultano le fonti ufficiali. Per le ricerche generiche, in produzione è attivo **DuckDuckGo**. La fonte effettiva compare accanto ai risultati. Verificati i risultati per NASA, GNU Make e GitHub Actions sul gateway pubblico e una citazione NASA in chat con Qwen. [Guida alla ricerca in Copilot](docs/GUIDA-PRODOTTO.md#cercare-sul-web-dalla-chat)
 
 Superati 881 test e 58 scenari Chromium. Verificati layout sul sito pubblico e in VS Code 1.146.0, integrazione dello strumento con l’API dell’editor e risposta del gateway pubblico. La prova in VS Code usa un gateway di test. Resta la prova di una conversazione Copilot con account GitHub autenticato. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Verificati catalogo Qwen, risposte JSON e SSE e le tre associazioni API di Cooper. [Evidenze](release/evidence/yed1z-project-search-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
 

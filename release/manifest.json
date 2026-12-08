@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T16:10:54.307046+01:00",
-  "revision": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
-  "qualificationRevision": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
-  "sourceRevision": "42ea02cefd8794e65e5e677ab2c50a6b83b3640f",
-  "sourceTree": "1bcc205a7e4070987e3345650f1243e61bdc0e56",
+  "generatedAt": "2026-12-08T16:22:51.180068+01:00",
+  "revision": "5fb5808d556626c78dd3999a524c7512f6b3515a",
+  "qualificationRevision": "5fb5808d556626c78dd3999a524c7512f6b3515a",
+  "sourceRevision": "5021bf128c10955227163d44711ec7c0d1ca6fe3",
+  "sourceTree": "1920338fd4fdfaad095daa4f335137c21f01863b",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+  "runtimeArtifactDigest": "906a60dd3546e511031a7ef91e4e1d33285c3e5259a7db67cbe7cfdb712ca4fa",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
-  "vsixBytes": 2147797,
+  "vsixSha256": "cdc3fba1af2fd0d7a3a461772c3f1c9e81f6bd952fa8cd101a36064ea4770d3d",
+  "vsixBytes": 2148828,
   "validation": {
     "tests": {
-      "tests": 881,
-      "pass": 881,
+      "tests": 883,
+      "pass": 883,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
@@ -41,20 +41,20 @@
     "chromium": 58,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-project-search-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-native-subscriptions-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-workspace/runtime/5abd9afdcd7aa55da9a38d9954e974ef376cc2ec38fbb6f6ac5d69e69912adf0",
-    "previousDigest": "5abd9afdcd7aa55da9a38d9954e974ef376cc2ec38fbb6f6ac5d69e69912adf0",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-workspace/runtime/fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
-    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-workspace/runtime/fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "previousDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-native-subscriptions/runtime/906a60dd3546e511031a7ef91e4e1d33285c3e5259a7db67cbe7cfdb712ca4fa",
+    "artifactDigest": "906a60dd3546e511031a7ef91e4e1d33285c3e5259a7db67cbe7cfdb712ca4fa",
     "previousVsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
-    "oldDropSha256": "9373cd03533b90410d3e708693898f672090244bd44f2f909087e113ecc4beb1",
-    "newDropSha256": "77bc2d3586239d04ff2ba71a1ad855766875da34cc465d6e9ed02829b51550bf",
-    "vsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
+    "oldDropSha256": "77bc2d3586239d04ff2ba71a1ad855766875da34cc465d6e9ed02829b51550bf",
+    "newDropSha256": "9b265d18481a59ce3a0429d93b5c07cc5dcbf6ebd3d06532d447e897f1b08bfd",
+    "vsixSha256": "cdc3fba1af2fd0d7a3a461772c3f1c9e81f6bd952fa8cd101a36064ea4770d3d",
     "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
     "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "deployedAt": "2026-12-08T16:10:54.307046+01:00",
+    "deployedAt": "2026-12-08T16:22:51.180068+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -74,38 +74,38 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
+    "head": "5fb5808d556626c78dd3999a524c7512f6b3515a",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-project-search-2026-12-08/validation.json"
+    "release/evidence/yed1z-native-subscriptions-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-project-search-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-native-subscriptions-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-project-search-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-native-subscriptions-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "8b71182c8b2b277ef8f8213b8a59d916ee7c0ef7",
-    "runtimeArtifactDigest": "5abd9afdcd7aa55da9a38d9954e974ef376cc2ec38fbb6f6ac5d69e69912adf0",
-    "evidenceDirectory": "release/evidence/yed1z-project-workspace-2026-12-08",
+    "revision": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
+    "runtimeArtifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "evidenceDirectory": "release/evidence/yed1z-project-search-2026-12-08",
     "vsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48090267025,
-    "headSha": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48090267025"
+    "databaseId": 48092779910,
+    "headSha": "5fb5808d556626c78dd3999a524c7512f6b3515a",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48092779910"
   },
   "limits": [
-    "VS Code 1.146 calls the registered language model tool using the VS Code API with a fixture gateway. A signed-in Copilot Agent conversation was not exercised.",
-    "The public gateway handled an authenticated official documentation search. Anonymous search was rejected.",
-    "Official-source lookup uses fixed publisher URLs for recognized documentation. Other queries use DuckDuckGo or configured Brave Search, with relevance filtering. Provider throttling or a challenge yields an explicit error.",
-    "The conversation title is used when the conversation is available to the viewer. Otherwise, the mission retains its own saved objective.",
-    "Public Qwen catalog, JSON and SSE were checked with an operator credential. Cooper’s three existing credential bindings and the Qwen and bridge processes were preserved."
+    "Codex direct chat from an unbound workspace succeeded through the HTTP coordinator using a real subprocess with the app-server fixture. The production personal profile returned its catalogue and weekly usage, and reported available extra credits. The live chat endpoint refused dispatch and kept the conversation intact.",
+    "The official runtime checks for available paid credits and an included quota window before each turn. The owner needs to turn off automatic reload in ChatGPT and confirm it for the same identity; the CLI does not report that switch.",
+    "The official Claude Code native CLI returned the test reply on the authenticated Pro subscription. This was a personal terminal test.",
+    "Web and the VS Code host launch Claude Code via the official personal workflow. A fixture verified the terminal command with Remote Control. A real anonymous-to-YED1Z native remote registration was not completed; the isolated QA process exited without sending a prompt.",
+    "The Qwen catalogue, public JSON and SSE passed with an operator credential. Cooper’s three existing credential bindings and the Qwen and bridge processes were preserved."
   ],
   "priorArchive": {
     "historical": true,
