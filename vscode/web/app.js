@@ -623,11 +623,7 @@
     "Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.": "No release recipe is configured for this project. You can prepare and verify the work. An operator must define deployment and health checks.",
     "Nessun dato disponibile.": "No data available.",
     Chiudi: "Close",
-    "La tua control room.": "Your control room.",
-    "Tutto il lavoro, connesso.": "All your work, connected.",
-    "Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.": "Sign in to access your projects, conversations and team of agents.",
-    "Torna alla vista precedente": "Return to the previous view",
-    "Torna al monitor pubblico": "Return to the public monitor",
+    "Accedi alla Control Room": "Sign in to the Control Room",
     "Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.": "Set the gateway address and key in the secure VS Code window.",
     "Chiave personale del gateway": "Personal gateway key",
     "Chiave di accesso": "Access key",
@@ -9939,8 +9935,11 @@
         try {
           const data = await this.api.request("GET", this.bootstrapPath);
           if (this.disposed || epoch !== this.identityEpoch) return;
+          if (data.user.id === "guest") {
+            this.requireLogin();
+            return;
+          }
           const previousUser = this.data?.user.id;
-          const wasGuest = previousUser === "guest";
           const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
           const incomingIds = new Set(data.chatArchive?.ids ?? data.conversations.map((c2) => c2.id));
           const removed = previousThreads.filter((c2) => !incomingIds.has(c2.id));
@@ -9985,11 +9984,7 @@
           }
           if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
-          if (wasGuest && data.user.id !== "guest") {
-            this.view = "control";
-            this.q("#mode-select").value = ["admin", "operator"].includes(data.user.role) ? "auto" : "chat";
-          }
-          if (previousUser !== data.user.id && data.user.id !== "guest") {
+          if (previousUser !== data.user.id) {
             this.q("#mode-select").value = ["admin", "operator"].includes(data.user.role) ? "auto" : "chat";
             try {
               this.remotePosition = await this.api.request("GET", "/api/me/position");
@@ -10042,19 +10037,14 @@
           });
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
-          if (previousUser !== data.user.id && data.user.id !== "guest" && !this.choosingHome) this.restoreDraft();
+          if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           if (!this.shortcutProvider && !this.data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
             const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
             this.routeId = suggested || data.models.find((item) => this.usableRoute(item))?.id || "";
           }
-          if (data.user.id !== "guest") {
-            this.loginDialog?.close();
-            this.loginDialog = void 0;
-          }
-          if (initial && data.user.id === "guest") {
-            this.view = "infrastructure";
-          }
+          this.loginDialog?.close();
+          this.loginDialog = void 0;
           this.render();
           for (const dialog of this.root.querySelectorAll("dialog[data-managed-conversation][open]")) {
             if (!incomingIds.has(dialog.dataset.managedConversation)) dialog.close();
@@ -10076,9 +10066,7 @@
         } catch (error) {
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-            if (this.data?.user.id && this.data.user.id !== "guest") this.clearPrivateView();
-            this.finishStartup(this.data?.user.id === "guest");
-            this.showLogin();
+            this.requireLogin();
           } else if (this.interface.hidden) this.startupError(error);
           else this.showBanner(this.errorMessage(error), true);
         } finally {
@@ -12494,6 +12482,8 @@
       let requestId = teamRequestId(this.win);
       const submit = el("button", "button primary", say("Pubblica nota", "Post note"));
       submit.type = "submit";
+      const actions = el("div", "dialog-actions share-note-actions");
+      actions.append(count, submit);
       const check = () => {
         const size = text.value.trim().length;
         count.textContent = size + " / 8000";
@@ -12504,7 +12494,7 @@
         check();
       });
       check();
-      form.append(this.field(say("Testo da condividere", "Text to share"), text, say("Rileggi e modifica il testo. Sar\xE0 visibile al team nella discussione di questo thread.", "Review and edit this text. It will be visible to the team in this thread\u2019s discussion.")), count, error, submit);
+      form.append(this.field(say("Testo da condividere", "Text to share"), text, say("Rileggi e modifica il testo. Sar\xE0 visibile al team nella discussione di questo thread.", "Review and edit this text. It will be visible to the team in this thread\u2019s discussion.")), error, actions);
       form.addEventListener("submit", (e) => {
         e.preventDefault();
         if (submit.disabled) return;
@@ -14542,45 +14532,25 @@
     modal(title, description = "", className = "") {
       return openDialog(this.root, { title, description, className, closeLabel: this.t("Chiudi") });
     }
+    requireLogin() {
+      if (this.data) this.clearPrivateView();
+      this.finishStartup(false);
+      this.showLogin();
+    }
     showLogin() {
       if (this.loginDialog?.isConnected) return;
-      const guest = this.data?.user.id === "guest";
       this.subscription?.();
       this.subscription = void 0;
-      const { dialog, body } = this.modal(this.t("La tua control room."), "", "login-dialog");
+      const title = this.t("Accedi alla Control Room");
+      const { dialog, body } = this.modal(title, "", "login-dialog");
       this.loginDialog = dialog;
       const logo = this.el("div", "login-symbol product-logo");
       logo.setAttribute("aria-hidden", "true");
       dialog.querySelector(".dialog-header")?.remove();
-      body.append(logo, this.el("div", "eyebrow", "YED1Z CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
-      body.prepend(this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title }));
-      const returnView = this.view;
-      const dismiss = () => {
-        dialog.close();
-        this.loginDialog = void 0;
-        this.setView(returnView);
-        void this.refresh();
-      };
-      dialog.addEventListener("cancel", (event) => {
-        event.preventDefault();
-        if (guest) dismiss();
-      });
-      body.append(this.button(this.t("Manuale interattivo"), () => {
-        const help = this.modal(this.t("Manuale interattivo"), "", "login-guide");
-        renderManual(help.body, {
-          language: this.document.documentElement.lang === "en" ? "en" : "it",
-          version: this.data?.version,
-          onNavigate: (destination) => {
-            help.dialog.close();
-            if (!guest || destination !== "models" && destination !== "infrastructure") return;
-            dialog.close();
-            this.loginDialog = void 0;
-            this.setView(destination);
-            void this.refresh();
-          }
-        });
-      }, { className: "text-button login-guide-link", icon: "book" }));
-      if (guest) body.append(this.button(this.t(returnView === "infrastructure" ? "Torna al monitor pubblico" : "Torna alla vista precedente"), dismiss, { className: "button subtle full" }));
+      const language = this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title });
+      body.append(language, logo, this.el("div", "eyebrow", "YED1Z"), this.el("h1", "", title));
+      dialog.setAttribute("closedby", "none");
+      dialog.addEventListener("cancel", (event) => event.preventDefault());
       if (this.api.native) {
         body.append(this.el("p", "fine-print", this.t("Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.")), this.button(this.t("Configura connessione"), () => this.api.configure?.(), { className: "button primary full", icon: "plug" }));
         return;
@@ -14598,10 +14568,11 @@
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (submit.disabled) return;
         const secret = token.value;
         token.value = "";
         error.hidden = true;
-        submit.disabled = true;
+        submit.disabled = language.disabled = true;
         void this.api.request("POST", "/api/login", { token: secret }).then(async () => {
           this.beginStartup();
           dialog.close();
@@ -14610,8 +14581,9 @@
         }).catch((reason) => {
           error.textContent = this.errorMessage(reason);
           error.hidden = false;
+          if (dialog.open) token.focus();
         }).finally(() => {
-          submit.disabled = false;
+          submit.disabled = language.disabled = false;
         });
       });
       token.focus();
@@ -14735,9 +14707,7 @@
     async logout() {
       try {
         await this.api.request("POST", "/api/logout", {});
-        this.clearPrivateView();
-        this.finishStartup(false);
-        this.showLogin();
+        this.requireLogin();
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
       }
