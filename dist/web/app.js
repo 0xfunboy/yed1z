@@ -1823,7 +1823,7 @@
       return element;
     };
     const run = options.run;
-    const waiting = !!run?.phase.startsWith("Attesa modello") && !run.tasks.some((task) => task.status === "running");
+    const waiting = !!run && (run.status === "queued" || working.has(run.status)) && run.phase.startsWith("Attesa modello") && !run.tasks.some((task) => task.status === "running");
     const active = !!run && working.has(run.status) && !waiting;
     const sources = new Set(run?.tasks.flatMap((task) => task.context?.sources.filter((source) => source.included).map((source) => source.id) ?? []) ?? []);
     const memories = data.memories.filter((memory) => memory.projectId === options.project?.id && memory.status === "approved").length;
@@ -5221,7 +5221,22 @@
       <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="open-settings" aria-label="Impostazioni" title="Impostazioni"></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
-      <div class="conversation-tools"><details class="execution-context" id="execution-context"><summary id="execution-context-label">Contesto di esecuzione</summary><div class="execution-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details><div class="conversation-actions"><button id="export-conversation" class="icon-button" type="button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" type="button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></div><div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
+      <div class="conversation-tools" role="group" aria-labelledby="execution-context-label">
+        <details class="execution-context" id="execution-context">
+          <summary id="execution-context-label">Contesto di esecuzione</summary>
+          <div class="execution-context-body">
+            <p class="host-context" id="host-context" hidden></p>
+            <div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div>
+            <div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>
+            <section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section>
+          </div>
+        </details>
+        <div class="conversation-actions">
+          <button id="export-conversation" class="icon-button" type="button" aria-label="Esporta conversazione" title="Esporta conversazione"></button>
+          <button id="context-info" class="icon-button" type="button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button>
+        </div>
+      </div>
+      <div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
       <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button></div>
       <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
@@ -9122,8 +9137,7 @@
         for (const node of this.root.querySelectorAll(".activity-node.packet")) node.classList.remove("packet");
       }, 650);
     }
-    createActivity(expanded = false) {
-      const run = this.currentRun;
+    createActivity(run, expanded = false) {
       const activityKey = run?.id ?? "idle:" + this.projectId;
       return activityView(this.document, this.data, {
         project: this.project,
@@ -9159,14 +9173,24 @@
     renderActivity() {
       if (!this.data) return;
       const host = this.q("#activity-strip"), focused = host.contains(this.document.activeElement) ? this.document.activeElement : void 0;
+      const runs = this.conversationRuns;
+      const openRuns = runs.filter((run2) => !closedRunStatuses.has(run2.status));
+      const latest = runs[0];
+      const run = openRuns.find((item) => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === "failed" ? latest : void 0);
+      host.hidden = !run;
+      if (!run) {
+        host.replaceChildren();
+        if (focused) this.q("#execution-context-label").focus({ preventScroll: true });
+        return;
+      }
       const destination = focused?.dataset.activityNode, toggle = focused?.hasAttribute("data-activity-toggle");
       const oldDetails = host.querySelector(".activity-disclosure");
-      const key = this.currentRun?.id ?? "idle:" + this.projectId;
+      const key = run.id;
       if (oldDetails?.closest("[data-activity-key]")?.dataset.activityKey === key) {
         if (oldDetails.open) this.activityOpenRuns.add(key);
         else this.activityOpenRuns.delete(key);
       }
-      host.replaceChildren(this.createActivity());
+      host.replaceChildren(this.createActivity(run));
       if (toggle) host.querySelector("[data-activity-toggle]")?.focus({ preventScroll: true });
       else if (destination) [...host.querySelectorAll("[data-activity-node]")].find((node) => node.dataset.activityNode === destination)?.focus({ preventScroll: true });
     }
@@ -12294,7 +12318,7 @@
         }
       }
       page.append(actions);
-      page.append(this.createActivity(true));
+      page.append(this.createActivity(this.currentRun, true));
       if (this.data?.residency?.length) {
         const residency = this.el("section", "card");
         residency.append(this.el("h3", "", this.english ? "Model and service residency" : "Residenza di modelli e servizi"));
