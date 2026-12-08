@@ -2617,6 +2617,104 @@ var VERSION = package_default.version;
 // src/adapters/client-info.ts
 var NATIVE_CLIENT_INFO = Object.freeze({ name: "yed1z", title: "yed1z Control Room", version: VERSION });
 
+// src/inference-sources.ts
+function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+  if (includedUsageOnly && provider.kind === "claude-cli") return false;
+  if (includedUsageOnly) cliAndLocalOnly = true;
+  if (!cliAndLocalOnly) return true;
+  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+  const url2 = URL.parse(provider.baseUrl);
+  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
+  const host = url2.hostname.toLowerCase();
+  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+}
+function localInferenceSource(provider) {
+  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
+}
+
+// src/util.ts
+import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+var id = (prefix = "id") => `${prefix}_${randomUUID3().replaceAll("-", "")}`;
+var hash = (text3) => createHash2("sha256").update(text3).digest("hex");
+var AppError = class extends Error {
+  status;
+  code;
+  constructor(status2, code, message) {
+    super(message);
+    this.status = status2;
+    this.code = code;
+  }
+};
+function assert(condition, status2, code, message) {
+  if (!condition)
+    throw new AppError(status2, code, message);
+}
+function object3(value2) {
+  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
+  return value2;
+}
+function str(value2, name, max = 200, empty = false) {
+  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
+  return value2;
+}
+function integer2(value2, fallback, min, max) {
+  if (value2 === void 0)
+    return fallback;
+  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
+  return Number(value2);
+}
+function safeError2(error) {
+  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
+}
+function endpoint3(value2) {
+  const raw = str(value2, "URL", 4e3);
+  let url2;
+  try {
+    url2 = new URL(raw);
+  } catch {
+    throw new AppError(400, "INVALID", "URL non valido.");
+  }
+  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
+  return url2.href.replace(/\/$/, "");
+}
+function textList(value2, max = 50) {
+  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
+  return [...new Set(value2)];
+}
+
+// src/model-reasoning.ts
+var compatibleEfforts = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+function validReasoningEffort(value2) {
+  return typeof value2 === "string" && compatibleEfforts.has(value2);
+}
+function supportsOperatorReasoning(provider) {
+  return provider.kind === "openai-compatible" && localInferenceSource(provider);
+}
+function configuredReasoningEfforts(value2) {
+  assert(
+    Array.isArray(value2) && value2.length <= compatibleEfforts.size && value2.every((level) => compatibleEfforts.has(level)),
+    400,
+    "REASONING",
+    "Livelli non validi per il protocollo Chat Completions."
+  );
+  return [...new Set(value2)];
+}
+function reasoningEffortFormat(value2) {
+  assert(value2 === "chat-completions" || value2 === "template", 400, "REASONING", "Formato del ragionamento non valido.");
+  return value2;
+}
+function builtInLocalReasoning(provider, model) {
+  if (!supportsOperatorReasoning(provider)) return;
+  if (provider.id === "strix-qwen" && model === "qwen38-uncensored-gufo")
+    return { supportedReasoningEfforts: ["none", "low", "medium", "xhigh"], reasoningEffortFormat: "chat-completions" };
+  if (provider.id === "strix-deepseek" && model === "deepseek-v4.1-flash")
+    return { supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh"], reasoningEffortFormat: "template" };
+}
+
 // src/adapters/vendor/inspect.ts
 function nonnegative(value2) {
   return typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0;
@@ -2699,10 +2797,13 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = fa
             if (!id2 || id2.length > 300 || ids.has(id2)) continue;
             ids.add(id2);
             const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;
+            const efforts = Array.isArray(row.supportedReasoningEfforts) ? [...new Set(row.supportedReasoningEfforts.slice(0, 32).map((option) => record2(option).reasoningEffort).filter(validReasoningEffort))] : [];
+            const defaultEffort = typeof row.defaultReasoningEffort === "string" && efforts.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : void 0;
             models.push({
               id: id2,
               name: label(row.displayName ?? row.name, id2),
-              ...Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {}
+              ...Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {},
+              ...efforts.length ? { supportedReasoningEfforts: efforts, defaultReasoningEffort: defaultEffort } : {}
             });
           }
           cursor = string2(result2.nextCursor);
@@ -2930,7 +3031,7 @@ async function inspectAntigravity(options) {
     const currentModel = models.get(cleanLabel(modelSelector?.currentValue));
     if (currentModel) {
       const offered = new Set(acpChoices(acpSelector(configs, "thought_level")?.options).map((option) => option.value));
-      const efforts = ["low", "medium", "high", "xhigh", "max"].filter((level) => offered.has(level));
+      const efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"].filter((level) => offered.has(level));
       if (efforts.length) currentModel.supportedReasoningEfforts = efforts;
     }
     const legacy = record2(session.models);
@@ -2956,59 +3057,6 @@ async function inspectAntigravity(options) {
 
 // src/adapters/antigravity-login.ts
 import { spawn as spawn2 } from "node:child_process";
-
-// src/util.ts
-import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
-var now = () => (/* @__PURE__ */ new Date()).toISOString();
-var id = (prefix = "id") => `${prefix}_${randomUUID3().replaceAll("-", "")}`;
-var hash = (text3) => createHash2("sha256").update(text3).digest("hex");
-var AppError = class extends Error {
-  status;
-  code;
-  constructor(status2, code, message) {
-    super(message);
-    this.status = status2;
-    this.code = code;
-  }
-};
-function assert(condition, status2, code, message) {
-  if (!condition)
-    throw new AppError(status2, code, message);
-}
-function object3(value2) {
-  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
-  return value2;
-}
-function str(value2, name, max = 200, empty = false) {
-  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
-  return value2;
-}
-function integer2(value2, fallback, min, max) {
-  if (value2 === void 0)
-    return fallback;
-  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
-  return Number(value2);
-}
-function safeError2(error) {
-  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
-}
-function endpoint3(value2) {
-  const raw = str(value2, "URL", 4e3);
-  let url2;
-  try {
-    url2 = new URL(raw);
-  } catch {
-    throw new AppError(400, "INVALID", "URL non valido.");
-  }
-  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
-  return url2.href.replace(/\/$/, "");
-}
-function textList(value2, max = 50) {
-  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
-  return [...new Set(value2)];
-}
-
-// src/adapters/antigravity-login.ts
 async function googleLogin(connection, cwd, signal, onPrompt) {
   signal.throwIfAborted();
   await new Promise((resolve, reject) => {
@@ -3171,10 +3219,17 @@ async function inspectNative(options) {
       options.connection.includedUsageOnly
     );
     const result2 = await (options.connection.includedUsageOnly ? withCodexTextDirectory(inspect2) : inspect2(options.cwd));
-    const models = (Array.isArray(result2.models) ? result2.models : []).map((value2) => {
-      const row = record(value2);
+    const models = result2.models.map((row) => {
       const contextWindow = count2(row.context_window);
-      return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
+      return {
+        id: cleanLabel(row.id),
+        label: cleanLabel(row.name, cleanLabel(row.id)),
+        ...contextWindow ? { contextWindow } : {},
+        supportedReasoningEfforts: row.supportedReasoningEfforts,
+        defaultReasoningEffort: row.defaultReasoningEffort,
+        capabilities: ["chat", "tools"],
+        capabilitySource: "provider"
+      };
     }).filter((row) => row.id);
     return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true, includedUsageCheck: result2.includedUsageCheck };
   });
@@ -5750,24 +5805,6 @@ var InferenceLoadMonitor = class {
   }
 };
 
-// src/inference-sources.ts
-function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
-  if (includedUsageOnly && provider.kind === "claude-cli") return false;
-  if (includedUsageOnly) cliAndLocalOnly = true;
-  if (!cliAndLocalOnly) return true;
-  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
-  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
-  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
-  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
-  const url2 = URL.parse(provider.baseUrl);
-  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
-  const host = url2.hostname.toLowerCase();
-  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
-}
-function localInferenceSource(provider) {
-  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
-}
-
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID6 } from "node:crypto";
 var instances = /* @__PURE__ */ new WeakMap();
@@ -6336,7 +6373,18 @@ function loadConfig(file) {
         bases.add(base2.model);
       }
     }
-    for (const model of p.models ?? []) if (model.routingEstimate !== void 0) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+    for (const model of p.models ?? []) {
+      if (model.routingEstimate !== void 0) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
+      if (model.supportedReasoningEfforts === void 0 && model.reasoningEffortFormat === void 0) continue;
+      assert(
+        supportsOperatorReasoning(p) && model.supportedReasoningEfforts !== void 0,
+        400,
+        "CONFIG",
+        "Dichiara i livelli di ragionamento soltanto per un motore locale Chat Completions."
+      );
+      model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts);
+      if (model.reasoningEffortFormat !== void 0) model.reasoningEffortFormat = reasoningEffortFormat(model.reasoningEffortFormat);
+    }
     if (p.inferenceHostNodeIds !== void 0) {
       p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
       assert(p.inferenceHostNodeIds.every((id2) => nodes.has(id2)), 400, "CONFIG", "Nodo di inferenza non configurato.");
@@ -6563,6 +6611,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
+      return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
     const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
@@ -7112,9 +7162,13 @@ var Catalog = class {
     return route ? { embedding: route.id } : {};
   }
   withObservedCapabilities(route) {
-    const { effectiveCapabilities: _, ...declared } = route;
-    const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const { effectiveCapabilities: _, ...stored } = route;
     const provider = this.store.get("provider", route.providerId);
+    const configured = !stored.reasoningEffortsOverridden && provider && this.config.providers.find((candidate) => candidate.id === provider.id)?.models?.find((model) => model.model === route.model);
+    const localReasoning = !stored.reasoningEffortsOverridden && provider && builtInLocalReasoning(provider, route.model);
+    const reasoning = configured && configured.supportedReasoningEfforts !== void 0 ? { supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat } : localReasoning;
+    const declared = reasoning ? { ...stored, ...reasoning } : stored;
+    const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
     const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed.filter((capability) => capability === "chat") : observed;
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
   }
@@ -7393,9 +7447,9 @@ var Catalog = class {
     const isAuthenticated = !("authenticated" in result2) || result2.authenticated === true;
     const models = this.store.transaction(() => {
       if (isAuthenticated) {
-        for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put("model", { ...old, supportedReasoningEfforts: void 0, discoveryStatus: "missing", enabled: false });
+        for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put("model", { ...old, ...!old.reasoningEffortsOverridden ? { supportedReasoningEfforts: void 0, defaultReasoningEffort: void 0 } : {}, discoveryStatus: "missing", enabled: false });
       } else {
-        for (const old of known) this.store.put("model", { ...old, supportedReasoningEfforts: void 0, discoveryStatus: "unverified", enabled: false });
+        for (const old of known) this.store.put("model", { ...old, ...!old.reasoningEffortsOverridden ? { supportedReasoningEfforts: void 0, defaultReasoningEffort: void 0 } : {}, discoveryStatus: "unverified", enabled: false });
       }
       if (result2.models.length) {
         return result2.models.map((m) => {
@@ -7403,7 +7457,7 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, ...!old?.reasoningEffortsOverridden ? { supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort } : {}, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
@@ -7424,7 +7478,7 @@ var Catalog = class {
     if (result2.authenticated === true && current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : result2.declaredOnly && current.status !== "ready" || "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
-    return { models, account: current, warnings: result2.warnings };
+    return { models: models.map((model) => this.withObservedCapabilities(model)), account: current, warnings: result2.warnings };
   }
   async login(user, accountId, onAuth, signal) {
     assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");

@@ -2082,6 +2082,25 @@
   }
 
   // web/connections.ts
+  function nativeConnectionKind(provider) {
+    if (provider.kind === "codex" || provider.kind === "antigravity") return provider.kind;
+  }
+  function connectionLabel(provider) {
+    const kind = nativeConnectionKind(provider);
+    if (!kind || provider.label.trim().toLowerCase() !== `${kind} ufficiale`) return provider.label;
+    return kind === "codex" ? "Codex" : "Antigravity";
+  }
+  function connectionInventory(data) {
+    const entries = data.providers.map((provider) => ({
+      provider,
+      accounts: data.accounts.filter((account) => account.providerId === provider.id)
+    }));
+    const connectedKinds = new Set(entries.filter((entry) => entry.accounts.length).map((entry) => nativeConnectionKind(entry.provider)));
+    return entries.filter(({ provider, accounts }) => {
+      const kind = nativeConnectionKind(provider);
+      return !kind || accounts.length > 0 || !connectedKinds.has(kind);
+    });
+  }
   function mountConnectionWizard(options) {
     const { body, dialog, api, data } = options, document2 = body.ownerDocument;
     const t = translator(document2);
@@ -2122,8 +2141,9 @@
     body.append(form);
     const choice = element("select", "provider-select");
     choice.setAttribute("aria-label", t("Servizio da collegare"));
-    for (const provider of data.providers.filter((item) => operator || !["codex", "antigravity"].includes(item.kind))) {
-      const option = element("option", "", t`${provider.label} · altro account`);
+    const configured = connectionInventory(data).filter(({ provider }) => operator || !nativeConnectionKind(provider));
+    for (const { provider } of configured) {
+      const option = element("option", "", t`${connectionLabel(provider)} · altro account`);
       option.value = `existing:${provider.id}`;
       choice.append(option);
     }
@@ -2168,7 +2188,7 @@
     const selected = element("div", "connect-selected");
     const existingChoices = element("details", "advanced existing-connections");
     existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
-    if (!data.providers.length && operator) existingChoices.hidden = true;
+    if (!configured.length && operator) existingChoices.hidden = true;
     form.append(element("p", "wizard-step", t("Scegli la connessione")), choices, existingChoices, selected);
     const detection = element("div", "connection-detection");
     const detect = element("button", "button subtle full", t("Rileva servizi locali e configurati"));
@@ -2263,7 +2283,8 @@
         tile.classList.toggle("selected", active);
         tile.setAttribute("aria-pressed", String(active));
       }
-      selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? t("Scegli un servizio")), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
+      const label = existing ? connectionLabel(existing) : preset?.label ?? t("Scegli un servizio");
+      selected.replaceChildren(element("strong", "", repairing ? `${label} \xB7 ${repairing.label}` : label), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
       const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing, data.includedUsageOnly);
       if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
       if (claude) {
@@ -2304,7 +2325,7 @@
       const fixedNative = native && !!options.existing;
       advanced.hidden = native || claude;
       choices.hidden = !!repairing || fixedNative;
-      existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator;
+      existingChoices.hidden = !!repairing || fixedNative || !configured.length && operator;
       detection.hidden = !!repairing || fixedNative;
       form.querySelector(".wizard-step").hidden = choices.hidden && existingChoices.hidden;
       if (native && !repairing) {
@@ -2715,8 +2736,14 @@
   }
 
   // web/drafts.ts
-  var content = (draft) => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...draft.routing && { routing: structuredClone(draft.routing) } });
-  var same = (a, b) => a.text === b.text && a.routeId === b.routeId && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+  var content = (draft) => ({
+    text: draft.text,
+    attachmentIds: [...draft.attachmentIds],
+    routeId: draft.routeId,
+    ...draft.routing && { routing: structuredClone(draft.routing) },
+    ...draft.reasoningEffort !== void 0 && { reasoningEffort: draft.reasoningEffort }
+  });
+  var same = (a, b) => a.text === b.text && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
   var DraftSync = class {
     api;
     changed;
@@ -2758,7 +2785,7 @@
         const local = this.values.get(key);
         if (this.dirty.has(key) && local && !same(local, remote)) {
           const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
-          if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker) {
+          if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== void 0) {
             this.conflicts.add(key);
             this.conflict(key, remote);
           }
@@ -5551,7 +5578,7 @@
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
       <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
-      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
+      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form><div class="composer-caption"><span id="composer-status" role="status"></span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header>
@@ -9505,6 +9532,15 @@
         if (this.data?.user.id === "guest") this.showLogin();
       });
       this.q("#mode-select").addEventListener("change", () => this.updateComposer());
+      this.q("#reasoning-effort").addEventListener("change", (event) => {
+        const { value } = event.currentTarget;
+        const route = this.route(this.routeId);
+        if (this.automaticModel || !route || !this.projectId || !this.canWrite || this.readingSharedChat) return;
+        if (value && !route.supportedReasoningEfforts?.includes(value)) return;
+        const current = this.drafts.get(this.routingKey);
+        this.drafts.set(this.routingKey, { text: "", attachmentIds: [], ...current, routeId: route.id, reasoningEffort: value || null });
+        this.saveDraft();
+      });
       this.q("#stop").addEventListener("click", () => {
         const run = this.activeChat ?? this.activeMission;
         if (run) void this.runAction(run, "cancel");
@@ -11766,6 +11802,46 @@
         return button.disabled || button.hidden ? [] : [{ name, label, open: () => button.click() }];
       });
     }
+    reasoningLabel(level) {
+      const labels2 = {
+        none: ["Nessuno", "None"],
+        minimal: ["Minimo", "Minimal"],
+        low: ["Basso", "Low"],
+        medium: ["Medio", "Medium"],
+        high: ["Alto", "High"],
+        xhigh: ["Extra alto", "Extra high"],
+        max: ["Massimo", "Maximum"]
+      };
+      return labels2[level]?.[Number(this.english)] ?? level;
+    }
+    reasoningPreference(route) {
+      const draft = this.drafts.get(this.routingKey);
+      const preferred = draft?.routeId === route.id && draft.reasoningEffort !== void 0 ? draft.reasoningEffort : this.conversation?.messages.findLast((message) => message.role === "user" && message.routeId === route.id)?.reasoningEffort;
+      return preferred === null || preferred && route.supportedReasoningEfforts?.includes(preferred) ? preferred : void 0;
+    }
+    updateReasoningSelect(route, guide) {
+      const levels = this.automaticModel ? [] : [...new Set(route?.supportedReasoningEfforts ?? [])];
+      const wrapper = this.q("#effort-control");
+      const select = this.q("#reasoning-effort");
+      wrapper.hidden = !this.project || !levels.length;
+      select.disabled = wrapper.hidden || !this.canWrite || this.readingSharedChat || this.sending || guide;
+      if (wrapper.hidden || !route) return;
+      const signature = JSON.stringify([levels, this.english]);
+      if (select.dataset.options !== signature) {
+        wrapper.querySelector("label").textContent = this.english ? "Reasoning" : "Ragionamento";
+        const option = (level, label) => {
+          const element = this.el("option", "", label);
+          element.value = level;
+          return element;
+        };
+        select.replaceChildren(
+          option("", this.english ? "Default" : "Predefinito"),
+          ...levels.map((level) => option(level, this.reasoningLabel(level)))
+        );
+        select.dataset.options = signature;
+      }
+      select.value = this.reasoningPreference(route) ?? "";
+    }
     updateComposer() {
       const input = this.q("#message-input");
       const mode = this.q("#mode-select");
@@ -11791,6 +11867,7 @@
       const service = intent.kind === "service";
       const active = this.activeChat ?? this.activeMission;
       const guide = mode.value === "steer" && !service;
+      this.updateReasoningSelect(route, guide);
       const availability = this.availability(this.routeId, intent.mode === "chat" && this.routing.strategy === "pinned");
       input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
@@ -14422,17 +14499,17 @@
       page.append(copilot);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
-      for (const provider of this.data.providers) {
+      for (const { provider, accounts: providerAccounts } of connectionInventory(this.data)) {
+        const label = connectionLabel(provider);
         const origin = inferenceOrigin(provider);
-        const providerSearch = [provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
-        const providerAccounts = this.data.accounts.filter((item) => item.providerId === provider.id);
+        const providerSearch = [label, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
         const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
         const card = this.el("article", "card connection-card"), heading = this.el("div", "row"), copy = this.el("div", "grow");
         const source = this.el("p", "provider-kind");
         source.append(this.inferenceBadge(origin), this.el("span", "", provider.kind));
-        copy.append(this.el("h3", "", provider.label), source);
-        heading.append(this.el("div", "provider-logo", initials(provider.label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
+        copy.append(this.el("h3", "", label), source);
+        heading.append(this.el("div", "provider-logo", initials(label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
@@ -14510,7 +14587,7 @@
     }
     editAccountDialog(provider, account) {
       const native = ["codex", "antigravity"].includes(provider.kind);
-      const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, provider.label, "account-edit-dialog");
+      const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), "account-edit-dialog");
       const epoch = this.identityEpoch;
       const form = this.el("form"), name = this.input("text", account.label), error = this.el("p", "form-error");
       name.required = true;
@@ -15839,7 +15916,7 @@
       const { dialog, body } = this.modal(model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."));
       const identity = this.el("p", "catalog-provenance");
       identity.append(this.el("code", "", model.model));
-      if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? " \xB7 Supported effort: " : " \xB7 Livelli di ragionamento disponibili: ") + model.supportedReasoningEfforts.join(", ")));
+      if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? " \xB7 Supported effort " : " \xB7 Livelli di ragionamento ") + model.supportedReasoningEfforts.map((level) => this.reasoningLabel(level)).join(", ")));
       body.append(identity);
       const health = this.el("div");
       const drawHealth = (value) => {
@@ -16153,8 +16230,11 @@
     }
     turnSettings(mission) {
       const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
+      const route = auto ? void 0 : this.route(this.routeId);
+      const reasoningEffort = route && this.reasoningPreference(route);
       return {
         routeId: auto ? "" : this.routeId,
+        ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },
         maxIterations: autonomy.maxIterations,
@@ -16229,6 +16309,9 @@
           this.taskId = "";
         }
         if (!originalThread && thread && sentDraft.routing) this.routingOverrides.set(projectId + "/" + thread, structuredClone(sentDraft.routing));
+        if (!originalThread && thread && sentDraft.reasoningEffort !== void 0) {
+          this.drafts.set(projectId + "/" + thread, { ...sentDraft, text: "", attachmentIds: [] });
+        }
         await this.draftSync?.consume(draftKey, sentDraft);
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
@@ -16324,15 +16407,23 @@
       const key = `${this.projectId}/${this.conversationId || "new"}`, remote = this.draftConflicts.get(key);
       if (!remote) return;
       const { dialog, body } = this.modal(this.t("Due bozze per questa conversazione"), this.t("Un\u2019altra finestra ha salvato una versione diversa. Entrambe restano disponibili finch\xE9 scegli."));
+      const localDraft = this.drafts.get(key);
       const local = this.el("textarea");
       local.readOnly = true;
       local.rows = 7;
-      local.value = this.drafts.get(key)?.text ?? "";
+      local.value = localDraft?.text ?? "";
       const other = this.el("textarea");
       other.readOnly = true;
       other.rows = 7;
       other.value = remote.text;
-      body.append(this.field(this.t("Questa finestra"), local), this.field(this.t("Bozza sul coordinator"), other));
+      const compareEfforts = localDraft?.reasoningEffort !== remote.reasoningEffort;
+      const compareChoice = (draft) => {
+        if (!compareEfforts) return void 0;
+        const model = draft?.routeId && this.route(draft.routeId);
+        const effort = draft?.reasoningEffort ? this.reasoningLabel(draft.reasoningEffort) : this.english ? "Default" : "Predefinito";
+        return model ? `${model.label} \xB7 ${effort}` : effort;
+      };
+      body.append(this.field(this.t("Questa finestra"), local, compareChoice(localDraft)), this.field(this.t("Bozza sul coordinator"), other, compareChoice(remote)));
       for (const useLocal of [true, false]) body.append(this.button(useLocal ? this.t("Mantieni questa bozza") : this.t("Usa la bozza del coordinator"), async () => {
         this.draftConflicts.delete(key);
         await this.draftSync?.resolve(key, remote, useLocal);
@@ -16342,7 +16433,9 @@
     }
     personalPickerDraft() {
       const routing = this.data?.workbenchFeatures?.personalPicker && this.routingOverrides.get(this.routingKey);
-      return routing ? { routing: structuredClone(routing) } : {};
+      const route = this.automaticModel ? void 0 : this.route(this.routeId);
+      const reasoningEffort = route && this.reasoningPreference(route);
+      return { ...routing ? { routing: structuredClone(routing) } : {}, ...reasoningEffort !== void 0 && { reasoningEffort } };
     }
     saveDraft() {
       if (!this.projectId || !this.canWrite || this.choosingHome || this.readingSharedChat) return;
