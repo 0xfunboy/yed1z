@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 19:25 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 21:34 Europe/Rome.**
+
+Codex, Claude e Antigravity usano una riserva predefinita del 5%. Al 95% di utilizzo di una finestra rilevata, le nuove chat dirette passano al modello locale configurato. La quota resta sconosciuta in assenza dei dati del provider. [Regole delle connessioni](docs/RC6-PROVIDERS.md)
+
+Il runtime `0572ec68a88f` e il VSIX corrispondente sono installati su 01-EVO-X3. L'API pubblica Qwen ha risposto in JSON e streaming e il passaggio da Codex a Qwen4 35B è stato verificato in produzione. [Evidenze](release/evidence/yed1z-measured-reserve-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento precedente del 08/12/2026 alle 19:25 Europe/Rome.**
 
 Le quote ufficiali di 5 ore e 7 giorni hanno una riserva predefinita del 10%. Una chat diretta può continuare sul modello locale configurato mentre la quota cloud è in riserva. Il cambio è visibile nella conversazione. Le connessioni native mantengono le sessioni ufficiali e mostrano quando serve l'intervento del titolare. [Dettagli delle connessioni](docs/RC6-PROVIDERS.md)
 

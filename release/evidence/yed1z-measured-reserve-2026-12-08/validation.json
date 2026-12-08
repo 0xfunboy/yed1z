@@ -1,0 +1,376 @@
+{
+  "revision": "0dc20699b383558de3a99a2fa6263a5998705eb7",
+  "sourceRevision": "4d9500daf18f28f4dee058ab0d207b6a8f1a65d8",
+  "artifactDigest": "0572ec68a88f89e9f86a2e5d3c65275ef655588ae12ded593ab0486f9b4911ff",
+  "previousLiveArtifactDigest": "479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 920,
+    "pass": 920,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "0572ec68a88f89e9f86a2e5d3c65275ef655588ae12ded593ab0486f9b4911ff",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "ec4982a98ee601d00b6ede15b03c3fa785ad571b287e2cbf40ca979fb947bddf",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "5225199b654918b8214f291ce30476ded998a4dee0686c7501569d2042c7b905",
+      "style.css": "00d7e945372f62bfc61f9fbf91179ad3cc2020ccf56983d51f7095b387505ee2",
+      "index.html": "053ce7652866f04567fed7aaa072eb517971efbd62c76cbd28aecdd9708c827c",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "replyProvenance": {
+      "provider": true,
+      "model": true,
+      "author": true,
+      "historicalLabel": true
+    },
+    "picker": {
+      "clicked": 1,
+      "labelOnly": true,
+      "draftPreserved": true,
+      "profileDialog": false,
+      "pickerClosed": true,
+      "directChat": true,
+      "archivedRouteUnchanged": true,
+      "promptSubmitted": false
+    },
+    "claude": {
+      "sameThread": true,
+      "pickerClosed": true,
+      "draftPreserved": true,
+      "directChat": true,
+      "profileDialog": false
+    },
+    "cloudReserve": {
+      "percent": 5,
+      "checkedProviders": 3,
+      "noManualQuotaFields": true
+    },
+    "panelWidth": 297,
+    "rendererErrors": []
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "ec4982a98ee601d00b6ede15b03c3fa785ad571b287e2cbf40ca979fb947bddf"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-cloud-reserve/runtime/479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
+    "previousDigest": "479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-quota-five-percent/runtime/0572ec68a88f89e9f86a2e5d3c65275ef655588ae12ded593ab0486f9b4911ff",
+    "artifactDigest": "0572ec68a88f89e9f86a2e5d3c65275ef655588ae12ded593ab0486f9b4911ff",
+    "previousVsixSha256": "8cc003fe2483cfd1000547423f0d0e8a32dcb8d1198ff0628ba559df17592016",
+    "oldDropSha256": "fbadc4bfeffd916f2f9bb5cf2765d126a851013eb69fa9e865c2ed37a6fd2fcb",
+    "newDropSha256": "249c746d729f3464d79e1bb025baa2d41baca1d2acdca282d442af7890de7072",
+    "vsixSha256": "ec4982a98ee601d00b6ede15b03c3fa785ad571b287e2cbf40ca979fb947bddf",
+    "oldConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
+    "newConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
+    "deployedAt": "2026-12-08T21:34:50.860276+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "codexExtraCreditsEnabledProfiles": 1,
+    "claudeOwnerOnly": true,
+    "claudeCatalogAliases": 3,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48154745519,
+    "headSha": "0dc20699b383558de3a99a2fa6263a5998705eb7",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48154745519"
+  },
+  "live": {
+    "artifactDigest": "0572ec68a88f89e9f86a2e5d3c65275ef655588ae12ded593ab0486f9b4911ff",
+    "ok": true,
+    "codex": {
+      "windowMinutes": 10080,
+      "usedPercent": 100,
+      "observedAt": "2026-12-08T20:32:34.091Z",
+      "resetAt": "2026-12-10T08:09:05.000Z",
+      "source": "official-runtime",
+      "reservePercent": 5
+    },
+    "fallback": {
+      "localModel": "Qwen4 35B A3B Uncensored",
+      "notice": true,
+      "completed": true,
+      "callsUsed": 1
+    },
+    "publicQwen": {
+      "model": "qwen38-uncensored-gufo",
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "cleaned": true
+  },
+  "limits": [
+    "The official runtime reported 100% of the Codex included weekly window used. The production check therefore observed local fallback, and the 94%/95% boundary was qualified with fixtures.",
+    "Claude and Antigravity quota values are shown when their official runtime reports them. This increment used fixtures for their threshold checks and did not generate live replies with those cloud accounts."
+  ]
+}

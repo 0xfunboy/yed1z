@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Riserva cloud al 5%](evidence/yed1z-measured-reserve-2026-12-08/validation.json) | Quote misurate, limite al 95% e passaggio a Qwen. |
 | [Quote e riconnessione](evidence/yed1z-quota-reconnect-2026-12-08/validation.json) | Riserva cloud, coda Qwen e accesso guidato. |
 | [Origine delle risposte](evidence/yed1z-turn-provenance-2026-12-08/validation.json) | Autore, provider e modello in chat, continuità fra fonti e verifica di Antigravity. |
 | [Claude Code personale](evidence/yed1z-claude-personal-2026-12-08/validation.json) | Cambio di modello nella stessa chat, login Claude del titolare e recupero Antigravity. |
