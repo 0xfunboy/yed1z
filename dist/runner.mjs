@@ -236,6 +236,56 @@ import { createInterface } from "node:readline";
 import path10 from "node:path";
 import os4 from "node:os";
 
+// src/execution/write-patch.ts
+function writePatch(path11, before, after) {
+  const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const old = lines(before ?? ""), next = lines(after);
+  let common = 0, tail = 0;
+  while (common < old.length && common < next.length && old[common] === next[common]) common++;
+  while (tail < old.length - common && tail < next.length - common && old[old.length - tail - 1] === next[next.length - tail - 1]) tail++;
+  const start = Math.max(0, common - 3);
+  const oldEnd = old.length - tail, newEnd = next.length - tail, context = Math.min(3, tail);
+  const range = (count) => `${count ? start + 1 : start},${count}`;
+  const name = (prefix) => /[\s"\\]/.test(path11) ? JSON.stringify(prefix + path11) : prefix + path11;
+  let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
++++ ${name("b/")}
+@@ -${range(oldEnd + context - start)} +${range(newEnd + context - start)} @@
+`;
+  let truncated = false;
+  const add = (prefix, rows, from, to) => {
+    for (let i = from; i < to; i++) {
+      const line = rows[i];
+      const entry = prefix + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n");
+      if (patch.length + entry.length > 16384) {
+        truncated = true;
+        break;
+      }
+      patch += entry;
+    }
+  };
+  add(" ", old, start, common);
+  if (!truncated) add("-", old, common, oldEnd);
+  if (!truncated) add("+", next, common, newEnd);
+  if (!truncated) add(" ", next, newEnd, newEnd + context);
+  return { text: patch, truncated, path: path11 };
+}
+
+// src/shared/turn-trace.ts
+function redact(value2) {
+  return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+}
+function terminalReceipt(command, cwd, output, truncated, exitCode) {
+  const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
+  const clean = output === void 0 ? void 0 : redact(output);
+  return {
+    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    cwd,
+    output: clean?.slice(-4096),
+    outputTruncated: truncated || (clean?.length ?? 0) > 4096,
+    exitCode
+  };
+}
+
 // src/execution/remote-git.ts
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1275,7 +1325,7 @@ async function runRecipe(request, workspace, command, artifactEnvironment) {
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
   const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
-  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
+  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, terminal: terminalReceipt(command.argv, cwd, result2.output, result2.truncated, result2.exitCode), kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
 }
 async function approval(request, kind, title, detail) {
   request.signal.throwIfAborted();
@@ -1442,7 +1492,9 @@ ${before ?? "(new file)"}
 ${op.content}`;
     if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
+    const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
+    saved.evidence[0].patch = writePatch(op.path, before, op.content);
+    return { ...saved, changedFiles: [op.path] };
   }
   if (op.kind === "command" || op.kind === "verify") {
     const command = recipe(request, op.recipeId);

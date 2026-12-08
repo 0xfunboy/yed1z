@@ -1212,6 +1212,27 @@ async function completeOllama(request) {
   return { text: text2, toolCalls: calls, usage, metrics, quota, finishReason: typeof terminal3.done_reason === "string" ? terminal3.done_reason : "stop" };
 }
 
+// src/shared/turn-trace.ts
+var summaryLimit = 12e3;
+function providerSummary(source2, text2) {
+  if (!text2.trim()) return;
+  return { source: source2, text: text2.slice(0, summaryLimit), truncated: text2.length > summaryLimit };
+}
+function redact(value2) {
+  return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+}
+function terminalReceipt(command, cwd, output2, truncated, exitCode) {
+  const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
+  const clean = output2 === void 0 ? void 0 : redact(output2);
+  return {
+    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    cwd,
+    output: clean?.slice(-4096),
+    outputTruncated: truncated || (clean?.length ?? 0) > 4096,
+    exitCode
+  };
+}
+
 // src/adapters/vendor/providers/http.ts
 import { createHash, randomUUID as randomUUID3 } from "node:crypto";
 
@@ -1946,7 +1967,8 @@ function responsesJson(value2, request, url2, streamed = "") {
   const finishReason = status === "incomplete" ? string(object2(value2.incomplete_details).reason) || "incomplete" : status || "completed";
   const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status === "incomplete" ? "incomplete" : finishReason);
   emitRemainder(text2, streamed, request);
-  return { text: text2, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
+  const summary3 = output2.filter((item) => item.type === "reasoning").flatMap((item) => array(item.summary).map(object2)).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
+  return { text: text2, toolCalls, finishReason, reasoningSummary: providerSummary("openai-responses", summary3), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
 }
 async function responsesStream(events, request, url2) {
   let text2 = "";
@@ -2095,6 +2117,7 @@ async function complete(request) {
     const quota = quotaFromLimits(result2.limits ?? { remainingRequests: result2.remainingRequests });
     return {
       text: result2.text,
+      reasoningSummary: result2.reasoningSummary,
       ...result2.reasoningContent !== void 0 ? { reasoningContent: result2.reasoningContent } : {},
       toolCalls: result2.toolCalls,
       usage: result2.usage,
@@ -3051,6 +3074,8 @@ var CodexBackend = class {
       const status = string2(turn.status);
       if (status === "inProgress") return;
       if (Array.isArray(turn.items)) {
+        const summaries = turn.items.map(record2).filter((item) => item.type === "reasoning" && Array.isArray(item.summary)).flatMap((item) => item.summary.filter((part) => typeof part === "string"));
+        if (summaries.length) thinkingText = summaries.join("\n\n").slice(0, summaryLimit + 1);
         for (const item of turn.items) {
           const data = record2(item);
           const id2 = string2(data.id);
@@ -3097,13 +3122,13 @@ var CodexBackend = class {
       }
       if (method === "item/agentMessage/delta") {
         append2(string2(params.itemId) || "assistant", string2(params.delta));
-      } else if (method === "item/reasoning/textDelta" || method === "item/reasoning/summaryTextDelta") {
+      } else if (method === "item/reasoning/summaryTextDelta") {
         const delta = string2(params.delta);
         if (delta) {
           thinkingStart ??= performance.now();
           thinkingEnd = performance.now();
-          thinkingText += delta;
-          request.onEvent({ type: "thinking", text: delta });
+          thinkingText += delta.slice(0, Math.max(0, summaryLimit + 1 - thinkingText.length));
+          request.onEvent({ type: "summary" });
         }
       } else if (method === "item/started" || method === "item/completed") {
         const item = record2(params.item);
@@ -3113,15 +3138,17 @@ var CodexBackend = class {
         const supportedTools = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "webSearch", "imageView", "collabAgentToolCall"];
         if (supportedTools.includes(type)) {
           if (method === "item/started" && toolItems.size < 256) toolItems.set(id2, item);
-          const cmd = typeof item.command === "string" ? item.command : void 0;
-          const status = type === "dynamicToolCall" && item.success === false ? "failed" : string2(item.status) ?? (method === "item/started" ? "inProgress" : "completed");
-          const detail = preview({ status, command: item.command, cwd: item.cwd, tool: item.tool, server: item.server }).slice(0, 4e3);
+          const command = item.command ?? toolItems.get(id2)?.command;
+          const terminal3 = type === "commandExecution" && typeof command === "string" && method === "item/completed" ? terminalReceipt(command, string2(item.cwd ?? toolItems.get(id2)?.cwd) || void 0, typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0, false, typeof item.exitCode === "number" ? item.exitCode : void 0) : void 0;
+          const status = type === "dynamicToolCall" && item.success === false ? "failed" : string2(item.status) || (method === "item/started" ? "inProgress" : "completed");
+          const detail = preview({ status, command: terminal3?.command, cwd: item.cwd, tool: item.tool, server: item.server }).slice(0, 4e3);
           request.onEvent({ type: "tool", name: type, detail });
-          if (method === "item/completed" || !toolItems.has(id2)) {
+          if (method === "item/completed" && actions.length < 256) {
             actions.push({
-              title: cmd ? `${type}: ${cmd}` : type,
+              title: terminal3?.command ?? type,
               kind: type === "commandExecution" ? "command" : type === "fileChange" ? "file" : "tool",
-              detail: cmd || detail,
+              detail: terminal3 ? void 0 : detail,
+              terminal: terminal3,
               status
             });
           }
@@ -3248,7 +3275,8 @@ var CodexBackend = class {
         approvalsReviewer: "user",
         sandboxPolicy,
         ...modelOverride,
-        ...request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {}
+        ...request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {},
+        summary: "auto"
       }, { signal }));
       const turn = record2(started.turn);
       turnId = string2(turn.id);
@@ -3262,7 +3290,7 @@ var CodexBackend = class {
         text: [...messages.values()].join("\n\n"),
         sessionId: threadId,
         ...usage ? { usage } : {},
-        ...thinkingText ? { thinking: thinkingText, thinkingMs: thinkingStart !== void 0 ? (thinkingEnd ?? performance.now()) - thinkingStart : void 0 } : {},
+        ...thinkingText ? { reasoningSummary: providerSummary("codex", thinkingText), thinkingMs: thinkingStart !== void 0 ? (thinkingEnd ?? performance.now()) - thinkingStart : void 0 } : {},
         ...actions.length ? { actions } : {}
       };
     };
@@ -3335,7 +3363,6 @@ var AntigravityBackend = class {
     let promptResponse;
     let text2 = "";
     let textBytes = 0;
-    let thinkingText = "";
     let thinkingStart;
     let thinkingEnd;
     const actions = [];
@@ -3362,8 +3389,6 @@ var AntigravityBackend = class {
           if (content2.type === "text" && typeof content2.text === "string") {
             thinkingStart ??= performance.now();
             thinkingEnd = performance.now();
-            thinkingText += content2.text;
-            request.onEvent({ type: "thinking", text: content2.text });
           }
         } else if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
           const toolName = string2(update.name) || string2(update.title) || string2(update.kind) || "tool";
@@ -3443,7 +3468,7 @@ var AntigravityBackend = class {
       return {
         text: text2,
         sessionId,
-        ...thinkingText ? { thinking: thinkingText, thinkingMs: thinkingStart !== void 0 ? (thinkingEnd ?? performance.now()) - thinkingStart : void 0 } : {},
+        ...thinkingStart !== void 0 ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {},
         ...actions.length ? { actions } : {}
       };
     };
@@ -4586,6 +4611,40 @@ function applyTextEdits(bytes, expected2, edits) {
   return text2;
 }
 
+// src/execution/write-patch.ts
+function writePatch(path31, before, after) {
+  const lines2 = (text2) => text2.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const old = lines2(before ?? ""), next = lines2(after);
+  let common = 0, tail = 0;
+  while (common < old.length && common < next.length && old[common] === next[common]) common++;
+  while (tail < old.length - common && tail < next.length - common && old[old.length - tail - 1] === next[next.length - tail - 1]) tail++;
+  const start = Math.max(0, common - 3);
+  const oldEnd = old.length - tail, newEnd = next.length - tail, context = Math.min(3, tail);
+  const range = (count5) => `${count5 ? start + 1 : start},${count5}`;
+  const name = (prefix) => /[\s"\\]/.test(path31) ? JSON.stringify(prefix + path31) : prefix + path31;
+  let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
++++ ${name("b/")}
+@@ -${range(oldEnd + context - start)} +${range(newEnd + context - start)} @@
+`;
+  let truncated = false;
+  const add = (prefix, rows, from, to) => {
+    for (let i = from; i < to; i++) {
+      const line = rows[i];
+      const entry = prefix + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n");
+      if (patch.length + entry.length > 16384) {
+        truncated = true;
+        break;
+      }
+      patch += entry;
+    }
+  };
+  add(" ", old, start, common);
+  if (!truncated) add("-", old, common, oldEnd);
+  if (!truncated) add("+", next, common, newEnd);
+  if (!truncated) add(" ", next, newEnd, newEnd + context);
+  return { text: patch, truncated, path: path31 };
+}
+
 // src/execution/remote-git.ts
 import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
@@ -5361,7 +5420,7 @@ async function runRecipe(request, workspace, command, artifactEnvironment) {
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
   const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
-  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
+  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, terminal: terminalReceipt(command.argv, cwd, result2.output, result2.truncated, result2.exitCode), kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
 }
 async function approval(request, kind, title, detail) {
   request.signal.throwIfAborted();
@@ -5528,7 +5587,9 @@ ${before ?? "(new file)"}
 ${op.content}`;
     if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
+    const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
+    saved.evidence[0].patch = writePatch(op.path, before, op.content);
+    return { ...saved, changedFiles: [op.path] };
   }
   if (op.kind === "command" || op.kind === "verify") {
     const command = recipe(request, op.recipeId);
@@ -6918,14 +6979,14 @@ function routeQuotaSignal(account, route, at = Date.now()) {
 }
 
 // src/model-accounts.ts
-function accountsForModel(catalog, anchor, visible2) {
+function accountsForModel(catalog, anchor, visible2, scope = "provider") {
   const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
   const identity = (route) => {
     const provider = providers.get(route.providerId);
     return provider && modelIdentity(route, provider);
   };
   const key2 = identity(anchor);
-  return key2 ? Array.from(visible2).filter((route) => identity(route) === key2) : [];
+  return key2 ? Array.from(visible2).filter((route) => (scope === "api-model" || route.providerId === anchor.providerId) && identity(route) === key2) : [];
 }
 function personalModelId(catalog, routeId, visible2) {
   const usable = (model) => model.enabled && !model.archived && model.discoveryStatus !== "missing";
@@ -7471,14 +7532,14 @@ var RouteRouter = class {
       const probe = configured.loadProbe;
       if (!probe || configured.enabled === false) continue;
       const relatedGroups = this.catalog.config.resourceGroups.filter((group) => configured.resourceGroupIds.includes(group.id) || group.nodeIds.some((node) => configured.nodeIds.includes(node))).map((group) => group.id);
-      const shared = hardware.filter((group) => relatedGroups.includes(group));
+      const shared2 = hardware.filter((group) => relatedGroups.includes(group));
       const load = currentLoad(observations?.get(configured.id), probe);
       if (load?.status !== "stale" && (load?.uncertainRequests ?? 0) > 0) return { code: "NODE_QUARANTINED", status: "unavailable", load, reason: "Il nodo conserva un\u2019operazione incerta: riconcilia l\u2019esito prima di ammettere nuove richieste o cambiare modello." };
       if (this.catalog.loadMonitor.needsReconciliation(configured.id)) {
         unknown ??= { code: "LOAD_UNAVAILABLE", status: "unavailable", load, reason: "La precedente prenotazione \xE8 terminata; serve una lettura aggiornata del carico prima della nuova ammissione." };
         continue;
       }
-      const exclusive2 = (configured.id === providerId ? hardware : shared).some((group) => this.catalog.scheduler.groups.get(group)?.capacity === 1);
+      const exclusive2 = (configured.id === providerId ? hardware : shared2).some((group) => this.catalog.scheduler.groups.get(group)?.capacity === 1);
       if (load && load.status !== "stale" && load.observedAt && (exclusive2 && (load.activeRequests ?? 0) > 0 || load.status === "busy"))
         return { code: "EXTERNAL_BUSY", status: "busy", load, reason: "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
       if (!load || load.status === "unknown" || load.status === "stale") unknown ??= {
@@ -7605,7 +7666,7 @@ var RouteRouter = class {
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
       const denied2 = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
-      const allowedIds = family ? accountsForModel(this.catalog, original, visible2.values()).map((route) => route.id) : ids;
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible2.values(), request.familyScope).map((route) => route.id) : ids;
       let candidates2 = allowedIds.flatMap((id2) => {
         const route = visible2.get(id2);
         if (!route || request.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
@@ -7682,7 +7743,7 @@ var RouteRouter = class {
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
-        if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
+        if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -7941,7 +8002,7 @@ var Catalog = class {
     }
     return connection;
   }
-  addAccount(user, providerId, label2, secret, shared = false) {
+  addAccount(user, providerId, label2, secret, shared2 = false) {
     const p = this.store.require("provider", providerId);
     assert(p.ownerId === user.id || this.config.providers.some((s) => s.id === p.id) || this.store.all("account").some((a2) => a2.providerId === p.id && a2.shared), 404, "NOT_FOUND", "Connessione non disponibile.");
     const native = p.kind === "codex" || p.kind === "antigravity";
@@ -7949,8 +8010,8 @@ var Catalog = class {
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
       assert(!secret, 400, "NATIVE_AUTH", "Per questa CLI usa il login ufficiale.");
     }
-    assert(!shared || ["admin", "operator"].includes(user.role), 403, "FORBIDDEN", "Condivisione account riservata agli operatori.");
-    const a = { id: id("acc"), providerId, ownerId: user.id, label: label2, shared: !native && shared, status: "unknown", hasSecret: !!secret, ...native ? { nativeProfile: "isolated" } : {} };
+    assert(!shared2 || ["admin", "operator"].includes(user.role), 403, "FORBIDDEN", "Condivisione account riservata agli operatori.");
+    const a = { id: id("acc"), providerId, ownerId: user.id, label: label2, shared: !native && shared2, status: "unknown", hasSecret: !!secret, ...native ? { nativeProfile: "isolated" } : {} };
     a.accessPolicy = { ...effectiveAccessPolicy(p, a), source: "configuration" };
     this.store.transaction(() => {
       this.store.put("account", a);
@@ -8351,15 +8412,176 @@ function resultMetrics(result2) {
   return { inputTokens: u?.inputTokens, outputTokens: u?.outputTokens, cachedInputTokens: u?.cachedInputTokens, totalTokens: u ? u.inputTokens + u.outputTokens : void 0, ttftMs: m.ttftMs, durationMs: m.totalMs, decodeTokensPerSecond: m.decodeTokensPerSecond, prefillMs: m.prefillMs, prefillTokensPerSecond: m.prefillTokensPerSecond, contextWindow: m.contextLimit, contextUsed: m.contextUsed, contextSource: m.contextUsed !== void 0 ? "provider" : void 0, source: m.sources.usage };
 }
 
+// src/project-developers.ts
+var person = ({ id: id2, name, role }) => ({ id: id2, name, role });
+var comparePeople = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+var developerRole = (role) => role === "operator" || role === "member" || role === "admin";
+var canManage = (user, project) => user.role !== "viewer" && (project.ownerId === user.id || user.role === "admin");
+function sameMembers(a, b) {
+  if (a.length !== b.length) return false;
+  const ids = new Set(b);
+  return a.every((id2) => ids.has(id2));
+}
+function collaboratorIds(project) {
+  return [...new Set(project.memberIds ?? [])].filter((id2) => id2 !== project.ownerId);
+}
+function developerCandidates(store, user, exclude = [user.id]) {
+  assert(user.role !== "viewer", 403, "FORBIDDEN", "La scelta dei developer richiede un profilo che pu\xF2 creare progetti.");
+  const excluded2 = new Set(exclude);
+  return store.all("user").filter((u) => developerRole(u.role) && !excluded2.has(u.id)).map(person).sort(comparePeople);
+}
+function projectDevelopers(store, user, projectId) {
+  const project = store.projectFor(user, projectId);
+  const members = collaboratorIds(project).map((id2) => store.get("user", id2)).filter((u) => !!u).map(person).sort(comparePeople);
+  const editable = canManage(user, project);
+  return {
+    projectId: project.id,
+    owner: person(store.require("user", project.ownerId)),
+    members,
+    canManage: editable,
+    candidates: editable ? developerCandidates(store, user, [project.ownerId, ...members.map((u) => u.id)]) : []
+  };
+}
+function requireIdleDeveloper(store, projectId, userId) {
+  const active5 = store.db.prepare(`SELECT 1 FROM entities WHERE owner=? AND project=? AND (
+        (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
+        OR (kind='run' AND (json_extract(data,'$.status') IN ('queued','planning','executing','reviewing','verifying','deploying')
+            OR EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
+                WHERE json_extract(op.value,'$.state') IN ('dispatched','running','awaiting_approval','uncertain'))))
+        ) LIMIT 1`).get(userId, projectId);
+  assert(!active5, 409, "DEVELOPER_BUSY", "Concludi il lavoro attivo del developer e riconcilia le operazioni incerte prima di rimuoverlo dal progetto.");
+}
+function memberList(value2) {
+  const ids = textList(value2, Number.MAX_SAFE_INTEGER);
+  assert(ids.every((id2) => id2.trim().length > 0), 400, "USER", "Identificativo utente non valido.");
+  return ids;
+}
+function replaceProjectMembers(store, user, project, raw, expected2) {
+  assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
+  const next = memberList(raw).filter((id2) => id2 !== project.ownerId);
+  const previous = collaboratorIds(project);
+  if (sameMembers(next, previous)) return;
+  if (expected2 !== void 0 || project.membershipRevision) {
+    assert(
+      expected2 !== void 0 && sameMembers(memberList(expected2).filter((id2) => id2 !== project.ownerId), previous),
+      409,
+      "MEMBERSHIP_CHANGED",
+      "La squadra \xE8 cambiata. Ricarica i developer prima di sostituire i membri."
+    );
+  }
+  for (const id2 of next) assert(!!store.get("user", id2), 400, "USER", "Utente sconosciuto.");
+  const retained = new Set(next);
+  for (const id2 of previous) if (!retained.has(id2)) requireIdleDeveloper(store, project.id, id2);
+  project.memberIds = next;
+  if (project.membershipRevision) project.membershipRevision++;
+}
+function notifyProjectMembers(store, actor, project, previous) {
+  const current = /* @__PURE__ */ new Set([project.ownerId, ...project.memberIds]);
+  for (const ownerId of /* @__PURE__ */ new Set([actor.id, ...current, ...previous])) {
+    store.emit({ ownerId, ...ownerId === actor.id ? { projectId: project.id } : {}, type: "state.changed" });
+  }
+}
+function editProjectDevelopers(store, user, projectId, input) {
+  const change = store.transaction(() => {
+    const project = store.projectFor(user, projectId);
+    assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
+    assert(
+      Object.keys(input).length === 1 && (input.add !== void 0 || input.remove !== void 0 || input.addAll === true),
+      400,
+      "DEVELOPERS",
+      "Scegli i developer da aggiungere o rimuovere."
+    );
+    const previous = collaboratorIds(project);
+    const members = new Set(previous);
+    if (input.remove !== void 0) {
+      for (const id2 of memberList(input.remove)) {
+        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare resta associato al progetto.");
+        if (members.delete(id2)) requireIdleDeveloper(store, projectId, id2);
+      }
+    } else {
+      const ids = input.addAll === true ? developerCandidates(store, user, [project.ownerId]).map((u) => u.id) : memberList(input.add);
+      for (const id2 of ids) {
+        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare \xE8 gi\xE0 associato al progetto.");
+        const target = store.get("user", id2);
+        assert(target && developerRole(target.role), 400, "DEVELOPER", "Uno degli utenti selezionati non \xE8 un developer.");
+        members.add(id2);
+      }
+    }
+    const next = [...members];
+    if (sameMembers(previous, next)) return;
+    project.memberIds = next;
+    project.membershipRevision = (project.membershipRevision ?? 0) + 1;
+    project.updatedAt = now();
+    store.put("project", project);
+    return { project, previous };
+  });
+  if (change) notifyProjectMembers(store, user, change.project, change.previous);
+  return projectDevelopers(store, user, projectId);
+}
+
 // src/chat-archive.ts
+var grantPrefix = "chat_visibility_";
+var grant = `FROM entities g WHERE g.id='${grantPrefix}'||c.id AND g.kind='conversation-visibility'
+ AND g.owner=c.owner AND g.project=c.project`;
+var shared = `EXISTS (SELECT 1 ${grant} AND json_extract(g.data,'$.visibility')='project')`;
+var revision2 = `COALESCE((SELECT json_extract(g.data,'$.revision') ${grant}),0) AS visibilityRevision`;
 var visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
- WHERE c.kind='conversation' AND c.owner=? AND (p.owner=? OR ?='admin' OR EXISTS
- (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?))`;
-var args = (user) => [user.id, user.id, user.role, user.id];
-var summary = "json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total";
-function metadata2(row) {
+ WHERE c.kind='conversation' AND (c.owner=? OR ${shared}) AND
+ (p.owner=? OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?)
+ OR (?='admin' AND c.owner=?))`;
+var args = (user) => [user.id, user.id, user.id, user.role, user.id];
+var summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total, ${shared} AS shared, ${revision2}`;
+function ownerMessage(message) {
+  const { thinking: _legacyReasoning, ...visible2 } = message;
+  return visible2;
+}
+function projectMessage({ id: id2, role, text: text2, createdAt, status }) {
+  return { id: id2, role, text: text2, createdAt, ...status && { status } };
+}
+function projectConversation(c, user, isShared, visibilityRevision) {
+  const visibility = isShared ? "project" : "private";
+  if (c.ownerId === user.id) return { ...c, messages: c.messages.map(ownerMessage), visibility, visibilityRevision };
+  const { id: id2, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow } = c;
+  return {
+    id: id2,
+    ownerId,
+    projectId,
+    title,
+    createdAt,
+    updatedAt,
+    historyRevision,
+    messageWindow,
+    visibility,
+    messages: c.messages.map(projectMessage)
+  };
+}
+function metadata2(row, user) {
   const total = Number(row.total);
-  return { ...JSON.parse(String(row.metadata)), messages: [], messageWindow: { total, before: total } };
+  return projectConversation({ ...JSON.parse(String(row.metadata)), messages: [], messageWindow: { total, before: total } }, user, !!row.shared, Number(row.visibilityRevision));
+}
+function readableConversationProject(store, user, id2) {
+  const row = store.db.prepare(`SELECT c.project ${visible} AND c.id=?`).get(...args(user), id2);
+  assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
+  return String(row.project);
+}
+function readableConversation(store, user, id2) {
+  const row = store.db.prepare(`SELECT c.data,${shared} AS shared,${revision2} ${visible} AND c.id=?`).get(...args(user), id2);
+  assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
+  return projectConversation(JSON.parse(String(row.data)), user, !!row.shared, Number(row.visibilityRevision));
+}
+function setConversationVisibility(store, user, id2, value2, expected2) {
+  assert(value2 === "private" || value2 === "project", 400, "VISIBILITY", "Scegli una visibilit\xE0 valida.");
+  assert(Number.isSafeInteger(expected2) && Number(expected2) >= 0, 400, "VISIBILITY", "Revisione della visibilit\xE0 richiesta.");
+  const chat = store.own(user, "conversation", id2);
+  assert(user.role !== "viewer", 403, "FORBIDDEN", "Il lettore pu\xF2 consultare la conversazione.");
+  const project = store.projectFor(user, chat.projectId), key2 = grantPrefix + id2;
+  const previous = store.get("conversation-visibility", key2);
+  const previousRevision = previous?.revision ?? 0;
+  assert(expected2 === previousRevision, 409, "VISIBILITY_CHANGED", "La visibilit\xE0 \xE8 cambiata in un\u2019altra finestra. Riapri la conversazione.");
+  if (value2 === (previous?.visibility ?? "private")) return value2;
+  store.put("conversation-visibility", { id: key2, ownerId: user.id, projectId: project.id, conversationId: id2, visibility: value2, revision: previousRevision + 1 });
+  notifyProjectMembers(store, user, project, []);
+  return value2;
 }
 function archiveIndex(store, user, limit = 24, selected = "") {
   assert(Number.isSafeInteger(limit) && limit > 0 && limit <= 250, 400, "CHAT_LIMIT", "Dimensione della pagina non valida.");
@@ -8369,7 +8591,7 @@ function archiveIndex(store, user, limit = 24, selected = "") {
   const conversations = store.db.prepare(`WITH ranked AS (SELECT c.id,
         row_number() OVER (PARTITION BY c.project ORDER BY c.updated DESC,c.id) AS n ${visible})
         SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
-        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user), limit, selected).map(metadata2);
+        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user), limit, selected).map((row) => metadata2(row, user));
   return { conversations, chatArchive: { ids: ids.map((row) => String(row.id)), totals } };
 }
 function conversationPage(store, user, options = {}) {
@@ -8407,7 +8629,7 @@ function conversationPage(store, user, options = {}) {
         ORDER BY ${created} DESC,c.id DESC LIMIT ?`).all(...values, limit + 1);
   const hasMore = rows.length > limit, page = rows.slice(0, limit), last = page.at(-1);
   return {
-    items: page.map(metadata2),
+    items: page.map((row) => metadata2(row, user)),
     total,
     hasMore,
     nextCursor: hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString("base64url") : null
@@ -8417,7 +8639,7 @@ function messagePage(store, user, id2, cursor) {
   if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400, "CURSOR", "Cursore dei messaggi non valido.");
   const row = store.db.prepare("SELECT " + summary + " " + visible + " AND c.id=?").get(...args(user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
-  const chat = metadata2(row), total = chat.messageWindow.total;
+  const chat = metadata2(row, user), total = chat.messageWindow.total;
   const end = cursor === null ? total : Math.min(Number(cursor), total);
   const start = Math.max(0, end - 40);
   const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
@@ -8427,13 +8649,14 @@ function messagePage(store, user, id2, cursor) {
     const json2 = String(item.message), size = Buffer.byteLength(json2);
     if (bytes && bytes + size > 1024 * 1024) break;
     bytes += size;
-    chat.messages.unshift(JSON.parse(json2));
+    const message = JSON.parse(json2);
+    chat.messages.unshift(chat.ownerId === user.id ? ownerMessage(message) : projectMessage(message));
   }
   chat.messageWindow = { total, before: end - chat.messages.length };
   return chat;
 }
 function legacyChats(store, user) {
-  return store.db.prepare("SELECT c.data " + visible + " ORDER BY c.rowid").all(...args(user)).map((row) => JSON.parse(String(row.data)));
+  return store.db.prepare(`SELECT c.data,${shared} AS shared,${revision2} ${visible} ORDER BY c.rowid`).all(...args(user)).map((row) => projectConversation(JSON.parse(String(row.data)), user, !!row.shared, Number(row.visibilityRevision)));
 }
 
 // src/connections.ts
@@ -8768,9 +8991,9 @@ var Connections = class {
     }
     assert(!account || !this.catalog.catalogBusy(account.id), 409, "CATALOG_BUSY", "Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.");
     const reusedAccount = !!account;
-    const shared = native ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
+    const shared2 = native ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
     assert(body2.shared === void 0 || typeof body2.shared === "boolean", 400, "INVALID", "Condivisione account non valida.");
-    assert(!shared || operator(user), 403, "FORBIDDEN", "La condivisione di account richiede un operatore.");
+    assert(!shared2 || operator(user), 403, "FORBIDDEN", "La condivisione di account richiede un operatore.");
     if (!account) {
       assert(store.all("account").filter((a) => a.ownerId === user.id).length < 100, 413, "LIMIT", "Limite account raggiunto.");
       account = {
@@ -8778,7 +9001,7 @@ var Connections = class {
         ownerId: user.id,
         providerId: provider.id,
         label: accountLabel,
-        shared,
+        shared: shared2,
         hasSecret: !!secret,
         status: "unknown",
         ...native ? { nativeProfile: "isolated" } : {},
@@ -8786,7 +9009,7 @@ var Connections = class {
       };
     } else {
       account.label = accountLabel;
-      account.shared = shared;
+      account.shared = shared2;
       if (native && account.nativeProfile === void 0) account.nativeProfile = preset.kind === "codex" ? "isolated" : "service";
     }
     if (body2.quotaDomain !== void 0) {
@@ -8986,10 +9209,10 @@ var DashboardUsage = class {
     };
   }
   snapshot(inFlight, activeRuns) {
-    const revision2 = Number(this.db.prepare("SELECT total_changes() AS n").get()?.n);
+    const revision3 = Number(this.db.prepare("SELECT total_changes() AS n").get()?.n);
     const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-    if (this.cached?.revision !== revision2 || this.cached.day !== day)
-      this.cached = { revision: revision2, day, value: this.summarize() };
+    if (this.cached?.revision !== revision3 || this.cached.day !== day)
+      this.cached = { revision: revision3, day, value: this.summarize() };
     const { counts, ...stats } = this.cached.value;
     return {
       ...stats,
@@ -9238,7 +9461,7 @@ function canRunAccess(store, actor, run, capability) {
   if ((capability === "approve" || capability === "release" || capability === "steer" && run.mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
   if (run.ownerId === user.id) return true;
   if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
-  return access3(store, run).grants.some((grant) => grant.userId === user.id && grant.capabilities.includes(capability));
+  return access3(store, run).grants.some((grant2) => grant2.userId === user.id && grant2.capabilities.includes(capability));
 }
 function assertRunAccess(store, user, run, capability) {
   assert(canRunAccess(store, user, run, "view"), 404, "NOT_FOUND", "Missione non disponibile.");
@@ -9287,7 +9510,7 @@ function replaceRunGrants(store, user, runId, raw) {
       const capabilities = all.filter((cap) => cap === "view" || item.capabilities.includes(cap));
       assert(member.role !== "viewer" || capabilities.length === 1, 400, "GRANTS_ROLE", "Un viewer pu\xF2 soltanto osservare.");
       assert(!capabilities.some((cap) => cap === "approve" || cap === "release" || cap === "steer" && run.mode === "mission") || ["operator", "admin"].includes(member.role), 400, "GRANTS_ROLE", "Il controllo di una missione e le approvazioni richiedono un operatore.");
-      const old = previous.grants.find((grant) => grant.userId === userId && JSON.stringify(grant.capabilities) === JSON.stringify(capabilities));
+      const old = previous.grants.find((grant2) => grant2.userId === userId && JSON.stringify(grant2.capabilities) === JSON.stringify(capabilities));
       return old ?? { userId, capabilities, grantedBy: actor.id, grantedAt: at };
     });
     changed = { ...previous, revision: previous.revision + 1, grants, updatedAt: at };
@@ -9306,7 +9529,7 @@ function replaceRunGrants(store, user, runId, raw) {
         grants: changed.grants.map(({ userId, capabilities }) => ({ userId, capabilities }))
       }
     });
-    for (const ownerId of new Set([...previous.grants, ...changed.grants].map((grant) => grant.userId)))
+    for (const ownerId of new Set([...previous.grants, ...changed.grants].map((grant2) => grant2.userId)))
       store.emit({ ownerId, type: "state.changed" });
   }
   return runAccessView(store, user, runId);
@@ -10582,12 +10805,16 @@ function contextPresentation(store, user, run, report) {
 }
 function presentTask(store, user, run, task) {
   const projected = structuredClone(task);
+  delete projected.thinking;
   if (projected.context) projected.context = contextPresentation(store, user, run, projected.context).report;
   return projected;
 }
 function presentRun(store, user, run) {
   const projected = structuredClone(run);
-  for (const task of projected.tasks ?? []) if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
+  for (const task of projected.tasks ?? []) {
+    delete task.thinking;
+    if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
+  }
   return projected;
 }
 
@@ -10793,8 +11020,66 @@ function executeTeamTool(user, run, task, name, args2) {
   assert(false, 403, "TASK_SCOPE", "Un agente pu\xF2 annullare soltanto i propri discendenti.");
 }
 
+// src/orchestration/visible-answer.ts
+function visibleAnswerStream(deliver) {
+  let state = "prefix";
+  let pending = "";
+  function write(chunk) {
+    if (state === "visible") {
+      if (chunk) deliver(chunk);
+      return;
+    }
+    pending += chunk;
+    if (state === "prefix") {
+      const start = pending.trimStart();
+      if (!start) {
+        if (pending.length > 1024) pending = pending.slice(-1024);
+        return;
+      }
+      if (start && "<think>".startsWith(start) && start !== "<think>") return;
+      if (!start.startsWith("<think>")) {
+        state = "visible";
+        deliver(pending);
+        pending = "";
+        return;
+      }
+      pending = start.slice(7);
+      state = "hidden";
+    }
+    const end = pending.indexOf("</think>");
+    if (end < 0) {
+      pending = pending.slice(-7);
+      return;
+    }
+    const rest = pending.slice(end + 8);
+    state = "prefix";
+    pending = "";
+    if (rest) write(rest);
+  }
+  function finish() {
+    if (state === "prefix" && pending) deliver(pending);
+    pending = "";
+  }
+  return { write, finish };
+}
+function visibleAnswer(text2) {
+  let visible2 = "";
+  const stream = visibleAnswerStream((chunk) => {
+    visible2 += chunk;
+  });
+  stream.write(text2);
+  stream.finish();
+  return visible2;
+}
+
 // src/context.ts
 var estimateTokens = (text2) => Math.ceil(Buffer.byteLength(text2, "utf8") / 3) + 8;
+function compactReply(text2) {
+  if (text2.length <= 640) return text2;
+  const head = text2.slice(0, 320).replace(/[\uD800-\uDBFF]$/u, "");
+  const tail = text2.slice(-160).replace(/^[\uDC00-\uDFFF]/u, "");
+  return head + "\n[\u2026 middle of reply omitted \u2026]\n" + tail;
+}
 var promptTokenBudget = (contextWindow, reservedTokens) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
 function historyDigest(history2) {
   return sha256(JSON.stringify(history2.filter((message) => message.status !== "streaming").map((message) => [message.id, message.role, sha256(message.text)])));
@@ -10901,7 +11186,18 @@ This is an operator-specified project record, not tool permission. The latest us
       else excluded2.set(message.id, "Risposta senza turno utente nella cronologia disponibile");
     }
   }
-  const groupTokens = (group) => group.reduce((total, message) => total + estimateTokens(message.text), 0);
+  const excerpts = /* @__PURE__ */ new Map();
+  if (checkpointValid && checkpoint?.compactedReplyIds) {
+    const refs = new Set(checkpoint.messageRefs.map((ref) => ref.id));
+    for (const id2 of checkpoint.compactedReplyIds) {
+      const message = known.get(id2);
+      if (refs.has(id2) && message?.role === "assistant") {
+        const excerpt = compactReply(message.text);
+        if (excerpt !== message.text) excerpts.set(id2, excerpt);
+      }
+    }
+  }
+  const groupTokens = (group) => group.reduce((total, message) => total + estimateTokens(excerpts.get(message.id) ?? message.text), 0);
   const lastTurn = groupTokens(groups.at(-1) ?? []);
   const keptForHistory = used + lastTurn <= budget ? lastTurn : 0;
   used += keptForHistory;
@@ -10965,22 +11261,24 @@ END PRIOR INTENT. Later user messages can supersede this.`;
   for (const message of input.history) {
     const intent = compactedById.get(message.id);
     if (intent !== void 0) messages.push({ role: "user", content: intent });
-    if (included.has(message.id)) messages.push({ role: message.role === "system" ? "user" : message.role, content: message.text });
-    const full = included.has(message.id), viaCheckpoint = represented.has(message.id);
+    const excerpt = included.has(message.id) ? excerpts.get(message.id) : void 0;
+    if (included.has(message.id)) messages.push({ role: message.role === "system" ? "user" : message.role, content: excerpt ?? message.text });
+    const full = included.has(message.id) && excerpt === void 0, viaCheckpoint = represented.has(message.id) || excerpt !== void 0;
     sources.push({
       id: message.id,
       kind: "history",
       title: "Cronologia",
-      estimatedTokens: full ? estimateTokens(message.text) : viaCheckpoint ? estimateTokens(compacted.find((item) => item.id === message.id).text) : estimateTokens(message.text),
+      estimatedTokens: estimateTokens(excerpt ?? intent ?? message.text),
       included: full || viaCheckpoint,
       representation: full ? "full" : viaCheckpoint ? "checkpoint" : "omitted",
       sha256: sha256(message.text),
-      reason: full ? "Turno completo incluso" : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint.revision}; risposta non rappresentata` : excluded2.get(message.id) ?? "Messaggio non rappresentato"
+      reason: excerpt !== void 0 ? `Compattazione manuale, revisione ${checkpoint.revision}. Estratti iniziale e finale della risposta originale.` : full ? "Turno completo incluso" : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint.revision}; risposta non rappresentata` : excluded2.get(message.id) ?? "Messaggio non rappresentato"
     });
   }
   messages.push({ role: "user", content: input.goal });
   sources.push({ id: "goal", kind: "instruction", title: "Richiesta attuale", estimatedTokens: goalTokens, included: true, reason: "Sempre preservata" });
   const omittedMessageIds = input.history.filter((message) => !included.has(message.id) && !represented.has(message.id)).map((message) => message.id);
+  const excerptCount = [...excerpts.keys()].filter((id2) => included.has(id2)).length;
   return { messages, report: {
     budgetTokens: budget,
     estimatedTokens: used,
@@ -10988,8 +11286,8 @@ END PRIOR INTENT. Later user messages can supersede this.`;
     ...reservedTools ? { reservedToolTokens: reservedTools } : {},
     estimator: "UTF-8 bytes / 3 + overhead; stima con margine, non tokenizer del modello",
     sources,
-    truncated: sources.some((source2) => !source2.included),
-    coverage: { totalMessages: input.history.length, includedMessages: included.size, checkpointMessages: represented.size, omittedMessages: omittedMessageIds.length, omittedMessageIds },
+    truncated: excerptCount > 0 || sources.some((source2) => !source2.included),
+    coverage: { totalMessages: input.history.length, includedMessages: included.size - excerptCount, checkpointMessages: represented.size + excerptCount, omittedMessages: omittedMessageIds.length, omittedMessageIds },
     ...checkpoint ? { checkpoint: {
       id: checkpoint.id,
       revision: checkpoint.revision,
@@ -11952,7 +12250,6 @@ ${task.instruction}`,
       let nativeMaximum = 0;
       const nativeStarted = performance.now();
       let text2 = "";
-      let thinkingText = "";
       const collectedActions = [];
       this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs }, task.id);
       if (!readOnly) {
@@ -12021,11 +12318,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
             checkpointText(event.text);
             onText?.(event.text);
             this.ephemeral(run, "task.delta", { delta: event.text }, task.id);
-          } else if (event.type === "thinking" && event.text) {
-            thinkingText += event.text;
-            this.ephemeral(run, "task.thinking", { delta: event.text }, task.id);
-          } else if (event.type === "tool") {
-            collectedActions.push({ title: event.name ?? "tool", detail: event.detail, status: "completed" });
+          } else if (event.type === "summary") sawNonTextOutput = true;
+          else if (event.type === "tool") {
+            collectedActions.push({ title: event.name ?? "tool", detail: event.detail, status: "observed" });
             this.emit(run, "task.status", event.detail ?? event.name, { name: event.name }, task.id);
           } else if (event.type === "quota") onQuota(normalizeNativeQuota(event.quota));
           else
@@ -12044,7 +12339,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         };
         task.output = result2.text;
         task.metrics = metrics;
-        task.thinking = result2.thinking ?? (thinkingText || void 0);
+        task.reasoningSummary = result2.reasoningSummary;
         task.thinkingMs = result2.thinkingMs;
         task.actions = result2.actions ?? (collectedActions.length ? collectedActions : void 0);
         task.status = "succeeded";
@@ -12118,6 +12413,11 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         this.reserveCall(run, task);
         this.emit(run, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
         startedHttp = true;
+        const display = visibleAnswerStream((delta) => {
+          checkpointText(delta);
+          onText?.(delta);
+          this.ephemeral(run, "task.delta", { delta }, task.id);
+        });
         result2 = await reservation.invoke(packed.inputTokens + maximum, () => {
           assertRoundAuthorized(round);
           return this.completion({
@@ -12135,12 +12435,12 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
               sawNonTextOutput = true;
             },
             onText: (delta) => {
-              checkpointText(delta);
-              onText?.(delta);
-              this.ephemeral(run, "task.delta", { delta }, task.id);
+              if (delta) sawNonTextOutput = true;
+              display.write(delta);
             }
           });
         });
+        display.finish();
         if (task.role === "reviewer" && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store, run, task.id, packed.messages);
       } catch (error) {
         const observation = error;
@@ -12188,24 +12488,18 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
       run.budget.outputTokensUsed += result2.usage?.outputTokens ?? estimateTokens(result2.text + result2.toolCalls.map((c) => c.arguments).join(""));
       if (result2.finishReason && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS"].includes(result2.finishReason))
         throw new AppError(409, "OUTPUT_LIMIT", "Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.");
-      messages.push({ role: "assistant", content: result2.text, toolCalls: result2.toolCalls.length ? result2.toolCalls : void 0, providerMetadata: result2.providerMetadata });
-      output2 += result2.text;
+      const visible2 = visibleAnswer(result2.text);
+      messages.push({ role: "assistant", content: visible2, toolCalls: result2.toolCalls.length ? result2.toolCalls : void 0, providerMetadata: result2.providerMetadata });
+      output2 += visible2;
       if (!result2.toolCalls.length) {
-        let cleanText = output2;
-        let thinkText;
-        const m = output2.match(/<think>([\s\S]*?)<\/think>/);
-        if (m) {
-          thinkText = m[1].trim();
-          cleanText = output2.replace(/<think>[\s\S]*?<\/think>/, "").trim();
-        }
-        task.thinking = thinkText;
-        task.output = cleanText;
+        task.reasoningSummary = result2.reasoningSummary;
+        task.output = output2;
         task.metrics = completeUsage ? { ...last, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...round > 0 ? { contextUsed: void 0, contextSource: void 0 } : {} } : last;
         task.status = "succeeded";
         task.endedAt = now();
         this.store.put("run", run);
         this.emit(run, "task.updated", task.label, { status: task.status }, task.id);
-        return { text: cleanText, metrics: task.metrics };
+        return { text: output2, metrics: task.metrics };
       }
       assert(target && tools.length, 409, "TOOLS", "Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.");
       task.actions = task.actions ?? [];
@@ -14149,7 +14443,7 @@ ${item.excerpt}`).join("\n\n"),
     message.text = result2.text;
     message.routeId = task.routeId;
     message.metrics = result2.metrics;
-    message.thinking = task.thinking;
+    message.reasoningSummary = task.reasoningSummary;
     message.thinkingMs = task.thinkingMs;
     message.actions = task.actions;
     message.webResearch = run.webResearch;
@@ -14696,9 +14990,9 @@ ${text2}`;
   }
   async snapshot(project, signal) {
     const result2 = await execute({ target: this.target(project), workspace: project.workspace, operation: { kind: "snapshot" }, signal, approve: async () => false });
-    const revision2 = result2.data;
-    assert(result2.ok && revision2 && /^[0-9a-f]{64}$/u.test(revision2.digest), 409, "WORKSPACE_REVISION", "Il runner non ha restituito una revisione verificabile del workspace.");
-    return revision2;
+    const revision3 = result2.data;
+    assert(result2.ok && revision3 && /^[0-9a-f]{64}$/u.test(revision3.digest), 409, "WORKSPACE_REVISION", "Il runner non ha restituito una revisione verificabile del workspace.");
+    return revision3;
   }
   async editorChangeSnapshot(project, run, signal) {
     const target = this.target(project), workspace = project.workspace;
@@ -14761,10 +15055,10 @@ ${note}${candidate.diff}`;
     this.store.put("run", run);
     this.emit(run, "worktree.candidate", "Diff e commit candidato", { commit: candidate.commit, baseCommit: worktree.baseCommit, ref: candidate.ref, artifactId: worktree.reviewArtifactId, files: candidate.files.slice(0, 200), truncated: candidate.truncated });
   }
-  async recordVerification(user, project, run, revision2, evidenceIds, signal, outputFiles, conclusion) {
+  async recordVerification(user, project, run, revision3, evidenceIds, signal, outputFiles, conclusion) {
     const definitionDigest = run.spec?.definitionDigest ?? this.definitionDigest(project);
     const candidateCommit = run.worktree?.candidateCommit;
-    const receipt2 = { digest: sha256(JSON.stringify([revision2.digest, revision2.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision2.artifactDigest, workspaceDigest: revision2.digest, definitionDigest, gitCommit: revision2.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...outputFiles ? { outputFiles } : {} };
+    const receipt2 = { digest: sha256(JSON.stringify([revision3.digest, revision3.artifactDigest, definitionDigest, candidateCommit])), artifactDigest: revision3.artifactDigest, workspaceDigest: revision3.digest, definitionDigest, gitCommit: revision3.gitCommit, candidateCommit, verifiedAt: now(), evidenceIds, ...outputFiles ? { outputFiles } : {} };
     if (run.spec?.releaseProfile) {
       assert(run.worktree, 409, "RC_WORKTREE", "La distinta richiede un worktree verificato.");
       const { modules, critical } = await inspectReleaseTree(this.target(project), run.worktree, run.spec.releaseProfile, signal);
@@ -15097,8 +15391,8 @@ ${steer}`;
         await this.assertExecutionWritable(this.executionProject(project, run), run);
         await this.captureResource(project, run);
         if (action === "promote") {
-          const revision2 = await this.snapshot(this.executionProject(project, run), signal);
-          assert(revision2.digest === receipt2.workspaceDigest && revision2.gitCommit === receipt2.candidateCommit, 409, "WORKTREE_DRIFT", "Il worktree \xE8 cambiato dopo la verifica. Il branch di origine \xE8 intatto.");
+          const revision3 = await this.snapshot(this.executionProject(project, run), signal);
+          assert(revision3.digest === receipt2.workspaceDigest && revision3.gitCommit === receipt2.candidateCommit, 409, "WORKTREE_DRIFT", "Il worktree \xE8 cambiato dopo la verifica. Il branch di origine \xE8 intatto.");
           if (worktree.state === "promoted") {
             await promotedSource(target, project.workspace, worktree, signal);
             return run;
@@ -15214,11 +15508,11 @@ ${steer}`;
       const result2 = await this.verificationRecipe(run, task, project, recipeId, recipeId, signal);
       assert(result2.ok, 409, "VERIFY_CHANGED", "La consegna importata non supera pi\xF9 le verifiche.");
     }
-    const revision2 = await this.snapshot(project, signal);
+    const revision3 = await this.snapshot(project, signal);
     task.status = "succeeded";
     task.endedAt = now();
     this.finishAttempt(run, task, attempt, "succeeded");
-    await this.recordVerification(user, project, run, revision2, task.evidenceIds, signal);
+    await this.recordVerification(user, project, run, revision3, task.evidenceIds, signal);
     run.status = "awaiting_release";
     run.phase = "Revisione verificata \xB7 autorizza il rilascio di questa consegna";
     this.save(run);
@@ -15303,113 +15597,6 @@ ${steer}`;
     await Promise.allSettled([...this.active.values()].map((a) => a.promise));
   }
 };
-
-// src/project-developers.ts
-var person = ({ id: id2, name, role }) => ({ id: id2, name, role });
-var comparePeople = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-var developerRole = (role) => role === "operator" || role === "member" || role === "admin";
-var canManage = (user, project) => user.role !== "viewer" && (project.ownerId === user.id || user.role === "admin");
-function sameMembers(a, b) {
-  if (a.length !== b.length) return false;
-  const ids = new Set(b);
-  return a.every((id2) => ids.has(id2));
-}
-function collaboratorIds(project) {
-  return [...new Set(project.memberIds ?? [])].filter((id2) => id2 !== project.ownerId);
-}
-function developerCandidates(store, user, exclude = [user.id]) {
-  assert(user.role !== "viewer", 403, "FORBIDDEN", "La scelta dei developer richiede un profilo che pu\xF2 creare progetti.");
-  const excluded2 = new Set(exclude);
-  return store.all("user").filter((u) => developerRole(u.role) && !excluded2.has(u.id)).map(person).sort(comparePeople);
-}
-function projectDevelopers(store, user, projectId) {
-  const project = store.projectFor(user, projectId);
-  const members = collaboratorIds(project).map((id2) => store.get("user", id2)).filter((u) => !!u).map(person).sort(comparePeople);
-  const editable = canManage(user, project);
-  return {
-    projectId: project.id,
-    owner: person(store.require("user", project.ownerId)),
-    members,
-    canManage: editable,
-    candidates: editable ? developerCandidates(store, user, [project.ownerId, ...members.map((u) => u.id)]) : []
-  };
-}
-function requireIdleDeveloper(store, projectId, userId) {
-  const active5 = store.db.prepare(`SELECT 1 FROM entities WHERE owner=? AND project=? AND (
-        (kind='git-operation' AND json_extract(data,'$.status') IN ('running','uncertain'))
-        OR (kind='run' AND (json_extract(data,'$.status') IN ('queued','planning','executing','reviewing','verifying','deploying')
-            OR EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
-                WHERE json_extract(op.value,'$.state') IN ('dispatched','running','awaiting_approval','uncertain'))))
-        ) LIMIT 1`).get(userId, projectId);
-  assert(!active5, 409, "DEVELOPER_BUSY", "Concludi il lavoro attivo del developer e riconcilia le operazioni incerte prima di rimuoverlo dal progetto.");
-}
-function memberList(value2) {
-  const ids = textList(value2, Number.MAX_SAFE_INTEGER);
-  assert(ids.every((id2) => id2.trim().length > 0), 400, "USER", "Identificativo utente non valido.");
-  return ids;
-}
-function replaceProjectMembers(store, user, project, raw, expected2) {
-  assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
-  const next = memberList(raw).filter((id2) => id2 !== project.ownerId);
-  const previous = collaboratorIds(project);
-  if (sameMembers(next, previous)) return;
-  if (expected2 !== void 0 || project.membershipRevision) {
-    assert(
-      expected2 !== void 0 && sameMembers(memberList(expected2).filter((id2) => id2 !== project.ownerId), previous),
-      409,
-      "MEMBERSHIP_CHANGED",
-      "La squadra \xE8 cambiata. Ricarica i developer prima di sostituire i membri."
-    );
-  }
-  for (const id2 of next) assert(!!store.get("user", id2), 400, "USER", "Utente sconosciuto.");
-  const retained = new Set(next);
-  for (const id2 of previous) if (!retained.has(id2)) requireIdleDeveloper(store, project.id, id2);
-  project.memberIds = next;
-  if (project.membershipRevision) project.membershipRevision++;
-}
-function notifyProjectMembers(store, actor, project, previous) {
-  const current = /* @__PURE__ */ new Set([project.ownerId, ...project.memberIds]);
-  for (const ownerId of /* @__PURE__ */ new Set([actor.id, ...current, ...previous])) {
-    store.emit({ ownerId, ...ownerId === actor.id ? { projectId: project.id } : {}, type: "state.changed" });
-  }
-}
-function editProjectDevelopers(store, user, projectId, input) {
-  const change = store.transaction(() => {
-    const project = store.projectFor(user, projectId);
-    assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
-    assert(
-      Object.keys(input).length === 1 && (input.add !== void 0 || input.remove !== void 0 || input.addAll === true),
-      400,
-      "DEVELOPERS",
-      "Scegli i developer da aggiungere o rimuovere."
-    );
-    const previous = collaboratorIds(project);
-    const members = new Set(previous);
-    if (input.remove !== void 0) {
-      for (const id2 of memberList(input.remove)) {
-        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare resta associato al progetto.");
-        if (members.delete(id2)) requireIdleDeveloper(store, projectId, id2);
-      }
-    } else {
-      const ids = input.addAll === true ? developerCandidates(store, user, [project.ownerId]).map((u) => u.id) : memberList(input.add);
-      for (const id2 of ids) {
-        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare \xE8 gi\xE0 associato al progetto.");
-        const target = store.get("user", id2);
-        assert(target && developerRole(target.role), 400, "DEVELOPER", "Uno degli utenti selezionati non \xE8 un developer.");
-        members.add(id2);
-      }
-    }
-    const next = [...members];
-    if (sameMembers(previous, next)) return;
-    project.memberIds = next;
-    project.membershipRevision = (project.membershipRevision ?? 0) + 1;
-    project.updatedAt = now();
-    store.put("project", project);
-    return { project, previous };
-  });
-  if (change) notifyProjectMembers(store, user, change.project, change.previous);
-  return projectDevelopers(store, user, projectId);
-}
 
 // src/public-dashboard.ts
 var guestUser = { id: "guest", name: "Ospite", role: "viewer", createdAt: "2026-01-01T00:00:00.000Z" };
@@ -15555,6 +15742,7 @@ function openEventStream(context, req, res, user, after) {
   const write = (event) => {
     const current = actor();
     if (!current) return;
+    if (event.type === "message.delta" && current.id !== event.ownerId) return;
     const run = event.runId ? context.store.get("run", event.runId) : void 0;
     const delivery = run && canRunAccess(context.store, current, run, "view") ? event : journeyStreamEvent(context.store, current, event);
     if (!delivery) return;
@@ -16035,7 +16223,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const matches = httpMatches.length ? httpMatches : candidates2;
   const preferences = routingPreferences(user, context.catalog, input.routing, { strategy: "pinned", fallbackRouteIds: [] });
   const family = preferences.accountSelection === "same-model";
-  assert(matches.length <= 1 || family && accountsForModel(context.catalog, matches[0], matches).length === matches.length, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
+  assert(matches.length <= 1 || family && accountsForModel(context.catalog, matches[0], matches, "api-model").length === matches.length, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
   const route = matches[0];
   assert(route, 404, "MODEL", "Modello non trovato.");
   const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
@@ -16081,7 +16269,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
   const compatibleIds = new Set(available2.filter((model) => compatibleModelProfile(route, model)).map((model) => model.id));
   const exhaustedAccounts = /* @__PURE__ */ new Set();
-  let remaining = family ? accountsForModel(context.catalog, route, available2).filter((candidate) => {
+  let remaining = family ? accountsForModel(context.catalog, route, available2, "api-model").filter((candidate) => {
     const kind = context.store.require("provider", candidate.providerId).kind;
     return kind !== "codex" && kind !== "antigravity";
   }).map((r) => r.id) : [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
@@ -16124,6 +16312,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       minimumQualityTier: preferences.minimumQualityTier,
       creditTokens: creditInput + (maxOutputTokens ?? 1),
       accountSelection: preferences.accountSelection,
+      familyScope: "api-model",
       excludedAccountIds: exhaustedAccounts,
       alternativeRouteIds: family ? [] : remaining.slice(1),
       purpose: "chat",
@@ -17167,8 +17356,8 @@ var SessionState = class {
     this.store.projectFor(user, value2.projectId);
     assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
-      const conversation = this.store.own(user, "conversation", value2.conversationId);
-      assert(conversation.projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
+      const projectId = readableConversationProject(this.store, user, value2.conversationId);
+      assert(projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
     }
     if (value2.runId) {
       const run = this.store.own(user, "run", value2.runId);
@@ -17504,7 +17693,7 @@ var Store = class {
       assert(!this.conversationHasOpenRuns(conversation), 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
       this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
-      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite')
+      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
       this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
@@ -17615,12 +17804,12 @@ var Store = class {
     const limit = options.limit ?? (kind === "run" ? 50 : 100);
     assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= (kind === "run" ? 200 : 1e3), 400, "LIMIT", "Dimensione pagina non valida.");
     const runId = kind === "run" ? "e.id" : "json_extract(e.data,'$.runId')";
-    const grant = `EXISTS (SELECT 1 FROM entities ra, json_each(ra.data,'$.grants') g
+    const grant2 = `EXISTS (SELECT 1 FROM entities ra, json_each(ra.data,'$.grants') g
             JOIN entities rp ON rp.kind='project' AND rp.id=ra.project
             WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=${runId} AND ra.project=e.project
               AND json_extract(g.value,'$.userId')=? AND EXISTS(SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view')
               AND (rp.owner=? OR EXISTS (SELECT 1 FROM json_each(rp.data,'$.memberIds') member WHERE member.value=?)))`;
-    const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+    const filters = ["e.kind=?", `(e.owner=? OR ${grant2})`, "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
     const values = [kind, user.id, user.id, user.id, user.id, user.id, user.role, user.id];
     if (options.projectId) {
       filters.push("e.project=?");
@@ -17667,10 +17856,12 @@ var Store = class {
     const history2 = conversation.messages.filter((message) => message.runId !== options.excludeRunId || !options.excludeRunId);
     if (!history2.some((message) => message.status !== "streaming")) return void 0;
     const draft = checkpointDraft(history2), previous = this.latestCheckpoint(conversationId);
+    let compactedReplyIds;
     if (previous && !previous.invalidatedAt) {
       try {
         this.validateCheckpoint(user, conversation, previous);
         if (previous.method === "explicit" || previous.historyDigest === draft.historyDigest) return previous;
+        compactedReplyIds = previous.compactedReplyIds;
       } catch {
       }
     }
@@ -17681,10 +17872,54 @@ var Store = class {
       projectId: conversation.projectId,
       ownerId: user.id,
       revision: (previous?.revision ?? 0) + 1,
-      createdAt: now()
+      createdAt: now(),
+      ...compactedReplyIds?.length ? { compactedReplyIds } : {}
     };
     this.put("context-checkpoint", checkpoint);
     return checkpoint;
+  }
+  compactConversation(user, conversationId, lastMessageId, expectedRevision) {
+    const chat = this.own(user, "conversation", conversationId);
+    assert(user.role !== "viewer", 403, "FORBIDDEN", "Serve il permesso di modificare la conversazione.");
+    assert(!this.conversationHasOpenRuns(chat), 409, "ACTIVE_RUN", "Il contesto pu\xF2 essere compattato al termine delle attivit\xE0 aperte.");
+    assert(
+      chat.messages.at(-1)?.id === lastMessageId && !chat.messages.some((message) => message.status === "streaming"),
+      409,
+      "CONVERSATION_CHANGED",
+      "Attendi la fine della risposta e riapri il contesto della chat."
+    );
+    const previous = this.conversationCheckpoint(user, conversationId);
+    assert((previous?.revision ?? 0) === expectedRevision, 409, "CHECKPOINT_CONFLICT", "Il contesto \xE8 cambiato. Riaprilo per aggiornarlo.");
+    const compacted = new Set(previous?.compactedReplyIds), added = [];
+    let estimatedTokensSaved = 0;
+    for (const message of chat.messages) {
+      if (message.role !== "assistant" || compacted.has(message.id)) continue;
+      const excerpt = compactReply(message.text);
+      if (excerpt === message.text) continue;
+      added.push(message.id);
+      estimatedTokensSaved += estimateTokens(message.text) - estimateTokens(excerpt);
+    }
+    if (!added.length) return { revision: expectedRevision, replyCount: 0, estimatedTokensSaved: 0 };
+    const draft = checkpointDraft(chat.messages);
+    const checkpoint = {
+      ...draft,
+      ...previous,
+      id: id("ctx"),
+      ownerId: user.id,
+      conversationId,
+      projectId: chat.projectId,
+      revision: expectedRevision + 1,
+      createdAt: now(),
+      historyDigest: draft.historyDigest,
+      coversThroughMessageId: draft.coversThroughMessageId,
+      messageRefs: draft.messageRefs,
+      intentMessageIds: draft.intentMessageIds,
+      compactedReplyIds: [...compacted, ...added]
+    };
+    this.validateCheckpoint(user, chat, checkpoint);
+    this.put("context-checkpoint", checkpoint);
+    this.emit({ ownerId: user.id, projectId: chat.projectId, type: "context.checkpoint.saved", data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
+    return { revision: checkpoint.revision, replyCount: added.length, estimatedTokensSaved };
   }
   saveConversationCheckpoint(user, conversationId, input) {
     const conversation = this.own(user, "conversation", conversationId), previous = this.latestCheckpoint(conversationId);
@@ -17698,6 +17933,9 @@ var Store = class {
     const messages = conversation.messages.filter((message) => selected.has(message.id) && message.status !== "streaming");
     assert(messages.length === selected.size, 400, "CHECKPOINT", "Il checkpoint cita messaggi assenti o incompleti.");
     const draft = checkpointDraft(messages);
+    const compacted = new Set(previous?.invalidatedAt ? [] : previous?.compactedReplyIds);
+    const oldHashes = new Map(previous?.messageRefs.map((ref) => [ref.id, ref.sha256]));
+    const compactedReplyIds = draft.messageRefs.filter((ref) => compacted.has(ref.id) && ref.sha256 === oldHashes.get(ref.id)).map((ref) => ref.id);
     const checkpoint = {
       ...draft,
       id: id("ctx"),
@@ -17713,7 +17951,8 @@ var Store = class {
       decisions: list(input.decisions),
       superseded: list(input.superseded),
       openWork: list(input.openWork),
-      sourceRefs: input.sourceRefs ?? []
+      sourceRefs: input.sourceRefs ?? [],
+      ...compactedReplyIds.length ? { compactedReplyIds } : {}
     };
     assert(JSON.stringify(checkpoint).length <= 256e3, 413, "CHECKPOINT", "Checkpoint oltre il limite.");
     assert(Array.isArray(checkpoint.sourceRefs) && checkpoint.sourceRefs.length <= 128, 400, "CHECKPOINT", "Fonti checkpoint non valide.");
@@ -17722,12 +17961,12 @@ var Store = class {
     this.emit({ ownerId: user.id, projectId: conversation.projectId, type: "context.checkpoint.saved", data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
     return checkpoint;
   }
-  conversationCheckpoint(user, conversationId, revision2) {
+  conversationCheckpoint(user, conversationId, revision3) {
     const conversation = this.own(user, "conversation", conversationId);
     let checkpoint = this.latestCheckpoint(conversationId);
-    if (revision2 !== void 0) {
-      assert(Number.isSafeInteger(revision2) && revision2 >= 1, 400, "REVISION", "Revisione non valida.");
-      const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? AND json_extract(data,'$.revision')=?").get(conversationId, revision2);
+    if (revision3 !== void 0) {
+      assert(Number.isSafeInteger(revision3) && revision3 >= 1, 400, "REVISION", "Revisione non valida.");
+      const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? AND json_extract(data,'$.revision')=?").get(conversationId, revision3);
       checkpoint = row ? JSON.parse(String(row.data)) : void 0;
     }
     if (checkpoint) this.validateCheckpoint(user, conversation, checkpoint);
@@ -18629,7 +18868,7 @@ var Application = class {
     return {
       version: VERSION,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
-      workbenchFeatures: { serverExplorer: true, editorWorkspace: true, conversationPaging: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
+      workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
@@ -18941,8 +19180,10 @@ var Application = class {
       const actor = this.store.require("user", user.id);
       let result2 = { ok: true };
       if (method === "PUT" && segments.length === 6 && action === "share") shareJourney(this.store, actor, key2, threadId, payload);
-      else if (method === "POST" && segments.length === 6 && action === "continue") result2 = { conversation: continueJourney(this.store, actor, key2, threadId) };
-      else if (method === "POST" && segments.length === 6 && action === "notes") result2 = addJourneyNote(this.store, actor, key2, threadId, payload);
+      else if (method === "POST" && segments.length === 6 && action === "continue") {
+        const chat = continueJourney(this.store, actor, key2, threadId);
+        result2 = { conversation: readableConversation(this.store, actor, chat.id) };
+      } else if (method === "POST" && segments.length === 6 && action === "notes") result2 = addJourneyNote(this.store, actor, key2, threadId, payload);
       else if (method === "DELETE" && segments.length === 7 && action === "notes") removeJourneyNote(this.store, actor, key2, threadId, segments[6]);
       else throw new AppError(404, "NOT_FOUND", "Operazione del percorso non trovata.");
       this.store.emit({ ownerId: actor.id, projectId: key2, type: "project.journey.updated" });
@@ -19212,11 +19453,11 @@ var Application = class {
       return;
     }
     if (segments[1] === "projects" && segments.length === 6 && segments[3] === "knowledge" && segments[4] === "sources" && method === "GET") {
-      const revision2 = url2.searchParams.get("revision");
+      const revision3 = url2.searchParams.get("revision");
       const sourceHash = url2.searchParams.get("hash") ?? void 0;
-      assert(revision2 === null || /^\d{1,12}$/.test(revision2), 400, "SOURCE", "Revisione non valida.");
+      assert(revision3 === null || /^\d{1,12}$/.test(revision3), 400, "SOURCE", "Revisione non valida.");
       assert(sourceHash === void 0 || /^[a-f0-9]{64}$/.test(sourceHash), 400, "SOURCE", "Hash sorgente non valido.");
-      const result2 = this.knowledge.source(user, key2, segments[5], { revision: revision2 === null ? void 0 : Number(revision2), sourceHash, historical: ["1", "true"].includes(url2.searchParams.get("historical") ?? "") });
+      const result2 = this.knowledge.source(user, key2, segments[5], { revision: revision3 === null ? void 0 : Number(revision3), sourceHash, historical: ["1", "true"].includes(url2.searchParams.get("historical") ?? "") });
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, result2);
       return;
@@ -19242,14 +19483,25 @@ var Application = class {
     }
     if (pathname === "/api/conversations" && method === "POST") {
       const b = await body(req), project = this.store.projectFor(user, str(b.projectId, "Progetto"));
+      assert(b.visibility === void 0 || b.visibility === "private" || b.visibility === "project", 400, "VISIBILITY", "Scegli una visibilit\xE0 valida.");
       assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
       assert(b.intentRouting === void 0 || typeof b.intentRouting === "boolean" && (!b.intentRouting || !b.routeId), 400, "ROUTING", "Scegli Auto o un modello per la conversazione.");
       if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection);
       assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 1e5, 413, "LIMIT", "Archivio personale pieno: esporta le conversazioni prima di crearne altre.");
       const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, ...b.intentRouting ? { intentRouting: true } : {}, messages: [], createdAt: now(), updatedAt: now() };
-      this.store.put("conversation", c);
-      this.changed(user, c.projectId);
-      json(res, 201, c);
+      this.store.transaction(() => {
+        this.store.put("conversation", c);
+        if (b.visibility === "project") setConversationVisibility(this.store, user, c.id, "project", 0);
+      });
+      if (b.visibility !== "project") this.changed(user, c.projectId);
+      json(res, 201, { ...c, visibility: b.visibility ?? "private", visibilityRevision: b.visibility === "project" ? 1 : 0 });
+      return;
+    }
+    if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "visibility" && method === "PATCH") {
+      const input = await body(req);
+      assert(Object.keys(input).every((k) => k === "visibility" || k === "expectedRevision"), 400, "VISIBILITY", "Campo sconosciuto.");
+      const visibility = setConversationVisibility(this.store, user, key2, input.visibility, input.expectedRevision);
+      json(res, 200, { visibility });
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "window" && method === "GET") {
@@ -19282,7 +19534,7 @@ var Application = class {
       };
       this.store.put("conversation", branch);
       this.changed(user, parent.projectId);
-      json(res, 201, branch);
+      json(res, 201, readableConversation(this.store, user, branch.id));
       return;
     }
     if ((pathname === "/api/runs" || pathname === "/api/evidence") && method === "GET") {
@@ -19322,10 +19574,16 @@ var Application = class {
       });
       return;
     }
+    if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "compact" && method === "POST") {
+      const b = await body(req);
+      assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, "CHECKPOINT_REVISION", "Revisione del contesto non valida.");
+      json(res, 200, this.store.compactConversation(user, key2, str(b.lastMessageId, "Ultimo messaggio", 200), Number(b.expectedRevision)));
+      return;
+    }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "checkpoint") {
       if (method === "GET") {
-        const revision2 = url2.searchParams.get("revision");
-        json(res, 200, this.store.conversationCheckpoint(user, key2, revision2 === null ? void 0 : Number(revision2)) ?? null);
+        const revision3 = url2.searchParams.get("revision");
+        json(res, 200, this.store.conversationCheckpoint(user, key2, revision3 === null ? void 0 : Number(revision3)) ?? null);
         return;
       }
       if (method === "PUT") {
@@ -19341,12 +19599,18 @@ var Application = class {
       this.store.projectFor(user, run.projectId);
       const after = Number(url2.searchParams.get("after") ?? 0);
       assert(Number.isSafeInteger(after) && after >= 0, 400, "CURSOR", "Cursore non valido.");
-      const rows = this.store.db.prepare("SELECT id,data FROM events WHERE owner=? AND run=? AND id>? ORDER BY id LIMIT 201").all(run.ownerId, key2, after);
+      const chatFilter = run.ownerId === user.id ? "" : " AND json_extract(data,'$.type') != 'message.delta'";
+      const rows = this.store.db.prepare("SELECT id,data FROM events WHERE owner=? AND run=? AND id>?" + chatFilter + " ORDER BY id LIMIT 201").all(run.ownerId, key2, after);
       const events = rows.slice(0, 200).map((row) => ({ ...JSON.parse(String(row.data)), id: Number(row.id) }));
       json(res, 200, { events, nextCursor: rows.length > 200 ? events.at(-1).id : null });
       return;
     }
     if (segments[1] === "conversations" && segments.length === 3) {
+      if (method === "GET") {
+        const c2 = readableConversation(this.store, user, key2);
+        json(res, 200, personalConversationModel(this.catalog, c2, this.catalog.models(user)));
+        return;
+      }
       const input = method === "PATCH" ? await body(req) : void 0;
       const c = this.store.own(user, "conversation", key2);
       if (input) {
@@ -19362,11 +19626,7 @@ var Application = class {
           this.store.put("conversation", c);
           this.changed(user, c.projectId);
         }
-        json(res, 200, c);
-        return;
-      }
-      if (method === "GET") {
-        json(res, 200, personalConversationModel(this.catalog, c, this.catalog.models(user)));
+        json(res, 200, readableConversation(this.store, user, c.id));
         return;
       }
       if (method === "DELETE") {
@@ -19389,8 +19649,8 @@ var Application = class {
         return;
       }
       assert(segments.length === 5 && segments[4] === "download", 404, "NOT_FOUND", "Download non disponibile.");
-      const revision2 = url2.searchParams.get("revision");
-      assert(revision2 === null || revision2 === manifest.revision, 409, "DELIVERY_CHANGED", "La consegna \xE8 cambiata. Aggiorna l\u2019elenco prima di scaricare.");
+      const revision3 = url2.searchParams.get("revision");
+      assert(revision3 === null || revision3 === manifest.revision, 409, "DELIVERY_CHANGED", "La consegna \xE8 cambiata. Aggiorna l\u2019elenco prima di scaricare.");
       const zip = deliveryZip(this.knowledge, user, manifest);
       res.writeHead(200, {
         "Content-Type": "application/zip",

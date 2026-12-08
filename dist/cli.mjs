@@ -943,6 +943,27 @@ async function completeOllama(request) {
   return { text: text3, toolCalls: calls, usage: usage2, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
 }
 
+// src/shared/turn-trace.ts
+var summaryLimit = 12e3;
+function providerSummary(source, text3) {
+  if (!text3.trim()) return;
+  return { source, text: text3.slice(0, summaryLimit), truncated: text3.length > summaryLimit };
+}
+function redact(value2) {
+  return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+}
+function terminalReceipt(command, cwd, output, truncated, exitCode) {
+  const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
+  const clean = output === void 0 ? void 0 : redact(output);
+  return {
+    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    cwd,
+    output: clean?.slice(-4096),
+    outputTruncated: truncated || (clean?.length ?? 0) > 4096,
+    exitCode
+  };
+}
+
 // src/adapters/vendor/providers/http.ts
 import { createHash, randomUUID as randomUUID2 } from "node:crypto";
 
@@ -1677,7 +1698,8 @@ function responsesJson(value2, request, url2, streamed = "") {
   const finishReason = status2 === "incomplete" ? string(object2(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
   const toolCalls = checkedCalls(output.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
   emitRemainder(text3, streamed, request);
-  return { text: text3, toolCalls, finishReason, usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output) };
+  const summary = output.filter((item) => item.type === "reasoning").flatMap((item) => array(item.summary).map(object2)).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
+  return { text: text3, toolCalls, finishReason, reasoningSummary: providerSummary("openai-responses", summary), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output) };
 }
 async function responsesStream(events, request, url2) {
   let text3 = "";
@@ -1826,6 +1848,7 @@ async function complete(request) {
     const quota = quotaFromLimits(result2.limits ?? { remainingRequests: result2.remainingRequests });
     return {
       text: result2.text,
+      reasoningSummary: result2.reasoningSummary,
       ...result2.reasoningContent !== void 0 ? { reasoningContent: result2.reasoningContent } : {},
       toolCalls: result2.toolCalls,
       usage: result2.usage,
@@ -3601,6 +3624,40 @@ async function workspaceDigest(workspace, files) {
 var inSource = import.meta.url.endsWith(".ts");
 var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
 
+// src/execution/write-patch.ts
+function writePatch(path19, before, after) {
+  const lines2 = (text3) => text3.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const old = lines2(before ?? ""), next = lines2(after);
+  let common = 0, tail = 0;
+  while (common < old.length && common < next.length && old[common] === next[common]) common++;
+  while (tail < old.length - common && tail < next.length - common && old[old.length - tail - 1] === next[next.length - tail - 1]) tail++;
+  const start = Math.max(0, common - 3);
+  const oldEnd = old.length - tail, newEnd = next.length - tail, context = Math.min(3, tail);
+  const range = (count6) => `${count6 ? start + 1 : start},${count6}`;
+  const name = (prefix) => /[\s"\\]/.test(path19) ? JSON.stringify(prefix + path19) : prefix + path19;
+  let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
++++ ${name("b/")}
+@@ -${range(oldEnd + context - start)} +${range(newEnd + context - start)} @@
+`;
+  let truncated = false;
+  const add = (prefix, rows, from, to) => {
+    for (let i = from; i < to; i++) {
+      const line = rows[i];
+      const entry = prefix + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n");
+      if (patch.length + entry.length > 16384) {
+        truncated = true;
+        break;
+      }
+      patch += entry;
+    }
+  };
+  add(" ", old, start, common);
+  if (!truncated) add("-", old, common, oldEnd);
+  if (!truncated) add("+", next, common, newEnd);
+  if (!truncated) add(" ", next, newEnd, newEnd + context);
+  return { text: patch, truncated, path: path19 };
+}
+
 // src/execution/remote-git.ts
 import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
@@ -4376,7 +4433,7 @@ async function runRecipe(request, workspace, command, artifactEnvironment) {
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
   const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
-  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
+  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, terminal: terminalReceipt(command.argv, cwd, result2.output, result2.truncated, result2.exitCode), kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
 }
 async function approval(request, kind, title, detail) {
   request.signal.throwIfAborted();
@@ -4543,7 +4600,9 @@ ${before ?? "(new file)"}
 ${op.content}`;
     if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
+    const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
+    saved.evidence[0].patch = writePatch(op.path, before, op.content);
+    return { ...saved, changedFiles: [op.path] };
   }
   if (op.kind === "command" || op.kind === "verify") {
     const command = recipe(request, op.recipeId);
@@ -5738,14 +5797,14 @@ function routeQuotaSignal(account, route, at = Date.now()) {
 }
 
 // src/model-accounts.ts
-function accountsForModel(catalog, anchor, visible) {
+function accountsForModel(catalog, anchor, visible, scope = "provider") {
   const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
   const identity = (route) => {
     const provider = providers.get(route.providerId);
     return provider && modelIdentity(route, provider);
   };
   const key2 = identity(anchor);
-  return key2 ? Array.from(visible).filter((route) => identity(route) === key2) : [];
+  return key2 ? Array.from(visible).filter((route) => (scope === "api-model" || route.providerId === anchor.providerId) && identity(route) === key2) : [];
 }
 function spendableQuota(quota, credit) {
   if (quota.source !== "observed" || !credit?.length) return quota.remaining;
@@ -6382,7 +6441,7 @@ var RouteRouter = class {
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
       const denied2 = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
-      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map((route) => route.id) : ids;
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request.familyScope).map((route) => route.id) : ids;
       let candidates = allowedIds.flatMap((id2) => {
         const route = visible.get(id2);
         if (!route || request.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
@@ -6459,7 +6518,7 @@ var RouteRouter = class {
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
-        if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
+        if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -7548,6 +7607,12 @@ function invalidateJourneySource(store, key2) {
 
 // src/context.ts
 var estimateTokens = (text3) => Math.ceil(Buffer.byteLength(text3, "utf8") / 3) + 8;
+function compactReply(text3) {
+  if (text3.length <= 640) return text3;
+  const head = text3.slice(0, 320).replace(/[\uD800-\uDBFF]$/u, "");
+  const tail = text3.slice(-160).replace(/^[\uDC00-\uDFFF]/u, "");
+  return head + "\n[\u2026 middle of reply omitted \u2026]\n" + tail;
+}
 function historyDigest(history2) {
   return sha256(JSON.stringify(history2.filter((message) => message.status !== "streaming").map((message) => [message.id, message.role, sha256(message.text)])));
 }
@@ -7639,7 +7704,10 @@ function contextPresentation(store, user, run, report) {
 }
 function presentRun(store, user, run) {
   const projected = structuredClone(run);
-  for (const task of projected.tasks ?? []) if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
+  for (const task of projected.tasks ?? []) {
+    delete task.thinking;
+    if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
+  }
   return projected;
 }
 
@@ -7774,7 +7842,7 @@ var Store = class {
       assert(!this.conversationHasOpenRuns(conversation), 409, "ACTIVE_RUN", "Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.");
       this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
-      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite')
+      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
       this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
@@ -7937,10 +8005,12 @@ var Store = class {
     const history2 = conversation.messages.filter((message) => message.runId !== options.excludeRunId || !options.excludeRunId);
     if (!history2.some((message) => message.status !== "streaming")) return void 0;
     const draft = checkpointDraft(history2), previous = this.latestCheckpoint(conversationId);
+    let compactedReplyIds;
     if (previous && !previous.invalidatedAt) {
       try {
         this.validateCheckpoint(user, conversation, previous);
         if (previous.method === "explicit" || previous.historyDigest === draft.historyDigest) return previous;
+        compactedReplyIds = previous.compactedReplyIds;
       } catch {
       }
     }
@@ -7951,10 +8021,54 @@ var Store = class {
       projectId: conversation.projectId,
       ownerId: user.id,
       revision: (previous?.revision ?? 0) + 1,
-      createdAt: now()
+      createdAt: now(),
+      ...compactedReplyIds?.length ? { compactedReplyIds } : {}
     };
     this.put("context-checkpoint", checkpoint);
     return checkpoint;
+  }
+  compactConversation(user, conversationId, lastMessageId, expectedRevision) {
+    const chat = this.own(user, "conversation", conversationId);
+    assert(user.role !== "viewer", 403, "FORBIDDEN", "Serve il permesso di modificare la conversazione.");
+    assert(!this.conversationHasOpenRuns(chat), 409, "ACTIVE_RUN", "Il contesto pu\xF2 essere compattato al termine delle attivit\xE0 aperte.");
+    assert(
+      chat.messages.at(-1)?.id === lastMessageId && !chat.messages.some((message) => message.status === "streaming"),
+      409,
+      "CONVERSATION_CHANGED",
+      "Attendi la fine della risposta e riapri il contesto della chat."
+    );
+    const previous = this.conversationCheckpoint(user, conversationId);
+    assert((previous?.revision ?? 0) === expectedRevision, 409, "CHECKPOINT_CONFLICT", "Il contesto \xE8 cambiato. Riaprilo per aggiornarlo.");
+    const compacted = new Set(previous?.compactedReplyIds), added = [];
+    let estimatedTokensSaved = 0;
+    for (const message of chat.messages) {
+      if (message.role !== "assistant" || compacted.has(message.id)) continue;
+      const excerpt = compactReply(message.text);
+      if (excerpt === message.text) continue;
+      added.push(message.id);
+      estimatedTokensSaved += estimateTokens(message.text) - estimateTokens(excerpt);
+    }
+    if (!added.length) return { revision: expectedRevision, replyCount: 0, estimatedTokensSaved: 0 };
+    const draft = checkpointDraft(chat.messages);
+    const checkpoint = {
+      ...draft,
+      ...previous,
+      id: id("ctx"),
+      ownerId: user.id,
+      conversationId,
+      projectId: chat.projectId,
+      revision: expectedRevision + 1,
+      createdAt: now(),
+      historyDigest: draft.historyDigest,
+      coversThroughMessageId: draft.coversThroughMessageId,
+      messageRefs: draft.messageRefs,
+      intentMessageIds: draft.intentMessageIds,
+      compactedReplyIds: [...compacted, ...added]
+    };
+    this.validateCheckpoint(user, chat, checkpoint);
+    this.put("context-checkpoint", checkpoint);
+    this.emit({ ownerId: user.id, projectId: chat.projectId, type: "context.checkpoint.saved", data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
+    return { revision: checkpoint.revision, replyCount: added.length, estimatedTokensSaved };
   }
   saveConversationCheckpoint(user, conversationId, input) {
     const conversation = this.own(user, "conversation", conversationId), previous = this.latestCheckpoint(conversationId);
@@ -7968,6 +8082,9 @@ var Store = class {
     const messages = conversation.messages.filter((message) => selected.has(message.id) && message.status !== "streaming");
     assert(messages.length === selected.size, 400, "CHECKPOINT", "Il checkpoint cita messaggi assenti o incompleti.");
     const draft = checkpointDraft(messages);
+    const compacted = new Set(previous?.invalidatedAt ? [] : previous?.compactedReplyIds);
+    const oldHashes = new Map(previous?.messageRefs.map((ref) => [ref.id, ref.sha256]));
+    const compactedReplyIds = draft.messageRefs.filter((ref) => compacted.has(ref.id) && ref.sha256 === oldHashes.get(ref.id)).map((ref) => ref.id);
     const checkpoint = {
       ...draft,
       id: id("ctx"),
@@ -7983,7 +8100,8 @@ var Store = class {
       decisions: list(input.decisions),
       superseded: list(input.superseded),
       openWork: list(input.openWork),
-      sourceRefs: input.sourceRefs ?? []
+      sourceRefs: input.sourceRefs ?? [],
+      ...compactedReplyIds.length ? { compactedReplyIds } : {}
     };
     assert(JSON.stringify(checkpoint).length <= 256e3, 413, "CHECKPOINT", "Checkpoint oltre il limite.");
     assert(Array.isArray(checkpoint.sourceRefs) && checkpoint.sourceRefs.length <= 128, 400, "CHECKPOINT", "Fonti checkpoint non valide.");
