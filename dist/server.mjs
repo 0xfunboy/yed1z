@@ -426,7 +426,7 @@ function observedLimits(headers2, at = Date.now()) {
 // src/provider-access.ts
 var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate: false };
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
-function effectiveAccessPolicy(provider, account) {
+function effectiveAccessPolicy(provider, account, includedUsageOnly) {
   const stored = account.accessPolicy;
   if (provider.kind === "claude-cli") return {
     version: 1,
@@ -453,7 +453,7 @@ function effectiveAccessPolicy(provider, account) {
     permissions: {
       interactive: stored?.permissions.interactive !== false,
       orchestrate: stored?.permissions.orchestrate !== false,
-      delegate: stored?.permissions.delegate !== false,
+      delegate: !(includedUsageOnly && provider.kind === "codex") && stored?.permissions.delegate !== false,
       rotate: stored?.permissions.rotate !== false
     },
     reason: provider.kind === "codex" ? "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato." : "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
@@ -2267,7 +2267,10 @@ function profile(connection, model) {
 }
 async function complete(request) {
   if (request.connection.kind === "ollama") return completeOllama(request);
-  if (request.connection.kind === "claude-cli") return completeClaudeCli(request);
+  if (request.connection.kind === "claude-cli") {
+    if (request.connection.includedUsageOnly) throw new AdapterError("Claude Console a consumo \xE8 disabilitato.", 409);
+    return completeClaudeCli(request);
+  }
   if (["codex", "antigravity"].includes(request.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
   baseURL(request.connection);
   request.signal.throwIfAborted();
@@ -2456,7 +2459,7 @@ import { lstat as lstat3, realpath as realpath5 } from "node:fs/promises";
 import path6 from "node:path";
 
 // src/adapters/antigravity-text.ts
-import { access, lstat, mkdir, mkdtemp as mkdtemp2, realpath as realpath3, rm as rm2 } from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp as mkdtemp2, realpath as realpath3, rm as rm2, writeFile } from "node:fs/promises";
 import { constants as constants2 } from "node:fs";
 import { execFile as execFile2 } from "node:child_process";
 import { promisify } from "node:util";
@@ -2572,6 +2575,12 @@ async function withAntigravityText(connection, signal, run) {
   try {
     await mkdir(channels);
     await mkdir(cwd);
+    const subscriptionFlags = [];
+    if (connection.includedUsageOnly) {
+      const settings = path3.join(temp, "subscription-settings.json");
+      await writeFile(settings, '{"useG1Credits":false}\n', { mode: 256 });
+      subscriptionFlags.push("--ro-bind", settings, dataDir + "/settings.json");
+    }
     for (const [i, host2] of endpoints.entries()) {
       const server = createServer((client) => {
         track(client);
@@ -2648,6 +2657,7 @@ async function withAntigravityText(connection, signal, run) {
       "--ro-bind",
       token,
       dataDir + "/antigravity-oauth-token",
+      ...subscriptionFlags,
       "--ro-bind",
       channels,
       "/channels",
@@ -4064,6 +4074,8 @@ function normalizeNativeQuota(value2) {
   return result2;
 }
 async function runNativeAgent(request) {
+  if (request.connection.includedUsageOnly && !request.isolatedText)
+    throw Object.assign(new Error("Il runtime deve confermare il blocco degli extra a consumo."), { code: "INCLUDED_USAGE_ONLY" });
   if (request.connection.kind === "antigravity" && request.readOnly && !request.isolatedText)
     throw Object.assign(new Error("Antigravity read-only is unavailable: the runtime filesystem boundary is not verified."), { code: "READ_ONLY_UNSUPPORTED" });
   const key2 = await accountKey(request.connection);
@@ -5478,7 +5490,7 @@ import path14 from "node:path";
 // src/execution/artifacts.ts
 import { createHash as createHash5 } from "node:crypto";
 import { constants as constants4 } from "node:fs";
-import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp5, open as open3, readdir as readdir4, rm as rm5, writeFile } from "node:fs/promises";
+import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp5, open as open3, readdir as readdir4, rm as rm5, writeFile as writeFile2 } from "node:fs/promises";
 import path13 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -5568,7 +5580,7 @@ async function stageArtifact(root, signal) {
   };
   try {
     const manifest = await collect(root, signal, stagedRoot);
-    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
+    await writeFile2(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
     for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path13.join(stagedRoot, entry.path), 365);
     await chmod(stagedRoot, 365);
     return { root: stagedRoot, manifestPath, manifest, dispose };
@@ -6791,7 +6803,9 @@ var InferenceLoadMonitor = class {
 };
 
 // src/inference-sources.ts
-function inferenceSourceAllowed(provider, cliAndLocalOnly) {
+function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+  if (includedUsageOnly && provider.kind === "claude-cli") return false;
+  if (includedUsageOnly) cliAndLocalOnly = true;
   if (!cliAndLocalOnly) return true;
   if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
   if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
@@ -6801,6 +6815,9 @@ function inferenceSourceAllowed(provider, cliAndLocalOnly) {
   if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
   const host2 = url2.hostname.toLowerCase();
   return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host2) || host2.endsWith(".local");
+}
+function localInferenceSource(provider) {
+  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
 }
 
 // src/lifecycle-journal.ts
@@ -7355,6 +7372,8 @@ function loadConfig(file) {
   }
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
+  assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
+  assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
@@ -7678,6 +7697,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account);
+    if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
@@ -8086,13 +8107,28 @@ var Catalog = class {
     return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
   }
   sourceAllowed(provider) {
-    return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+    const { cliAndLocalOnly, includedUsageOnly } = this.config;
+    if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+    return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some((item) => item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
+  }
+  managedTeamSource(provider) {
+    return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
+  }
+  teamCanAccess(user, provider) {
+    return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds.includes(user.id);
+  }
+  subscriptionDispatchDenial(provider, account) {
+    if (!this.config.includedUsageOnly) return;
+    if (provider.kind === "codex") return "Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.";
+    if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
+      return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
   }
   retiredRoute(id2) {
-    if (!id2 || !this.config.cliAndLocalOnly) return false;
+    if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
     const route = this.store.get("model", id2);
     const provider = route && this.store.get("provider", route.providerId);
-    return !!provider && !this.sourceAllowed(provider);
+    const account = route && this.store.get("account", route.accountId);
+    return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
   }
   seed(user) {
     for (const route of this.store.all("model")) {
@@ -8130,10 +8166,15 @@ var Catalog = class {
   }
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
-    const accessPolicy = effectiveAccessPolicy(provider, account);
+    const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
+    const denial = this.subscriptionDispatchDenial(provider, account);
+    if (denial) {
+      accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
+      accessPolicy.reason = denial;
+    }
     if (provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
-      this.store.put("account", { ...current, accessPolicy });
+      this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
     return { ...account, accessPolicy };
   }
@@ -8152,6 +8193,7 @@ var Catalog = class {
     if (account.removedAt) return false;
     const provider = this.store.get("provider", account.providerId);
     if (!provider || !this.sourceAllowed(provider)) return false;
+    if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
@@ -8162,7 +8204,14 @@ var Catalog = class {
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
       const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
-      return { ...published, quota, status, ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {} };
+      const provider = this.store.require("provider", account.providerId);
+      return {
+        ...published,
+        ...this.managedTeamSource(provider) && { shared: true },
+        quota,
+        status,
+        ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {}
+      };
     });
   }
   effectiveQuota(account, accounts) {
@@ -8193,6 +8242,8 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
+    const billingDenial = this.subscriptionDispatchDenial(provider, account);
+    if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
@@ -8207,7 +8258,17 @@ var Catalog = class {
     return { route: this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account), quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
-    const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
+    const connection = {
+      id: p.id,
+      label: p.label,
+      kind: p.kind,
+      baseUrl: p.baseUrl,
+      accountId: a.id,
+      command: p.command,
+      args: p.args,
+      env: p.env ? { ...p.env } : void 0,
+      includedUsageOnly: this.config.includedUsageOnly
+    };
     if (p.kind === "codex") {
       const dir = privateRuntimeDirectory(path18.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
@@ -8220,6 +8281,7 @@ var Catalog = class {
   addAccount(user, providerId, label2, secret, shared2 = false) {
     const p = this.store.require("provider", providerId);
     assert(this.sourceAllowed(p), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    assert(this.teamCanAccess(user, p), 404, "NOT_FOUND", "Connessione non disponibile.");
     if (p.kind === "claude-cli") assert(!shared2 && isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Claude Code richiede una chiave Claude Console personale.");
     assert(p.ownerId === user.id || this.config.providers.some((s) => s.id === p.id) || this.store.all("account").some((a2) => a2.providerId === p.id && a2.shared), 404, "NOT_FOUND", "Connessione non disponibile.");
     const native = p.kind === "codex" || p.kind === "antigravity";
@@ -8296,8 +8358,10 @@ var Catalog = class {
   async discover(user, accountId, signal) {
     const account = this.store.own(user, "account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
-    const provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
+    const provider = this.store.require("provider", account.providerId);
     assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    assert(this.teamCanAccess(user, provider), 404, "NOT_FOUND", "Connessione non disponibile.");
+    const connection = this.connection(provider, account);
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const accessPolicy = effectiveAccessPolicy(provider, account);
     assert(accessPolicy.permissions.interactive, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
@@ -8934,12 +8998,14 @@ var Connections = class {
   }
   visible(user) {
     const accountProviders = new Set(this.catalog.accounts(user).map((account) => account.providerId));
-    return this.catalog.store.all("provider").filter((provider) => this.catalog.sourceAllowed(provider) && (provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some((p) => p.id === provider.id)));
+    return this.catalog.store.all("provider").filter((provider) => this.catalog.sourceAllowed(provider) && this.catalog.teamCanAccess(user, provider) && (provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some((p) => p.id === provider.id)));
   }
   options(user) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 collegare account.");
     const accounts = this.catalog.accounts(user), models = this.catalog.models(user);
-    return { presets: operator(user) ? structuredClone(PRESETS.filter((p) => !this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(p.id))) : [], configured: this.visible(user).filter((p) => operator(user) || !NATIVE.has(p.kind)).map((provider) => ({ provider: publicProvider(provider), accounts: accounts.filter((a) => a.providerId === provider.id), modelCount: models.filter((m) => m.providerId === provider.id).length })), detectionScope: SCOPE };
+    const config2 = this.catalog.config;
+    const presets = PRESETS.filter((p) => config2.includedUsageOnly ? NATIVE.has(p.kind) : !config2.cliAndLocalOnly || TEAM_PRESETS.has(p.id));
+    return { presets: operator(user) ? structuredClone(presets) : [], configured: this.visible(user).filter((p) => operator(user) || !NATIVE.has(p.kind)).map((provider) => ({ provider: publicProvider(provider), accounts: accounts.filter((a) => a.providerId === provider.id), modelCount: models.filter((m) => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
   managedAccount(user, id2) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Serve il permesso di modifica.");
@@ -8962,6 +9028,7 @@ var Connections = class {
   }
   editAccount(user, id2, input) {
     const { account, provider } = this.managedAccount(user, id2);
+    assert(this.catalog.canUseAccount(user, account), 409, "INFERENCE_SOURCE", "Questa sorgente \xE8 fuori dalla configurazione attiva.");
     assert(Object.keys(input).every((key2) => ["label", "secret", "quotaDomain"].includes(key2)), 400, "INVALID", "Impostazione account non disponibile.");
     const label2 = str(input.label, "Nome account", 120).trim();
     assert(label2.length > 0, 400, "INVALID", "Inserisci un nome per l\u2019account.");
@@ -8969,6 +9036,7 @@ var Connections = class {
     assert(!store.all("account").some((other) => other.id !== id2 && !other.removedAt && other.ownerId === user.id && other.providerId === provider.id && other.label.toLowerCase() === label2.toLowerCase()), 409, "ACCOUNT_LABEL", "Questo nome \xE8 gi\xE0 in uso.");
     const secret = optional(input.secret, "Chiave API", 65536);
     if (secret) {
+      assert(!this.catalog.config.includedUsageOnly, 409, "INCLUDED_USAGE_ONLY", "La credenziale di un motore locale si configura sul coordinator.");
       assert(provider.kind !== "claude-cli" || isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.");
       assert(!NATIVE.has(provider.kind), 400, "NATIVE_AUTH", "Usa l\u2019accesso ufficiale del provider.");
       assert(
@@ -9153,12 +9221,20 @@ var Connections = class {
     const selected = presetId(body2.preset) ?? (provider ? presetFor(provider) : void 0);
     assert(selected, 400, "PRESET", "Scegli il tipo di connessione.");
     const preset = PRESETS.find((p) => p.id === selected);
-    assert(!this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(selected), 409, "INFERENCE_SOURCE", "Questa installazione usa le CLI ufficiali e i server di inferenza locali.");
+    const config2 = this.catalog.config;
+    assert(
+      !config2.includedUsageOnly || NATIVE.has(preset.kind) || !!provider && this.catalog.sourceAllowed(provider),
+      409,
+      "INCLUDED_USAGE_ONLY",
+      "Usa una CLI ufficiale o un server di inferenza locale gi\xE0 autorizzato dal coordinator."
+    );
+    assert(!config2.cliAndLocalOnly || TEAM_PRESETS.has(selected) || !!provider && this.catalog.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Questa installazione usa le CLI ufficiali e i server di inferenza locali.");
     if (provider) assert(provider.kind === preset.kind, 400, "PRESET", "Tipo di connessione non corrispondente.");
     const native = NATIVE.has(preset.kind);
     const claude = preset.kind === "claude-cli";
     if (native || claude) assert(operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
     const secret = optional(body2.secret, "Credenziale", 65536);
+    assert(!config2.includedUsageOnly || !secret, 409, "INCLUDED_USAGE_ONLY", "La credenziale di un motore locale si configura sul coordinator.");
     assert(!claude || isClaudeConsoleKey(secret ?? (account ? store.secret(account.id) : void 0)), 400, "CLAUDE_AUTH", "Inserisci una chiave Claude Console personale. I token di abbonamento non sono accettati.");
     assert(!native || !secret, 400, "NATIVE_AUTH", "Per questa CLI usa il login ufficiale, senza incollare API key o token.");
     const suppliedUrl = optional(body2.baseUrl, "URL", 4e3);
@@ -9336,7 +9412,7 @@ var Connections = class {
   }
   async detect(user, signal) {
     assert(operator(user), 403, "FORBIDDEN", "La ricerca dei server locali richiede un operatore.");
-    const candidates2 = [
+    const candidates2 = this.catalog.config.includedUsageOnly ? [] : [
       { preset: "ollama", label: "Ollama sul coordinator", baseUrl: "http://127.0.0.1:11434" },
       { preset: "lmstudio", label: "LM Studio sul coordinator", baseUrl: "http://127.0.0.1:1234/v1" }
     ];
@@ -15902,8 +15978,10 @@ function publicTelemetry(values) {
   });
 }
 function publicBootstrap(version, config2, catalog, store) {
-  const configured = new Set(config2.providers.filter((p) => !["codex", "antigravity"].includes(p.kind) && (p.tag === "cluster" || p.tag === "local" || p.nodeIds.length > 0)).map((p) => p.id));
-  const sharedAccounts = new Set(store.all("account").filter((a) => a.shared && configured.has(a.providerId)).map((a) => a.id));
+  const eligible = config2.providers.filter((p) => catalog.sourceAllowed(p) && !["codex", "antigravity"].includes(p.kind) && (p.tag === "cluster" || p.tag === "local" || p.nodeIds.length > 0));
+  const configured = new Set(eligible.map((p) => p.id));
+  const managed = new Set(eligible.filter((p) => catalog.managedTeamSource(p)).map((p) => p.id));
+  const sharedAccounts = new Set(store.all("account").filter((a) => !a.removedAt && (managed.has(a.providerId) || a.shared && configured.has(a.providerId))).map((a) => a.id));
   const providers = store.all("provider").filter((p) => configured.has(p.id)).map((p) => ({
     id: p.id,
     label: p.label,
@@ -16467,7 +16545,9 @@ function isPrefixBoundaryFailure(error) {
 }
 async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   if (pathname === "/v1/models" && (req.method === "GET" || req.method === "HEAD")) {
-    const models = context.catalog.models(user).filter((m) => m.enabled), aliases2 = aliasRoutes(context.config, models);
+    const accounts = new Map(context.catalog.accounts(user).map((account) => [account.id, account]));
+    const models = context.catalog.models(user).filter((model) => model.enabled && (!context.config.includedUsageOnly || accounts.get(model.accountId)?.accessPolicy?.permissions.interactive !== false));
+    const aliases2 = aliasRoutes(context.config, models);
     const health = new ConnectionHealth(context.catalog);
     const data = models.map((m) => {
       const provider = context.store.require("provider", m.providerId);
@@ -17106,6 +17186,7 @@ async function connectionRoutes(context, req, res, user, url2) {
   }
   if (pathname === "/api/accounts" && method === "POST") {
     const b = await body(req);
+    assert(!context.config.includedUsageOnly || !b.secret, 409, "INCLUDED_USAGE_ONLY", "La credenziale di un motore locale si configura sul coordinator.");
     assert(b.accessPolicy === void 0 && b.authKind === void 0 && b.accessIssue === void 0, 400, "INVALID", "La policy di accesso \xE8 determinata dal server e dal metodo effettivo del provider.");
     const a = context.catalog.addAccount(user, str(b.providerId, "Provider"), str(b.label, "Nome account", 120), b.secret ? str(b.secret, "Credenziale", 65536) : void 0, b.shared === true);
     context.changed(user);
@@ -17124,10 +17205,12 @@ async function connectionRoutes(context, req, res, user, url2) {
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = context.store.require("provider", account.providerId);
     const native = ["antigravity", "codex"].includes(provider.kind);
-    const accessPolicy = effectiveAccessPolicy(provider, account);
+    assert(context.catalog.canUseAccount(user, account), 404, "NOT_FOUND", "Account non disponibile.");
+    const accessPolicy = context.catalog.accountAccess(account).accessPolicy;
     const team = new Set(context.store.all("project").filter((p) => p.ownerId === user.id || p.memberIds.includes(user.id)).flatMap((p) => [p.ownerId, ...p.memberIds]));
     const eligible = context.store.all("user").filter((u) => accessPolicy.permissions.delegate && u.id !== user.id && u.role !== "viewer" && (user.role === "admin" || team.has(u.id)) && (!native || ["operator", "admin"].includes(u.role))).map(({ id: id2, name, role }) => ({ id: id2, name, role }));
     if (method === "PUT") {
+      assert(!context.catalog.managedTeamSource(provider), 409, "INFERENCE_TEAM", "L\u2019accesso al modello locale \xE8 gestito dall\u2019elenco del team.");
       const input = await body(req), allowed = new Set(eligible.map((u) => u.id));
       const userIds = [...new Set(textList(input.userIds, 128))];
       assert(!userIds.length && input.shared === false || accessPolicy.permissions.delegate, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
@@ -19163,7 +19246,7 @@ var Application = class {
     const projects = this.store.all("project").filter((p) => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === "admin");
     const ids = new Set(projects.map((p) => p.id));
     const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map((a) => a.providerId));
-    const providers = this.store.all("provider").filter((p) => this.catalog.sourceAllowed(p) && (p.ownerId === user.id || providerIds.has(p.id))).map((p) => {
+    const providers = this.store.all("provider").filter((p) => this.catalog.sourceAllowed(p) && this.catalog.teamCanAccess(user, p) && (p.ownerId === user.id || providerIds.has(p.id))).map((p) => {
       const { env, command, args: args2, inferenceHostNodeIds, ...publicProvider2 } = p;
       return inferenceHostNodeIds ? { ...publicProvider2, inferenceHostNodeIds: inferenceHostNodeIds.filter((id2) => this.workbench.canBrowseNode(user, id2)) } : publicProvider2;
     });
@@ -19177,6 +19260,8 @@ var Application = class {
     return {
       version: VERSION,
       cliAndLocalOnly: this.config.cliAndLocalOnly,
+      includedUsageOnly: this.config.includedUsageOnly,
+      managedInferenceTeam: !!this.config.inferenceTeamUserIds,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
       workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,

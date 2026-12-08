@@ -1998,7 +1998,7 @@
   }
 
   // web/provider-access.ts
-  function providerAccessNotice(doc, provider, account) {
+  function providerAccessNotice(doc, provider, account, includedUsageOnly) {
     const policy = account?.accessPolicy, issue = account?.accessIssue, en = doc.documentElement.lang === "en";
     if (provider.kind !== "antigravity" && !issue && (!policy || policy.permissions.orchestrate && policy.permissions.rotate)) return;
     const root = doc.createElement("div");
@@ -2017,7 +2017,8 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = en ? "Google usage conditions" : "Condizioni di utilizzo Google";
-      root.append(hint, link);
+      if (!includedUsageOnly) root.append(hint);
+      root.append(link);
     }
     return root;
   }
@@ -2068,7 +2069,7 @@
       { id: "lmstudio", label: "LM Studio", detail: t("Modelli sulla tua rete"), mark: "LM", url: "http://127.0.0.1:1234/v1" },
       { id: "gemrouter", label: "GemRouter", detail: t("Un altro fornitore di inferenza"), mark: "GR", url: "" },
       { id: "custom", label: data.cliAndLocalOnly ? english ? "Other local server" : "Altro server locale" : t("Altro endpoint"), detail: t("API compatibile OpenAI"), mark: "API", url: "" }
-    ].filter((preset) => !data.cliAndLocalOnly || ["codex", "claude-cli", "antigravity", "ollama", "lmstudio", "custom"].includes(preset.id));
+    ].filter((preset) => data.includedUsageOnly ? ["codex", "antigravity"].includes(preset.id) : !data.cliAndLocalOnly || ["codex", "claude-cli", "antigravity", "ollama", "lmstudio", "custom"].includes(preset.id));
     const message = (error2) => error2 instanceof Error ? error2.message : t("Collegamento non riuscito.");
     const operator = ["admin", "operator"].includes(data.user.role);
     const element = (tag, className = "", text) => {
@@ -2125,6 +2126,15 @@
     existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
     if (!data.providers.length && operator) existingChoices.hidden = true;
     form.append(element("p", "wizard-step", t("Scegli la connessione")), choices, existingChoices, selected);
+    if (data.includedUsageOnly && options.openClaudeSubscription) {
+      const subscription = element("button", "button subtle", english ? "Use Claude subscription" : "Usa abbonamento Claude");
+      subscription.type = "button";
+      subscription.addEventListener("click", () => {
+        dialog.close();
+        options.openClaudeSubscription?.();
+      });
+      form.prepend(subscription);
+    }
     const detection = element("div", "connection-detection");
     const detect = element("button", "button subtle full", t("Rileva servizi locali e configurati"));
     detect.type = "button";
@@ -2219,7 +2229,7 @@
         tile.setAttribute("aria-pressed", String(active));
       }
       selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? t("Scegli un servizio")), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
-      const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing);
+      const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing, data.includedUsageOnly);
       if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
       if (claude) {
         selected.querySelector("p").textContent = english ? "Use your subscription in the official terminal. Claude in the YED1Z chat requires a separately billed Console key." : "Usa il tuo abbonamento nel terminale ufficiale. Claude nella chat YED1Z richiede una chiave Console con fatturazione separata.";
@@ -2241,10 +2251,10 @@
       url.value = existing?.baseUrl ?? preset?.url ?? "";
       url.required = !native && !claude && !existing;
       urlField.hidden = native || claude || !!existing || ["openai", "gemini", "anthropic"].includes(choice.value);
-      secretField.hidden = native;
-      shared.disabled = native || claude;
+      secretField.hidden = native || data.includedUsageOnly === true;
+      shared.disabled = native || claude || data.managedInferenceTeam === true;
       shared.checked = !native && !claude && repairing?.shared === true;
-      if (api.native) requestSecret.checked = !repairing;
+      if (api.native) requestSecret.checked = !repairing && !data.includedUsageOnly;
       nodeChecks.hidden = native || !!existing;
       groupChecks.hidden = native || !!existing;
       for (const check of nodeChecks.querySelectorAll("input")) check.checked = existing?.nodeIds.includes(check.value) ?? false;
@@ -2447,8 +2457,8 @@
       if (operator && !nodeChecks.hidden && nodesChanged) payload.nodeIds = Array.from(nodeChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && !groupChecks.hidden && groupsChanged) payload.resourceGroupIds = Array.from(groupChecks.querySelectorAll("input:checked")).map((input2) => input2.value);
       if (operator && (domainChanged || quotaDomain.value.trim())) payload.quotaDomain = quotaDomain.value.trim();
-      if (!native && api.native && requestSecret.checked) payload.requestSecret = true;
-      else if (!native && !api.native && secret.value) payload.secret = secret.value;
+      if (!data.includedUsageOnly && !native && api.native && requestSecret.checked) payload.requestSecret = true;
+      else if (!data.includedUsageOnly && !native && !api.native && secret.value) payload.secret = secret.value;
       secret.value = "";
       void api.request("POST", "/api/connections", payload).then((result) => current(attempt) ? showResult(result) : void 0).catch((reason) => {
         if (current(attempt)) {
@@ -2897,7 +2907,7 @@
         c("Come operatore, apri Account e connessioni e scegli il preset ufficiale Codex o Antigravity. Crea un profilo con un nome distinto per ogni identit\xE0.", "As an operator, open Accounts and connections and choose the official Codex or Antigravity preset. Create a separately named profile for each identity."),
         c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
         c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable."),
-        c("Per Claude Code nella chat YED1Z scegli Claude Code CLI e usa una chiave Claude Console personale. Per il tuo abbonamento, accedi nel terminale con claude auth login.", "To use Claude Code in YED1Z chat, choose Claude Code CLI and provide your own Claude Console key. For a subscription, sign in directly in a terminal with claude auth login.")
+        c("Apri Usa abbonamento Claude dal menu della conversazione. Accedi alla CLI ufficiale con claude auth login. I motori locali del team sono disponibili nella chat YED1Z.", "Choose Use Claude subscription from the conversation menu. Sign in to the official CLI with claude auth login. Shared local engines are available in YED1Z chat.")
       ],
       check: c("Il catalogo segue il profilo connesso. Se Antigravity espone Hydrogen con pi\xF9 livelli di ragionamento, vedrai un solo modello e i suoi livelli. Le altre fasce diventano disponibili quando il profilo espone un modello compatibile.", "The catalog follows the connected profile. If Antigravity offers Hydrogen at several reasoning levels, you see one model with its levels. Other tiers become available when the profile offers a matching model.")
     },
@@ -13546,10 +13556,12 @@
         empty.dataset.modelSection = "claude";
         empty.open = openGroups.has("claude");
         empty.append(this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true));
-        const line = this.el("div", "catalog-coverage", this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
+        const line = this.el("div", "catalog-coverage", data.includedUsageOnly ? this.english ? "Claude Code is available in your personal terminal." : "Claude Code \xE8 disponibile nel tuo terminale personale." : this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
         const preset = data.cliAndLocalOnly ? "claude-cli" : "anthropic";
         const connection = data.providers.find((provider) => provider.kind === preset && provider.enabled);
-        if (this.canWrite && (this.operator || connection))
+        if (this.canWrite && data.includedUsageOnly)
+          line.append(this.button(this.english ? "Use Claude subscription" : "Usa abbonamento Claude", () => this.claudeSubscriptionDialog(), { className: "button small", icon: "terminal" }));
+        else if (this.canWrite && (this.operator || connection))
           line.append(this.button(this.english ? "Connect Claude" : "Collega Claude", () => this.connectionDialog(connection, preset), { className: "button small", icon: "plug" }));
         empty.append(line);
         page.append(empty);
@@ -13885,7 +13897,8 @@
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
           const native = provider.kind === "codex" || provider.kind === "antigravity";
-          const scope = account.shared ? this.t("condiviso") : !owned || account.grantedUserIds?.length ? this.t("delegato") : this.t("personale");
+          const managedTeam = this.data.managedInferenceTeam && inferenceOrigin(provider) === "local";
+          const scope = managedTeam ? this.english ? "Shared with the team" : "Condiviso con il team" : account.shared ? this.t("condiviso") : !owned || account.grantedUserIds?.length ? this.t("delegato") : this.t("personale");
           const row = this.el("section", "connection-account");
           const status = account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
           const accountRow = this.el("div", "account-row");
@@ -13899,6 +13912,8 @@
             account.catalogObservedAt && (this.english ? `Updated ${this.relativeTime(account.catalogObservedAt)}` : `Aggiornato ${this.relativeTime(account.catalogObservedAt)}`)
           ].filter(Boolean).join(" \xB7 ")));
           if (account.accessIssue) row.append(this.el("p", "fine-print", account.accessIssue.message));
+          if (this.data.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
+            row.append(this.el("p", "fine-print", account.accessPolicy.reason));
           const details = this.el("details", "account-connection-details");
           details.open = this.expandedAccountDetails.has(account.id);
           details.addEventListener("toggle", () => {
@@ -13914,15 +13929,15 @@
           details.append(tags);
           const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
           if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
-          const accessNote = providerAccessNotice(this.document, provider, account);
+          const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
           if (accessNote) details.append(accessNote);
           const actions = this.el("div", "card-actions");
-          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length }));
+          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
           if (owned && this.canWrite && (!native || this.operator)) {
             actions.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
             if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
             if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
-            if (this.operator && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
+            if (this.operator && !managedTeam && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
           }
           row.append(actions, details);
           card.append(row);
@@ -13961,7 +13976,7 @@
       ));
       const secret = this.input(this.api.native ? "checkbox" : "password");
       secret.autocomplete = "off";
-      if (!native) {
+      if (!native && !this.data?.includedUsageOnly) {
         const keyOptions = this.el("details", "advanced");
         keyOptions.append(
           this.el("summary", "", this.english ? "Replace API key" : "Cambia chiave API"),
@@ -14005,7 +14020,7 @@
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(save, error, async () => {
-          await this.api.request("PATCH", endpoint, { label: name.value, ...this.operator && provider.kind !== "antigravity" && quotaDomain.value !== (account.quotaDomain ?? "") ? { quotaDomain: quotaDomain.value } : {}, ...!native && (this.api.native ? secret.checked ? { requestSecret: true } : {} : secret.value ? { secret: secret.value } : {}) });
+          await this.api.request("PATCH", endpoint, { label: name.value, ...this.operator && provider.kind !== "antigravity" && quotaDomain.value !== (account.quotaDomain ?? "") ? { quotaDomain: quotaDomain.value } : {}, ...!native && !this.data?.includedUsageOnly && (this.api.native ? secret.checked ? { requestSecret: true } : {} : secret.value ? { secret: secret.value } : {}) });
           secret.value = "";
           if (epoch !== this.identityEpoch) return;
           dialog.close();
@@ -15131,6 +15146,13 @@
       const error = this.el("p", "form-error");
       error.hidden = true;
       const open = this.api.openClaudeSubscription;
+      if (this.data?.includedUsageOnly) {
+        const settings = this.el("a", "text-button", english ? "Claude usage settings" : "Impostazioni utilizzo Claude");
+        settings.href = "https://claude.ai/settings/usage";
+        settings.target = "_blank";
+        settings.rel = "noopener noreferrer";
+        body.append(this.el("p", "fine-print", english ? "Keep extra usage off in your Claude account. The personal terminal follows Anthropic\u2019s billing settings." : "Tieni disattivato l\u2019utilizzo extra nel tuo account Claude. Il terminale personale segue le impostazioni di fatturazione di Anthropic."), settings);
+      }
       if (open) {
         body.append(this.el("p", "", english ? "Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription." : "Claude Code si apre nel terminale integrato, nella cartella corrente di VS Code. Usa il tuo abbonamento personale."));
         const start = this.button(english ? "Open in terminal" : "Apri nel terminale", () => this.formAction(start, error, async () => {
@@ -15191,7 +15213,7 @@
       body.append(health);
       const provider = this.provider(model.providerId), native = provider && ["codex", "antigravity"].includes(provider.kind);
       if (native) {
-        const access = providerAccessNotice(this.document, provider, this.account(model.accountId));
+        const access = providerAccessNotice(this.document, provider, this.account(model.accountId), this.data?.includedUsageOnly);
         if (access) body.append(access);
         body.append(this.info(provider?.kind === "antigravity" ? this.english ? "Personal interactive use requires the official runtime and the isolated environment verified by the coordinator. A valid login does not grant orchestration, delegation or automatic rotation." : "L\u2019uso personale interattivo richiede il runtime ufficiale e l\u2019ambiente isolato verificato dal coordinator. Il login valido non autorizza orchestrazione, deleghe o rotazione automatica." : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
       } else if (provider?.kind === "claude-cli") {

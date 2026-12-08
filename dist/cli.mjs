@@ -609,7 +609,7 @@ function observedLimits(headers2, at = Date.now()) {
 // src/provider-access.ts
 var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate: false };
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
-function effectiveAccessPolicy(provider, account) {
+function effectiveAccessPolicy(provider, account, includedUsageOnly) {
   const stored = account.accessPolicy;
   if (provider.kind === "claude-cli") return {
     version: 1,
@@ -636,7 +636,7 @@ function effectiveAccessPolicy(provider, account) {
     permissions: {
       interactive: stored?.permissions.interactive !== false,
       orchestrate: stored?.permissions.orchestrate !== false,
-      delegate: stored?.permissions.delegate !== false,
+      delegate: !(includedUsageOnly && provider.kind === "codex") && stored?.permissions.delegate !== false,
       rotate: stored?.permissions.rotate !== false
     },
     reason: provider.kind === "codex" ? "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato." : "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
@@ -1998,7 +1998,10 @@ function profile(connection, model) {
 }
 async function complete(request) {
   if (request.connection.kind === "ollama") return completeOllama(request);
-  if (request.connection.kind === "claude-cli") return completeClaudeCli(request);
+  if (request.connection.kind === "claude-cli") {
+    if (request.connection.includedUsageOnly) throw new AdapterError("Claude Console a consumo \xE8 disabilitato.", 409);
+    return completeClaudeCli(request);
+  }
   if (["codex", "antigravity"].includes(request.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
   baseURL(request.connection);
   request.signal.throwIfAborted();
@@ -5651,7 +5654,9 @@ var InferenceLoadMonitor = class {
 };
 
 // src/inference-sources.ts
-function inferenceSourceAllowed(provider, cliAndLocalOnly) {
+function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+  if (includedUsageOnly && provider.kind === "claude-cli") return false;
+  if (includedUsageOnly) cliAndLocalOnly = true;
   if (!cliAndLocalOnly) return true;
   if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
   if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
@@ -5661,6 +5666,9 @@ function inferenceSourceAllowed(provider, cliAndLocalOnly) {
   if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
   const host = url2.hostname.toLowerCase();
   return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+}
+function localInferenceSource(provider) {
+  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
 }
 
 // src/lifecycle-journal.ts
@@ -6129,6 +6137,8 @@ function loadConfig(file) {
   }
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
+  assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
+  assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
@@ -6443,6 +6453,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account);
+    if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
@@ -6851,13 +6863,28 @@ var Catalog = class {
     return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
   }
   sourceAllowed(provider) {
-    return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+    const { cliAndLocalOnly, includedUsageOnly } = this.config;
+    if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+    return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some((item) => item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
+  }
+  managedTeamSource(provider) {
+    return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
+  }
+  teamCanAccess(user, provider) {
+    return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds.includes(user.id);
+  }
+  subscriptionDispatchDenial(provider, account) {
+    if (!this.config.includedUsageOnly) return;
+    if (provider.kind === "codex") return "Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.";
+    if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
+      return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
   }
   retiredRoute(id2) {
-    if (!id2 || !this.config.cliAndLocalOnly) return false;
+    if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
     const route = this.store.get("model", id2);
     const provider = route && this.store.get("provider", route.providerId);
-    return !!provider && !this.sourceAllowed(provider);
+    const account = route && this.store.get("account", route.accountId);
+    return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
   }
   seed(user) {
     for (const route of this.store.all("model")) {
@@ -6895,10 +6922,15 @@ var Catalog = class {
   }
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
-    const accessPolicy = effectiveAccessPolicy(provider, account);
+    const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
+    const denial = this.subscriptionDispatchDenial(provider, account);
+    if (denial) {
+      accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
+      accessPolicy.reason = denial;
+    }
     if (provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
-      this.store.put("account", { ...current, accessPolicy });
+      this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
     return { ...account, accessPolicy };
   }
@@ -6917,6 +6949,7 @@ var Catalog = class {
     if (account.removedAt) return false;
     const provider = this.store.get("provider", account.providerId);
     if (!provider || !this.sourceAllowed(provider)) return false;
+    if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
@@ -6927,7 +6960,14 @@ var Catalog = class {
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status2 = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
       const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
-      return { ...published, quota, status: status2, ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {} };
+      const provider = this.store.require("provider", account.providerId);
+      return {
+        ...published,
+        ...this.managedTeamSource(provider) && { shared: true },
+        quota,
+        status: status2,
+        ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {}
+      };
     });
   }
   effectiveQuota(account, accounts) {
@@ -6958,6 +6998,8 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
+    const billingDenial = this.subscriptionDispatchDenial(provider, account);
+    if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
@@ -6972,7 +7014,17 @@ var Catalog = class {
     return { route: this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account), quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
-    const connection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : void 0 };
+    const connection = {
+      id: p.id,
+      label: p.label,
+      kind: p.kind,
+      baseUrl: p.baseUrl,
+      accountId: a.id,
+      command: p.command,
+      args: p.args,
+      env: p.env ? { ...p.env } : void 0,
+      includedUsageOnly: this.config.includedUsageOnly
+    };
     if (p.kind === "codex") {
       const dir = privateRuntimeDirectory(path14.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
@@ -6985,6 +7037,7 @@ var Catalog = class {
   addAccount(user, providerId, label3, secret, shared = false) {
     const p = this.store.require("provider", providerId);
     assert(this.sourceAllowed(p), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    assert(this.teamCanAccess(user, p), 404, "NOT_FOUND", "Connessione non disponibile.");
     if (p.kind === "claude-cli") assert(!shared && isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Claude Code richiede una chiave Claude Console personale.");
     assert(p.ownerId === user.id || this.config.providers.some((s) => s.id === p.id) || this.store.all("account").some((a2) => a2.providerId === p.id && a2.shared), 404, "NOT_FOUND", "Connessione non disponibile.");
     const native = p.kind === "codex" || p.kind === "antigravity";
@@ -7061,8 +7114,10 @@ var Catalog = class {
   async discover(user, accountId, signal) {
     const account = this.store.own(user, "account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
-    const provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
+    const provider = this.store.require("provider", account.providerId);
     assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    assert(this.teamCanAccess(user, provider), 404, "NOT_FOUND", "Connessione non disponibile.");
+    const connection = this.connection(provider, account);
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const accessPolicy = effectiveAccessPolicy(provider, account);
     assert(accessPolicy.permissions.interactive, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
