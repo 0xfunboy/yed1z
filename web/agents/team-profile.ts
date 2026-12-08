@@ -32,10 +32,15 @@ export function teamProfilePanel(options: Options): HTMLElement {
   function render(): void {
     if (!profile) return;
     root.replaceChildren();
-    const header = ui.el('div', 'section-heading');
-    header.append(ui.el('h3', '', t('Squadra del progetto', 'Project team')), ui.el('span', 'fine-print', profile.source === 'legacy' ? t('Configurazione esistente', 'Existing configuration') : `v${profile.version}`));
-    if (options.canManage) header.append(ui.button(t('Modifica ruoli e limiti', 'Edit roles and limits'), edit, { className: 'button small subtle', icon: 'settings' }));
-    root.append(header, ui.el('p', 'fine-print', t('I ruoli definiscono incarichi e modelli ammessi. Le istanze nascono dal piano e condividono il budget della missione.', 'Roles define assignments and permitted models. Instances are created by the plan and share the mission budget.')));
+    const header = ui.el('header', 'team-profile-header');
+    const heading = ui.el('div', 'section-heading');
+    const source = profile.source === 'legacy'
+      ? t('Ruoli predefiniti', 'Default roles')
+      : t('Profilo personalizzato', 'Custom profile') + ' · v' + profile.version;
+    heading.append(ui.el('h3', '', t('Squadra del progetto', 'Project team')), ui.el('span', 'team-profile-source', source));
+    header.append(heading, ui.el('p', 'fine-print', t('Il piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.', 'The plan assigns tasks to the roles below. All roles share the mission budget.')));
+    if (options.canManage) header.append(ui.button(t('Modifica ruoli e limiti', 'Edit roles and limits'), edit, { className: 'button small', icon: 'settings' }));
+    root.append(header);
     const grid = ui.el('div', 'agent-roster');
     for (const role of profile.roles) {
       const card = ui.el('article', 'agent-role'); card.dataset.roleDefinition = role.id;

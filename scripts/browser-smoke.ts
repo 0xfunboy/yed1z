@@ -480,6 +480,11 @@ try {
             await page.locator('[data-role-definition]').first().waitFor();
             assert.equal(await page.locator('[data-agent-role], [data-role-definition]').count(), 4);
             assert.equal(await page.locator('[data-agent-role=primary], [data-agent-role=reviewer]').count(), 2);
+            const intro = page.locator('#page-view .page-intro');
+            const description = await intro.locator('p').boundingBox();
+            const action = await intro.getByRole('button').first().boundingBox();
+            assert.ok(description && action && action.y >= description.y + description.height &&
+                Math.abs(action.x - description.x) <= 1, 'project actions follow their description on the same left edge');
             await layout(page, `agents-${width}`);
             await navigate(page, 'workspace');
             await page.locator('.workspace-git').waitFor();
@@ -852,6 +857,16 @@ try {
                 const summary = surface.locator(`${settings} > summary`).first();
                 await summary.press('Enter');
                 assert.equal(await surface.locator(`${settings}[open]`).count(), 1);
+                const language = surface.locator('#settings-language');
+                const select = await language.boundingBox();
+                const appearance = await surface.locator('#settings-general .button').boundingBox();
+                assert.ok(select && appearance && Math.abs(select.y - appearance.y) <= 1 &&
+                    Math.abs(select.height - appearance.height) <= 1, 'language and appearance controls share a baseline');
+                assert.ok(await language.evaluate((element: HTMLSelectElement) => {
+                    const style = getComputedStyle(element);
+                    const textHeight = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+                    return textHeight >= 1.3 * parseFloat(style.fontSize);
+                }), 'native language select leaves room to render the full text');
                 await summary.press('Enter');
                 assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
                 await layout(surface, `parity-settings-${label}`);

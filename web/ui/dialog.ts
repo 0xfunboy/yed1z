@@ -16,14 +16,8 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
   const dialog = document.createElement('dialog');
   dialog.className = `dialog ${options.className ?? ''}`;
   const header = document.createElement('header'); header.className = 'dialog-header';
-  const copy = document.createElement('div');
   const title = document.createElement('h2'); title.id = `yed1z-dialog-${++sequence}`; title.textContent = options.title;
   dialog.setAttribute('aria-label', options.title);
-  copy.append(title);
-  if (options.description) {
-    const description = document.createElement('p'); description.id = title.id + '-description'; description.textContent = options.description;
-    copy.append(description); dialog.setAttribute('aria-describedby', description.id);
-  }
   const close = document.createElement('button'); close.type = 'button'; close.className = 'icon-button';
   close.title = options.closeLabel; close.setAttribute('aria-label', options.closeLabel);
   close.append(createIcon(document, 'close'));
@@ -37,7 +31,11 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
     const event = new document.defaultView!.Event('omnirein-back', { cancelable: true });
     if (dialog.dispatchEvent(event)) dialog.close();
   });
-  header.append(back, copy, close);
+  header.append(back, title, close);
+  if (options.description) {
+    const description = document.createElement('p'); description.id = title.id + '-description'; description.textContent = options.description;
+    header.append(description); dialog.setAttribute('aria-describedby', description.id);
+  }
   const body = document.createElement('div'); body.className = 'dialog-body';
   dialog.append(header, body); root.append(dialog);
   dialog.addEventListener('close', () => {

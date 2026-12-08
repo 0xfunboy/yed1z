@@ -1628,7 +1628,7 @@ export class ControlRoom {
   private renderMissionNavigation(): void {
     const host = this.q('#mission-navigation'), trail = this.q('#project-trail');
     const project = this.project, run = this.currentRun;
-    const label = run?.spec?.releaseProfile?.label ?? project?.releaseProfile?.label;
+    const label = run ? run.spec?.releaseProfile?.label : project?.releaseProfile?.label;
     trail.replaceChildren(); trail.hidden = !project || !label && run?.mode !== 'mission';
     if (project && !trail.hidden) {
       if (label) trail.append(this.el('strong', '', label));
@@ -1644,19 +1644,37 @@ export class ControlRoom {
     const missions = this.data?.runs.filter(item => item.projectId === this.projectId && item.mode === 'mission').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0,24) ?? [];
     host.hidden = !missions.length;
     if (!missions.length) return;
-    host.append(this.el('h3', '', this.english ? 'RELEASES & MISSIONS' : 'RC E MISSIONI'));
-    const groups = new Map<string, Run[]>();
-    for (const mission of missions) { const label = mission.spec?.releaseProfile?.label ?? (this.english ? 'No release candidate' : 'Senza RC'); groups.set(label, [...(groups.get(label) ?? []), mission]); }
-    for (const [label, items] of groups) {
-      const group = this.el('details', 'mission-group'); group.dataset.rc = label;
-      group.open = opened.has(label);
-      group.append(this.el('summary', '', `${label} · ${items.length}`));
-      for (const mission of items) {
-        const button = this.button('', () => this.openRun(mission, 'control'), { className: 'mission-link', title: mission.goal }); button.dataset.runId = mission.id;
-        button.setAttribute('aria-current', String(mission.id === run?.id));
-        button.append(this.el('i', `status-dot ${statusTone(mission.status)}`), this.el('span', '', mission.goal)); group.append(button);
+    const recent = this.el('details', 'mission-group recent-missions');
+    recent.open = opened.has(undefined);
+    const heading = this.english ? 'Recent missions' : 'Missioni recenti';
+    host.setAttribute('aria-label', heading);
+    recent.append(this.el('summary', '', `${heading} · ${missions.length}`));
+    host.append(recent);
+    const versions = new Map<string, { group: HTMLDetailsElement; summary: HTMLElement; count: number }>();
+    for (const mission of missions) {
+      const version = mission.spec?.releaseProfile?.label;
+      let parent = recent;
+      if (version) {
+        let entry = versions.get(version);
+        if (!entry) {
+          const group = this.el('details', 'mission-group');
+          group.dataset.rc = version;
+          group.open = opened.has(version);
+          const summary = this.el('summary');
+          group.append(summary);
+          recent.append(group);
+          entry = { group, summary, count: 0 };
+          versions.set(version, entry);
+        }
+        entry.count++;
+        entry.summary.textContent = `${this.english ? 'Release candidate' : 'Versione candidata'} · ${version} (${entry.count})`;
+        parent = entry.group;
       }
-      host.append(group);
+      const button = this.button('', () => this.openRun(mission, 'control'), { className: 'mission-link' });
+      button.dataset.runId = mission.id;
+      button.setAttribute('aria-current', String(mission.id === run?.id));
+      button.append(this.el('i', `status-dot ${statusTone(mission.status)}`), this.el('span', '', mission.goal));
+      parent.append(button);
     }
     if (focused) {
       const replacement = focused.dataset.runId
@@ -3440,12 +3458,16 @@ export class ControlRoom {
     anchor.focus();
   }
 
-  private pageIntro(title: string, subtitle: string, eyebrow: string, action?: HTMLButtonElement): HTMLElement {
+  private pageIntro(title: string, subtitle: string, eyebrow: string, ...actions: HTMLButtonElement[]): HTMLElement {
     const intro = this.el('header', 'page-intro'), copy = this.el('div');
     if (title !== this.q('#page-title').textContent) copy.append(this.el('div', 'eyebrow', eyebrow), this.el('h2', '', title));
-    copy.append(this.el('p', '', subtitle));
-    intro.append(copy);
-    if (action) intro.append(action);
+    if (subtitle) copy.append(this.el('p', '', subtitle));
+    if (copy.childElementCount) intro.append(copy);
+    if (actions.length) {
+      const row = this.el('div', 'page-intro-actions');
+      row.append(...actions);
+      intro.append(row);
+    }
     return intro;
   }
 
@@ -3895,11 +3917,12 @@ export class ControlRoom {
   private renderAgents(page: HTMLElement): void {
     const project = this.project;
     if (!project) { this.projectRequired(page); return; }
-    page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), project.name,
-      this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book'})));
+    const actions: HTMLButtonElement[] = [];
     if (this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool) {
-      page.append(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {className:'button small subtle',icon:'settings'}));
+      actions.push(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {icon:'chip'}));
     }
+    actions.push(this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book', className:'button subtle'}));
+    page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), project.name, ...actions));
     const dynamicTeam = this.data?.workbenchFeatures?.teamProfiles === true;
     if (dynamicTeam) {
       const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), this.document.documentElement.lang].join(':');

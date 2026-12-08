@@ -5,14 +5,17 @@ import type { ClientApi } from './api.ts';
 export function releaseProfileEditor(doc:Document,en:boolean,project:Project|undefined,projects:Project[]){
     const t=(it:string,english:string)=>en?english:it;
     const root=doc.createElement('details');root.className='advanced rc-profile';
-    const title=doc.createElement('summary');title.textContent=t('RC, moduli e revisione','Release candidates, modules and review');root.append(title);
+    const title=doc.createElement('summary');title.textContent=t('Versioni candidate, moduli e revisione','Release candidates, modules and review');root.append(title);
+    const explanation=doc.createElement('p');explanation.className='fine-print';
+    explanation.textContent=t('Una versione candidata al rilascio (RC) collega una revisione del codice ai test e alle prove delle sue missioni. È facoltativa.', 'A release candidate (RC) links a specific revision of the code with its mission tests and evidence. It is optional.');
+    root.append(explanation);
     const field=(name:string,control:HTMLElement)=>{const l=doc.createElement('label');l.append(name,control);return l;};
     const check=doc.createElement('input');check.type='checkbox';check.checked=!!project?.releaseProfile;
     root.append(field(t('Condividi la distinta verificata con i membri del progetto','Share the verified manifest with project members'),check));
     const body=doc.createElement('div'),label=doc.createElement('input'),critical=doc.createElement('textarea'),rows=doc.createElement('div');
     label.maxLength=100;label.value=project?.releaseProfile?.label??project?.name??'';
     critical.value=project?.releaseProfile?.reviewPaths.join('\n')??'';
-    body.append(field(t('Nome RC','RC name'),label),field(t('File critici da leggere, uno per riga','Critical files to read, one per line'),critical),rows);
+    body.append(field(t('Nome della versione candidata','Release candidate name'),label),field(t('File critici da leggere, uno per riga','Critical files to read, one per line'),critical),rows);
     const button=(text:string,act:()=>void)=>{const b=doc.createElement('button');b.type='button';b.className='button small subtle';b.textContent=text;b.onclick=act;return b;};
     function add(m?:ReleaseProfile['modules'][number]){
         const row=doc.createElement('fieldset'),name=doc.createElement('input'),path=doc.createElement('input'),origin=doc.createElement('select');
@@ -38,7 +41,7 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
     const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text:string)=>{const node=doc.createElement(tag);node.textContent=text;return node;};
     const button=(label:string,act:()=>void)=>{const b=el('button',label);b.className='button small subtle';b.type='button';b.onclick=act;return b;};
     const path='/api/projects/'+encodeURIComponent(project.id)+'/candidates',cards=el('div',''),status=el('p','');status.className='fine-print';status.setAttribute('role','status');
-    let serial=0,next:number|null=null;const more=button(t('Altre RC','More candidates'),()=>void load(true));
+    let serial=0,next:number|null=null;const more=button(t('Altre versioni candidate','More candidates'),()=>void load(true));
     function card(item:CandidateSummary){
         const b=item.bill,node=el('article','');node.className='git-section';
         node.append(el('h4',b.label),el('p',t('Base','Base')+' '+b.baseCommit.slice(0,12)+' → '+b.candidateCommit.slice(0,12)),
@@ -51,7 +54,7 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
                 const action=button(t('Pubblica versione modulo','Publish module version'),async()=>{
                     action.disabled=true;
                     try {const response=await api.request<{impacted:Array<{label:string;state:string}>}>('POST',path,{module:m.name,runId:b.runId,billDigest:b.digest,expectedRevision:state.currentRevision});
-                        await load(false);status.textContent=t('RC interessate','Affected candidates')+' · '+response.impacted.map(rc=>rc.label+' ('+(rc.state==='tested'?t('testata','tested'):t('verifica pendente','pending verification'))+')').join(', ');
+                        await load(false);status.textContent=t('Versioni candidate interessate','Affected candidates')+' · '+response.impacted.map(rc=>rc.label+' ('+(rc.state==='tested'?t('testata','tested'):t('verifica pendente','pending verification'))+')').join(', ');
                     }catch(e){status.textContent=e instanceof Error?e.message:String(e);}finally{action.disabled=false;}
                 });row.append(' ',action);
             }
@@ -66,7 +69,7 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
             if(token!==serial)return;
             if(!append)cards.replaceChildren();
             cards.append(...result.items.map(card));next=result.nextCursor;more.hidden=!next;
-            status.textContent=cards.childElementCount?'':t('Nessun candidato verificato. Configura RC, moduli e revisione nelle impostazioni del progetto.','No verified candidates. Configure the RC, modules and review in project settings.');
+            status.textContent=cards.childElementCount?'':t('Nessun candidato verificato. Puoi configurare una versione candidata nelle impostazioni del progetto.','No verified candidates. You can configure a release candidate in project settings.');
         }catch(e){if(token===serial)status.textContent=e instanceof Error?e.message:String(e);}
     }
     more.hidden=true;root.append(el('h3',t('Candidati e moduli condivisi','Candidates and shared modules')),button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)),cards,more,status);

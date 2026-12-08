@@ -4952,8 +4952,9 @@ textarea,
 .project-trail strong { color: var(--text); font-weight: 550; }
 .project-trail span + span::before { content: '/'; margin-inline-end: 10px; color: var(--faint); }
 .mission-navigation { border-top: 1px solid var(--soft); padding-top: 10px; margin-top: 12px; max-height: 210px; overflow: auto; flex-shrink: 0; }
-.mission-navigation h3 { color: var(--muted); font-size: 10px; font-weight: 600; margin: 0 6px 6px; }
 .mission-group > summary { font-size: 11px; padding: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.recent-missions > summary { color: var(--text); font-weight: 600; }
+.recent-missions > .mission-group { margin-inline-start: 8px; padding-inline-start: 6px; border-inline-start: 1px solid var(--soft); }
 .mission-link { display: flex; align-items: start; gap: 6px; padding: 7px 8px; width: 100%; text-align: start; border-radius: 6px; color: var(--muted); font-size: 11px; }
 .mission-link .status-dot { margin-top: 5px; flex-shrink: 0; }
 .mission-link span { min-width: 0; overflow-wrap: anywhere; }

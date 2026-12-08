@@ -19,10 +19,45 @@ test('both language editions edit module origins and show the candidate evidence
     const panel=releaseCandidatesPanel(doc,api,project,english,false);
     await new Promise<void>(resolve=>setImmediate(resolve));
     assert.match(panel.textContent!,/verified-fixture/);
-    const more=[...panel.querySelectorAll('button')].find(b=>b.textContent===(english?'More candidates':'Altre RC'))!;
+    const more=[...panel.querySelectorAll('button')].find(b=>b.textContent===(english?'More candidates':'Altre versioni candidate'))!;
     more.click();await new Promise<void>(resolve=>setImmediate(resolve));
     assert.deepEqual(requests,['/api/projects/app/candidates','/api/projects/app/candidates?before=17']);
     assert.equal(more.hidden,true);
     assert.throws(()=>apiPath('/api/projects/app/candidates?before=17&foreign=1'));
   }
+});
+
+test('recent missions show ordinary tasks directly and retain only their captured release candidate', async t => {
+  const { FixtureApi, runFixture, setup, now } = await import('./fixtures/control-room.ts');
+  const api = new FixtureApi();
+  const project = api.state.projects[0]!;
+  project.releaseProfile = { label: 'Next release', modules: [], reviewPaths: [] };
+  const ordinary = runFixture('succeeded');
+  api.state.runs = [ordinary];
+  const { root, app } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1&run=r1');
+  const nav = root.querySelector('#mission-navigation')!;
+  const recent = () => nav.querySelector<HTMLDetailsElement>(':scope > details')!;
+  assert.equal(recent().open, false);
+  assert.match(recent().querySelector('summary')!.textContent!, /Missioni recenti · 1/);
+  assert.equal(recent().querySelector(':scope > button')?.textContent, ordinary.goal);
+  assert.doesNotMatch(nav.textContent, /Senza RC|Next release/);
+  assert.doesNotMatch(root.querySelector('#project-trail').textContent, /Next release/);
+
+  const version = '<anteprima>';
+  api.state.runs.push({
+    ...ordinary, id: 'release-run', goal: 'Verifica il rilascio',
+    spec: { releaseProfile: { ...project.releaseProfile, label: version }, capturedAt: now, routes: project.routes, verifyRecipeIds: [] }
+  });
+  recent().open = true;
+  await app.refresh();
+  const versionGroup = () => recent().querySelector<HTMLDetailsElement>('details')!;
+  assert.equal(recent().open, true);
+  assert.equal(versionGroup().open, false);
+  assert.match(versionGroup().querySelector('summary')!.textContent!, /Versione candidata · <anteprima> \(1\)/);
+  assert.equal(versionGroup().querySelector('anteprima'), null);
+  versionGroup().open = true;
+  versionGroup().querySelector('button')!.focus();
+  await app.refresh();
+  assert.equal(versionGroup().open, true);
+  assert.equal(root.ownerDocument.activeElement?.getAttribute('data-run-id'), 'release-run');
 });
