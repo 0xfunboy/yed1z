@@ -1561,6 +1561,7 @@
       openExtensions: () => host.postMessage({ type: "openExtensions" }),
       ideSurfaces: () => hostRequest({ type: "ideSurfaces" }),
       openIdeSurface: (surface) => hostRequest({ type: "openIdeSurface", surface }),
+      claudeHostStatus: () => hostRequest({ type: "claudeHostStatus" }),
       openClaudeSubscription: (model, remoteControl) => hostRequest({ type: "openClaudeSubscription", model, ...remoteControl ? { remoteControl: true } : {} }),
       openCodexSubscription: (model) => hostRequest({ type: "openCodexSubscription", model }),
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
@@ -1619,7 +1620,7 @@
     const group = suffix && window2.label.endsWith(suffix) ? window2.label.slice(0, -suffix.length) : window2.bucketId;
     return group ? `${group} \xB7 ${period}` : period;
   }
-  function routeQuotaSignal(account, route, at = Date.now()) {
+  function routeQuotaSignal(account, route, at = Date.now(), allowCodexPlanOverage = false) {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
@@ -1627,7 +1628,7 @@
     const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
     if (quota) {
       if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-      const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+      const liveWindows = (quota.windows ?? []).filter((w) => !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
       const freshWindows = liveWindows.filter((window2) => {
         const timestamp = Date.parse(window2.observedAt ?? quota.observedAt);
         return Number.isFinite(timestamp) && timestamp <= at && at - timestamp <= 3e5;
@@ -2051,17 +2052,23 @@
     return root;
   }
 
+  // src/shared/provider-status.ts
+  var ANTIGRAVITY_VERIFICATION_REQUIRED = "ANTIGRAVITY_VERIFICATION_REQUIRED";
+  var ANTIGRAVITY_VERIFICATION_DETAIL = "Google richiede la verifica dell\u2019account Antigravity nel client ufficiale.";
+
   // web/readiness.ts
   function readinessLabel(value) {
     if (!value) return "Capacit\xE0 da verificare";
+    if (value.checks.chat.state === "failed" && value.stage === "catalog") return "Catalogo disponibile \xB7 ultima risposta non riuscita";
     return { catalog: "Catalogo verificato \xB7 risposta da provare", chat: "Risposta verificata", tools: "Risposta e strumenti verificati", unavailable: "Collegamento da riparare", unknown: "Capacit\xE0 da verificare" }[value.stage];
   }
   function readinessElement(document2, value) {
     const t = translator(document2);
+    const english = document2.documentElement.lang === "en";
     const details = document2.createElement("details");
     details.className = "connection-readiness";
     const summary = document2.createElement("summary");
-    summary.textContent = t(readinessLabel(value));
+    summary.textContent = english && value.checks.chat.state === "failed" && value.stage === "catalog" ? "Catalogue available \xB7 last reply failed" : t(readinessLabel(value));
     details.append(summary);
     const labels2 = { reachability: "Servizio", identity: "Accesso", catalog: "Catalogo", chat: "Risposta", tools: "Strumenti", cancellation: "Arresto del lavoro remoto", metrics: "Metriche", readOnly: "Sola lettura" };
     const status = { verified: "Verificato", declared: "Dichiarato", unknown: "Da verificare", unavailable: "Non disponibile", failed: "Non riuscito" };
@@ -2074,7 +2081,7 @@
       const state = document2.createElement("span");
       state.textContent = t(status[check.state]);
       const detail = document2.createElement("small");
-      detail.textContent = t(check.detail) + (check.observedAt ? ` \xB7 ${new Date(check.observedAt).toLocaleString(document2.documentElement.lang || "it")}` : "");
+      detail.textContent = (english && check.detail === ANTIGRAVITY_VERIFICATION_DETAIL ? "Google requires verification in the official Antigravity client." : t(check.detail)) + (check.observedAt ? ` \xB7 ${new Date(check.observedAt).toLocaleString(document2.documentElement.lang || "it")}` : "");
       row.append(title, state, detail);
       details.append(row);
     }
@@ -7602,9 +7609,10 @@
     const assistant = message.role === "assistant";
     const service = message.source === "service";
     const chatTask = assistant && ui.run?.mode === "chat" ? ui.run.tasks[0] : void 0;
+    const antigravityVerification = !!chatTask && ui.run?.errorCode === ANTIGRAVITY_VERIFICATION_REQUIRED;
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
-    const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
+    const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
     const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
@@ -7689,18 +7697,26 @@
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const notice = ui.el("div", "chat-failure");
-      notice.append(
-        ui.el("strong", "", queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta")),
-        ui.el("p", "", capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare."))
-      );
+      const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const description = antigravityVerification ? english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      notice.append(ui.el("strong", "", title), ui.el("p", "", description));
+      const next = ui.el("div", "row chat-failure-actions");
+      if (antigravityVerification) {
+        const link = ui.el("a", "button small subtle", english ? "Open Antigravity" : "Apri Antigravity");
+        link.href = "https://antigravity.google.com/";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        next.append(link);
+      }
       if (ui.recover) {
         const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
-        notice.append(ui.button(
+        next.append(ui.button(
           ui.t(searchFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
           { className: "button small", icon: searchFailed ? "search" : "chip" }
         ));
       }
+      if (next.childElementCount) notice.append(next);
       article.append(notice);
     }
     if (message.attachmentIds?.length) {
@@ -9761,7 +9777,7 @@
       const account = this.account(route.accountId);
       if (account?.accessIssue) return account.accessIssue.message;
       if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-      if (account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
+      if (!account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
       if (account?.status === "unknown") return this.english ? "Sign in to this Codex account." : "Accedi a questo account Codex.";
       const availability = this.availability(route.id, true);
       if (availability?.status === "disabled" || availability?.status === "unavailable") return availability.reason;
@@ -14064,7 +14080,7 @@
         "Codex",
         model.label,
         `codex --model ${model.model}`,
-        this.english ? "For included usage, keep automatic reload off and the paid credit balance at zero." : "Per l\u2019uso incluso, mantieni la ricarica automatica disattivata e il saldo dei crediti a pagamento a zero.",
+        this.english ? "The terminal uses the quota and credit settings of its active ChatGPT profile." : "Il terminale usa le impostazioni di quota e crediti del profilo ChatGPT attivo.",
         "https://chatgpt.com/settings/usage",
         this.api.openCodexSubscription && (() => this.api.openCodexSubscription(model.model))
       );
@@ -14181,6 +14197,14 @@
         const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
         if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
         section.append(head);
+        for (const id of new Set(models.map((model) => model.providerId))) {
+          const provider = providers.get(id);
+          const action = this.removeProviderAction(provider);
+          if (!action) continue;
+          const row = this.el("div", "catalog-coverage");
+          row.append(this.el("span", "", connectionLabel(provider)), action);
+          section.append(row);
+        }
         const modelsById = /* @__PURE__ */ new Map();
         for (const model of models) {
           const key = providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups);
@@ -14533,7 +14557,8 @@
             row.append(this.el("p", "fine-print", account.accessPolicy.reason));
           if (this.includedCodex(provider) && owned) {
             const observed = account.codexIncludedUsage;
-            if (observed) row.append(this.el("p", "fine-print", [
+            if (account.codexExtraCreditsEnabled) row.append(this.el("p", "fine-print", this.english ? "Extra credits allowed \xB7 direct chat" : "Crediti extra consentiti \xB7 chat diretta"));
+            else if (observed) row.append(this.el("p", "fine-print", [
               observed.eligible ? this.english ? "Included usage checked \xB7 direct chat" : "Uso incluso verificato \xB7 chat diretta" : observed.reason && observed.reason !== account.accessPolicy?.reason ? observed.reason : void 0,
               this.dateTime(observed.observedAt)
             ].filter(Boolean).join(" \xB7 ")));
@@ -14557,22 +14582,30 @@
           for (const model of models.filter((item) => item.discoveryStatus !== "missing")) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", title: this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
           details.append(tags);
           const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
+          const latestChat = readiness.flatMap((value) => value.checks.chat.observedAt ? [value.checks.chat] : []).sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
+          if (provider.kind === "antigravity" && latestChat?.state === "failed" && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL) {
+            row.append(this.el("p", "fine-print", this.english ? "Google verification required for chat" : "Google richiede una verifica per la chat"));
+          }
           if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
           const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
           if (accessNote) details.append(accessNote);
-          const actions = this.el("div", "card-actions");
-          actions.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+          const actions2 = this.el("div", "card-actions");
+          actions2.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
           if (owned && this.canWrite && (!native || this.operator)) {
-            actions.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
-            if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
-            if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
+            actions2.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
+            if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions2.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
+            if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions2.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
             if (this.operator && !managedTeam && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
           }
-          row.append(actions, details);
+          row.append(actions2, details);
           card.append(row);
         }
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
-        card.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        const actions = this.el("div", "card-actions");
+        actions.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        const remove = this.removeProviderAction(provider);
+        if (remove) actions.append(remove);
+        card.append(actions);
         grid.append(card);
       }
       if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? this.t("Nessuna connessione corrisponde alla ricerca.") : this.t("Collega il primo provider.")));
@@ -14584,6 +14617,25 @@
         section.append(heading, this.el("p", "fine-print", this.t("Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.")));
         page.append(section);
       }
+    }
+    removeProviderAction(provider) {
+      if (!this.data?.removableProviderIds?.includes(provider.id) || !this.operator) return;
+      const label = this.english ? "Remove provider" : "Rimuovi provider";
+      const title = `${label} \xB7 ${connectionLabel(provider)}`;
+      return this.button(label, () => {
+        const epoch = this.identityEpoch;
+        this.confirm(this.english ? `Remove ${connectionLabel(provider)}?` : `Rimuovere ${connectionLabel(provider)}?`, this.english ? "This connection and its accounts will leave the model catalogue. Saved API keys are removed from YED1Z. Conversations, missions and evidence stay available." : "La connessione e i suoi account usciranno dal catalogo. YED1Z rimuover\xE0 le chiavi API salvate. Conversazioni, missioni e prove resteranno disponibili.", async () => {
+          if (epoch !== this.identityEpoch) return;
+          await this.api.request("DELETE", "/api/providers/" + encodeURIComponent(provider.id));
+          if (epoch !== this.identityEpoch || this.disposed) return;
+          if (this.route(this.routeId)?.providerId === provider.id) {
+            this.routeId = "";
+            this.routingOverrides.delete(this.routingKey);
+          }
+          await this.refresh();
+          if (epoch === this.identityEpoch && !this.disposed) this.toast(this.english ? "Provider removed." : "Provider rimosso.");
+        });
+      }, { className: "text-button", icon: "trash", title });
     }
     editAccountDialog(provider, account) {
       const native = ["codex", "antigravity"].includes(provider.kind);
@@ -15693,7 +15745,7 @@
               if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
               if (choice.busy) facts.push(this.t("Occupato"));
             } else {
-              if (codex) facts.push(this.english ? "Included subscription \xB7 direct chat" : "Abbonamento incluso \xB7 chat diretta");
+              if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled ? this.english ? "Direct chat \xB7 extra credits allowed" : "Chat diretta \xB7 crediti extra consentiti" : this.english ? "Included subscription \xB7 direct chat" : "Abbonamento incluso \xB7 chat diretta");
               else if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
               facts.push(choice.eligibleAccounts === 1 ? this.t("1 account abilitato") : this.t`${choice.eligibleAccounts} account abilitati`);
               if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
@@ -15798,6 +15850,8 @@
     }
     claudeSubscriptionDialog() {
       const english = this.english;
+      const epoch = this.identityEpoch;
+      const draft = this.view === "control" && this.project ? this.q("#message-input").value : "";
       const { dialog, body } = this.modal(english ? "Open Claude Code" : "Apri Claude Code", english ? "Official Claude session" : "Sessione ufficiale Claude");
       const model = this.select([
         { value: "", label: english ? "Claude default" : "Predefinito da Claude" },
@@ -15816,10 +15870,31 @@
       usage.target = "_blank";
       usage.rel = "noopener noreferrer";
       body.append(
-        this.el("p", "", english ? "Your subscription runs in Claude Code. The session keeps its history in Claude." : "L\u2019abbonamento si usa in Claude Code. La sessione conserva la sua cronologia su Claude."),
+        this.el("p", "", english ? "Open the official Claude Code session with your subscription. The conversation continues in Claude." : "Apri la sessione ufficiale di Claude Code con il tuo abbonamento. La conversazione continua in Claude."),
         this.field(english ? "Model for the terminal session" : "Modello per la sessione terminale", model)
       );
       if (this.api.openClaudeSubscription) {
+        if (this.api.claudeHostStatus) {
+          const indicator = this.el("p", "fine-print claude-host-status", english ? "Checking Claude Code on the VS Code host\u2026" : "Controllo Claude Code sulla macchina di VS Code\u2026");
+          indicator.setAttribute("role", "status");
+          body.append(indicator);
+          const messages2 = english ? {
+            "signed-in": "Personal Claude subscription signed in on this machine.",
+            "sign-in-required": "Sign in with your Claude subscription on this machine using claude auth login.",
+            "not-installed": "Install Claude Code on the machine connected to VS Code.",
+            "workspace-untrusted": "Trust the workspace in VS Code to use Claude Code here.",
+            unknown: "This VS Code host could not read the Claude Code sign-in status."
+          } : {
+            "signed-in": "Abbonamento personale Claude collegato su questa macchina.",
+            "sign-in-required": "Accedi con il tuo abbonamento Claude su questa macchina usando claude auth login.",
+            "not-installed": "Installa Claude Code sulla macchina collegata a VS Code.",
+            "workspace-untrusted": "Rendi attendibile la cartella in VS Code per usare Claude Code qui.",
+            unknown: "VS Code non ha potuto leggere lo stato di accesso a Claude Code su questa macchina."
+          };
+          void this.api.claudeHostStatus().catch(() => "unknown").then((result) => {
+            if (dialog.isConnected && dialog.open) indicator.textContent = messages2[result] ?? messages2.unknown;
+          });
+        }
         const start = (remoteControl, label) => {
           const button = this.button(label, () => this.formAction(button, error, async () => {
             if (await this.api.openClaudeSubscription(chosen(), remoteControl)) dialog.close();
@@ -15852,6 +15927,15 @@
         actions.append(copy);
       }
       actions.append(official);
+      if (draft.trim()) {
+        const copyDraft = this.button(english ? "Copy draft text" : "Copia testo della bozza", () => this.formAction(copyDraft, error, async () => {
+          if (epoch !== this.identityEpoch) return;
+          if (this.api.copyText) await this.api.copyText(draft);
+          else await this.document.defaultView.navigator.clipboard.writeText(draft);
+          this.toast(english ? "Draft copied. Paste it in Claude Code." : "Bozza copiata. Incollala in Claude Code.");
+        }), { className: "button subtle", icon: "copy" });
+        actions.append(copyDraft);
+      }
       body.append(usage, error, actions);
     }
     personalCliDialog(name, model, command, billing, usageUrl, open) {

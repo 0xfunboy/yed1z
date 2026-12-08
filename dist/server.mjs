@@ -3085,7 +3085,7 @@ function codexAccountIdentity(accountRead) {
   if (account.type === "chatgpt" && email && email.length <= 320)
     return createHash2("sha256").update(email).digest("hex");
 }
-function codexIncludedUsage(accountRead, limits) {
+function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false) {
   const account = record2(record2(accountRead).account);
   if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
     return { eligible: false, reason: "Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z." };
@@ -3093,20 +3093,18 @@ function codexIncludedUsage(accountRead, limits) {
   const byLimit = record2(response.rateLimitsByLimitId);
   const baseline = record2(response.rateLimits ?? byLimit.codex);
   const credits = record2(baseline.credits ?? record2(byLimit.codex).credits);
-  for (const observation of [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))]) {
-    if (observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0) {
-      return { eligible: false, reason: creditsAvailable };
-    }
-  }
-  if (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance)))
+  const hasExtraCredits = [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))].some((observation) => observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0);
+  if (hasExtraCredits && !extraCreditsAuthorized) return { eligible: false, reason: creditsAvailable };
+  if (!hasExtraCredits && (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance))))
     return { eligible: false, reason: missing };
   if (baseline.planType != null && !personalPlans.has(String(baseline.planType)))
     return { eligible: false, reason: missing };
   const windows = [baseline.primary, baseline.secondary].filter((window) => window != null).map((window) => record2(window).usedPercent);
-  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || windows.some((value2) => typeof value2 === "number" && value2 >= 100)) {
+  const confirmedExtraBalance = extraCreditsAuthorized && credits.hasCredits === true && credits.unlimited === false && typeof credits.balance === "string" && /^\d+(?:\.\d+)?$/u.test(credits.balance) && Number.isFinite(Number(credits.balance)) && Number(credits.balance) > 0;
+  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || !confirmedExtraBalance && windows.some((value2) => typeof value2 === "number" && value2 === 100)) {
     return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account." };
   }
-  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0))
+  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0 || value2 > 100))
     return { eligible: false, reason: missing };
   return { eligible: true };
 }
@@ -3482,13 +3480,19 @@ var CodexBackend = class {
       if (status === "completed") completion.resolve();
       else if (status === "interrupted") completion.reject(cancelled());
       else {
-        const code = string2(record2(turn.error).codexErrorInfo);
-        const access4 = providerAccessFailure({ code, message: string2(record2(turn.error).message) });
+        const details = record2(turn.error);
+        const info = details.codexErrorInfo;
+        const code = string2(info);
+        const access4 = providerAccessFailure({ code, message: string2(details.message) });
         if (access4) {
           completion.reject(Object.assign(new Error(access4.message), { providerCode: access4.code }));
           return;
         }
-        const allowedCodes = ["contextWindowExceeded", "usageLimitExceeded", "badRequest", "unauthorized", "sandboxError"];
+        if (code === "usageLimitExceeded" || Object.values(record2(info)).some((value2) => record2(value2).httpStatusCode === 429)) {
+          completion.reject(Object.assign(new Error("Codex ha raggiunto un limite del provider. Riprova dopo il ripristino della quota."), { status: 429 }));
+          return;
+        }
+        const allowedCodes = ["contextWindowExceeded", "badRequest", "unauthorized", "sandboxError"];
         completion.reject(new Error(`Codex turn ${status === "failed" ? "failed" : "ended with an unsupported status"}${allowedCodes.includes(code) ? ` (${code})` : ""}. Check the official CLI for details.`));
       }
     };
@@ -3649,9 +3653,13 @@ var CodexBackend = class {
           rpc.request("account/read", { refreshToken: false }, { signal }),
           rpc.request("account/rateLimits/read", {}, { signal })
         ]);
-        const access4 = codexIncludedUsage(account, limits);
+        const identity = codexAccountIdentity(account);
+        const extraCreditsAuthorized = !!request.codexExtraCreditsIdentity;
+        if (extraCreditsAuthorized && identity !== request.codexExtraCreditsIdentity)
+          throw Object.assign(new Error("Il profilo ChatGPT attuale \xE8 diverso da quello autorizzato per i crediti Codex."), { code: "INCLUDED_USAGE_ONLY" });
+        const access4 = codexIncludedUsage(account, limits, extraCreditsAuthorized);
         if (!access4.eligible) throw Object.assign(new Error(access4.reason), { code: "INCLUDED_USAGE_ONLY" });
-        if (!request.codexNoReloadIdentity || codexAccountIdentity(account) !== request.codexNoReloadIdentity)
+        if (!extraCreditsAuthorized && (!request.codexNoReloadIdentity || identity !== request.codexNoReloadIdentity))
           throw Object.assign(new Error("Per questo profilo Codex serve la conferma del titolare che la ricarica automatica \xE8 disattivata."), { code: "INCLUDED_USAGE_ONLY" });
         knownQuotaObserved = true;
         request.onEvent({ type: "quota", quota: { ...quotaSnapshot(limits), source: "codex_app_server", partial: false } });
@@ -3763,6 +3771,10 @@ function acpChoices(options, depth = 0) {
   }
   return choices;
 }
+
+// src/shared/provider-status.ts
+var ANTIGRAVITY_VERIFICATION_REQUIRED = "ANTIGRAVITY_VERIFICATION_REQUIRED";
+var ANTIGRAVITY_VERIFICATION_DETAIL = "Google richiede la verifica dell\u2019account Antigravity nel client ufficiale.";
 
 // src/adapters/vendor/backends/antigravity.ts
 function permissionKind(value2) {
@@ -3901,8 +3913,8 @@ var AntigravityBackend = class {
       finished = true;
       if (response.stopReason === "cancelled") throw cancelled();
       if (normalizeBanner(text2) === verificationBanner) {
-        throw Object.assign(new Error("Antigravity richiede una verifica dell\u2019account. Completala nel client ufficiale Antigravity oppure scegli un altro modello in questa chat."), {
-          code: "ANTIGRAVITY_VERIFICATION_REQUIRED",
+        throw Object.assign(new Error(ANTIGRAVITY_VERIFICATION_DETAIL), {
+          code: ANTIGRAVITY_VERIFICATION_REQUIRED,
           status: 409
         });
       }
@@ -4268,6 +4280,7 @@ async function nativeAccountBusy(connection) {
 function normalizeNativeQuota(value2) {
   const raw = record(value2), result2 = unknownQuota();
   result2.source = "official-runtime";
+  if (raw.scope === "reported-windows") result2.codexIncludedPlanWindows = true;
   if (typeof raw.observed_at === "string" && Number.isFinite(Date.parse(raw.observed_at))) result2.observedAt = raw.observed_at;
   const buckets = Array.isArray(raw.buckets) ? raw.buckets : [];
   result2.buckets = buckets.slice(0, 32).flatMap((value3) => {
@@ -4302,6 +4315,7 @@ async function runNativeAgent(request) {
             readOnly: request.readOnly,
             includedUsageOnly: true,
             codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             workspaceTools: request.workspaceTools,
             resumeId: request.resumeId,
             signal: request.signal,
@@ -7382,7 +7396,7 @@ async function residencyFence(provider, config2, telemetry, signal) {
 }
 
 // src/shared/account-routing-policy.ts
-function routeQuotaSignal(account, route, at = Date.now()) {
+function routeQuotaSignal(account, route, at = Date.now(), allowCodexPlanOverage = false) {
   const quota = account.quota;
   const observed = Date.parse(quota?.observedAt ?? "");
   const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
@@ -7390,7 +7404,7 @@ function routeQuotaSignal(account, route, at = Date.now()) {
   const amount = (remaining, unit, source2) => ({ source: source2, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
   if (quota) {
     if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-    const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    const liveWindows = (quota.windows ?? []).filter((w) => !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
     const freshWindows = liveWindows.filter((window) => {
       const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
       return Number.isFinite(timestamp2) && timestamp2 <= at && at - timestamp2 <= 3e5;
@@ -7443,7 +7457,7 @@ function personalConversationModel(catalog, conversation, models) {
 }
 function personalProjectModels(catalog, user, project, visible2, selection = project.routing) {
   visible2 ??= catalog.models(user);
-  if (catalog.config.cliAndLocalOnly) {
+  if (Object.values(project.routes).some((id2) => catalog.retiredRoute(id2)) || selection?.fallbackRouteIds.some((id2) => catalog.retiredRoute(id2))) {
     const primaryRetired = catalog.retiredRoute(project.routes.primary);
     const routes2 = Object.fromEntries(Object.entries(project.routes).filter(([, id2]) => !catalog.retiredRoute(id2)));
     const fallbackRouteIds = selection?.fallbackRouteIds.filter((id2) => !catalog.retiredRoute(id2)) ?? [];
@@ -7606,15 +7620,16 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
-  if (cfg.codexNoReloadProfiles !== void 0) {
-    const bindings = Object.entries(object3(cfg.codexNoReloadProfiles));
+  for (const key2 of ["codexNoReloadProfiles", "codexExtraCreditsProfiles"]) {
+    if (cfg[key2] === void 0) continue;
+    const bindings = Object.entries(object3(cfg[key2]));
     assert(
       bindings.length <= 128 && bindings.every(([account, identity]) => /^acc_[a-zA-Z0-9_-]{1,196}$/u.test(account) && typeof identity === "string" && /^[a-f0-9]{64}$/u.test(identity)),
       400,
       "CONFIG",
-      "La conferma ricarica Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
+      "La policy crediti Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
     );
-    cfg.codexNoReloadProfiles = Object.fromEntries(bindings);
+    cfg[key2] = Object.fromEntries(bindings);
   }
   assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
@@ -7866,7 +7881,9 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
       throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede ancora un operatore fidato al momento dell\u2019invio.");
     const quota = catalog.effectiveQuota(account);
     if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
-    if (routeQuotaSignal({ ...account, quota }, route).blocked) throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
+    const allowCodexPlanOverage = access4.use === "interactive" && !access4.automaticSelection && account.codexExtraCreditsEnabled === true;
+    if (routeQuotaSignal({ ...account, quota }, route, Date.now(), allowCodexPlanOverage).blocked)
+      throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
     pending ??= credits.reserve(account, quota, actorId, routeId, tokens);
     const attempt = pending;
     const order2 = credits.send(attempt, account, quota, tokens);
@@ -7878,7 +7895,7 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     } catch (error) {
       const accessError = catalog.accessFailure(account.id, error);
       const failure = error;
-      const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
+      const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, codexIncludedPlanWindows: void 0, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
       catalog.store.transaction(() => {
         credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
         if (observed) record3(observed);
@@ -7956,7 +7973,7 @@ var RouteRouter = class {
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
-    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
@@ -7973,7 +7990,9 @@ var RouteRouter = class {
     candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
-    if (routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
+    const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && !!this.catalog.codexExtraCreditsIdentity(provider, account);
+    if (routeQuotaSignal(account, route, Date.now(), allowCodexPlanOverage).blocked)
+      return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
     const blocked = this.catalog.credits.denied(candidate.credit, options.creditTokens ?? 1);
     if (blocked) return deny("QUOTA", blocked, "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
@@ -8150,7 +8169,7 @@ var RouteRouter = class {
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
       if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
+      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexBillingDenial(originalProvider, originalAccount);
       if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
       const denied2 = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
@@ -8372,7 +8391,7 @@ var Catalog = class {
   }
   sourceAllowed(provider) {
     const { cliAndLocalOnly, includedUsageOnly } = this.config;
-    if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+    if (provider.archivedAt || !inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
     return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some((item) => item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
   }
   managedTeamSource(provider) {
@@ -8388,17 +8407,23 @@ var Catalog = class {
     if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
       return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
   }
-  codexNoReloadDenial(provider, account) {
-    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
+  codexBillingDenial(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id] && !this.codexExtraCreditsIdentity(provider, account))
       return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
+  }
+  codexExtraCreditsIdentity(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && account.nativeProfile === "isolated" && !account.hasSecret)
+      return this.config.codexExtraCreditsProfiles?.[account.id];
   }
   isolatedConversationRoute(provider, account) {
     return account.nativeProfile === "isolated" && (provider.kind === "codex" && this.config.includedUsageOnly === true || provider.kind === "antigravity" && this.config.isolatedAntigravityText === true);
   }
   retiredRoute(id2) {
-    if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
+    if (!id2) return false;
     const route = this.store.get("model", id2);
     const provider = route && this.store.get("provider", route.providerId);
+    if (provider?.archivedAt) return true;
+    if (!(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
     const account = route && this.store.get("account", route.accountId);
     return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
   }
@@ -8410,6 +8435,7 @@ var Catalog = class {
     for (const seed of this.config.providers) {
       if (!this.sourceAllowed(seed)) continue;
       const previous = this.store.get("provider", seed.id);
+      if (previous?.archivedAt) continue;
       const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
       this.store.put("provider", p);
@@ -8439,10 +8465,14 @@ var Catalog = class {
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
+    const codexExtraCreditsEnabled = !!this.codexExtraCreditsIdentity(provider, account);
     if (denial) {
       accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
       accessPolicy.reason = denial;
+    } else if (codexExtraCreditsEnabled) {
+      accessPolicy.permissions.rotate = false;
+      accessPolicy.reason = "Crediti Codex autorizzati nella chat personale con questo profilo ChatGPT.";
     } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
       accessPolicy.reason = account.codexIncludedUsage.reason;
     }
@@ -8450,7 +8480,7 @@ var Catalog = class {
       const current = this.store.require("account", account.id);
       this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
-    return { ...account, accessPolicy };
+    return { ...account, accessPolicy, codexExtraCreditsEnabled: codexExtraCreditsEnabled || void 0 };
   }
   accessFailure(accountId, error) {
     const failure = providerAccessFailure(error);
@@ -8522,7 +8552,7 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
     if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
@@ -8553,6 +8583,7 @@ var Catalog = class {
       const dir = privateRuntimeDirectory(path18.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
       if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
+      connection.codexExtraCreditsIdentity = this.codexExtraCreditsIdentity(p, a);
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
       return bindAntigravityProfile(connection, path18.join(this.store.directory, "accounts", a.id, "antigravity"));
@@ -8593,8 +8624,12 @@ var Catalog = class {
     if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
     const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
     const current = this.store.require("account", account.id);
+    const provider = this.config.codexExtraCreditsProfiles?.[account.id] ? this.store.get("provider", current.providerId) : void 0;
+    const extraCreditsAllowed = !!provider && !!this.codexExtraCreditsIdentity(provider, current);
+    const planWindows = observation.source === "official-runtime" && observation.codexIncludedPlanWindows === true;
+    const planWindowOnly = extraCreditsAllowed && planWindows && observation.retryAfterMs === void 0;
     const previous = current.quota;
-    let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
+    let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" && !planWindowOnly ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
     const resetFields = { remainingRequests: "requestResetAt", remainingTokens: "tokenResetAt", remainingProjectTokens: "projectTokenResetAt" };
     for (const counter of this.credits.inspect(account, void 0)) {
       q[counter.dimension] = counter.observed;
@@ -8611,6 +8646,7 @@ var Catalog = class {
         windowMinutes: window.windowMinutes,
         observedAt: q.observedAt,
         usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+        ...planWindows ? { scope: "codex-included" } : {},
         ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
       })));
       const key2 = (window) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
@@ -8621,13 +8657,13 @@ var Catalog = class {
       }
       if (windows.size) q.windows = [...windows.values()].slice(0, 256);
     }
-    const exhausted = q.windows?.filter((w) => (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
+    const exhausted = q.windows?.filter((w) => !(extraCreditsAllowed && w.scope === "codex-included") && (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
     for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]])
       if (amount === 0 && reset) exhausted.push(Date.parse(reset));
     if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
     if (exhausted.length)
       q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
-    if (observation.state === "limited" && !q.cooldownUntil)
+    if (observation.state === "limited" && !planWindowOnly && !q.cooldownUntil)
       q.cooldownUntil = new Date(observedAt + 6e4).toISOString();
     const activeCooldown = Math.max(Date.parse(previous?.cooldownUntil ?? "") || 0, Date.parse(q.cooldownUntil ?? "") || 0);
     if (previous && Date.parse(previous.observedAt) > observedAt && Date.parse(previous.observedAt) <= at + 1e3) q = { ...previous };
@@ -9363,13 +9399,52 @@ var Connections = class {
     const { account } = this.managedAccount(user, id2);
     this.requireIdleAccount(account);
     const store = this.catalog.store;
-    store.transaction(() => {
-      store.put("account", { ...account, removedAt: now(), hasSecret: false, status: "unknown", quota: void 0, shared: false, grantedUserIds: [] });
-      store.removeSecret(id2);
-      for (const route of store.all("model").filter((item) => item.accountId === id2))
-        store.put("model", { ...route, enabled: false, archived: true });
-    });
+    store.transaction(() => this.retireAccounts([account], now(), store.all("model").filter((route) => route.accountId === id2)));
     return account;
+  }
+  retireAccounts(accounts, at, routes) {
+    const store = this.catalog.store;
+    for (const account of accounts) {
+      store.put("account", { ...account, removedAt: at, hasSecret: false, status: "unknown", quota: void 0, shared: false, grantedUserIds: [] });
+      store.removeSecret(account.id);
+    }
+    for (const route of routes) store.put("model", { ...route, enabled: false, archived: true });
+  }
+  protectedProvider(provider, routes) {
+    const { config: config2 } = this.catalog;
+    const seed = config2.providers.find((item) => item.id === provider.id);
+    if (provider.id === config2.defaultEmbeddingProviderId || this.catalog.managedTeamSource(provider) || seed?.activation) return true;
+    if (NATIVE.has(provider.kind) || provider.kind === "claude-cli") return false;
+    const defaults = [config2.defaultChatModel, config2.inferenceListener?.defaultChatModel].filter(Boolean);
+    return !!seed?.models?.some((model) => model.aliases?.length) || !!seed && !config2.demo && (seed.sharedAccount !== false || localInferenceSource(seed)) || routes.some((route) => defaults.includes(route.id) || defaults.includes(route.model));
+  }
+  removableProviderIds(user, providers) {
+    if (!operator(user)) return [];
+    const { store } = this.catalog;
+    const foreign = new Set(store.all("account").filter((account) => !account.removedAt && account.ownerId !== user.id).map((account) => account.providerId));
+    const routes = store.all("model");
+    return providers.filter((provider) => provider.ownerId === user.id && !provider.archivedAt && !foreign.has(provider.id) && !this.protectedProvider(provider, routes.filter((route) => route.providerId === provider.id))).map((provider) => provider.id);
+  }
+  removeProvider(user, id2) {
+    assert(operator(user), 403, "FORBIDDEN", "Serve il ruolo di operatore per rimuovere una connessione.");
+    const store = this.catalog.store;
+    const provider = store.own(user, "provider", id2);
+    if (provider.archivedAt) return [user];
+    const routes = store.all("model").filter((route) => route.providerId === id2);
+    assert(!this.protectedProvider(provider, routes), 409, "CONFIGURED_PROVIDER", "Questa connessione \xE8 gestita dal coordinator.");
+    const accounts = store.all("account").filter((account) => account.providerId === id2 && !account.removedAt);
+    assert(!accounts.some((account) => account.ownerId !== user.id), 409, "PROVIDER_SHARED_ACCOUNTS", "Altri titolari hanno account su questa connessione.");
+    assert(![...this.pending.values()].some((entry) => entry.scope.providerId === id2), 409, "PROVIDER_BUSY", "Attendi il completamento del collegamento in corso.");
+    this.assertTopologyIdle(provider, "PROVIDER_BUSY");
+    assert(!store.all("lifecycle-operation").some((operation) => operation.providerId === id2 && (operation.state === "running" || operation.state === "uncertain")), 409, "PROVIDER_BUSY", "Attendi la conclusione o riconcilia la commutazione in corso.");
+    for (const account of accounts) this.requireIdleAccount(account);
+    const affected = store.all("user").filter((candidate) => candidate.id === user.id || accounts.some((account) => this.catalog.canUseAccount(candidate, account)));
+    const at = now();
+    store.transaction(() => {
+      store.put("provider", { ...provider, archivedAt: at, enabled: false });
+      this.retireAccounts(accounts, at, routes);
+    });
+    return affected;
   }
   nativeLogin(user, accountId) {
     assert(operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
@@ -9445,24 +9520,34 @@ var Connections = class {
     login.controller.abort();
     return cancelled2;
   }
-  assertTopologyIdle(provider) {
+  assertTopologyIdle(provider, code = "TOPOLOGY_BUSY") {
     const store = this.catalog.store;
+    const action = code === "PROVIDER_BUSY" ? "rimuovere la connessione" : "modificare nodi e risorse";
     const accountGroups = store.all("account").filter((account) => account.providerId === provider.id).map((account) => "account:" + account.id);
     const activity = this.catalog.scheduler.inspect(accountGroups);
-    assert(activity.activeCount === 0 && activity.queueCount === 0, 409, "TOPOLOGY_BUSY", "La connessione ha richieste attive o in coda. Attendi la conclusione prima di modificare nodi e risorse.");
+    assert(activity.activeCount === 0 && activity.queueCount === 0, 409, code, `La connessione ha richieste attive o in coda. Attendi la conclusione prima di ${action}.`);
     const routeIds = new Set(store.all("model").filter((model) => model.providerId === provider.id).map((model) => model.id));
     const openRun = store.all("run").some((run) => {
-      if (closedRuns.has(run.status)) return false;
+      if (closedRuns.has(run.status) && !run.operations?.some((operation) => ["dispatched", "awaiting_approval", "running", "uncertain"].includes(operation.state))) return false;
       const project = store.get("project", run.projectId);
       const referenced = [
         run.routeId,
         ...run.routing?.strategy === "auto" ? run.routing.fallbackRouteIds : [],
-        ...run.tasks.flatMap((task) => [task.routeId, task.routing?.requestedRouteId, task.routing?.chosenRouteId]),
-        ...run.mode === "mission" ? Object.values(project?.routes ?? {}) : [project?.routes.embedding]
+        ...run.tasks.flatMap((task) => [
+          task.routeId,
+          task.routing?.requestedRouteId,
+          task.routing?.chosenRouteId,
+          ...task.attempts?.flatMap((attempt) => [attempt.requestedRouteId, attempt.routeId]) ?? []
+        ]),
+        ...run.mode === "mission" ? [
+          ...Object.values(project?.routes ?? {}),
+          ...Object.values(run.spec?.routes ?? {}),
+          ...Object.values(run.spec?.taskModelPool ?? {}).flat()
+        ] : [project?.routes.embedding, run.spec?.routes.embedding]
       ];
       return referenced.some((route) => route !== void 0 && routeIds.has(route));
     });
-    assert(!openRun, 409, "TOPOLOGY_BUSY", "Una missione o conversazione aperta usa questa connessione. Concludila o annullala prima di modificare nodi e risorse.");
+    assert(!openRun, 409, code, `Una missione o conversazione usa ancora questa connessione. Concludi, annulla o riconcilia l\u2019attivit\xE0 prima di ${action}.`);
   }
   async connect(user, raw, signal) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 collegare account.");
@@ -9478,8 +9563,9 @@ var Connections = class {
       return active5.promise;
     }
     assert(this.pending.size < 64, 429, "BUSY", "Sono gi\xE0 in corso molte verifiche di connessione. Riprova tra poco.");
-    const promise = this.enroll(user, body2, requestId, signal);
-    this.pending.set(key2, { signature, promise });
+    const scope = {};
+    const promise = this.enroll(user, body2, requestId, signal, scope);
+    this.pending.set(key2, { signature, promise, scope });
     try {
       const result2 = await promise;
       return { ...result2, readiness: result2.models.map((route) => new ConnectionHealth(this.catalog).route(route)) };
@@ -9487,7 +9573,7 @@ var Connections = class {
       this.pending.delete(key2);
     }
   }
-  async enroll(user, body2, requestId, signal) {
+  async enroll(user, body2, requestId, signal, scope) {
     signal.throwIfAborted();
     const store = this.catalog.store;
     const receiptId = requestId ? "enroll_" + hash(`${user.id}:${requestId}`) : void 0;
@@ -9571,6 +9657,7 @@ var Connections = class {
       provider = { id: id("prv"), ownerId: user.id, label: label2, kind: preset.kind, baseUrl: url2, ...native || claude ? { command: claude ? "claude" : preset.kind === "codex" ? "codex" : "agy" } : {}, nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === "gemrouter" ? "gemrouter" : ["ollama", "lmstudio"].includes(selected) || this.catalog.config.cliAndLocalOnly && selected === "custom" ? "local" : "cloud" };
     }
     assert(this.catalog.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Indica un endpoint di inferenza locale raggiungibile dal coordinator.");
+    scope.providerId = provider.id;
     if (!account && !creating) {
       account = ownedAccounts.find((a) => a.label === accountLabel && !a.removedAt);
       assert(account || !ownedAccounts.some((a) => a.label === accountLabel && a.removedAt), 409, "ACCOUNT_REMOVED", "Aggiungi un nuovo account per collegarti ancora.");
@@ -13393,6 +13480,9 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         this.emit(run, "task.updated", task.label, { status: task.status }, task.id);
         return { text: result2.text, metrics };
       } catch (error) {
+        if (provider.kind === "antigravity" && error?.code === ANTIGRAVITY_VERIFICATION_REQUIRED) {
+          new ConnectionHealth(this.catalog).record(route, { chat: { state: "failed", detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: "runtime" } }, user.id);
+        }
         const setupFailed = error?.code === "NATIVE_WORKSPACE_SETUP";
         if (operation) this.finishOperation(run, operation, setupFailed ? "failed" : "uncertain");
         if (!readOnly && !setupFailed) throw new AppError(409, "NATIVE_UNCERTAIN", "La sessione nativa si \xE8 interrotta: verificare lo stato del workspace prima di riprendere. " + safeError2(error));
@@ -17946,6 +18036,11 @@ async function connectionRoutes(context, req, res, user, url2) {
     json(res, 201, p);
     return true;
   }
+  if (segments[1] === "providers" && segments.length === 3 && method === "DELETE") {
+    for (const actor of context.connections.removeProvider(user, key2)) context.changed(actor);
+    json(res, 200, { ok: true });
+    return true;
+  }
   if (pathname === "/api/accounts" && method === "POST") {
     const b = await body(req);
     assert(!context.config.includedUsageOnly || !b.secret, 409, "INCLUDED_USAGE_ONLY", "La credenziale di un motore locale si configura sul coordinator.");
@@ -20060,6 +20155,7 @@ var Application = class {
       ...archive && { chatArchive: archive.chatArchive },
       conversations: (archive?.conversations ?? legacyChats(this.store, user)).map((c) => personalConversationModel(this.catalog, c, models)),
       providers,
+      removableProviderIds: this.connections.removableProviderIds(user, providers),
       accounts,
       models,
       teamModels: teamModelProfiles(models, providers),

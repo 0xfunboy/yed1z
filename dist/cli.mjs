@@ -2553,7 +2553,7 @@ async function confirmCodexProfile(rpc, initialized, directory, signal, login = 
 var personalPlans = /* @__PURE__ */ new Set(["free", "go", "plus", "pro", "prolite"]);
 var missing = "Codex non ha comunicato quota inclusa e saldo crediti verificabili. Riprova dopo l\u2019aggiornamento dell\u2019account.";
 var creditsAvailable = "Codex segnala crediti extra disponibili. L\u2019uso incluso richiede saldo extra a zero e ricarica automatica disattivata.";
-function codexIncludedUsage(accountRead, limits) {
+function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false) {
   const account = record2(record2(accountRead).account);
   if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
     return { eligible: false, reason: "Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z." };
@@ -2561,20 +2561,18 @@ function codexIncludedUsage(accountRead, limits) {
   const byLimit = record2(response.rateLimitsByLimitId);
   const baseline = record2(response.rateLimits ?? byLimit.codex);
   const credits = record2(baseline.credits ?? record2(byLimit.codex).credits);
-  for (const observation of [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))]) {
-    if (observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0) {
-      return { eligible: false, reason: creditsAvailable };
-    }
-  }
-  if (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance)))
+  const hasExtraCredits = [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))].some((observation) => observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0);
+  if (hasExtraCredits && !extraCreditsAuthorized) return { eligible: false, reason: creditsAvailable };
+  if (!hasExtraCredits && (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance))))
     return { eligible: false, reason: missing };
   if (baseline.planType != null && !personalPlans.has(String(baseline.planType)))
     return { eligible: false, reason: missing };
   const windows = [baseline.primary, baseline.secondary].filter((window) => window != null).map((window) => record2(window).usedPercent);
-  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || windows.some((value2) => typeof value2 === "number" && value2 >= 100)) {
+  const confirmedExtraBalance = extraCreditsAuthorized && credits.hasCredits === true && credits.unlimited === false && typeof credits.balance === "string" && /^\d+(?:\.\d+)?$/u.test(credits.balance) && Number.isFinite(Number(credits.balance)) && Number(credits.balance) > 0;
+  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || !confirmedExtraBalance && windows.some((value2) => typeof value2 === "number" && value2 === 100)) {
     return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account." };
   }
-  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0))
+  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0 || value2 > 100))
     return { eligible: false, reason: missing };
   return { eligible: true };
 }
@@ -3192,6 +3190,7 @@ async function nativeAccountBusy(connection) {
 function normalizeNativeQuota(value2) {
   const raw = record(value2), result2 = unknownQuota();
   result2.source = "official-runtime";
+  if (raw.scope === "reported-windows") result2.codexIncludedPlanWindows = true;
   if (typeof raw.observed_at === "string" && Number.isFinite(Date.parse(raw.observed_at))) result2.observedAt = raw.observed_at;
   const buckets = Array.isArray(raw.buckets) ? raw.buckets : [];
   result2.buckets = buckets.slice(0, 32).flatMap((value3) => {
@@ -6092,7 +6091,7 @@ async function residencyFence(provider, config2, telemetry, signal) {
 }
 
 // src/shared/account-routing-policy.ts
-function routeQuotaSignal(account, route, at = Date.now()) {
+function routeQuotaSignal(account, route, at = Date.now(), allowCodexPlanOverage = false) {
   const quota = account.quota;
   const observed = Date.parse(quota?.observedAt ?? "");
   const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
@@ -6100,7 +6099,7 @@ function routeQuotaSignal(account, route, at = Date.now()) {
   const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
   if (quota) {
     if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-    const liveWindows = (quota.windows ?? []).filter((w) => w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    const liveWindows = (quota.windows ?? []).filter((w) => !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
     const freshWindows = liveWindows.filter((window) => {
       const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
       return Number.isFinite(timestamp2) && timestamp2 <= at && at - timestamp2 <= 3e5;
@@ -6272,15 +6271,16 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
-  if (cfg.codexNoReloadProfiles !== void 0) {
-    const bindings = Object.entries(object3(cfg.codexNoReloadProfiles));
+  for (const key2 of ["codexNoReloadProfiles", "codexExtraCreditsProfiles"]) {
+    if (cfg[key2] === void 0) continue;
+    const bindings = Object.entries(object3(cfg[key2]));
     assert(
       bindings.length <= 128 && bindings.every(([account, identity]) => /^acc_[a-zA-Z0-9_-]{1,196}$/u.test(account) && typeof identity === "string" && /^[a-f0-9]{64}$/u.test(identity)),
       400,
       "CONFIG",
-      "La conferma ricarica Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
+      "La policy crediti Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
     );
-    cfg.codexNoReloadProfiles = Object.fromEntries(bindings);
+    cfg[key2] = Object.fromEntries(bindings);
   }
   assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
@@ -6532,7 +6532,9 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
       throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede ancora un operatore fidato al momento dell\u2019invio.");
     const quota = catalog.effectiveQuota(account);
     if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
-    if (routeQuotaSignal({ ...account, quota }, route).blocked) throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
+    const allowCodexPlanOverage = access2.use === "interactive" && !access2.automaticSelection && account.codexExtraCreditsEnabled === true;
+    if (routeQuotaSignal({ ...account, quota }, route, Date.now(), allowCodexPlanOverage).blocked)
+      throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
     pending ??= credits.reserve(account, quota, actorId, routeId, tokens);
     const attempt = pending;
     const order = credits.send(attempt, account, quota, tokens);
@@ -6544,7 +6546,7 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     } catch (error) {
       const accessError = catalog.accessFailure(account.id, error);
       const failure = error;
-      const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
+      const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, codexIncludedPlanWindows: void 0, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
       catalog.store.transaction(() => {
         credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
         if (observed) record3(observed);
@@ -6613,7 +6615,7 @@ var RouteRouter = class {
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
-    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
@@ -6630,7 +6632,9 @@ var RouteRouter = class {
     candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
-    if (routeQuotaSignal(account, route).blocked) return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
+    const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && !!this.catalog.codexExtraCreditsIdentity(provider, account);
+    if (routeQuotaSignal(account, route, Date.now(), allowCodexPlanOverage).blocked)
+      return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
     const blocked = this.catalog.credits.denied(candidate.credit, options.creditTokens ?? 1);
     if (blocked) return deny("QUOTA", blocked, "cooldown");
     if (account.status === "error") return deny("CONNECTION", "Accesso alla connessione da verificare.");
@@ -6807,7 +6811,7 @@ var RouteRouter = class {
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
       if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
+      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexBillingDenial(originalProvider, originalAccount);
       if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
       const denied2 = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
@@ -7029,7 +7033,7 @@ var Catalog = class {
   }
   sourceAllowed(provider) {
     const { cliAndLocalOnly, includedUsageOnly } = this.config;
-    if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+    if (provider.archivedAt || !inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
     return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some((item) => item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
   }
   managedTeamSource(provider) {
@@ -7045,17 +7049,23 @@ var Catalog = class {
     if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
       return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
   }
-  codexNoReloadDenial(provider, account) {
-    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
+  codexBillingDenial(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id] && !this.codexExtraCreditsIdentity(provider, account))
       return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
+  }
+  codexExtraCreditsIdentity(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && account.nativeProfile === "isolated" && !account.hasSecret)
+      return this.config.codexExtraCreditsProfiles?.[account.id];
   }
   isolatedConversationRoute(provider, account) {
     return account.nativeProfile === "isolated" && (provider.kind === "codex" && this.config.includedUsageOnly === true || provider.kind === "antigravity" && this.config.isolatedAntigravityText === true);
   }
   retiredRoute(id2) {
-    if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
+    if (!id2) return false;
     const route = this.store.get("model", id2);
     const provider = route && this.store.get("provider", route.providerId);
+    if (provider?.archivedAt) return true;
+    if (!(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
     const account = route && this.store.get("account", route.accountId);
     return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
   }
@@ -7067,6 +7077,7 @@ var Catalog = class {
     for (const seed of this.config.providers) {
       if (!this.sourceAllowed(seed)) continue;
       const previous = this.store.get("provider", seed.id);
+      if (previous?.archivedAt) continue;
       const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
       this.store.put("provider", p);
@@ -7096,10 +7107,14 @@ var Catalog = class {
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
+    const codexExtraCreditsEnabled = !!this.codexExtraCreditsIdentity(provider, account);
     if (denial) {
       accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
       accessPolicy.reason = denial;
+    } else if (codexExtraCreditsEnabled) {
+      accessPolicy.permissions.rotate = false;
+      accessPolicy.reason = "Crediti Codex autorizzati nella chat personale con questo profilo ChatGPT.";
     } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
       accessPolicy.reason = account.codexIncludedUsage.reason;
     }
@@ -7107,7 +7122,7 @@ var Catalog = class {
       const current = this.store.require("account", account.id);
       this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
-    return { ...account, accessPolicy };
+    return { ...account, accessPolicy, codexExtraCreditsEnabled: codexExtraCreditsEnabled || void 0 };
   }
   accessFailure(accountId, error) {
     const failure = providerAccessFailure(error);
@@ -7179,7 +7194,7 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
     if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
@@ -7210,6 +7225,7 @@ var Catalog = class {
       const dir = privateRuntimeDirectory(path14.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
       if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
+      connection.codexExtraCreditsIdentity = this.codexExtraCreditsIdentity(p, a);
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
       return bindAntigravityProfile(connection, path14.join(this.store.directory, "accounts", a.id, "antigravity"));
@@ -7250,8 +7266,12 @@ var Catalog = class {
     if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
     const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
     const current = this.store.require("account", account.id);
+    const provider = this.config.codexExtraCreditsProfiles?.[account.id] ? this.store.get("provider", current.providerId) : void 0;
+    const extraCreditsAllowed = !!provider && !!this.codexExtraCreditsIdentity(provider, current);
+    const planWindows = observation.source === "official-runtime" && observation.codexIncludedPlanWindows === true;
+    const planWindowOnly = extraCreditsAllowed && planWindows && observation.retryAfterMs === void 0;
     const previous = current.quota;
-    let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
+    let q = { observedAt: new Date(observedAt).toISOString(), source: observation.state === "limited" && !planWindowOnly ? "rate-limit" : "provider", observationSource: observation.source === "unknown" ? void 0 : observation.source };
     const resetFields = { remainingRequests: "requestResetAt", remainingTokens: "tokenResetAt", remainingProjectTokens: "projectTokenResetAt" };
     for (const counter of this.credits.inspect(account, void 0)) {
       q[counter.dimension] = counter.observed;
@@ -7268,6 +7288,7 @@ var Catalog = class {
         windowMinutes: window.windowMinutes,
         observedAt: q.observedAt,
         usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+        ...planWindows ? { scope: "codex-included" } : {},
         ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
       })));
       const key2 = (window) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
@@ -7278,13 +7299,13 @@ var Catalog = class {
       }
       if (windows.size) q.windows = [...windows.values()].slice(0, 256);
     }
-    const exhausted = q.windows?.filter((w) => (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
+    const exhausted = q.windows?.filter((w) => !(extraCreditsAllowed && w.scope === "codex-included") && (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
     for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]])
       if (amount === 0 && reset) exhausted.push(Date.parse(reset));
     if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
     if (exhausted.length)
       q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
-    if (observation.state === "limited" && !q.cooldownUntil)
+    if (observation.state === "limited" && !planWindowOnly && !q.cooldownUntil)
       q.cooldownUntil = new Date(observedAt + 6e4).toISOString();
     const activeCooldown = Math.max(Date.parse(previous?.cooldownUntil ?? "") || 0, Date.parse(q.cooldownUntil ?? "") || 0);
     if (previous && Date.parse(previous.observedAt) > observedAt && Date.parse(previous.observedAt) <= at + 1e3) q = { ...previous };
