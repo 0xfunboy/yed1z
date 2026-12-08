@@ -540,10 +540,18 @@ test('rilascio mostra target e verifiche prima dell’autorizzazione concreta', 
 });
 
 test('accesso OAuth effimero non finisce nella conversazione e non apre URL non HTTPS', async t => {
-  const { root, api } = await setup(t);
+  const api = new FixtureApi();
+  Object.assign(api.state.providers.find(provider => provider.id === 'gemrouter')!, {kind:'codex',label:'Codex',tag:'cloud'});
+  Object.assign(api.state.accounts.find(account => account.id === 'work')!, {hasSecret:false,status:'unknown',nativeProfile:'isolated'});
+  const { root, click, buttonText, flush } = await setup(t, api);
   api.emit({ type: 'account.login', data: { status: 'pending', userCode: 'ABCD-1234', verificationUri: 'javascript:alert(1)' } });
+  assert.equal(root.querySelector('.login-dialog[open]'), null, 'Unsolicited OAuth updates must not open a dialog');
+  click('[data-view="connections"]');
+  buttonText('Accedi a Codex').click();
+  await flush();
+  api.emit({ type: 'account.login', data: { accountId:'work',operationId:'fixture-login',status: 'pending', userCode: 'ABCD-1234', verificationUri: 'javascript:alert(1)' } });
   assert.equal(root.querySelector('dialog a'), null); assert.equal(root.querySelector<HTMLInputElement>('dialog input')!.value, 'ABCD-1234'); assert.doesNotMatch(root.querySelector('#messages')!.textContent!, /ABCD/);
-  api.emit({ type: 'account.login', data: { status: 'complete' } }); assert.equal(root.querySelector('dialog'), null);
+  api.emit({ type: 'account.login', data: { accountId:'work',operationId:'fixture-login',status: 'complete' } }); assert.equal(root.querySelector('.login-dialog[open]'), null);
 });
 
 test('esportazione da VSCode usa la finestra native e conserva il testo della conversazione', async t => {
