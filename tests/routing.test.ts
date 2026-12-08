@@ -250,10 +250,10 @@ test('cloud reserve stops admission and rechecks before every dispatch while pre
     const reserved = await f.router.reserve({...request,strategy:'pinned'});
     const observation = {source:'official-runtime',observedAt:now(),state:'known',buckets:[{id:'codex',label:'Codex',windows:[
         {name:'primary',usedPercent:40,remainingPercent:60,windowMinutes:300},
-        {name:'secondary',usedPercent:90,remainingPercent:10,windowMinutes:10080},
+        {name:'secondary',usedPercent:95,remainingPercent:5,windowMinutes:10080},
     ]}]} as const;
     f.catalog.quota(account,{...observation,buckets:observation.buckets.map(bucket => ({...bucket,windows:[...bucket.windows]}))});
-    const reserve = {status:429,code:'QUOTA_RESERVE',message:/10%.*10%/u};
+    const reserve = {status:429,code:'QUOTA_RESERVE',message:/5%.*5%/u};
     await assert.rejects(reserved.invoke(1, () => assert.fail('quota must be checked before dispatch')),reserve);
     reserved.release();
     assert.equal(f.catalog.credits.receipt(reserved.creditAttemptId,f.owner.id)?.phase,'cancelled');

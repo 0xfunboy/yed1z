@@ -1439,7 +1439,7 @@ test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi
   for (const name of ['Opus','Sonnet']) {
     const hits = choices.filter(row => row.querySelector('strong')!.textContent!.includes(name)); assert.equal(hits.length,1);
     const text = hits[0]!.textContent!;
-    assert.match(text,/4 account abilitati/); assert.match(text,/1 con quota verificata/); assert.match(text,/1 con quota dichiarata/); assert.match(text,/1 con quota ignota/); assert.doesNotMatch(text,/private-profile/);
+    assert.match(text,/4 account abilitati/); assert.match(text,/1 con quota verificata/); assert.match(text,/2 con quota ignota/); assert.doesNotMatch(text,/quota dichiarata|private-profile/);
   }
   const search = dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='local nsfw';search.dispatchEvent(new dom.window.Event('input'));

@@ -43,23 +43,25 @@ test('quota counters expire independently and project token exhaustion cannot be
 });
 
 test('subscription reserve uses the lowest current provider percentage without treating estimates as provider limits', () => {
-    const snapshot = quota({windows:[
+    const snapshot = quota({observationSource:'official-runtime',windows:[
         {label:'5h',usedPercent:30,windowMinutes:300,resetAt:iso(60_000)},
-        {label:'weekly',usedPercent:90,windowMinutes:10080,resetAt:iso(600_000)},
+        {label:'weekly',usedPercent:95,windowMinutes:10080,resetAt:iso(600_000)},
     ]});
     for (const provider of [{kind:'codex'}, {kind:'antigravity'}, {kind:'claude-cli',claudeSubscription:true}] as const) {
         const evaluate = (quota: Quota, accountRouting?: AccountRoutingPolicy) => routeQuotaSignal({quota,status:'ready'},{accountRouting},at,{provider});
         const signal = evaluate(snapshot);
-        assert.deepEqual(signal,{source:'observed',unit:'percent',remaining:10,blocked:true});
-        assert.match(quotaReserveDenial(signal,{},provider) ?? '', /10%.*10%/u);
+        assert.deepEqual(signal,{source:'observed',unit:'percent',remaining:5,blocked:true});
+        assert.match(quotaReserveDenial(signal,{},provider) ?? '', /5%.*5%/u);
+        assert.deepEqual(evaluate({...snapshot,windows: snapshot.windows!.map(window => window.label === 'weekly' ? {...window,usedPercent:94} : window)}),
+            {source:'observed',unit:'percent',remaining:6,blocked:false});
         assert.equal(evaluate(snapshot,{...policy,reservePercent:0}).blocked,false);
         assert.equal(evaluate({...snapshot,windows: snapshot.windows!.map(window => window.label === 'weekly' ? {...window,resetAt:iso(-1)} : window)}).remaining,70);
         const future = {...snapshot,windows:[{label:'weekly',usedPercent:100,observedAt:iso(1),resetAt:iso(600_000)}]};
         assert.deepEqual(evaluate(future),{source:'unknown',blocked:false});
         const estimate = {...policy,estimate:{remainingPercent:7,validUntil:iso(30_000)}};
-        const stale = {...snapshot,observedAt:iso(-301_000)};
+        const stale = {...snapshot,observedAt:iso(-301_000),windows:[{label:'weekly',usedPercent:40,resetAt:iso(600_000)}]};
         assert.deepEqual(evaluate(stale),{source:'unknown',blocked:false});
-        assert.deepEqual(evaluate(stale,estimate),{source:'manual',unit:'percent',remaining:7,blocked:true});
+        assert.deepEqual(evaluate(stale,estimate),{source:'unknown',blocked:false});
         assert.equal(quotaReserveDenial(evaluate(stale,estimate),{accountRouting:estimate},provider),undefined);
     }
     for (const provider of [{kind:'openai-compatible'}, {kind:'claude-cli'}] as const) {
@@ -69,11 +71,11 @@ test('subscription reserve uses the lowest current provider percentage without t
 
 test('Antigravity usage is scoped to the model family reported by the runtime', () => {
     const snapshot = quota({windows:[
-        {label:'Gemini 5h',bucketId:'antigravity-gemini',usedPercent:93,windowMinutes:300},
+        {label:'Gemini 5h',bucketId:'antigravity-gemini',usedPercent:96,windowMinutes:300},
         {label:'Third party weekly',bucketId:'antigravity-third-party',usedPercent:82,windowMinutes:10080},
     ]});
     const route = (model?: string) => routeQuotaSignal({quota:snapshot,status:'ready'},{model},at,{provider:{kind:'antigravity'}});
-    assert.deepEqual(route('gemini-4-hydrogen'),{source:'observed',unit:'percent',remaining:7,blocked:true});
+    assert.deepEqual(route('gemini-4-hydrogen'),{source:'observed',unit:'percent',remaining:4,blocked:true});
     for (const model of ['claude-sonnet', 'gpt-oss']) {
         assert.deepEqual(route(model),{source:'observed',unit:'percent',remaining:18,blocked:false});
     }
@@ -82,12 +84,12 @@ test('Antigravity usage is scoped to the model family reported by the runtime', 
 });
 
 test('a known official subscription reserve persists to its reset across polls', () => {
-    const window = {label:'Gemini 5h',bucketId:'antigravity-gemini',usedPercent:91,windowMinutes:300,observedAt:iso(-600_000),resetAt:iso(60_000)};
+    const window = {label:'Gemini 5h',bucketId:'antigravity-gemini',usedPercent:95,windowMinutes:300,observedAt:iso(-600_000),resetAt:iso(60_000)};
     const route = {model:'gemini-4-hydrogen'};
     const provider = {kind:'antigravity'} as const;
     const evaluate = (quota: Quota) => routeQuotaSignal({quota,status:'ready'},route,at,{provider});
     const official = quota({observationSource:'official-runtime',windows:[window]});
-    assert.deepEqual(evaluate(official),{source:'observed',unit:'percent',remaining:9,blocked:true});
+    assert.deepEqual(evaluate(official),{source:'observed',unit:'percent',remaining:5,blocked:true});
     for (const change of [{resetAt:undefined}, {resetAt:iso(0)}, {resetAt:'unknown'}, {observedAt:iso(1)}, {observedAt:'unknown'}, {usedPercent:80}]) {
         assert.deepEqual(evaluate({...official,windows:[{...window,...change}]}),{source:'unknown',blocked:false});
     }

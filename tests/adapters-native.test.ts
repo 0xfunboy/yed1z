@@ -69,12 +69,12 @@ test('Codex uses fresh official window balances to stop before provider inferenc
         model: { id: 'fixture-model' }, cwd: a.home, prompt: 'A short answer.', readOnly: true, signal: signal(),
         requestTimeoutMs: 2000, turnTimeoutMs: 4000, approve: async () => assert.fail('No tool approvals in plan chat'),
         onEvent: (event: RuntimeEvent) => events.push(event) };
-      await assert.rejects(runNativeAgent({...request, observedQuotaReservePercent: 10}), {status:429,code:'QUOTA_RESERVE'});
-      const [windowMinutes, remainingPercent] = mode === 'subscription-near-reserve' ? [10080, 10] : [300, 0];
+      await assert.rejects(runNativeAgent({...request, observedQuotaReservePercent: 5}), {status:429,code:'QUOTA_RESERVE'});
+      const [windowMinutes, remainingPercent] = mode === 'subscription-near-reserve' ? [10080, 5] : [300, 0];
       assert.ok(events.some(event => event.type === 'quota' && normalizeNativeQuota(event.quota).buckets?.some(bucket =>
         bucket.windows.some(window => window.windowMinutes === windowMinutes && window.remainingPercent === remainingPercent))));
       if (mode === 'subscription-near-reserve') {
-        const {text} = await runNativeAgent({...request,observedQuotaReservePercent:9});
+        const {text} = await runNativeAgent({...request,observedQuotaReservePercent:4});
         assert.equal(text, 'Included plan confirmed.');
       }
     } finally { await a.close(); }

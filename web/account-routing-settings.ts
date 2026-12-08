@@ -1,6 +1,6 @@
 import type { Account, AccountRoutingPolicy, Bootstrap, ModelRoute, Provider } from '../src/contracts.ts';
 import { providerModelIdentity, modelPresentation } from '../src/model-identity.ts';
-import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal } from '../src/account-routing-policy.ts';
+import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal, usesSubscriptionQuota } from '../src/account-routing-policy.ts';
 import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
 
@@ -30,8 +30,8 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     const list = el('section','account-policy-routes');
     const feedback = el('p','fine-print'); feedback.setAttribute('role','status');
     const modelLabel = field(t('Modello','Model'),select);
-    const intro=el('p','fine-print',t('Il provider comunica la quota dell’account. Puoi aggiungere una stima a scadenza per i modelli senza misure recenti. A parità di quota, Auto preferisce la priorità più alta.',
-        'The provider reports account quota. You can add an expiring estimate for models without recent measurements. When quotas match, Auto prefers higher priority.'));
+    const intro=el('p','fine-print',t('Per Codex, Claude e Antigravity contano le quote comunicate dalle CLI ufficiali. A parità di quota, Auto preferisce la priorità più alta.',
+        'Codex, Claude and Antigravity use the quotas reported by their official CLIs. When quotas match, Auto prefers higher priority.'));
     const saved = new Map<string, AccountRoutingPolicy>();
     function availableModels() {
         const data = state();
@@ -46,6 +46,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     }
     function edit(route: ModelRoute, account: Account, provider: Provider, card: HTMLElement) {
         const policy = route.accountRouting;
+        const subscription = usesSubscriptionQuota(provider);
         const form = el('form','account-policy-editor');
         const priority = input('number',String(policy?.priority ?? 50),0,100); priority.required=true;
         const reserve = input('number',String(observedQuotaReservePercent(route, provider)),0,99); reserve.required=true;
@@ -61,8 +62,9 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
         remaining.addEventListener('input',syncDate); syncDate();
         form.append(field(t('Priorità (0–100)','Priority (0–100)'),priority),
             field(t('Riserva minima (%)','Minimum reserve (%)'),reserve),
-            el('p','fine-print',t('La connessione si ferma quando la quota percentuale disponibile raggiunge la riserva. La soglia si applica ai saldi espressi in percentuale.', 'The connection pauses when its available quota reaches the reserve. The threshold applies to percentage balances.')),
-            field(t('Stima manuale residua (%)','Manual estimate remaining (%)'),remaining),field(t('Valida fino a (ora locale)','Valid until (local time)'),until));
+            el('p','fine-print',t('Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.', 'New requests pause when the available quota reaches the reserve.')));
+        if (!subscription) form.append(field(t('Stima manuale residua (%)','Manual estimate remaining (%)'),remaining),
+            field(t('Valida fino a (ora locale)','Valid until (local time)'),until));
         const controls=el('div','row'); const save=el('button','button primary',t('Salva regola','Save rule')); save.type='submit';
         controls.append(save,button(t('Annulla','Cancel'),()=>{render(); focusEdit(route.id);}));
         const error=el('p','form-error'); error.setAttribute('role','alert');
@@ -74,7 +76,8 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             if(save.disabled || !form.reportValidity()) return;
             save.disabled=true;error.replaceChildren(); feedback.textContent='';
             try {
-                const estimate = remaining.value ? {remainingPercent:Number(remaining.value),validUntil:existingUntil && existingUntil===until.value ? policy!.estimate!.validUntil : new Date(until.value).toISOString()} : null;
+                const estimate = subscription ? policy?.estimate ?? null : remaining.value
+                    ? {remainingPercent:Number(remaining.value),validUntil:existingUntil && existingUntil===until.value ? policy!.estimate!.validUntil : new Date(until.value).toISOString()} : null;
                 const updated = await api.request<AccountRoutingPolicy>('PATCH','/api/models/'+encodeURIComponent(route.id)+'/account-routing',{
                     priority:Number(priority.value),reservePercent:Number(reserve.value),estimate,expectedRevision:policy?.revision ?? 0
                 });
@@ -102,7 +105,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             const data=state(),account=data.accounts.find(a=>a.id===route.accountId)!;
             const card=el('article','account-policy-card'), policy=route.accountRouting;
             card.append(el('h3','',account.label+' · '+(provider?.label ?? route.providerId)));
-            const reported=routeQuotaSignal(account,{model:route.model},Date.now(),{provider}), quota=account.quota;
+            const reported=routeQuotaSignal(account,route,Date.now(),{provider}), quota=account.quota;
             const evidence=reported.source==='observed' ? reported.remaining!==undefined ? quotaAmount(reported.remaining,reported.unit) :
                 t('In attesa del ripristino','Waiting for reset') : t('Sconosciuta o scaduta','Unknown or expired');
             const facts=el('dl','account-policy-facts');
@@ -123,7 +126,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
                     + t(' · disponibili ',' · available ') + counter.available.toLocaleString(language)
                     + ' · ' + date(counter.observedAt) + (counter.resetAt ? t(' · reset ',' · resets ') + date(counter.resetAt) : ''));
             }
-            fact(t('Stima manuale','Manual estimate'),policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent,'percent')} · ${Date.parse(policy.estimate.validUntil)>Date.now()?t('fino a ','until '):t('scaduta ','expired ')}${date(policy.estimate.validUntil)}` : t('Non impostata','Not set'));
+            if (!usesSubscriptionQuota(provider)) fact(t('Stima manuale','Manual estimate'),policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent,'percent')} · ${Date.parse(policy.estimate.validUntil)>Date.now()?t('fino a ','until '):t('scaduta ','expired ')}${date(policy.estimate.validUntil)}` : t('Non impostata','Not set'));
             fact(t('Priorità · riserva','Priority · reserve'),(policy?.priority ?? 50)+' · '+observedQuotaReservePercent(route, provider)+'%');
             card.append(facts);
             if(account.ownerId===data.user.id && data.user.role!=='viewer' && (!['codex','antigravity'].includes(provider?.kind ?? '') || ['operator','admin'].includes(data.user.role))) {

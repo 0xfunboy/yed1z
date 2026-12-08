@@ -10,16 +10,16 @@ export interface RouteQuotaSignal {
 type QuotaPolicyProvider = Pick<Provider, 'kind' | 'claudeSubscription'>;
 type QuotaPolicyRoute = Pick<ModelRoute, 'accountRouting'> & Partial<Pick<ModelRoute, 'model'>>;
 
-function subscriptionProvider(provider?: QuotaPolicyProvider): boolean {
+export function usesSubscriptionQuota(provider?: QuotaPolicyProvider): boolean {
     return provider?.kind === 'codex' || provider?.kind === 'antigravity' || provider?.claudeSubscription === true;
 }
 
 export function observedQuotaReservePercent(route: QuotaPolicyRoute, provider?: QuotaPolicyProvider): number {
-    return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+    return route.accountRouting?.reservePercent ?? (usesSubscriptionQuota(provider) ? 5 : 0);
 }
 
 export function quotaReserveDenial(signal: RouteQuotaSignal, route: QuotaPolicyRoute, provider?: QuotaPolicyProvider): string | undefined {
-    if (!subscriptionProvider(provider) || !signal.blocked || signal.source !== 'observed' || signal.unit !== 'percent' || signal.remaining === undefined) return;
+    if (!usesSubscriptionQuota(provider) || !signal.blocked || signal.source !== 'observed' || signal.unit !== 'percent' || signal.remaining === undefined) return;
     const reserve = observedQuotaReservePercent(route, provider);
     if (!reserve || signal.remaining > reserve) return;
     const remaining = signal.remaining.toLocaleString('it-IT', {maximumFractionDigits: 2});
@@ -41,7 +41,7 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? '');
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 300_000;
-    const subscription = subscriptionProvider(provider);
+    const subscription = usesSubscriptionQuota(provider);
     const reserve = observedQuotaReservePercent(route, provider);
     const manualReserve = route.accountRouting?.reservePercent ?? 0;
     const amount = (remaining: number, unit: 'percent'|'requests'|'tokens', source: 'observed'|'manual'): RouteQuotaSignal =>
@@ -85,7 +85,7 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
     }
     if (account.status === 'cooldown' && !quota?.cooldownUntil) return {source:'unknown',blocked:true};
     const estimate = route.accountRouting?.estimate;
-    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
+    if (!subscription && estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
         return amount(estimate.remainingPercent,'percent','manual');
     return {source:'unknown',blocked:false};
 }
