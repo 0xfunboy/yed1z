@@ -45,6 +45,7 @@ test('only bare legacy tool envelopes leave the local answer and clipboard', asy
 
 test('the chat shows observed tool state and sources without claiming private reasoning', async t => {
   const api = new FixtureApi();
+  api.state.webSearchProvider = 'Brave';
   const chat = runFixture('executing');
   chat.mode = 'chat';
   chat.tasks = [chat.tasks[0]!];
@@ -75,6 +76,7 @@ test('the chat shows observed tool state and sources without claiming private re
   const sources = reply().querySelector<HTMLDetailsElement>('.message-web-sources')!;
   assert.equal(sources.open, false);
   assert.match(sources.textContent!, /Risultati della ricerca web · 1/);
+  assert.equal(sources.querySelector('summary .web-source-provider')?.textContent, 'Brave');
   assert.equal(sources.querySelector('.web-source-query')?.textContent, 'city gardens');
   assert.equal(sources.querySelector('a')?.hostname, 'garden.example');
   assert.doesNotMatch(sources.textContent!, /Invalid source|Private address/);

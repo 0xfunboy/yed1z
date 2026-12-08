@@ -612,11 +612,17 @@ try {
             await page.locator('[data-role-definition]').first().waitFor();
             assert.equal(await page.locator('[data-agent-role], [data-role-definition]').count(), 4);
             assert.equal(await page.locator('[data-agent-role=primary], [data-agent-role=reviewer]').count(), 2);
-            const intro = page.locator('#page-view .page-intro');
+            const intro = page.locator('#page-view .project-page-heading');
             const description = await intro.locator('p').boundingBox();
             const action = await intro.getByRole('button').first().boundingBox();
-            assert.ok(description && action && action.y >= description.y + description.height &&
-                Math.abs(action.x - description.x) <= 1, 'project actions follow their description on the same left edge');
+            assert.ok(description && action);
+            if (width <= 480) {
+                assert.ok(action.y >= description.y + description.height && Math.abs(action.x - description.x) <= 1,
+                    'on narrow panels project actions follow the introduction on its left edge');
+            } else {
+                assert.ok(action.x >= description.x + description.width,
+                    'on wide panels project actions sit alongside the introduction');
+            }
             await layout(page, `agents-${width}`);
             await navigate(page, 'workspace');
             await page.locator('.workspace-git').waitFor();
@@ -714,7 +720,11 @@ try {
         const historyRows = await activity.locator('[data-project-run]').count();
         assert.ok(pages > 1 && historyRows > 200);
         await oldest.click();
-        await page.locator('.journey-run-heading').filter({ hasText: 'Fixture 000' }).waitFor();
+        await page.locator('.journey-run-heading h2').filter({ hasText: conversation.title }).waitFor();
+        assert.doesNotMatch(await page.locator('.journey-summary').innerText(), /Fixture 000/);
+        await page.getByRole('button', { name: 'Leggi la richiesta', exact: true }).click();
+        await page.locator('dialog[open]').getByText(/Fixture 000 · modulo condiviso/u).waitFor();
+        await page.keyboard.press('Escape');
         const downloadPromise = page.waitForEvent('download');
         await page.getByRole('button', { name: 'Dossier consegna', exact: true }).click();
         const download = await downloadPromise;
@@ -722,7 +732,13 @@ try {
         assert.ok(JSON.stringify(dossier).includes('qa-run-000'));
         assert.ok(JSON.stringify(dossier).includes('qa-evidence'));
         await layout(page, 'journey-1366');
-        for (const width of [390, 320, 480]) { await page.setViewportSize({ width, height: 844 }); await layout(page, `journey-${width}`); }
+        const columns = () => page.locator('.journey-overview').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+        assert.equal(await columns(), 2);
+        for (const width of [390, 320, 480]) {
+            await page.setViewportSize({ width, height: 844 });
+            await layout(page, `journey-${width}`);
+            assert.equal(await columns(), 1);
+        }
         return { oldestRunReached: true, historyRows, pages, dossierContainsRunAndEvidence: true };
     });
     await check('server-persisted-draft-across-browser-tabs', async () => {

@@ -40,7 +40,10 @@ const typescriptPackage=path.join(path.dirname(fileURLToPath(import.meta.resolve
 for(const file of ['lib/lib.es5.d.ts','LICENSE.txt','ThirdPartyNoticeText.txt'])
   await cp(path.join(typescriptPackage,file),path.join(buildRoot,'dist/typescript-libs',path.basename(file)));
 for(const file of ['index.html','style.css','favicon.svg','logo.png','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
-const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css', 'control-room.css', 'composer-shortcuts.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
+const styles = await Promise.all([
+    'style.css', 'manual.css', 'workspace-git.css', 'control-room.css', 'composer-shortcuts.css',
+    'project-shell.css', 'project-pages.css', 'project-journey.css'
+].map(file => readFile(path.join(root, 'web', file), 'utf8')));
 const logoVersion = createHash('sha256').update(await readFile(path.join(buildRoot, 'dist/web/logo.png'))).digest('hex').slice(0, 16);
 await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n').replaceAll("url('./logo.png')", `url('./logo.png?v=${logoVersion}')`));
 await cp(path.join(root, 'web/manual-images'), path.join(buildRoot, 'dist/web'), { recursive: true });

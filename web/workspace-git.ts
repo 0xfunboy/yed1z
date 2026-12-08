@@ -3,7 +3,7 @@ import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } 
 import type { Language } from './language.ts';
 
 type Options = {project?: Project; language: Language; canConfigureWorkspace?: boolean; onConfigureWorkspace: () => void;
-    execution?: ProjectExecutionContext; onOpenServers?: () => void};
+    execution?: ProjectExecutionContext; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
 export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
@@ -12,14 +12,16 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const node=doc.createElement(tag); if (text!==undefined) node.textContent=text; if(cls)node.className=cls; return node;
     }
     const panel=el('section',undefined,'workspace-git');
-    const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section git-repository'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
+    const execution=el('section',undefined,'git-section workspace-execution'), info=el('section',undefined,'git-section git-repository'), accounts=el('section',undefined,'git-section git-accounts'), feedback=el('p','', 'git-note');
+    const overview=el('div',undefined,'git-overview');
+    overview.append(execution,info);
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
-    panel.append(info,feedback,accounts,execution);
+    panel.append(overview,feedback,accounts);
     const project=options.project;
     const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
     let state:WorkspaceGitState|undefined, observation:Observation|undefined;
     function button(label:string,click:()=>void|Promise<void>) {
-        const node=el('button',label,'subtle-button');node.type='button';
+        const node=el('button',label,'button subtle');node.type='button';
         node.addEventListener('click',async()=>{
             if(node.disabled)return;node.disabled=true; feedback.textContent='';
             try{await click();}catch(e){feedback.textContent=e instanceof Error?e.message:t('Operazione non riuscita.','Operation failed.');}
@@ -138,10 +140,11 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         }
         info.replaceChildren(heading,list);
         if(c.repository)info.append(message(c.repository));
+        const accountsOpen=accounts.querySelector('details')?.open ?? false;
         accounts.hidden=!s.canSync;accounts.replaceChildren();
         const selected=s.profiles.find(p=>p.id===s.selectedProfileId);
         if(s.canSync){
-            const settings=el('details'); settings.append(el('summary',t('Account per la sincronizzazione','Accounts for Git sync'))); settings.open=false;
+            const settings=el('details'); settings.append(el('summary',t('Account per la sincronizzazione','Accounts for Git sync'))); settings.open=accountsOpen;
             const wrap=el('label'),sel=el('select');const empty=el('option',t('Scegli un profilo','Choose a profile'));empty.value='';sel.append(empty);
             for(const p of s.profiles){const o=el('option',p.label+' · '+p.username+' · '+new URL(p.origin).host);o.value=p.id;sel.append(o);}
             sel.value=selected?.id??'';sel.addEventListener('change',async()=>{sel.disabled=true;
@@ -156,8 +159,8 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
             observation=undefined;await load();feedback.textContent=(response.status==='up-to-date'? t('Già aggiornato','Already up to date'):t('Operazione completata','Operation completed'))+(response.head?' · '+response.head.slice(0,12):'');
         };
-        if(c.state!=='repository' && options.onOpenServers) {
-            info.append(message(t('Scegli un repository esistente dall’elenco Git. Puoi cambiare server e associarlo al progetto.','Choose an existing repository from the Git list. You can switch servers and link a repository to the project.')));
+        if(c.state!=='repository' && options.onBrowseRepositories) {
+            tools.append(button(t('Sfoglia repository','Browse repositories'),options.onBrowseRepositories));
         }
         if(selected && c.state==='empty'){
             const url=field(t('URL HTTPS del repository','Repository HTTPS URL'),'url'),branch=field(t('Ramo esistente','Existing branch'),'text','main');

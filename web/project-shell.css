@@ -1,0 +1,96 @@
+/* The project picker, section navigation and conversation list share one grid. */
+:root[data-theme] .control-room-shell .sidebar-project-context {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding-block: 4px 10px;
+  border-block-end: 1px solid var(--room-divider);
+}
+:root[data-theme] .control-room-shell .sidebar-project-context :is(.project-label, .project-workspace, .manage-workspace) {
+  margin: 0;
+  padding-block: 0;
+}
+.sidebar-project-context .project-label .eyebrow { text-transform: uppercase; }
+.sidebar-project-context .project-workspace { line-height: 1.45; }
+.sidebar-project-context .manage-workspace { justify-self: start; min-height: 26px; }
+:root[data-theme] .workbench-shell .sidebar-project-nav {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-block: 8px;
+}
+:root[data-theme] .workbench-shell .sidebar-project-nav .nav-item {
+  min-width: 0;
+  text-align: start;
+  border-inline-start: 2px solid transparent;
+}
+:root[data-theme] .workbench-shell .sidebar-project-nav .nav-item[aria-current="page"] {
+  border-inline-start-color: var(--accent);
+  color: var(--text);
+  font-weight: 650;
+}
+.sidebar-project-nav .nav-item .icon { flex: 0 0 16px; }
+.wb-conversations { border-block-start: 1px solid var(--room-divider); padding-block-start: 8px; }
+:root[data-theme] .workbench-shell .wb-conversations .history-heading { padding-block-start: 0; }
+
+.topbar-context { flex: 1 1 auto; }
+.topbar-heading { flex: 1 1 auto; }
+:root[data-theme] .workbench-shell .topbar .breadcrumb { margin: 0 0 2px; }
+:root[data-theme] .workbench-shell .topbar h1 { font-weight: 650; }
+
+:root[data-theme] .control-room-shell #page-view[data-project-page] {
+  --project-content-width: 1080px;
+  --project-section-gap: clamp(12px, 2vw, 22px);
+  padding-block: clamp(14px, 2.3vw, 28px);
+  padding-inline: max(var(--room-gutter), calc((100% - var(--project-content-width)) / 2));
+  container: project-content / inline-size;
+}
+
+.workspace-git .git-overview {
+  display: grid;
+  align-items: start;
+  gap: var(--project-section-gap);
+}
+.workspace-git .git-overview .git-section { padding: clamp(12px, 2vw, 18px); }
+.workspace-git .git-overview h2 { font-size: 15px; line-height: 1.4; }
+.control-room-shell .git-overview .git-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+}
+.workspace-git .git-row h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
+.workspace-git .git-actions .button { min-height: var(--room-control); text-align: start; }
+.workspace-git > .git-note:not(:empty) {
+  margin: 0;
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--accent);
+}
+.workspace-git .git-accounts summary { overflow-wrap: anywhere; }
+.workspace-git .git-accounts > details[open] > summary { margin-block-end: 10px; }
+.workspace-git .git-commits { margin-block-start: 14px; }
+.workspace-git .git-commits li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.workspace-git .git-commits li span { overflow-wrap: anywhere; }
+.workspace-git + .editor-workspace-section { max-width: none; margin-block-start: var(--project-section-gap); }
+@container project-content (min-width: 720px) {
+  .workspace-git .git-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+@container project-content (max-width: 390px) {
+  .workspace-git .git-commits li { grid-template-columns: auto minmax(0, 1fr); }
+  .workspace-git .git-commits time { grid-column: 2; justify-self: start; margin-inline-start: 0; }
+}
+@media (max-width: 420px) {
+  :root[data-theme] .workbench-shell .topbar h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}

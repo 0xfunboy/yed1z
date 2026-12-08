@@ -416,7 +416,10 @@ export class ControlRoom {
       if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) { this.openProjectJourney(); return; }
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
       for (const key of ['view', 'q', 'source', 'topic', 'model', 'provider', 'route', 'thread', 'project', 'conversation', 'task', 'run']) hash.delete(key);
-      hash.set('view', view); this.win.history.replaceState(this.win.history.state, '', '#' + hash);
+      hash.set('view', view);
+      if (projectViews.has(view) && this.projectId) hash.set('project', this.projectId);
+      if (view === 'control' && this.conversationId) hash.set('conversation', this.conversationId);
+      this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       if (view === 'control' && !this.enterChatFromHome()) return;
       this.setView(view);
     });
@@ -593,6 +596,10 @@ export class ControlRoom {
   private get choosingHome(): boolean { return !!this.data && this.data.user.id !== 'guest' && this.homePhase !== 'done'; }
   private get editorProjectMatch(): boolean { return !!this.projectId && this.editorLookup?.projectId === this.projectId; }
   private get conversation(): Conversation | undefined { return this.data?.conversations.find(item => item.id === this.conversationId); }
+  private runConversationTitle(run: Run): string {
+    return this.data?.conversations.find(chat => chat.id === run.conversationId && chat.projectId === run.projectId)?.title.trim() ||
+      run.goal || (run.mode === 'mission' ? this.t('Missione') : this.t('Conversazione'));
+  }
   private get readingSharedChat(): boolean {
     const chat = this.conversation;
     return !!chat && chat.ownerId !== this.data?.user.id;
@@ -1119,7 +1126,18 @@ export class ControlRoom {
     }
     if (!provider && view==='infrastructure'){this.setView('infrastructure');return;}
     if (!provider && view === 'control') { if (this.enterChatFromHome()) this.setView('control', false); return; }
-    if (!provider && view && ['models', 'agents', 'workspace', 'servers', 'manual', 'settings'].includes(view)) {
+    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'servers', 'manual', 'settings'].includes(view)) {
+      const requestedProject = hash.get('project');
+      if (requestedProject && projectViews.has(view as View)) {
+        if (!this.data?.projects.some(project => project.id === requestedProject)) {
+          this.showBanner(this.t('Il progetto del collegamento non è disponibile per questo account.'), true); return;
+        }
+        if (this.projectId !== requestedProject || this.choosingHome) {
+          this.saveDraft(); this.homePhase = 'done'; this.projectId = requestedProject;
+          this.conversationId = hash.get('conversation') ?? ''; this.runId = ''; this.taskId = '';
+          this.chooseConversation(); this.restoreDraft(); this.render();
+        }
+      }
       if (view === 'models') { this.catalogQuery = hash.get('q') ?? ''; this.catalogFamily = hash.get('source') ?? ''; }
       if (view === 'manual') { this.manualTopic = hash.get('topic') ?? ''; this.manualKey = ''; }
       this.setView(view as View, false);
@@ -1229,12 +1247,20 @@ export class ControlRoom {
 
   private openRun(run: Run, view: 'control' | 'journey'): void {
     this.homePhase = 'done';
+    const startedJourney = this.view !== 'journey' || this.runId !== run.id ||
+      this.data?.workbenchFeatures?.projectJourney && this.teamRun !== run.id;
+    const focusJourney = () => {
+      if (!startedJourney) return;
+      const page = this.q('#page-view');
+      page.scrollTop = 0;
+      page.querySelector<HTMLElement>('.journey-run-heading h2')?.focus({ preventScroll: true });
+    };
     if (this.data?.workbenchFeatures?.runGrants && run.ownerId !== this.data.user.id) {
       this.saveDraft(); this.leaveModelShortcut(); this.projectId = run.projectId; this.conversationId = '';
       if (this.runId !== run.id) { this.taskId = ''; this.journeyEventId = undefined; }
       this.runId = run.id; this.teamRun = run.id; this.teamThread = '';
       this.win.history.replaceState(this.win.history.state, '', '#' + new URLSearchParams({view:'journey',project:run.projectId,run:run.id}));
-      void this.loadRunAccess(run); void this.loadEvidence(run.id); this.setView('journey'); this.render(); return;
+      void this.loadRunAccess(run); void this.loadEvidence(run.id); this.setView('journey'); this.render(); focusJourney(); return;
     }
     if (!this.data?.conversations.some(c => c.id === run.conversationId)) {
       if(this.data?.chatArchive?.ids.includes(run.conversationId)) {
@@ -1246,7 +1272,7 @@ export class ControlRoom {
         }).catch(error=>{if(epoch===this.identityEpoch)this.showBanner(this.errorMessage(error),true);});
         return;
       }
-      const { body } = this.modal(this.t('Missione archiviata'), run.goal);
+      const { body } = this.modal(this.t('Missione archiviata'), this.runConversationTitle(run));
       body.append(this.info(this.t('Il thread originale è stato eliminato. I dati della missione e i suoi file restano consultabili.')), this.pill(run.status));
       for (const task of run.tasks) body.append(this.el('p', '', task.label + ' · ' + (this.labels[task.status] ?? task.status)));
       body.append(this.button(this.t('Esporta missione'), () => this.downloadJson(run.id + '.json', run), {icon:'download'}));
@@ -1271,6 +1297,7 @@ export class ControlRoom {
     this.setView(view);
     this.render();
     if (view === 'control') this.setTeamDrawer(true);
+    else focusJourney();
   }
 
   private scheduleRefresh(): void {
@@ -1737,7 +1764,7 @@ export class ControlRoom {
       const button = this.button('', () => this.openRun(mission, 'control'), { className: 'mission-link' });
       button.dataset.runId = mission.id;
       button.setAttribute('aria-current', String(mission.id === run?.id));
-      button.append(this.el('i', `status-dot ${statusTone(mission.status)}`), this.el('span', '', mission.goal));
+      button.append(this.el('i', `status-dot ${statusTone(mission.status)}`), this.el('span', '', this.runConversationTitle(mission)));
       parent.append(button);
     }
     if (focused) {
@@ -2330,7 +2357,9 @@ export class ControlRoom {
     const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
     web.disabled = !this.project || !this.canWrite || this.sending || guide;
     web.setAttribute('aria-pressed', String(searching));
-    web.title = this.t('Cerca sul web · invia il testo della richiesta al motore di ricerca');
+    const searchProvider = this.data?.webSearchProvider;
+    web.setAttribute('aria-label', this.t('Cerca sul web con YED1Z'));
+    web.title = searchProvider ? this.t`YED1Z cerca con ${searchProvider} o nella documentazione ufficiale` : this.t('Cerca sul web con YED1Z');
     this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.editorWorkspaceEnabled ? (this.english ? 'Team · VS Code workspace' : 'Squadra · Workspace VS Code') : this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : '';
     if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
       if (mode.value === 'chat') {
@@ -2345,9 +2374,12 @@ export class ControlRoom {
       const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
       if (base) this.q('#composer-status').textContent = this.t`Modello di base · ${base.label}`;
     }
-    if (!this.sending && !blocker && searching) {
-      this.q('#composer-status').textContent = this.t('Ricerca web attiva · il testo della richiesta viene inviato al motore di ricerca.');
-    }
+    const webSearchActive = !this.sending && !blocker && searching;
+    const composerStatus = this.q('#composer-status');
+    composerStatus.toggleAttribute('data-web-search-active', webSearchActive);
+    if (webSearchActive) composerStatus.textContent = searchProvider
+      ? this.t`Ricerca web YED1Z · ${searchProvider} o documentazione ufficiale. Il gateway usa la query di questo turno.`
+      : this.t('Ricerca web YED1Z · il gateway usa la query di questo turno.');
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
     if (blocker && next.dataset.blocker !== blocker.text) {
@@ -2438,7 +2470,7 @@ export class ControlRoom {
     const run = this.currentRun;
     if (run && run.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run);
     const footer = renderTeamPanel(this.q('#team-body'), this.agentViewControls(), {
-      run, selectedTaskId: this.taskId, width: this.win.innerWidth, canWrite: this.canControlRun(run),
+      run, runTitle: run && this.runConversationTitle(run), selectedTaskId: this.taskId, width: this.win.innerWidth, canWrite: this.canControlRun(run),
       approvals: (this.data?.approvals.filter(item => item.status === 'pending' && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? []).map(item => this.approvalElement(item)),
       routeLabel: id => this.route(id)?.label, runAction: this.runAction.bind(this), steerDialog: this.steerDialog.bind(this),
       accessDialog: this.data?.workbenchFeatures?.runGrants ? this.runAccessDialog.bind(this) : undefined,
@@ -2493,7 +2525,7 @@ export class ControlRoom {
   }
 
   private runAccessDialog(run: Run): void {
-    const { dialog, body } = this.modal(this.english ? 'Mission access' : 'Accesso alla missione', run.goal);
+    const { dialog, body } = this.modal(this.english ? 'Mission access' : 'Accesso alla missione', this.runConversationTitle(run));
     dialog.dataset.runAccess = run.id; const epoch = this.identityEpoch;
     renderRunAccess({ body, ui: this.viewControls(), api: this.api, run,
       current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some(item => item.id === run.id),
@@ -2578,7 +2610,9 @@ export class ControlRoom {
     const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Workspace e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni') };
     const home = this.choosingHome && this.view === 'control';
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
-    this.q('#page-title').textContent = home ? this.t('Home') : titles[this.view];
+    this.q('#page-title').textContent = home ? this.t('Home') :
+      (this.view === 'control' && this.conversation?.title.trim()) || titles[this.view];
+    this.q('#page-view').toggleAttribute('data-project-page', this.view !== 'control' && projectViews.has(this.view));
     for (const item of this.root.querySelectorAll('[data-open-home]')) {
       if (home) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
     }
@@ -2867,23 +2901,19 @@ export class ControlRoom {
 
   private renderProjectJourney(page: HTMLElement, project: Project): void {
     const data = this.data!;
-    const workspace = this.workspaceLabel(project,true);
-    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, workspace, this.managesProject, this.english, data.user.role]);
+    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role]);
     if (this.teamJourney?.key !== key) {
       const epoch = this.identityEpoch;
       const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
       this.teamJourney?.panel.dispose();
-      const panel = new ProjectJourney(this.document,this.api,project,workspace,this.english,{
+      const panel = new ProjectJourney(this.document,this.api,project,this.english,{
         ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,
         labels:{...this.labels,...this.roleLabels},date:date=>this.dateTime(date),
         thread:id=>this.openProjectJourney(id),people:()=>this.projectPeopleDialog(),
         copyLink:id=>this.shareJourneyLink(new URLSearchParams({project:project.id,view:'journey',thread:id}),
           this.english?'Project thread link':'Collegamento al thread',this.english?'This link opens the discussion for people with project access.':'Questo link apre la discussione per chi ha accesso al progetto.'),
         publish:thread=>this.shareHandoffDialog(project,thread),
-        myChat:id=>{
-          const chat=this.data?.conversations.find(chat=>chat.projectId===project.id && chat.id===id);
-          if(current() && chat)this.selectConversation(chat);
-        },
+        myChat:id=>{if(current())void this.openChatShortcut(project,id);},
         myRun:async id=>{
           try {
             const run=this.data?.runs.find(run=>run.id===id) ?? await this.api.request<Run>('GET','/api/runs/'+encodeURIComponent(id));
@@ -3021,7 +3051,9 @@ export class ControlRoom {
       const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution]);
       if (this.workspacePanel?.key !== key) {
         const element = workspaceGitPanel(this.document, this.api, {
-          project, language, execution, canConfigureWorkspace: this.canConfigureTeam(), onConfigureWorkspace: () => this.projectDialog(this.project, 'execution'), onOpenServers: () => this.setView('servers')
+          project, language, execution, canConfigureWorkspace: this.canConfigureTeam(),
+          onConfigureWorkspace: () => this.projectDialog(this.project, 'execution'),
+          onOpenServers: () => this.setView('servers'), onBrowseRepositories: () => this.workbench.openRepositories()
         });
         if(this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
         this.workspacePanel = { key, element };
@@ -3038,11 +3070,13 @@ export class ControlRoom {
     const catalogGroups = this.view === 'models' ? [...page.querySelectorAll<HTMLDetailsElement>('details.catalog-group')] : [];
     const openCatalogGroups = new Set(catalogGroups.filter(group => group.open).map(group => group.dataset.modelSection));
     const focusedCatalogGroup = catalogGroups.find(group => group.querySelector('summary') === active)?.dataset.modelSection;
+    const openProjectDetails = new Set([...page.querySelectorAll<HTMLDetailsElement>('details[data-project-disclosure][open]')].map(item => item.dataset.projectDisclosure));
+    const expandedJourneyActions = this.view === 'journey' ? page.querySelector<HTMLDetailsElement>('.journey-more[open]')?.dataset.runId : undefined;
     page.replaceChildren();
     if (this.view === 'models') this.renderCatalog(page, openCatalogGroups);
     else if (this.view === 'agents') this.renderAgents(page);
     else if (this.view === 'workspace') { this.projectRequired(page); this.renderEditorWorkspace(page); }
-    else if (this.view === 'journey') this.renderJourney(page);
+    else if (this.view === 'journey') this.renderJourney(page, expandedJourneyActions);
     else if (this.view === 'infrastructure') this.renderInfrastructure(page);
     else if (this.view === 'knowledge') this.renderKnowledge(page);
     else if (this.view === 'connections') this.renderConnections(page);
@@ -3050,6 +3084,9 @@ export class ControlRoom {
     restoreCluster?.();
     if (focusedCatalogGroup) [...page.querySelectorAll<HTMLElement>('.catalog-group')]
       .find(group => group.dataset.modelSection === focusedCatalogGroup)?.querySelector('summary')?.focus({ preventScroll: true });
+    for (const item of page.querySelectorAll<HTMLDetailsElement>('details[data-project-disclosure]')) {
+      if (openProjectDetails.has(item.dataset.projectDisclosure)) item.open = true;
+    }
     if (activeId) { const replacement = page.querySelector<HTMLInputElement>(`#${activeId}`); if (replacement) { replacement.focus(); if (selection && replacement.type === 'search') replacement.setSelectionRange(selection[0] ?? 0, selection[1] ?? 0); } }
     page.scrollTop = scrollTop;
   }
@@ -3159,12 +3196,22 @@ export class ControlRoom {
     return Array.from(new Map([...events, ...liveEvents].map(event => [event.id, event])).values()).sort((a, b) => a.id - b.id);
   }
 
-  private renderJourney(page: HTMLElement): void {
+  private renderJourney(page: HTMLElement, expandedActions?: string): void {
     const project = this.project;
     if(this.data?.workbenchFeatures?.projectJourney && project && this.teamRun){
       const run=this.data.runs.find(r=>r.id===this.teamRun && r.projectId===project.id);
-      page.append(this.button(this.english?'Back to project Journey':'Torna al Journey del progetto',()=>this.openProjectJourney(this.teamThread),{icon:'layers',className:'button small subtle'}));
-      if(run){const inspect=this.el('section','journey-inspector');page.append(inspect);this.renderJourneyRun(inspect,run);}return;
+      const content = this.el('div', 'journey-run-page');
+      content.append(this.button(this.english ? 'Back to project journey' : 'Torna al percorso del progetto', () => {
+        this.openProjectJourney(this.teamThread);
+        const view = this.q('#page-view'); view.scrollTop = 0;
+        const selected = view.querySelector<HTMLElement>('[data-project-thread][aria-current=true]');
+        (selected ?? this.q('#page-title')).focus({ preventScroll: true });
+      }, { icon: 'arrow', className: 'text-button journey-back' }));
+      if (run) {
+        const inspect = this.el('section', 'journey-inspector');
+        content.append(inspect); this.renderJourneyRun(inspect, run, expandedActions === run.id);
+      }
+      page.append(content); return;
     }
     page.append(this.pageIntro(project?.name ?? this.t('Percorso del progetto'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO'), this.button(this.t('Torna alla chat'), () => { this.navigateToChat(); }, { icon: 'arrow' })));
     if (!project || !this.data) return;
@@ -3188,11 +3235,12 @@ export class ControlRoom {
       section.append(title);
       if (conversation.branch) { const parent = conversations.find(item => item.id === conversation.branch?.conversationId); if (parent) section.append(this.el('small', '', this.t`Ramo da ${parent.title}`)); }
       for (const run of matchingRuns) {
-        const control = this.button('', () => this.openRun(run, 'journey'), { className: 'journey-run', title: run.goal });
+        const label = run.mode === 'mission' ? this.t('Missione') : this.t('Conversazione');
+        const control = this.button('', () => this.openRun(run, 'journey'), { className: 'journey-run' });
         control.id = `journey-run-${run.id}`;
-        control.setAttribute('aria-label', `${run.goal} · ${this.labels[run.status] ?? run.status}`);
+        control.setAttribute('aria-label', `${label} · ${conversation.title} · ${this.dateTime(run.createdAt)} · ${this.labels[run.status] ?? run.status}`);
         if (activeRun?.id === run.id) control.setAttribute('aria-current', 'true');
-        control.append(this.el('span', 'journey-run-title', run.goal), this.el('time', '', this.dateTime(run.createdAt)), this.pill(run.status)); section.append(control);
+        control.append(this.el('span', 'journey-run-title', label), this.el('time', '', this.dateTime(run.createdAt)), this.pill(run.status)); section.append(control);
       }
       index.append(section);
     }
@@ -3200,7 +3248,7 @@ export class ControlRoom {
     if (this.historyCursor) index.append(this.button(this.historyLoading ? this.t('Caricamento…') : this.t('Carica attività precedenti'), () => this.loadHistory(), { className: 'button small full', disabled: this.historyLoading }));
     if (index.childElementCount === 1) index.append(this.el('p', 'empty', query ? this.t('Nessun risultato.') : this.t('Le conversazioni e le missioni del progetto appariranno qui.')));
     const inspect = this.el('section', 'journey-main'); inspect.setAttribute('aria-label', this.t('Dettaglio del percorso'));
-    if (activeRun) this.renderJourneyRun(inspect, activeRun);
+    if (activeRun) this.renderJourneyRun(inspect, activeRun, expandedActions === activeRun.id);
     else inspect.append(this.el('h3', '', this.t('Seleziona una missione o un’attività')));
     columns.append(index, inspect); page.append(columns);
   }
@@ -3320,64 +3368,114 @@ export class ControlRoom {
     body.append(form);
   }
 
-  private renderJourneyRun(inspect: HTMLElement, run: Run): void {
-    const head = this.el('div', 'journey-run-heading'); head.append(this.el('h3', '', run.goal), this.pill(run.status));
-    const buttons = this.el('div', 'row');
-    if (this.data?.conversations.some(chat => chat.id === run.conversationId)) buttons.append(this.button(this.t('Apri conversazione'), () => this.openRun(run, 'control'), { icon: 'arrow', className: 'button small' }));
-    else inspect.append(this.info(this.english ? 'Shared mission. The owner’s private conversation is not included.' : 'Missione condivisa. La conversazione privata del titolare non è inclusa.'));
-    buttons.append(this.button(this.t('Copia collegamento'), () => this.runLink(run), { icon: 'share', className: 'button small subtle' }));
-    buttons.append(this.button(this.t('Dossier consegna'), async () => { const current = this.runStillVisible(run); const dossier = await this.api.request('GET', `/api/runs/${encodeURIComponent(run.id)}/dossier`); if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier); }, { className: 'button small subtle', icon: 'download' }), this.button(this.t('Contesti dei tentativi'), () => this.manifestsDialog(run), { className: 'button small subtle', icon: 'layers' }));
-    if (this.data?.workbenchFeatures?.runGrants) buttons.append(this.button(this.english ? 'Mission access' : 'Accesso alla missione', () => this.runAccessDialog(run), {className:'button small subtle',icon:'people'}));
+  private renderJourneyRun(inspect: HTMLElement, run: Run, expandedActions: boolean): void {
+    const header = this.el('header', 'journey-summary');
+    inspect.append(header);
+    const meta = this.el('div', 'journey-run-meta');
+    const timestamp = this.el('time', '', this.dateTime(run.createdAt));
+    timestamp.dateTime = run.createdAt;
+    meta.append(this.el('span', '', run.mode === 'mission' ? this.t('Missione') : this.t('Conversazione')), timestamp);
+    const head = this.el('div', 'journey-run-heading');
+    const title = this.el('h2', '', this.runConversationTitle(run));
+    title.tabIndex = -1;
+    head.append(title, this.pill(run.status));
+    header.append(meta, head);
+    const workspace = run.worktree?.workspace ?? run.spec?.workspace;
+    const target = this.data?.targets.find(entry => entry.id === run.spec?.targetId)?.label ?? run.spec?.targetId;
+    if (target || workspace && workspace !== '.') {
+      header.append(this.el('p', 'journey-workspace', [target, workspace === '.' ? undefined : workspace].filter(Boolean).join(' · ')));
+    }
+
+    const buttons = this.el('div', 'journey-main-actions');
+    const thread = this.data?.conversations.find(chat => chat.id === run.conversationId && chat.projectId === run.projectId);
+    if (thread) {
+      buttons.append(this.button(this.t('Apri conversazione'), () => {
+        if (run.ownerId === this.data?.user.id) this.openRun(run, 'control');
+        else this.selectConversation(thread);
+      }, { icon: 'arrow', className: 'button small primary' }));
+    } else {
+      header.append(this.el('p', 'fine-print', this.english ? 'Shared mission. The conversation is unavailable here.' : 'Missione condivisa. La conversazione non è disponibile qui.'));
+    }
+    const source = thread?.messages.find(message => message.id === run.sourceMessageId) ??
+      thread?.messages.find(message => message.role === 'user' && message.runId === run.id);
+    buttons.append(this.button(source?.attachmentIds?.length ? this.t('Leggi la richiesta e gli allegati') : this.t('Leggi la richiesta'), () => {
+      const { body } = this.modal(this.t('Richiesta alla base del percorso'));
+      body.append(renderMarkdown(this.document, source?.text ?? run.goal));
+      for (const id of source?.attachmentIds ?? []) {
+        const name = this.data?.artifacts.find(item => item.id === id)?.name;
+        if (name) body.append(this.button(name, () => this.openArtifact(id), { className: 'text-button', icon: 'file' }));
+      }
+    }, { className: 'button small subtle', icon: 'file' }));
+    buttons.append(this.button(this.t('Dossier consegna'), async () => {
+      const current = this.runStillVisible(run);
+      const dossier = await this.api.request('GET', `/api/runs/${encodeURIComponent(run.id)}/dossier`);
+      if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
+    }, { className: 'button small subtle', icon: 'download' }));
     if (this.canControlRun(run) && !closedRunStatuses.has(run.status)) {
       const paused = ['paused','interrupted'].includes(run.status);
       buttons.append(this.button(paused ? this.t('Riprendi') : this.t('Pausa'), () => this.runAction(run, paused ? 'resume' : 'pause'), {className:'button small subtle',icon:paused?'play':'pause'}), this.button(this.t('Guida'), () => this.steerDialog(run), {className:'button small subtle',icon:'edit'}));
     }
-    inspect.append(head, buttons);
-    const thread = this.conversation;
-    const source = thread?.messages.find(message => message.id === run.sourceMessageId || message.role === 'user' && message.runId === run.id);
-    if (source && this.canWrite) buttons.append(this.button(this.t('Crea ramo dalla richiesta'), () => this.branchDialog(source.id), { icon: 'layers', className: 'button small subtle' }));
-    if (source) inspect.append(this.button(this.t('Leggi la richiesta e gli allegati'), () => {
-      const { body } = this.modal(this.t('Richiesta alla base del percorso')); body.append(renderMarkdown(this.document, source.text));
-      for (const id of source.attachmentIds ?? []) { const name = this.data?.artifacts.find(item => item.id === id)?.name; if (name) body.append(this.button(name, () => this.openArtifact(id), { className: 'text-button', icon: 'file' })); }
-    }, { className: 'text-button', icon: 'file' }));
-    if (run.parentRunId) {
-      const parent = this.data?.runs.find(item => item.id === run.parentRunId);
-      if (parent) inspect.append(this.button(this.t`Precedente · ${parent.goal}`, () => this.openRun(parent, 'journey'), { className: 'text-button', icon: 'layers' }));
+    const more = this.el('details', 'journey-more');
+    more.dataset.runId = run.id; more.open = expandedActions;
+    const disclosure = this.el('summary', 'button small subtle');
+    disclosure.id = 'journey-more-summary';
+    disclosure.append(this.icon('more'), this.el('span', '', this.t('Altre azioni')));
+    const secondary = this.el('div', 'journey-secondary-actions');
+    secondary.append(
+      this.button(this.t('Copia collegamento'), () => this.runLink(run), { icon: 'share', className: 'button small subtle' }),
+      this.button(this.t('Contesti dei tentativi'), () => this.manifestsDialog(run), { icon: 'layers', className: 'button small subtle' }),
+    );
+    if (this.data?.workbenchFeatures?.runGrants) {
+      secondary.append(this.button(this.t('Accesso alla missione'), () => this.runAccessDialog(run), { className: 'button small subtle', icon: 'people' }));
     }
-    if (run.spec?.targetId) inspect.append(this.el('p', 'journey-workspace', `Workspace ${run.worktree?.workspace ?? run.spec.workspace ?? '.'} · ${this.data?.targets.find(target => target.id === run.spec?.targetId)?.label ?? run.spec.targetId}`));
+    if (source && this.conversation?.id === run.conversationId && this.canWrite) {
+      secondary.append(this.button(this.t('Crea ramo dalla richiesta'), () => this.branchDialog(source.id), { icon: 'layers', className: 'button small subtle' }));
+    }
+    const previous = this.data?.runs.find(item => item.id === run.parentRunId);
+    if (previous) {
+      secondary.append(this.button(this.t`Precedente · ${this.dateTime(previous.createdAt)}`, () => this.openRun(previous, 'journey'), { className: 'button small subtle', icon: 'layers' }));
+    }
+    more.append(disclosure, secondary);
+    const actions = this.el('div', 'journey-actions'); actions.append(buttons, more); header.append(actions);
+
     const events = this.runEvents(run.id);
     const selected = events.find(event => event.id === this.journeyEventId);
     const slice = selected ? events.filter(event => event.id <= selected.id) : events;
     const visible = selected ? this.historicalRun(run, slice) : run;
-    const mapLabel = this.el('div', 'journey-section'); mapLabel.append(this.el('h4', '', this.t('Dipendenze e rami')), this.el('span', 'pill', selected ? this.dateTime(selected.createdAt) : this.t('Adesso')));
+    const overview = this.el('div', 'journey-overview'), map = this.el('section', 'journey-map'), log = this.el('section', 'journey-log');
+    overview.append(map, log); inspect.append(overview);
+    const mapLabel = this.el('div', 'journey-section'); mapLabel.append(this.el('h3', '', this.t('Dipendenze e rami')));
+    if (selected) mapLabel.append(this.el('span', 'pill', this.dateTime(selected.createdAt)));
     if (selected) { const live = this.button(this.t('Torna adesso'), () => { this.journeyEventId = undefined; this.renderPage(); }, { className: 'button small subtle' }); live.id = 'journey-live'; mapLabel.append(live); }
-    inspect.append(mapLabel);
-    if (visible.tasks.length) { inspect.append(this.taskGraph(visible, true)); if (visible.tasks.length > 24) inspect.append(taskBrowser(this.q('#page-view'), visible, this.taskId, this.agentViewControls(), id => { this.taskId = id; this.taskTab = 'output'; this.renderPage(); }, id => this.route(id)?.label)); }
-    else inspect.append(this.el('p', 'empty', selected ? this.t('Nessuna attività documentata a questo punto.') : this.t('Non ci sono attività registrate.')));
+    map.append(mapLabel);
+    if (visible.tasks.length) { map.append(this.taskGraph(visible, true)); if (visible.tasks.length > 24) map.append(taskBrowser(this.q('#page-view'), visible, this.taskId, this.agentViewControls(), id => { this.taskId = id; this.taskTab = 'output'; this.renderPage(); }, id => this.route(id)?.label)); }
+    else map.append(this.el('p', 'empty', selected ? this.t('Nessuna attività documentata a questo punto.') : this.t('Non ci sono attività registrate.')));
     if (this.taskId && visible.tasks.some(task => task.id === this.taskId)) {
-      const taskPanel = this.el('div', 'journey-task'); taskPanel.id = 'journey-active-task'; inspect.append(taskPanel);
+      const taskPanel = this.el('div', 'journey-task'); taskPanel.id = 'journey-active-task'; map.append(taskPanel);
       this.renderTaskDetail(taskPanel, visible, !!selected);
     }
-    this.renderJourneyEvents(inspect, run, events, selected);
+    this.renderJourneyEvents(log, run, events, selected);
     const evidenceIds = new Set(slice.flatMap(event => typeof event.data?.evidenceId === 'string' ? [event.data.evidenceId] : []));
     const artifactIds = new Set(slice.flatMap(event => typeof event.data?.artifactId === 'string' ? [event.data.artifactId] : []));
     const evidence = this.data?.evidence.filter(item => item.runId === run.id && (!selected || evidenceIds.has(item.id))) ?? [];
+    const deliveries = this.el('section', 'journey-results');
     if (evidence.length) {
-      inspect.append(this.el('h4', '', this.t('Verifiche ed evidenze')));
+      deliveries.append(this.el('h3', '', this.t('Verifiche ed evidenze')));
       for (const item of evidence) {
         const row = this.el('div', 'journey-evidence'); row.append(this.pill(item.ok ? 'succeeded' : 'failed'), this.button(item.title, () => this.textDialog(item.title, item.output), { className: 'text-button' }));
         const task = visible.tasks.find(task => task.id === item.taskId);
         if (task) row.append(this.button(this.t('Segui percorso'), () => { this.taskId = task.id; this.taskTab = 'output'; this.renderPage(); this.document.getElementById(`journey-graph-${task.id}`)?.focus(); }, { className: 'text-button trace-evidence' }));
-        inspect.append(row);
+        deliveries.append(row);
       }
     }
-    for (const file of this.data?.artifacts.filter(item => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) inspect.append(this.button(file.name, () => this.openArtifact(file.id), { icon: 'file', className: 'text-button journey-artifact' }));
+    for (const file of this.data?.artifacts.filter(item => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) deliveries.append(this.button(file.name, () => this.openArtifact(file.id), { icon: 'file', className: 'text-button journey-artifact' }));
     if (!selected) {
       const page = this.evidencePages.get(run.id);
-      if (!page || page.nextCursor) inspect.append(this.button(page ? this.t('Carica altre prove') : this.t('Carica tutte le prove della missione'), () => this.loadEvidence(run.id, page?.nextCursor ?? undefined), { className: 'button small subtle' }));
-      if (run.verification?.artifactDigest) inspect.append(this.el('p', 'fine-print release-digest', this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
-      this.renderWorktree(inspect, run); this.renderRunOperations(inspect, run);
+      if (!page || page.nextCursor) deliveries.append(this.button(page ? this.t('Carica altre prove') : this.t('Carica tutte le prove della missione'), () => this.loadEvidence(run.id, page?.nextCursor ?? undefined), { className: 'button small subtle' }));
+      if (run.verification?.artifactDigest) deliveries.append(this.el('p', 'fine-print release-digest', this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
+      this.renderWorktree(deliveries, run); this.renderRunOperations(deliveries, run);
     }
+    if (deliveries.childElementCount) inspect.append(deliveries);
   }
 
   private renderWorktree(parent: HTMLElement, run: Run): void {
@@ -3409,7 +3507,7 @@ export class ControlRoom {
   }
 
   private renderJourneyEvents(inspect: HTMLElement, run: Run, events: RunEvent[], selected?: RunEvent): void {
-    const heading = this.el('div', 'journey-section'); heading.append(this.el('h4', '', this.t('Registro attività'))); inspect.append(heading);
+    const heading = this.el('div', 'journey-section'); heading.append(this.el('h3', '', this.t('Registro attività'))); inspect.append(heading);
     if (this.journalLoading.has(run.id)) inspect.append(this.el('p', 'fine-print', this.t('Caricamento del registro…')));
     const error = this.journalErrors.get(run.id);
     if (error) inspect.append(this.el('p', 'form-error', error), this.button(this.t('Ricarica registro'), () => this.loadJournal(run), { className: 'button small' }));
@@ -3664,6 +3762,32 @@ export class ControlRoom {
     return intro;
   }
 
+  private projectPage(page: HTMLElement, title: string, subtitle: string, ...actions: HTMLButtonElement[]): HTMLElement {
+    const body = this.el('div', 'project-page');
+    const heading = this.el('header', 'project-page-heading');
+    const copy = this.el('div', 'project-heading-copy');
+    if (title !== this.q('#page-title').textContent) copy.append(this.el('h2', '', title));
+    copy.append(this.el('p', '', subtitle));
+    heading.append(copy);
+    if (actions.length) {
+      const toolbar = this.el('div', 'project-heading-actions');
+      toolbar.append(...actions);
+      heading.append(toolbar);
+    }
+    body.append(heading);
+    page.append(body);
+    return body;
+  }
+
+  private projectDisclosure(id: string, label: string): HTMLDetailsElement {
+    const details = this.el('details', 'project-disclosure');
+    details.dataset.projectDisclosure = id;
+    const summary = this.el('summary', '', label);
+    summary.id = 'project-disclosure-' + id;
+    details.append(summary);
+    return details;
+  }
+
   private renderInfrastructure(page: HTMLElement): void {
     page.append(this.pageIntro('Cluster', this.t('Nodi, collegamenti, motori e risorse condivise.'), this.t('INFRASTRUTTURA DISTRIBUITA')));
     const actions = this.el('div', 'row cluster-actions');
@@ -3766,28 +3890,40 @@ export class ControlRoom {
     ), this.el('p', 'fine-print', this.t('Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. — indica un dato non osservato.')));
   }
 
-  private renderKnowledge(page: HTMLElement): void {
-    page.append(this.pageIntro(this.t('Conoscenza del progetto'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'), this.t('MEMORIA E CONTESTO'), this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.project || !this.canWrite })));
+  private renderKnowledge(view: HTMLElement): void {
+    if (!this.project) { this.projectRequired(view); return; }
+    const page = this.projectPage(view, this.t('Conoscenza del progetto'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'));
     const tabs = this.el('div', 'knowledge-tabs');
-    for (const [id, text] of [['memories', this.t('Metodi e decisioni')], ['files', this.t('Allegati e documenti')], ['search', this.t('Cerca nel contesto')]] as const) tabs.append(this.button(text, () => { this.knowledgeTab = id; this.renderPage(); }, { className: this.knowledgeTab === id ? 'active' : '' })); page.append(tabs);
-    if (!this.project) { page.append(this.el('p', 'empty', this.t('Scegli o crea un progetto per gestirne la conoscenza.'))); return; }
+    tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza del progetto'));
+    for (const [id, text, icon] of [['memories', this.t('Metodi e decisioni'), 'book'], ['files', this.t('Allegati e documenti'), 'file'], ['search', this.t('Cerca nel contesto'), 'search']] as const) {
+      const selected = this.knowledgeTab === id;
+      const tab = this.button(text, () => { if (!selected) { this.knowledgeTab = id; this.renderPage(); } }, { className: selected ? 'active' : '', icon });
+      tab.id = 'knowledge-tab-' + id; tab.setAttribute('aria-pressed', String(selected)); tab.setAttribute('aria-controls', 'project-knowledge-content'); tabs.append(tab);
+    }
+    const panel = this.el('section', 'project-knowledge-content');
+    panel.id = 'project-knowledge-content';
+    panel.setAttribute('aria-labelledby', 'knowledge-tab-' + this.knowledgeTab);
+    page.append(tabs, panel);
     if (this.knowledgeTab === 'memories') {
       const memories = this.data!.memories.filter(item => item.projectId === this.projectId);
-      if (!memories.length) page.append(this.info(this.t('Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.')));
-      for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) page.append(this.memoryCard(memory));
+      const toolbar = this.el('div', 'project-section-toolbar');
+      toolbar.append(this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite }));
+      panel.append(toolbar);
+      if (!memories.length) panel.append(this.info(this.t('Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.')));
+      for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
     } else if (this.knowledgeTab === 'files') {
-      const toolbar = this.el('div', 'page-toolbar'); toolbar.append(this.el('span', 'grow fine-print', this.t('Testo e Markdown · massimo 1 MiB per documento')), this.button(this.t('Carica documenti'), () => this.q<HTMLInputElement>('#file-input').click(), { icon: 'upload', disabled: !this.canWrite })); page.append(toolbar);
+      const toolbar = this.el('div', 'project-section-toolbar'); toolbar.append(this.el('span', 'fine-print', this.t('Testo e Markdown · massimo 1 MiB per documento')), this.button(this.t('Carica documenti'), () => this.q<HTMLInputElement>('#file-input').click(), { className: 'button primary', icon: 'upload', disabled: !this.canWrite })); panel.append(toolbar);
       const artifacts = this.data!.artifacts.filter(item => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const artifact of artifacts) {
         const card = this.el('article', 'file-card'); const info = this.el('div', 'grow'); info.append(this.el('h3', '', artifact.name), this.el('p', '', `${this.bytes(artifact.bytes)} · ${this.relativeTime(artifact.createdAt)} · ${artifact.kind === 'attachment' ? this.t('Documento') : artifact.kind === 'evidence' ? this.t('Evidenza') : this.t('Consegna')}`)); const actions = this.el('div', 'file-actions');
         if (artifact.encoding !== 'base64') actions.append(this.button('', () => this.openArtifact(artifact.id), { className: 'icon-button', icon: 'file', title: this.t('Apri documento') }));
         actions.append(this.button('', () => this.downloadArtifact(artifact), { className: 'icon-button', icon: 'download', title: this.t('Scarica documento') }));
         if (artifact.kind === 'attachment') actions.append(this.button('', () => this.confirm(this.t('Dimentica questo allegato?'), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => { await this.api.request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`); this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); await this.refresh(); }), { className: 'icon-button', icon: 'trash', title: this.t('Elimina documento'), disabled: !this.canWrite }));
-        card.append(this.el('div', 'file-icon', artifact.name.split('.').pop()?.slice(0, 4).toUpperCase() ?? 'TXT'), info, actions); page.append(card);
+        card.append(this.el('div', 'file-icon', artifact.name.split('.').pop()?.slice(0, 4).toUpperCase() ?? 'TXT'), info, actions); panel.append(card);
       }
-      if (!artifacts.length) page.append(this.el('p', 'empty', this.t('Nessun documento. Carica un Markdown, un brief o un file di testo.')));
+      if (!artifacts.length) panel.append(this.el('p', 'empty', this.t('Nessun documento. Carica un Markdown, un brief o un file di testo.')));
     } else {
-      this.renderKnowledgeSearch(page, this.project);
+      this.renderKnowledgeSearch(panel, this.project);
     }
   }
 
@@ -4161,23 +4297,25 @@ export class ControlRoom {
     (pool.root.querySelector<HTMLInputElement>('input:enabled') ?? save).focus();
   }
 
-  private renderAgents(page: HTMLElement): void {
+  private renderAgents(view: HTMLElement): void {
     const project = this.project;
-    if (!project) { this.projectRequired(page); return; }
+    if (!project) { this.projectRequired(view); return; }
+    const dynamicTeam = this.data?.workbenchFeatures?.teamProfiles === true;
+    const canConfigurePool = this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool === true;
     const actions: HTMLButtonElement[] = [];
-    if (this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool) {
+    if (!dynamicTeam && canConfigurePool) {
       actions.push(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {icon:'chip'}));
     }
     actions.push(this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book', className:'button subtle'}));
-    page.append(this.pageIntro(this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), project.name, ...actions));
-    const dynamicTeam = this.data?.workbenchFeatures?.teamProfiles === true;
+    const page = this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
     if (dynamicTeam) {
-      const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), this.document.documentElement.lang].join(':');
+      const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(':');
       if (this.teamProfileView?.key !== key) {
         const epoch = this.identityEpoch;
         this.teamProfileView = { key, element: teamProfilePanel({ api: this.api, ui: this.viewControls(), project,
           models: this.data!.models, directory: modelDirectory(this.data!, this.english), accountLabel: id => this.account(id)?.label, canManage: this.canConfigureTeam(), current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some(p => p.id === project.id),
           saved: () => this.refresh(), modal: this.modal.bind(this),
+          editModels: canConfigurePool ? () => this.editTaskModelPool(project) : undefined,
           canUse: (model, authority) => this.usableRoute(model, authority === 'write') && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false,
           unavailableReason: model => {
             const account = this.account(model.accountId);
@@ -4189,9 +4327,11 @@ export class ControlRoom {
           },
         }) };
       }
-      page.append(this.teamProfileView.element);
-      page.append(this.el('h3', '', this.english ? 'Orchestration and review' : 'Orchestrazione e revisione'));
     }
+    const orchestration = this.el('section', 'project-section');
+    orchestration.append(this.el('h2', '', dynamicTeam
+      ? (this.english ? 'Orchestration and review' : 'Orchestrazione e revisione')
+      : (this.english ? 'Project roles' : 'Ruoli del progetto')));
     const grid = this.el('div','agent-roster');
     for (const [role, icon, description] of [
       ['primary','layers','Pianifica il lavoro e coordina la squadra.'],['coder','code','Modifica i file nel workspace autorizzato.'],
@@ -4222,36 +4362,53 @@ export class ControlRoom {
       }
       grid.append(card);
     }
-    page.append(grid);
-    const header = this.el('div','section-heading'); header.append(this.el('h3','',this.t('Missioni e attività')));
-    if (this.operator) header.append(this.button(this.t('Prepara missione'), () => {
-      if (!this.navigateToChat()) return;
-      this.q<HTMLSelectElement>('#mode-select').value = 'mission'; this.updateComposer(); this.q('#message-input').focus();
-    }, { className: 'button small', icon: 'plus' }));
-    page.append(header);
+    orchestration.append(grid);
+    page.append(orchestration);
+    if (dynamicTeam && this.teamProfileView) page.append(this.teamProfileView.element);
+
+    const missions = this.el('section', 'project-section project-missions');
+    const header = this.el('header', 'project-section-heading');
+    header.append(this.el('h2','',this.t('Missioni e attività')));
+    const missionActions = this.el('div', 'project-heading-actions');
     const runs = this.data!.runs.filter(r => r.projectId === project.id && r.mode === 'mission').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
-    if (!runs.length) page.append(this.info(this.t('Le attività appariranno qui quando avvierai la prima missione.')));
     if (runs.length) {
       const filter = this.select([{value:'recent',label:this.t('Missioni recenti')},{value:'open',label:this.t('Solo missioni aperte')}],this.agentRunFilter);
       filter.id='agent-run-filter'; filter.setAttribute('aria-label',this.t('Filtra missioni'));
-      filter.addEventListener('change', () => {this.agentRunFilter=filter.value; this.missionLimit=6; this.renderPage();}); page.append(filter);
+      filter.addEventListener('change', () => {this.agentRunFilter=filter.value; this.missionLimit=6; this.renderPage();}); missionActions.append(filter);
     }
+    if (this.operator) missionActions.append(this.button(this.t('Prepara missione'), () => {
+      if (!this.navigateToChat()) return;
+      this.q<HTMLSelectElement>('#mode-select').value = 'mission'; this.updateComposer(); this.q('#message-input').focus();
+    }, { className: 'button primary', icon: 'plus' }));
+    if (missionActions.childElementCount) header.append(missionActions);
+    missions.append(header);
+    if (!runs.length) missions.append(this.info(this.t('Le attività appariranno qui quando avvierai la prima missione.')));
     const visible = this.agentRunFilter === 'open' ? runs.filter(r => !closedRunStatuses.has(r.status)) : runs;
-    if (runs.length && !visible.length) page.append(this.info(this.t('Nessuna missione aperta.')));
+    if (runs.length && !visible.length) missions.append(this.info(this.t('Nessuna missione aperta.')));
     for (const run of visible.slice(0,this.missionLimit)) {
-      const item = this.el('article','agent-run'); const heading = this.el('div','row spread');
-      heading.append(this.el('h4','',run.goal),this.pill(run.status)); item.append(heading);
-      const tasks = this.el('div','agent-task-list');
-      for (const task of run.tasks.slice(0,12)) {
-        const label = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task)?'paused':task.status] ?? task.status].join(' · ');
-        const action = this.button(label, () => { this.openRun(run,'control'); if (this.conversationId !== run.conversationId) return; this.taskId=task.id; this.taskTab='output'; this.renderTeam(); this.savePosition(); this.q('#task-detail').scrollIntoView?.({block:'nearest'}); }, {className:'agent-task',icon:'arrow'});
-        tasks.append(action);
+      const item = this.el('article', 'agent-run');
+      const header = this.el('div', 'project-record-heading');
+      const copy = this.el('div', 'project-heading-copy');
+      copy.append(this.el('h3', '', this.runConversationTitle(run)), this.el('p', 'fine-print', this.relativeTime(run.updatedAt)));
+      header.append(copy, this.pill(run.status));
+      item.append(header);
+      if (run.tasks.length) {
+        const disclosure = this.projectDisclosure('mission-' + run.id, this.english ? `Tasks · ${run.tasks.length}` : `Attività · ${run.tasks.length}`);
+        const tasks = this.el('div','agent-task-list');
+        for (const task of run.tasks.slice(0,12)) {
+          const label = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task)?'paused':task.status] ?? task.status].join(' · ');
+          const action = this.button(label, () => { this.openRun(run,'control'); if (this.conversationId !== run.conversationId) return; this.taskId=task.id; this.taskTab='output'; this.renderTeam(); this.savePosition(); this.q('#task-detail').scrollIntoView?.({block:'nearest'}); }, {className:'agent-task',icon:'arrow'});
+          tasks.append(action);
+        }
+        if (run.tasks.length > 12) tasks.append(this.el('span','fine-print',this.english ? `+${run.tasks.length-12} tasks in the mission inspector` : `+${run.tasks.length-12} attività nel dettaglio della missione`));
+        disclosure.append(tasks);
+        item.append(disclosure);
       }
-      if (run.tasks.length > 12) tasks.append(this.el('span','fine-print',this.english ? `+${run.tasks.length-12} tasks in the mission inspector` : `+${run.tasks.length-12} attività nel dettaglio della missione`));
-      item.append(tasks,this.button(this.t('Apri missione'), () => this.openRun(run,'journey'), {className:'text-button'})); page.append(item);
+      item.append(this.button(this.t('Apri missione'), () => this.openRun(run,'journey'), {className:'text-button',icon:'arrow'})); missions.append(item);
     }
-    if (visible.length > this.missionLimit) page.append(this.button(this.t('Mostra altre missioni'), () => { this.missionLimit+=12; this.renderPage(); }));
-    else if (this.historyCursor) page.append(this.button(this.t('Carica attività precedenti'), () => this.loadHistory(), {disabled:this.historyLoading}));
+    if (visible.length > this.missionLimit) missions.append(this.button(this.t('Mostra altre missioni'), () => { this.missionLimit+=12; this.renderPage(); }));
+    else if (this.historyCursor) missions.append(this.button(this.t('Carica attività precedenti'), () => this.loadHistory(), {disabled:this.historyLoading}));
+    page.append(missions);
   }
 
   private renderConnections(page: HTMLElement): void {
@@ -4280,7 +4437,8 @@ export class ControlRoom {
       link.prepend(this.icon('download'));
       copilot.append(link);
     }
-    copilot.append(hint); page.append(copilot);
+    copilot.append(hint, this.el('small','fine-print',this.t('In Copilot Chat, aggiungi #yed1z_web_search per cercare con YED1Z.')));
+    page.append(copilot);
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
     for (const provider of this.data!.providers) {
@@ -4518,24 +4676,48 @@ export class ControlRoom {
     element.append(this.el('p', 'fine-print', this.t`Osservata ${this.relativeTime(quota.observedAt)}${stale ? this.t(' · dato non recente') : ''}`)); return element;
   }
 
-  private renderReleases(page: HTMLElement): void {
-    page.append(this.pageIntro(this.t('Una consegna dimostrabile.'), this.t('Risultati, verifiche e rilascio sono passi distinti. Ogni missione conserva le evidenze che permettono di decidere cosa portare in produzione.'), this.t('CONSEGNE E PRODUZIONE')));
+  private renderReleases(view: HTMLElement): void {
+    const project = this.project;
+    if (!project) { this.projectRequired(view); return; }
+    const page = this.projectPage(view, this.t('Consegne e rilasci'), this.english
+      ? 'Review mission results, verification evidence and releases.'
+      : 'Consulta i risultati delle missioni, le evidenze di verifica e i rilasci.');
+    const list = this.el('section', 'project-section project-release-list');
+    list.setAttribute('aria-label', this.t('Consegne e rilasci'));
     const runs = this.data!.runs.filter(item => item.projectId === this.projectId && item.mode === 'mission').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     for (const run of runs) {
-      const card = this.el('article', 'release-card'); const heading = this.el('div', 'row spread'); heading.append(this.el('h3', '', run.goal), this.pill(run.status)); card.append(heading);
+      const card = this.el('article', 'release-card');
+      const heading = this.el('div', 'project-record-heading');
+      const copy = this.el('div', 'project-heading-copy');
+      const verification = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed
+        ? this.t('Verifica superata') : (this.english ? 'Verification pending' : 'Verifica da completare');
+      copy.append(this.el('h2', '', this.runConversationTitle(run)), this.el('p', 'fine-print', verification));
+      heading.append(copy, this.pill(run.status)); card.append(heading);
       if (run.summary || run.error) card.append(this.el('p', 'release-goal', run.summary ?? run.error));
-      const evidence = this.data!.evidence.filter(item => item.runId === run.id); const evidenceList = this.el('div', 'release-evidence');
-      for (const item of evidence) { const element = this.el('article', 'evidence-item'); const title = this.el('div', 'row'); title.append(this.el('i', `status-dot ${item.ok ? 'good' : 'error'}`), this.el('strong', '', item.title)); element.append(title, this.el('p', '', `${item.kind} · ${this.relativeTime(item.createdAt)}`), this.button(this.t('Leggi risultato'), () => this.textDialog(item.title, item.output), { className: 'text-button' })); evidenceList.append(element); }
-      if (!evidence.length) evidenceList.append(this.el('p', 'fine-print', this.t('Nessuna evidenza registrata. La consegna non è ancora verificata.')));
-      card.append(evidenceList);
+      const evidence = this.data!.evidence.filter(item => item.runId === run.id);
+      if (evidence.length) {
+        const disclosure = this.projectDisclosure('release-' + run.id, this.english ? `Evidence · ${evidence.length}` : `Evidenze · ${evidence.length}`);
+        const evidenceList = this.el('div', 'release-evidence');
+        for (const item of evidence) {
+          const element = this.el('article', 'evidence-item');
+          const title = this.el('div', 'row');
+          title.append(this.el('i', `status-dot ${item.ok ? 'good' : 'error'}`), this.el('strong', '', item.title));
+          element.append(title, this.el('p', '', `${item.kind} · ${this.relativeTime(item.createdAt)}`),
+            this.button(this.t('Leggi risultato'), () => this.textDialog(item.title, item.output), { className: 'text-button' }));
+          evidenceList.append(element);
+        }
+        disclosure.append(evidenceList);
+        card.append(disclosure);
+      } else {
+        card.append(this.el('p', 'fine-print', this.english ? 'No evidence recorded.' : 'Nessuna evidenza registrata.'));
+      }
       this.renderWorktree(card, run);
-      const actions = this.el('div', 'row actions'); actions.append(this.button(this.t('Apri missione'), () => this.openRun(run, 'journey'), { icon: 'people', className: 'button small' }));
+      const actions = this.el('div', 'project-heading-actions project-release-actions'); actions.append(this.button(this.t('Apri missione'), () => this.openRun(run, 'journey'), { icon: 'arrow', className: 'button small' }));
       if (run.status === 'awaiting_release') actions.append(this.button(this.t('Esamina e rilascia'), () => this.releaseDialog(run), { icon: 'rocket', className: 'button small primary', disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== 'promoted' }));
-      const label = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed ? this.t('Verifica superata') : this.t('Verifica di produzione non superata'); actions.append(this.el('span', 'fine-print', label)); card.append(actions); page.append(card);
+      card.append(actions); list.append(card);
     }
-    if (!runs.length) page.append(this.el('p', 'empty', this.t('Le missioni del progetto compariranno qui con i risultati e le verifiche.')));
-    const project = this.project;
-    if (project) page.append(this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t('Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l’operatore deve definire un percorso di deploy e controllo dell’esito.')));
+    if (!runs.length) list.append(this.el('p', 'empty', this.t('Le missioni del progetto compariranno qui con i risultati e le verifiche.')));
+    page.append(list, this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t('Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l’operatore deve definire un percorso di deploy e controllo dell’esito.')));
   }
 
   private table(headers: string[], rows: string[][]): HTMLElement { const wrapper = this.el('div', 'table-wrap'); wrapper.tabIndex = 0; wrapper.setAttribute('role','region'); wrapper.setAttribute('aria-label',headers.join(' · ')); const table = this.el('table', 'data-table'); const thead = this.el('thead'); const header = this.el('tr'); for (const text of headers) header.append(this.el('th', '', text)); thead.append(header); const tbody = this.el('tbody'); for (const values of rows) { const row = this.el('tr'); for (const text of values) row.append(this.el('td', '', text)); tbody.append(row); } if (!rows.length) { const row = this.el('tr'); const cell = this.el('td', 'empty', this.t('Nessun dato disponibile.')); cell.colSpan = headers.length; row.append(cell); tbody.append(row); } table.append(thead, tbody); wrapper.append(table); return wrapper; }
@@ -5444,7 +5626,7 @@ export class ControlRoom {
     const { dialog, body } = this.modal(this.t('Le tue missioni'), this.t('Tutti i progetti, gli agenti attivi e le decisioni in attesa.'));
     const runs = [...(this.data?.runs ?? [])].sort((a, b) => Number(activeRunStatuses.has(b.status)) - Number(activeRunStatuses.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt));
     for (const run of runs.slice(0, 40)) {
-      const button = this.el('button', 'model-option'); button.type = 'button'; const copy = this.el('div', 'grow'); copy.append(this.el('h3', '', run.goal), this.el('p', '', this.t`${this.data?.projects.find(item => item.id === run.projectId)?.name ?? this.t('Progetto')} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`)); button.append(copy, this.pill(run.status));
+      const button = this.el('button', 'model-option'); button.type = 'button'; const copy = this.el('div', 'grow'); copy.append(this.el('h3', '', this.runConversationTitle(run)), this.el('p', '', this.t`${this.data?.projects.find(item => item.id === run.projectId)?.name ?? this.t('Progetto')} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`)); button.append(copy, this.pill(run.status));
       button.addEventListener('click', () => { dialog.close(); this.openRun(run, 'control'); }); body.append(button);
     }
     if (!runs.length) body.append(this.el('p', 'empty', this.t('Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.')));

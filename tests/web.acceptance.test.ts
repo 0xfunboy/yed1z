@@ -682,10 +682,11 @@ test('l’aspetto sincronizza preferenze parziali e rispetta il movimento ridott
 test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etichette senza modificare progetto, messaggi o bozze', async t => {
   const api = new FixtureApi();
   api.state.projects[0]!.name = 'Conoscenza';
+  api.state.conversations[0]!.title = 'Revisione del portale';
   api.state.conversations[0]!.messages[0]!.text = 'Squadra';
   const { root, dom, click } = await setup(t, api, win => win.localStorage.setItem('yed1z_lang', 'en'));
   assert.equal(dom.window.document.documentElement.lang, 'en');
-  assert.equal(root.querySelector('#page-title')!.textContent, 'Chat and team');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Revisione del portale');
   assert.equal(root.querySelector('#project-select option')!.textContent, 'Conoscenza');
   assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
   const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -1026,6 +1027,12 @@ test('il percorso apre eventi durevoli, filtra il grafo alla transizione selezio
   ];
   const { root, click, buttonText, flush, dom } = await setup(t, api);
   click('[data-view="journey"]'); await flush();
+  assert.equal(root.querySelector('.journey-run-heading h2')!.textContent, 'Portale distribuito');
+  assert.doesNotMatch(root.querySelector('.journey-summary')!.textContent!, /Costruisci e verifica il portale/);
+  buttonText('Leggi la richiesta').click();
+  assert.match(root.querySelector('dialog[open]')!.textContent!, /Costruisci e verifica il portale/);
+  root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  click('.journey-more summary');
   buttonText('Copia collegamento').click();
   assert.equal(root.querySelector<HTMLInputElement>('dialog input')?.value, 'https://portal.test/control#project=p1&conversation=c1&run=r1&view=journey');
   root.querySelector<HTMLDialogElement>('dialog')!.close();
@@ -1607,7 +1614,7 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   assert.ok(root.querySelector('.branch-origin'));assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
   click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
-  buttonText('Torna al Journey del progetto').click();await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
+  buttonText('Torna al percorso del progetto').click();await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
   click('[data-project-run="r1"]');await flush();
   api.state.runs = [];
   api.fault = (_method, path) => path === '/api/runs/r1' ? new ApiError('Run non disponibile', 404) : undefined;

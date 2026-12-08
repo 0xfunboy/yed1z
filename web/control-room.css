@@ -197,6 +197,7 @@ body:has(.control-room-interface) { padding: 0; }
 .message-table-scroll [data-align="right"] { text-align: right; }
 :root[data-theme] .control-room-shell .activity-compact { margin: 0; min-height: 34px; padding: 5px 9px; }
 .web-source-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
+.web-source-provider { display: inline-block; margin-inline-start: .55rem; font-weight: 400; color: var(--muted); }
 .web-source-query { flex-basis: 100%; color: var(--text); overflow-wrap: anywhere; }
 .message-web-sources ol { display: grid; gap: 4px; padding-inline-start: 18px; }
 .message-web-sources a { color: var(--accent); overflow-wrap: anywhere; }
@@ -243,6 +244,7 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--accent); background: var(--room-selection);
 }
 :root[data-theme] .control-room-shell .composer-caption { margin-block-start: 5px; gap: 6px; font-size: 10px; }
+:root[data-theme] .control-room-shell .composer-caption:has([data-web-search-active]) { display: block; }
 :root[data-theme] .control-room-shell .composer-caption:not(:has(#composer-status:not(:empty), #draft-conflict:not([hidden]))) {
   block-size: 0; margin: 0; padding: 0;
 }

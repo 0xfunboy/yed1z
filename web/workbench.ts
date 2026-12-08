@@ -22,6 +22,7 @@ export interface Workbench {
   openFolderPicker(options?: FolderPickerOptions): Promise<void>;
   bindEditor(): Promise<void>;
   openEditorFolderPicker(options?: FolderPickerOptions): Promise<void>;
+  openRepositories(): void;
 }
 type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
@@ -834,8 +835,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const previousView = currentView; data = next; project = selected; currentView = view;
       const openServers = previousView !== view && view === 'servers';
       if (openServers) layout.activity = 'remote';
+      const projectSection = ['agents','journey','knowledge','releases'].includes(view);
       const area = ['settings','models','connections','manual','infrastructure'].includes(view) ? 'settings' : view === 'workspace' ? 'git'
-        : view === 'control' && layout.activity === 'settings' ? 'conversations' : undefined;
+        : projectSection || view === 'control' && layout.activity === 'settings' ? 'conversations' : undefined;
       const areaChanged = previousView !== view && area !== undefined && layout.activity !== area;
       if (areaChanged) layout.activity = area;
       if (previousView !== currentView || currentConversationId !== conversationId) {
@@ -848,5 +850,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor,
+    openRepositories: () => activate('git'),
   };
 }

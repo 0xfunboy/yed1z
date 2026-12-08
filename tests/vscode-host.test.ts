@@ -7,9 +7,10 @@ import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import type { LanguageModelTool } from 'vscode';
 
 const require=createRequire(import.meta.url);
-interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure():Promise<void>;addSelection():Promise<void>;dispose():void;}
+interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure():Promise<void>;addSelection():Promise<void>;webSearchTool():LanguageModelTool<{ query?: unknown }>;dispose():void;}
 async function host(t:test.TestContext){
   const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-vscode-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const {build}=require('esbuild') as {build:(options:unknown)=>Promise<unknown>};
@@ -21,6 +22,9 @@ async function host(t:test.TestContext){
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},
+    CancellationError:class extends Error {override name='Canceled';},
+    LanguageModelTextPart:class {readonly value:string;constructor(value:string){this.value=value;}},
+    LanguageModelToolResult:class {readonly content:unknown[];constructor(content:unknown[]){this.content=content;}},
     workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/logo.png?v=123456789abcdef0"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
     commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
@@ -41,6 +45,41 @@ async function server(t:test.TestContext,handler:RequestListener){
 }
 test('webview loads local shared UI under restrictive CSP and never embeds the gateway token',async t=>{
   const h=await host(t);h.connect('https://yed1z.ai','secret-never-in-html');assert.match(h.webview.html,/connect-src 'none'/);assert.match(h.webview.html,/script-src 'nonce-/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/app\.js\?v=123456789abcdef0"/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/logo\.png\?v=123456789abcdef0"/);assert.doesNotMatch(h.webview.html,/secret-never-in-html/);
+});
+test('Copilot web search forwards only the confirmed query through the configured gateway', async t => {
+  const h = await host(t);
+  const requests: {authorization:string | undefined;path:string | undefined;method:string | undefined;body:unknown}[] = [];
+  const endpoint = await server(t, async (req, res) => {
+    const text = [];
+    for await (const part of req) text.push(part);
+    const body = JSON.parse(Buffer.concat(text).toString('utf8'));
+    requests.push({authorization:req.headers.authorization, path:req.url, method:req.method, body});
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({query:body.query, provider:'Bing', observedAt:'2026-12-08T00:00:00Z',
+      sources:[{title:'Node.js documentation', url:'https://nodejs.org/api/', excerpt:'Node.js API reference'}]}));
+  });
+  h.connect(endpoint, 'key-confined-to-extension-host');
+  const tool = h.instance.webSearchTool();
+  const input = {input:{query:' Node.js  documentation '}, toolInvocationToken:undefined};
+  const cancellation = {isCancellationRequested:false, onCancellationRequested:() => ({dispose(){}})};
+  const invoke = async () => await tool.invoke(input, cancellation);
+  Object.assign(h.vscode.window, {showInformationMessage:()=>undefined});
+  await assert.rejects(invoke, {name:'Canceled'});
+  assert.deepEqual(requests, []);
+  assert.equal((await h.send({type:'api',id:'no-webview-search',method:'POST',path:'/api/web/search',body:input.input})).ok, false);
+  assert.deepEqual(requests, []);
+  Object.assign(h.vscode.window, {showInformationMessage:(_message:unknown, options:{detail:string}, approve:string) => {
+    assert.match(options.detail, /\n\nNode\.js documentation$/u);
+    assert.doesNotMatch(options.detail,/key-confined/u);
+    return approve;
+  }});
+  const result = await invoke();
+  assert.deepEqual(requests, [{authorization:'Bearer key-confined-to-extension-host',path:'/api/web/search',method:'POST',body:{query:'Node.js documentation'}}]);
+  assert.match(JSON.stringify(result), /Node\.js API reference/u);
+  assert.doesNotMatch(JSON.stringify(result), /key-confined-to-extension-host/u);
+  h.vscode.workspace.isTrusted = false;
+  await assert.rejects(invoke, /attendibile/u);
+  assert.equal(requests.length, 1);
 });
 test('signing out of the webview forgets only the active gateway key', async t => {
   const h = await host(t);

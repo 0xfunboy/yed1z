@@ -17,6 +17,7 @@ interface GraphOptions {
 }
 interface PanelOptions extends GraphOptions {
   run?: Run;
+  runTitle?: string;
   approvals: HTMLElement[];
   canWrite: boolean;
   routeLabel(id: string): string | undefined;
@@ -64,7 +65,7 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
     const empty = ui.el('div', 'team-empty'); empty.append(ui.icon('people'), ui.el('strong', '', ui.t('Dai una direzione alla squadra.')), ui.el('p', '', ui.t('Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attività e cosa ha prodotto.')));
     body.append(empty); return { left: ui.t('Nessuna attività in corso'), right: '' };
   }
-  const card = ui.el('div', 'run-card'); const header = ui.el('div', 'row spread'); header.append(ui.el('span', 'eyebrow', run.mode === 'mission' ? ui.t('MISSIONE') : ui.t('CONVERSAZIONE')), ui.pill(run.status)); card.append(header, ui.el('h3', '', run.goal));
+  const card = ui.el('div', 'run-card'); const header = ui.el('div', 'row spread'); header.append(ui.el('span', 'eyebrow', run.mode === 'mission' ? ui.t('MISSIONE') : ui.t('CONVERSAZIONE')), ui.pill(run.status)); card.append(header, ui.el('h3', '', options.runTitle ?? run.goal));
   const complete = run.tasks.filter(item => item.status === 'succeeded').length;
   if (run.tasks.length) { const meter = ui.progress(complete / run.tasks.length * 100); meter.classList.add('progress-line'); const copy = ui.el('div', 'progress-copy'); copy.append(ui.el('span', '', ui.t`${complete}/${run.tasks.length} attività`), ui.el('span', '', ui.t`Iterazione ${run.iteration}/${run.maxIterations}`)); card.append(meter, copy); }
   const controls = ui.el('div', 'run-controls');

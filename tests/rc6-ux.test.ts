@@ -7,6 +7,31 @@ import type { TeamProfile, TaskMessage } from '../src/team-contracts.ts';
 import type { RunAccessView } from '../src/run-access.ts';
 import { now, FixtureApi, runFixture, setup } from './fixtures/control-room.ts';
 
+test('project mission and release cards use the conversation title and retain opened details during refresh', async t => {
+  const api = new FixtureApi(), run = runFixture('succeeded');
+  api.state.conversations[0]!.title = 'Nuovo nome della conversazione';
+  api.state.runs = [run];
+  api.state.evidence = [{ id:'check', projectId:run.projectId, runId:run.id, kind:'test', title:'Verifica locale', ok:true, output:'Test OK', createdAt:now }];
+  const { root, click, app, dom, buttonText } = await setup(t, api);
+  click('[data-view="agents"]');
+  assert.equal(root.querySelector('.agent-run h3')?.textContent, api.state.conversations[0]!.title);
+  const summary = root.querySelector<HTMLElement>('.agent-run details > summary')!;
+  const detail = summary.parentElement as HTMLDetailsElement;
+  assert.equal(detail.open, false);
+  detail.open = true;
+  summary.focus();
+  await app.refresh();
+  assert.equal(root.querySelector<HTMLDetailsElement>('.agent-run details')?.open, true);
+  assert.equal(dom.window.document.activeElement, root.querySelector('.agent-run details > summary'));
+  click('[data-view="releases"]');
+  assert.equal(root.querySelector('.release-card h2')?.textContent, api.state.conversations[0]!.title);
+  const evidence = root.querySelector<HTMLDetailsElement>('.release-card details')!;
+  assert.equal(evidence.open, false);
+  evidence.open = true;
+  buttonText('Leggi risultato', evidence).click();
+  assert.match(root.querySelector('dialog[open]')!.textContent!, /Test OK/);
+});
+
 test('128 tasks remain navigable with bounded cards; filtering, selection and keyboard focus survive refresh', async t => {
   const api = new FixtureApi(), run = runFixture();
   run.tasks = Array.from({length:128},(_,index)=>({...run.tasks[index%2]!,id:`task-${index}`,label:`Attività ${index}`,dependencies:[],status:index<4?'running' as const:'queued' as const}));

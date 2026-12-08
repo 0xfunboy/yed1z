@@ -9,6 +9,7 @@ interface Options {
   api: ClientApi; ui: ViewControls; project: Project; models: ModelRoute[]; canManage: boolean;
   directory: ReturnType<typeof modelDirectory>; accountLabel(id: string): string | undefined;
   current(): boolean; saved(): Promise<void>;
+  editModels?(): void;
   canUse(model: ModelRoute, authority: RoleAuthority): boolean;
   unavailableReason?(model: ModelRoute, authority: RoleAuthority): string;
   modal(title: string, description?: string, className?: string): {dialog: HTMLDialogElement; body: HTMLElement};
@@ -21,7 +22,7 @@ const writeTools = [...readTools, 'write_file', 'apply_patch', 'run_command', 'c
 export function teamProfilePanel(options: Options): HTMLElement {
   const { ui, api, project } = options, en = ui.document.documentElement.lang === 'en';
   const t = (it: string, english: string) => en ? english : it;
-  const root = ui.el('section', 'team-profile-panel');
+  const root = ui.el('section', 'team-profile-panel project-section');
   const status = ui.el('p', 'fine-print', t('Caricamento squadra…', 'Loading team…')); status.setAttribute('role', 'status'); root.append(status);
   const endpoint = `/api/projects/${encodeURIComponent(project.id)}/team-profile`;
   let profile: TeamProfile | undefined;
@@ -35,25 +36,45 @@ export function teamProfilePanel(options: Options): HTMLElement {
   function render(): void {
     if (!profile) return;
     root.replaceChildren();
-    const header = ui.el('header', 'team-profile-header');
-    const heading = ui.el('div', 'section-heading');
+    const header = ui.el('header', 'project-section-heading');
+    const copy = ui.el('div', 'project-heading-copy');
+    const heading = ui.el('div', 'team-profile-title');
     const source = profile.source === 'legacy'
       ? t('Ruoli predefiniti', 'Default roles')
       : t('Profilo personalizzato', 'Custom profile') + ' · v' + profile.version;
-    heading.append(ui.el('h3', '', t('Squadra del progetto', 'Project team')), ui.el('span', 'team-profile-source', source));
-    header.append(heading, ui.el('p', 'fine-print', t('Il piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.', 'The plan assigns tasks to the roles below. All roles share the mission budget.')));
-    if (options.canManage) header.append(ui.button(t('Modifica ruoli e limiti', 'Edit roles and limits'), edit, { className: 'button small', icon: 'settings' }));
+    heading.append(ui.el('h2', '', t('Squadra del progetto', 'Project team')), ui.el('span', 'team-profile-source', source));
+    copy.append(heading, ui.el('p', '', t('Il piano assegna le attività a questi ruoli entro il budget della missione.', 'The plan assigns work to these roles within the mission budget.')));
+    header.append(copy);
+    if (options.canManage) {
+      const actions = ui.el('div', 'project-heading-actions');
+      if (options.editModels) actions.append(ui.button(t('Modelli per task', 'Models for tasks'), options.editModels, { className: 'button subtle', icon: 'chip' }));
+      actions.append(ui.button(t('Modifica ruoli e limiti', 'Edit roles and limits'), edit, { className: 'button subtle', icon: 'settings' }));
+      header.append(actions);
+    }
     root.append(header);
     const grid = ui.el('div', 'agent-roster');
     for (const role of profile.roles) {
       const card = ui.el('article', 'agent-role'); card.dataset.roleDefinition = role.id;
-      card.append(ui.el('h3', '', role.name), ui.el('span', 'pill', role.authority === 'write' ? t('Lettura e modifiche', 'Read and write') : role.authority === 'review' ? t('Revisione', 'Review') : t('Sola lettura', 'Read only')));
+      const heading = ui.el('div', 'project-record-heading');
+      heading.append(ui.el('h3', '', role.name), ui.el('span', 'pill', role.authority === 'write' ? t('Lettura e modifiche', 'Read and write') : role.authority === 'review' ? t('Revisione', 'Review') : t('Sola lettura', 'Read only')));
+      card.append(heading);
       if (role.instructions) card.append(ui.el('p', '', role.instructions));
       const models = role.modelRouteIds.map(id => options.models.find(model => model.id === id)?.label ?? t('Modello non accessibile', 'Unavailable model'));
-      card.append(ui.el('p', 'fine-print', models.join(' · ') || t('Modello del progetto', 'Project model')));
+      card.append(ui.el('p', 'team-role-models', models.join(' · ') || t('Modello del progetto', 'Project model')));
       card.append(ui.el('small', '', `${role.maxToolRounds} ${t('giri strumenti', 'tool rounds')} · ${role.mayDelegate ? t('delega consentita', 'delegation enabled') : t('delega disattivata', 'delegation disabled')}`)); grid.append(card);
     }
-    root.append(grid, ui.el('p', 'team-limit-summary', `${profile.limits.maxTasks} ${t('task logici massimi', 'maximum logical tasks')} · ${profile.limits.maxParallel} ${t('attivi al massimo', 'maximum active')} · ${profile.limits.maxModelCalls} ${t('chiamate modello', 'model calls')}`));
+    const budget = ui.el('dl', 'team-limit-summary');
+    budget.setAttribute('aria-label', t('Limiti della missione', 'Mission limits'));
+    for (const [label, value] of [
+      [t('Attività per missione', 'Tasks per mission'), profile.limits.maxTasks],
+      [t('Attività in parallelo', 'Parallel tasks'), profile.limits.maxParallel],
+      [t('Chiamate al modello', 'Model calls'), profile.limits.maxModelCalls],
+    ] as const) {
+      const item = ui.el('div');
+      item.append(ui.el('dt', '', label), ui.el('dd', '', String(value)));
+      budget.append(item);
+    }
+    root.append(grid, budget);
   }
   function edit(): void {
     if (!profile || !options.canManage) return;

@@ -31,6 +31,8 @@ test('recent missions show ordinary tasks directly and retain only their capture
   const { FixtureApi, runFixture, setup, now } = await import('./fixtures/control-room.ts');
   const api = new FixtureApi();
   const project = api.state.projects[0]!;
+  const conversation = api.state.conversations[0]!;
+  conversation.title = 'Revisione del portale';
   project.releaseProfile = { label: 'Next release', modules: [], reviewPaths: [] };
   const ordinary = runFixture('succeeded');
   api.state.runs = [ordinary];
@@ -39,7 +41,7 @@ test('recent missions show ordinary tasks directly and retain only their capture
   const recent = () => nav.querySelector<HTMLDetailsElement>(':scope > details')!;
   assert.equal(recent().open, false);
   assert.match(recent().querySelector('summary')!.textContent!, /Missioni recenti · 1/);
-  assert.equal(recent().querySelector(':scope > button')?.textContent, ordinary.goal);
+  assert.equal(recent().querySelector(':scope > button')?.textContent, conversation.title);
   assert.doesNotMatch(nav.textContent, /Senza RC|Next release/);
   assert.doesNotMatch(root.querySelector('#project-trail').textContent, /Next release/);
 

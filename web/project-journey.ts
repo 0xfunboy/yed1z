@@ -16,7 +16,7 @@ interface Actions {
   labels:Record<string,string>;
   date(value:string):string;
 }
-type Selected={id:string;detail?:ProjectJourneyDetail;notes?:ProjectJourneyPage<ProjectJourneyNote>};
+type Selected={id:string;focusDetail:boolean;detail?:ProjectJourneyDetail;notes?:ProjectJourneyPage<ProjectJourneyNote>};
 
 export class ProjectJourney {
   readonly root:HTMLElement;
@@ -41,21 +41,22 @@ export class ProjectJourney {
   private showingRun='';
   private updatingNote=false;
 
-  constructor(doc:Document,api:ClientApi,project:Project,workspace:string,english:boolean,actions:Actions){
+  constructor(doc:Document,api:ClientApi,project:Project,english:boolean,actions:Actions){
     this.ui=peopleControls(doc,english);this.api=api;this.actions=actions;
     this.base='/api/projects/'+encodeURIComponent(project.id)+'/journey';
     const {el,say,button}=this.ui;
     this.root=el('section','project-journey');
     const head=el('header','project-journey-header'),copy=el('div','grow');
-    copy.append(el('span','eyebrow',say('JOURNEY DEL PROGETTO','PROJECT JOURNEY')),el('h2','',project.name),el('p','fine-print',workspace));
+    copy.append(el('h2','',say('Percorso del progetto','Project journey')),el('p','fine-print',project.name));
     head.append(copy,button(actions.canManage?say('Aggiungi developer','Add developer'):say('Team del progetto','Project team'),actions.people));
     const layout=el('div','project-journey-layout');
-    this.index=el('section','project-journey-index');this.index.setAttribute('aria-label',say('Thread del progetto','Project threads'));
-    this.input=el('input','input');this.input.type='search';this.input.placeholder=say('Cerca un thread o un developer','Find a thread or developer');this.input.setAttribute('aria-label',this.input.placeholder);
+    this.index=el('section','project-journey-index');this.index.setAttribute('aria-labelledby','project-journey-conversations');
+    const conversations=el('h3','',say('Conversazioni','Conversations'));conversations.id='project-journey-conversations';
+    this.input=el('input','input');this.input.type='search';this.input.placeholder=say('Cerca per titolo o autore','Search by title or author');this.input.setAttribute('aria-label',this.input.placeholder);
     this.input.addEventListener('input',()=>this.drawIndex());
     this.threads=el('div','project-thread-list');this.status=el('p','fine-print');this.status.setAttribute('role','status');
     this.more=button(say('Carica altri thread','Load more threads'),()=>this.loadIndex(true));this.more.hidden=true;
-    this.index.append(this.input,this.threads,this.status,this.more);
+    this.index.append(conversations,this.input,this.threads,this.status,this.more);
     this.detail=el('section','project-journey-detail');
     layout.append(this.index,this.detail);this.root.append(head,layout);this.drawEmpty();
   }
@@ -87,11 +88,11 @@ export class ProjectJourney {
     this.threads.replaceChildren();
     for(const row of visible){
       const choose=button('',()=>this.actions.thread(row.id),'project-thread-choice');
-      choose.dataset.projectThread=row.id;const name=row.personal||row.sharedTitle?row.title:say('Conversazione del progetto','Project conversation');choose.title=name;
+      choose.dataset.projectThread=row.id;
+      const name=row.personal ? row.title : row.sharedTitle || say('Conversazione del progetto','Project conversation');
       if(this.selected?.id===row.id)choose.setAttribute('aria-current','true');
       const facts=[row.ownerName,this.actions.date(row.updatedAt)];
       if(row.runCount) facts.push(String(row.runCount)+' '+say('attività','runs'));
-      if(row.lastRun)facts.push(this.actions.labels[row.lastRun.status]??row.lastRun.status);
       choose.append(el('strong','',name),el('small','',facts.join(' · ')));
       this.threads.append(choose);
     }
@@ -99,7 +100,8 @@ export class ProjectJourney {
   }
   select(id:string){
     if(this.selected?.id===id)return;
-    this.selected=id?{id}:undefined;this.noteDraft='';this.draftId='';this.showingRun='';this.updatingNote=false;this.detailGeneration++;
+    const focusDetail=!!this.doc.activeElement?.closest('[data-project-thread]') && this.index.contains(this.doc.activeElement);
+    this.selected=id?{id,focusDetail}:undefined;this.noteDraft='';this.draftId='';this.showingRun='';this.updatingNote=false;this.detailGeneration++;
     this.drawIndex();
     if(!id){this.drawEmpty();return;}
     this.detail.textContent=this.ui.say('Caricamento del thread…','Loading thread…');void this.loadDetail();
@@ -124,10 +126,10 @@ export class ProjectJourney {
       const editor=this.detail.querySelector('textarea'),focused=!!editor&&this.doc.activeElement===editor;
       const start=editor?.selectionStart,end=editor?.selectionEnd;
       this.drawDetail(selected);
-      if(firstVisit && this.index.contains(this.doc.activeElement)){
+      if(firstVisit && selected.focusDetail){
         const heading=this.detail.querySelector('h3');
         heading?.focus({preventScroll:true});
-        if(this.doc.defaultView!.innerWidth<=820)heading?.scrollIntoView?.({block:'start'});
+        if((this.root.clientWidth || this.doc.defaultView!.innerWidth)<720)heading?.scrollIntoView?.({block:'start'});
       }
       if(focused){const next=this.detail.querySelector('textarea');next?.focus({preventScroll:true});if(start!==undefined&&end!==undefined)next?.setSelectionRange(start,end);}
     }catch(e){
@@ -140,27 +142,25 @@ export class ProjectJourney {
     const {el,say,button}=this.ui;
     const data=selected.detail,notes=selected.notes;if(!data||!notes)return;
     const thread=data.thread, mine=thread.ownerId===this.actions.ownerId;
-    const threadTitle=thread.sharedTitle || (mine?thread.title:say('Conversazione del progetto','Project conversation'));
+    const threadTitle=mine?thread.title:thread.sharedTitle || say('Conversazione del progetto','Project conversation');
     const head=el('header','project-thread-head'),title=el('h3','',threadTitle);
     title.tabIndex=-1;head.append(title,el('span','fine-print',thread.ownerName+' · '+this.actions.date(thread.createdAt)));
-    const controls=el('div','row project-thread-actions');head.append(controls);
-    controls.append(button(say('Collegamento al thread','Thread link'),()=>this.actions.copyLink(thread.id)));
-    if(mine)controls.append(button(say('Apri la mia chat','Open my chat'),()=>this.actions.myChat(thread.id)));
-    if(mine&&!this.actions.viewer)controls.append(button(say('Modifica passaggio condiviso','Edit shared handoff'),()=>this.actions.publish(thread)));
     const error=el('p','form-error');error.setAttribute('role','alert');error.hidden=true;
     const action=async(b:HTMLButtonElement,f:()=>Promise<void>)=>{if(b.disabled)return;b.disabled=true;error.hidden=true;try{await f();}catch(e){if(this.active&&this.selected===selected){error.hidden=false;error.textContent=(e as Error).message;}}finally{b.disabled=false;}};
-    if(thread.sourceThreadId)controls.append(button(say('Apri discussione di origine','Open source discussion'),()=>this.actions.thread(thread.sourceThreadId!)));
+    const controls=el('div','project-thread-actions');head.append(controls);
+    if(mine)controls.append(button(say('Apri la mia chat','Open my chat'),()=>this.actions.myChat(thread.id),'button small primary'));
     if(!this.actions.viewer){
       const continuation=mine?say('Usa discussione con l’orchestratore','Use discussion with orchestrator'):say('Continua nella mia chat','Continue in my chat');
       const c=button(continuation,()=>action(c,async()=>{
         const {conversation}=await this.api.request<{conversation:Conversation}>('POST',this.threadUrl+'/continue',{});
         if(this.active&&this.selected===selected)await this.actions.continued(conversation);
-      }));controls.append(c);
+      }),mine?'button small subtle':'button small primary');controls.append(c);
     }
-    const audience=el('p','fine-print',say('Il team vede i passaggi e le note pubblicati. Ogni developer usa il proprio account per continuare il lavoro.','Team members see published handoffs and notes. Each developer continues work using their own account.'));
+    controls.append(button(say('Collegamento al thread','Thread link'),()=>this.actions.copyLink(thread.id)));
+    if(mine&&!this.actions.viewer)controls.append(button(say('Modifica passaggio condiviso','Edit shared handoff'),()=>this.actions.publish(thread)));
+    if(thread.sourceThreadId)controls.append(button(say('Apri discussione di origine','Open source discussion'),()=>this.actions.thread(thread.sourceThreadId!)));
     const handoff=el('section','project-handoff');
-    if(thread.handoff){handoff.append(el('h4','',say('Passaggio condiviso','Shared handoff')),el('p','shared-text',thread.handoff));}
-    if(!this.actions.viewer)handoff.append(el('small','fine-print',say('La continuazione usa il passaggio e fino a 20 note disponibili al momento dell’invio.','Continuing uses the handoff and up to 20 notes available when you send.')));
+    if(thread.handoff)handoff.append(el('h4','',say('Passaggio condiviso','Shared handoff')),el('p','shared-text',thread.handoff));
     const discussion=el('section','project-discussion');discussion.append(el('h4','',say('Discussione di progetto','Project discussion')));
     if(notes.nextCursor)discussion.append(button(say('Carica note precedenti','Load earlier notes'),()=>this.loadDetail('notes')));
     const list=el('ol','project-notes');
@@ -179,7 +179,7 @@ export class ProjectJourney {
     if(!notes.items.length)discussion.append(el('p','fine-print',say('Ancora nessuna nota condivisa.','No shared notes yet.')));
     discussion.append(list);
     if(!this.actions.viewer){
-      const form=el('form','project-note-editor'),label=el('label','',say('Nota per il team','Note for the team')),input=el('textarea','input');
+      const form=el('form','project-note-editor'),label=el('label','',say('Nota visibile al team','Note visible to the team')),input=el('textarea','input');
       input.maxLength=8000;input.readOnly=this.updatingNote;input.required=true;input.rows=2;input.value=this.noteDraft;label.append(input);
       const submit=el('button','button small primary',say('Pubblica nota','Post note'));submit.type='submit';submit.disabled=!this.noteDraft.trim()||this.updatingNote;
       input.addEventListener('input',()=>{if(input.value!==this.noteDraft)this.draftId='';this.noteDraft=input.value;submit.disabled=!input.value.trim()||this.updatingNote;});
@@ -192,21 +192,35 @@ export class ProjectJourney {
       });});
       form.append(label,submit);discussion.append(form);
     }
-    const activity=el('section','project-run-list');activity.append(el('h4','',say('Attività del thread','Thread activity')));
+    const activity=el('section','project-run-list'), rows=el('div','project-run-rows');
+    activity.append(el('h4','',say('Attività della conversazione','Conversation activity')),rows);
+    const activityScroll=this.detail.querySelector<HTMLElement>('.project-run-rows')?.scrollTop ?? 0;
     for(const run of data.items){const row=el('article','project-run-summary');
-      const b=button(this.actions.labels[run.status]??run.status,()=>{if(mine)return this.actions.myRun(run.id);this.showingRun=this.showingRun===run.id?'':run.id;this.drawDetail(selected);},'button small subtle');
-      b.dataset.projectRun=run.id;b.setAttribute('aria-label',say('Dettaglio attività','Activity details')+' · '+this.actions.date(run.createdAt));
+      const b=button('',()=>{
+        if(mine)return this.actions.myRun(run.id);
+        this.showingRun=this.showingRun===run.id?'':run.id;this.drawDetail(selected);
+        [...this.detail.querySelectorAll<HTMLButtonElement>('[data-project-run]')]
+          .find(button=>button.dataset.projectRun===run.id)?.focus({preventScroll:true});
+      },'project-run-choice');
+      b.dataset.projectRun=run.id;
       if(!mine)b.setAttribute('aria-expanded',String(this.showingRun===run.id));
-      row.append(el('time','fine-print',this.actions.date(run.createdAt)),el('span','',run.mode==='mission'?say('Missione','Mission'):'Chat'),b);
+      const label=run.mode==='mission'?say('Missione','Mission'):'Chat';
+      const timestamp=el('time','fine-print',this.actions.date(run.createdAt));timestamp.dateTime=run.createdAt;
+      b.append(el('strong','',label),el('span','pill',this.actions.labels[run.status]??run.status),timestamp);
+      row.append(b);
       if(!mine&&this.showingRun===run.id){const facts=el('div','project-run-facts');
         facts.append(el('p','',say('Verifica','Verification')+' · '+(run.verificationPassed?say('Superata','Passed'):say('Senza verifica superata','No passed verification'))),
           el('p','',say('File consegnati','Delivered files')+' · '+run.deliveredFiles));
         for(const task of run.tasks)facts.append(el('p','', (this.actions.labels[task.role]??task.role)+' · '+(this.actions.labels[task.status]??task.status)));
         row.append(facts);
-      }activity.append(row);
+      }rows.append(row);
     }
     if(!data.items.length)activity.append(el('p','fine-print',say('Nessuna attività registrata.','No recorded activity.')));
     if(data.nextCursor)activity.append(button(say('Carica altre attività','Load more activity'),()=>this.loadDetail('runs')));
-    this.detail.replaceChildren(head,audience,error,handoff,discussion,activity);
+    const content=el('div','project-thread-content'), messages=el('div','project-thread-discussion');
+    if(thread.handoff)messages.append(handoff);
+    messages.append(discussion);content.append(messages,activity);
+    this.detail.replaceChildren(head,error,content);
+    rows.scrollTop=activityScroll;
   }
 }

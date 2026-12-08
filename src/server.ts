@@ -41,6 +41,7 @@ import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
 import { classifyRequest } from './intent.ts';
 import { IntentClassifier } from './intent-classifier.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamModelProfiles } from './shared/team-models.ts';
+import { explicitWebSearchQuery } from './shared/web-research.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -51,7 +52,7 @@ import { accountUsage } from './usage.ts';
 import { AppError,assert,id,integer,now,object,safeError,str,textList } from './util.ts';
 import { VERSION } from './version.ts';
 import { WorkspaceGit } from './workspace-git.ts';
-import type { searchWeb } from './web-search.ts';
+import { configuredWebSearchProvider, searchWeb } from './web-search.ts';
 
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -77,6 +78,8 @@ export class Application {
     private readonly engineSwitches = new Set<Promise<void>>();
     private readonly sshInspector = new SshInspector();
     private readonly intentClassifier: IntentClassifier;
+    private readonly webSearch: typeof searchWeb;
+    private readonly externalSearches = new Map<string, { started: number; count: number; active?: boolean }>();
     private catalogTimer?: NodeJS.Timeout;
     private catalogRefresh?: Promise<void>;
     streams = new Map<string, Set<ServerResponse>>();
@@ -127,6 +130,7 @@ export class Application {
         webSearch?: typeof searchWeb;
     }) {
         this.config = options.config;
+        this.webSearch = options.webSearch ?? searchWeb;
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
         this.store = new Store(options.directory);
         this.store.recover();
@@ -147,7 +151,7 @@ export class Application {
             scheduler: this.scheduler,
             engineReady: providerId => this.engineStatus(providerId) === 'ready',
             complete: options.complete,
-            webSearch: options.webSearch
+            webSearch: this.webSearch
         });
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
         this.server = this.createHttpServer(false);
@@ -232,6 +236,7 @@ export class Application {
             version: VERSION,
             cliAndLocalOnly: this.config.cliAndLocalOnly,
             includedUsageOnly: this.config.includedUsageOnly,
+            webSearchProvider: configuredWebSearchProvider(),
             managedInferenceTeam: !!this.config.inferenceTeamUserIds,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
@@ -486,6 +491,42 @@ export class Application {
         }
 
         assert(!isGuest, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale per modificare o accedere a queste risorse.');
+        if (pathname === '/api/web/search' && method === 'POST') {
+            assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Per cercare sul web serve un profilo abilitato alla chat.');
+            const input = await body(req);
+            assert(!url.search && Object.keys(input).every(key => key === 'query'), 400, 'INVALID', 'Invia solo la query della ricerca web.');
+            const query = explicitWebSearchQuery(input.query);
+            assert(query, 400, 'INVALID', 'Inserisci una query di ricerca web valida.');
+            const now = Date.now(), limitWindow = 60_000;
+            const previous = this.externalSearches.get(user.id);
+            const usage = previous && now - previous.started < limitWindow ? previous : { started: now, count: 0 };
+            if (previous?.active || usage.count >= 10) {
+                res.setHeader('Retry-After', previous?.active ? '1' : String(Math.ceil((usage.started + limitWindow - now) / 1000)));
+                throw new AppError(429, 'RATE_LIMIT', 'Attendi prima di avviare un’altra ricerca web.');
+            }
+            if (this.externalSearches.size >= 1000) {
+                for (const [id, entry] of this.externalSearches) if (!entry.active && now - entry.started >= limitWindow) this.externalSearches.delete(id);
+            }
+            usage.count++;
+            usage.active = true;
+            this.externalSearches.set(user.id, usage);
+            const disconnected = new AbortController();
+            const onClose = () => disconnected.abort();
+            res.once('close', onClose);
+            const signal = AbortSignal.any([disconnected.signal, this.shutdown.signal, AbortSignal.timeout(15_000)]);
+            try {
+                const research = await this.webSearch(query, signal);
+                if (res.destroyed) return;
+                const caller = this.user(req).user;
+                assert(caller.id === user.id && caller.role !== 'viewer', 403, 'FORBIDDEN', 'Accesso alla ricerca web revocato.');
+                assert(research.query === undefined || research.query === query, 502, 'WEB_SEARCH_QUERY', 'Il servizio di ricerca ha restituito una query diversa.');
+                json(res, 200, { ...research, query });
+            } finally {
+                usage.active = false;
+                res.off('close', onClose);
+            }
+            return;
+        }
         const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
         if (deliveryRead && method === 'POST') {
             acknowledgeDelivery(this.store,user,deliveryRead[1],(await body(req)).digest);

@@ -9,6 +9,7 @@ import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from '
 import { chooseEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openVerifiedProjectFolder } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { openPersonalCli } from './personal-cli.ts';
+import { copilotWebSearch, copilotWebSearchName } from './copilot-web-search.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
@@ -186,6 +187,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         return;
       }
       const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath) || method==='POST' && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
+      if (endpointPath === '/api/web/search') throw new Error('Apri lo strumento Ricerca web YED1Z in Copilot Chat.');
       if(method!=='GET'&&!vscode.workspace.isTrusted&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
@@ -272,11 +274,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     await vscode.commands.executeCommand('haloforge.chat.focus');await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content});
   }
   async openPortal(){await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/control'));}
+  webSearchTool(){return copilotWebSearch(() => this.client());}
   dispose(){this.hostSubscription.dispose();this.abortAll();}
 }
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),
     vscode.commands.registerCommand('haloforge.open',()=>vscode.commands.executeCommand('haloforge.chat.focus')),
     vscode.commands.registerCommand('yed1z.configure',()=>view.configure()),vscode.commands.registerCommand('haloforge.addSelection',()=>view.addSelection()),vscode.commands.registerCommand('yed1z.openPortal',()=>view.openPortal()));
+  if (vscode.lm?.registerTool) context.subscriptions.push(vscode.lm.registerTool(copilotWebSearchName, view.webSearchTool()));
 }
 export function deactivate(){}
