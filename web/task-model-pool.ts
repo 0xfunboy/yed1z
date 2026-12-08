@@ -1,10 +1,12 @@
+import { appendModelOptions } from './model-option-groups.ts';
+import type { modelDirectory } from './catalog-source.ts';
 import type { Project } from '../src/contracts.ts';
 import type { ModelChoice } from './model-choices.ts';
 
 type Pool = NonNullable<Project['taskModelPool']>;
 type Role = 'coder' | 'researcher';
 
-export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, english: boolean, choicesFor: (role: Role) => ModelChoice[]) {
+export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, english: boolean, choicesFor: (role: Role) => ModelChoice[], directory: ReturnType<typeof modelDirectory>) {
     const say = (it: string, en: string) => english ? en : it;
     const root = doc.createElement('details');
     root.className = 'advanced task-model-pool';
@@ -48,20 +50,20 @@ export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, en
                 if (withdrawn) input.dataset.withdrawn = 'true';
                 const label = doc.createElement('label');
                 label.append(input,doc.createTextNode(title));
-                list.append(label);
                 input.addEventListener('change', () => {
                     dirty.add(role);
                     for (const alias of aliases) ids.delete(alias);
                     if (input.checked) ids.add(id);
                     sync();
                 });
+                return label;
             };
-            for (const choice of choices) {
+            appendModelOptions(list, directory, choices, choice => choice.model, (choice, labelFor) => {
                 for (const id of choice.ids) represented.add(id);
-                add(choice.label,choice.model.id,choice.ids);
-            }
+                return add(labelFor(choice.label),choice.model.id,choice.ids);
+            });
             for (const saved of ids) {
-                if (!represented.has(saved)) add(say('Modello precedentemente autorizzato, ora non disponibile','Previously authorized model, now unavailable'),saved,[saved],true);
+                if (!represented.has(saved)) list.append(add(say('Modello precedentemente autorizzato, ora non disponibile','Previously authorized model, now unavailable'),saved,[saved],true));
             }
             if (!list.childElementCount) list.textContent = say('Nessun modello compatibile con il target selezionato.','No compatible model for the selected target.');
             groups.append(field);

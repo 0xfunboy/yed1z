@@ -11,7 +11,7 @@ test('account settings compare owners and delegates, preserve measurements, and 
     try {
         const doc=dom.window.document, body=doc.querySelector('main')!;
         const at=new Date().toISOString();
-        const state: Partial<Bootstrap>={user:{id:'u1',name:'Tester',role:'operator',createdAt:at},
+        const state: Partial<Bootstrap>={nodes:[],resourceGroups:[],user:{id:'u1',name:'Tester',role:'operator',createdAt:at},
             accounts:[
                 {id:'one',shared:true,ownerId:'u1',providerId:'src',label:'First',hasSecret:true,status:'ready',quota:{source:'provider',observedAt:at,remainingRequests:12}},
                 {id:'two',shared:true,ownerId:'other',providerId:'src',label:'Delegated',hasSecret:true,status:'ready'}],

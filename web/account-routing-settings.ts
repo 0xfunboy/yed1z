@@ -1,6 +1,7 @@
 import type { Account, AccountRoutingPolicy, Bootstrap, ModelRoute } from '../src/contracts.ts';
-import { modelIdentity, modelPresentation, localModel } from '../src/model-identity.ts';
+import { providerModelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { quotaWindowLabel, routeQuotaSignal } from '../src/account-routing-policy.ts';
+import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
 
 export function renderAccountRoutingSettings(container: HTMLElement, api: ClientApi, state: () => Bootstrap, refresh: () => Promise<void>, language: 'it'|'en') {
@@ -39,8 +40,8 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             if (!provider) return [];
             const latest = saved.get(route.id);
             if (latest && latest.revision > (route.accountRouting?.revision ?? 0)) route = {...route, accountRouting:latest};
-            const label = modelPresentation(route,provider).label + (localModel(provider) ? ' · ' + provider.label : '');
-            return [{route,provider,key:modelIdentity(route,provider),label}];
+            const label = modelPresentation(route,provider).label;
+            return [{route,provider,key:providerModelIdentity(route,provider,data.resourceGroups),label}];
         });
     }
     function edit(route: ModelRoute, account: Account, card: HTMLElement) {
@@ -136,8 +137,16 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             list.append(card);
         }
     }
-    const models=new Map(availableModels().map(m=>[m.key,m.label]));
-    for(const [id,label] of [...models].sort((a,b)=>a[1].localeCompare(b[1],language))) {const opt=el('option','',label);opt.value=id;select.append(opt);}
+    const models = new Map(availableModels().map(item => [item.key, item]));
+    const directory = modelDirectory(state(), language === 'en');
+    for (const {section, items} of directory.group([...models.values()].sort((a,b) => a.label.localeCompare(b.label, language)), item => item.route)) {
+        const group = el('optgroup'); group.label = [section.title, section.detail].filter(Boolean).join(' · ');
+        for (const item of items) {
+            const label = [sectionModelLabel(item.label, section), directory.connectionDetail(item.route)].filter(Boolean).join(' · ');
+            const option = el('option', '', label); option.value = item.key; group.append(option);
+        }
+        select.append(group);
+    }
     if (!models.size){container.append(el('p','fine-print',t('Per configurare una regola collega un account e verifica il suo catalogo.','To configure a rule, connect an account and check its catalog.')));return;}
     container.append(intro,modelLabel,feedback,list); select.addEventListener('change',()=>{feedback.textContent='';render();}); render(); select.focus();
 }

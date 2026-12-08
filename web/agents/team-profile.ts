@@ -1,10 +1,13 @@
 import type { ModelRoute, Project } from '../../src/contracts.ts';
 import type { RoleAuthority, RoleDefinition, TeamProfile } from '../../src/team-contracts.ts';
+import { appendModelOptions } from '../model-option-groups.ts';
+import type { modelDirectory } from '../catalog-source.ts';
 import type { ClientApi } from '../api.ts';
 import type { ViewControls } from '../ui/controls.ts';
 
 interface Options {
   api: ClientApi; ui: ViewControls; project: Project; models: ModelRoute[]; canManage: boolean;
+  directory: ReturnType<typeof modelDirectory>; accountLabel(id: string): string | undefined;
   current(): boolean; saved(): Promise<void>;
   canUse(model: ModelRoute, authority: RoleAuthority): boolean;
   unavailableReason?(model: ModelRoute, authority: RoleAuthority): string;
@@ -75,11 +78,14 @@ export function teamProfilePanel(options: Options): HTMLElement {
       const renderModels = () => {
         models.replaceChildren();
         const available = options.models.filter(model => options.canUse(model, authority.value as RoleAuthority));
-        for (const model of available) {
+        appendModelOptions(models, options.directory, available, model => model, (model, labelFor) => {
           const checkbox = ui.el('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.has(model.id);
-          const label = ui.el('label', 'fallback-choice'); label.append(checkbox, ui.el('span', '', model.label)); models.append(label);
+          const label = ui.el('label', 'fallback-choice');
+          const detail = [labelFor(model.label), options.accountLabel(model.accountId)].filter(Boolean).join(' · ');
+          label.append(checkbox, ui.el('span', '', detail));
           checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(model.id); else selected.delete(model.id); });
-        }
+          return label;
+        });
         for (const id of selected) {
           if (available.some(model => model.id === id)) continue;
           const model = options.models.find(model => model.id === id);

@@ -1320,7 +1320,7 @@ test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi
   const {root,app,click,dom,flush} = await setup(t,api); click('#model-picker');
   const dialog = root.querySelector<HTMLDialogElement>('dialog')!;
   const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.model-option'));
-  const native = dialog.querySelectorAll('[data-model-section="provider:acp"] .model-option');
+  const native = dialog.querySelectorAll('[data-model-section="service:antigravity"] .model-option');
   assert.match(native[0]!.textContent!, /Opus.*SOTA/);
   assert.match(native[1]!.textContent!, /Sonnet/);
   for (const name of ['Opus','Sonnet']) {
@@ -1459,13 +1459,15 @@ test('il composer verifica il revisore della missione prima dell’invio e conse
   click('[data-view=control]');assert.match(input.value,/parser CSV/);
   changeMode('chat');assert.equal(send.disabled,false);changeMode('mission');
   api.state.models.push({...native,id:'codex-sibling',providerId:'native-codex',accountId:'codex-prof'});
-  await app.refresh();assert.equal(send.disabled,false);
+  await app.refresh();assert.equal(send.disabled,true, 'Selecting an ACP deployment never authorizes Codex');
+  project.routing={strategy:'auto',fallbackRouteIds:['codex-sibling']};await app.refresh();assert.equal(send.disabled,false);
   api.state.targets[0]!.kind='ssh';await app.refresh();assert.equal(send.disabled,true);
-  // Same-model scope cannot use the unrelated HTTP model until explicitly authorized.
   project.routing={strategy:'auto',fallbackRouteIds:[http.id]};await app.refresh();assert.equal(send.disabled,false);
   project.routing={strategy:'pinned',fallbackRouteIds:[http.id]};await app.refresh();assert.equal(send.disabled,true);
   api.state.models.push({...http,id:'opus-http',model:native.model});
-  project.routing={strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};await app.refresh();assert.equal(send.disabled,false);
+  project.routing={strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};await app.refresh();assert.equal(send.disabled,true);
+  project.routes.reviewer='opus-http';await app.refresh();assert.equal(send.disabled,false);
+
 });
 
 test('quando il revisore eredita il modello della chat il controllo considera la selezione del turno', async t => {

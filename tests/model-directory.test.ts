@@ -19,10 +19,10 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   api.state.defaultMissionPlannerRouteId='qwen';
   const ui = await setup(t,api);
   ui.click('[data-view="models"]');
-  const expected=['provider:cpu','provider:cluster','provider:gemrouter'];
+  const expected=['machine:strix01+strix02','machine:cuda','provider:gemrouter'];
   assert.deepEqual(groups(ui.root),expected);
   assert.match(ui.root.querySelector('[data-model-section="provider:gemrouter"]')!.textContent!,new RegExp(cloud!.label));
-  assert.match(ui.root.querySelector('[data-model-section="provider:cluster"] .model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
+  assert.match(ui.root.querySelector('[data-model-section="machine:strix01+strix02"] .model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
   assert.match(ui.root.querySelector('[data-catalog-route="cpu-route"]')!.closest('[data-model-section]')!.textContent!,/CPU/);
   ui.click('[data-view="control"]');ui.click('#model-picker');
   const dialog=ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
@@ -35,8 +35,96 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.closest('section')!.textContent!,/CPU/);
   const search=dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='02-EVO-X3'; search.dispatchEvent(new ui.dom.window.Event('input'));
-  assert.deepEqual(groups(dialog),['provider:cluster']);
+  assert.deepEqual(groups(dialog),['machine:strix01+strix02']);
   assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
+});
+
+for (const native of [false, true]) test(`one header per exact inference host set, with separate deployments and a consistent source filter in ${native ? 'VS Code' : 'Web'}`,async t => {
+  const api = new FixtureApi(); api.native = native;
+  const [cluster, cloud] = api.state.providers;
+  const base = api.state.models[0]!, account = api.state.accounts[0]!;
+  // The same adapter may have a distributed route and an independent one.
+  api.state.models.push({...base, id:'solo', nodeIds:['strix01'], resourceGroupIds:[]});
+  // GemRouter may itself be represented by a node in the cluster dashboard.
+  cloud!.nodeIds = ['cuda'];
+  for (const [id,label,device] of [['cpu','Host CPU','cpu'],['gpu','Host GPU','gpu']] as const) {
+    api.state.providers.push({...cluster!,id,label,nodeIds:[],resourceGroupIds:[],inferenceHostNodeIds:['cuda'],inferenceDevice:device});
+    api.state.accounts.push({...account,id,providerId:id});
+    api.state.models.push({...base,id:id+'-model',providerId:id,accountId:id,label:'Mirror',model:'same-model-id',nodeIds:[],resourceGroupIds:[]});
+  }
+  for (const id of ['unplaced1','unplaced2']) {
+    api.state.providers.push({...cluster!,id,label:id,nodeIds:[],resourceGroupIds:[]});
+    api.state.accounts.push({...account,id,providerId:id});
+    api.state.models.push({...base,id:id+'-model',providerId:id,accountId:id,nodeIds:[],resourceGroupIds:[]});
+  }
+  const {root,click,dom} = await setup(t,api);
+  click('[data-view="models"]');
+  const sectionId=(route:string) => root.querySelector('[data-catalog-route="'+route+'"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection;
+  assert.equal(sectionId('solo'),'machine:strix01');
+  assert.equal(sectionId('qwen'),'machine:strix01+strix02');
+  assert.equal(sectionId('remote'),'provider:gemrouter');
+  assert.equal(sectionId('unplaced1-model'),'provider:unplaced1');
+  assert.equal(sectionId('unplaced2-model'),'provider:unplaced2');
+  const filter=root.querySelector<HTMLSelectElement>('#catalog-source')!;
+  assert.equal([...filter.options].filter(option=>option.value==='machine:cuda').length,1);
+  filter.value='machine:cuda'; filter.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(groups(root),['machine:cuda']);
+  assert.deepEqual([...root.querySelectorAll<HTMLElement>('[data-catalog-route]')].map(row=>row.dataset.catalogRoute).sort(),['cpu-model','gpu-model']);
+  assert.equal(root.querySelector('.catalog-summary')?.textContent,'2 modelli');
+  for (const [id, label] of [['cpu','Host CPU'],['gpu','Host GPU']]) {
+    assert.ok(root.querySelector('[data-catalog-route="'+id+'-model"]')!.textContent!.includes(label!));
+  }
+
+  click('[data-view="control"]'); click('#model-picker');
+  const dialog=root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  assert.equal(dialog.querySelector('[data-route-id="solo"]')?.closest<HTMLElement>('section')?.dataset.modelSection,'machine:strix01');
+  assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest<HTMLElement>('section')?.dataset.modelSection,'machine:strix01+strix02');
+  const installed = dialog.querySelector('[data-model-section="machine:cuda"]')!;
+  assert.equal(installed.querySelectorAll('.model-option').length,2);
+  assert.match(installed.querySelector('[data-route-id="cpu-model"]')!.textContent!,/Host CPU/);
+  assert.match(installed.querySelector('[data-route-id="gpu-model"]')!.textContent!,/Host GPU/);
+});
+
+test('native services and same-instance GemRouter connections share headers while generic endpoints keep separate identities', async t => {
+  const api = new FixtureApi();
+  const provider = api.state.providers[1]!, account = api.state.accounts[1]!, route = api.state.models[1]!;
+  for (const [id,label,kind] of [
+    ['codex-a','Office','codex'], ['codex-b','Personal','codex'],
+    ['mirror-a','Mirror','openai-compatible'], ['mirror-b','Mirror','openai-compatible']
+  ] as const) {
+    api.state.providers.push({...provider,id,label,kind,tag:'cloud'});
+    api.state.accounts.push({...account,id,providerId:id});
+    api.state.models.push({...route,id,providerId:id,accountId:id});
+  }
+  for (const [id, label, baseUrl] of [
+    ['gemrouter-2','Other account',provider.baseUrl + '/'],
+    ['gemrouter-3','Separate deployment',provider.baseUrl + '/other-project'],
+  ] as const) {
+    api.state.providers.push({...provider,id,label,baseUrl});
+    api.state.accounts.push({...account,id,providerId:id});
+    api.state.models.push({...route,id,providerId:id,accountId:id});
+  }
+  const {root,dom} = await setup(t,api,undefined,'#view=models&source=Codex');
+  assert.deepEqual(groups(root),['service:codex']);
+  for (const [id, label] of [['codex-a','Office'], ['codex-b','Personal']]) {
+    assert.ok(root.querySelector('[data-catalog-route="'+id+'"]')?.textContent?.includes(label!));
+  }
+  const filter = root.querySelector<HTMLSelectElement>('#catalog-source')!;
+  assert.equal(filter.value,'service:codex');
+  const options = new Map([...filter.options].map(option => [option.value,option.textContent]));
+  assert.equal(options.get('service:codex'),'Codex');
+  assert.equal(options.get('provider:mirror-a'),'Mirror · mirror-a');
+  assert.equal(options.get('provider:mirror-b'),'Mirror · mirror-b');
+  assert.ok(options.has('provider:gemrouter'));
+  assert.ok(!options.has('provider:gemrouter-2'));
+  assert.ok(options.has('provider:gemrouter-3'));
+  for (const [section, ids] of [['provider:gemrouter',['remote','gemrouter-2']],['provider:mirror-b',['mirror-b']]] as const) {
+    const select = root.querySelector<HTMLSelectElement>('#catalog-source')!;
+    select.value = section;
+    select.dispatchEvent(new dom.window.Event('change'));
+    assert.deepEqual(groups(root),[section]);
+    assert.deepEqual([...root.querySelectorAll<HTMLElement>('[data-catalog-route]')].map(row=>row.dataset.catalogRoute).sort(),[...ids].sort());
+  }
 });
 
 test('missing Claude opens its own enrollment and Antigravity reports only observed IDs and team slots',async t => {
