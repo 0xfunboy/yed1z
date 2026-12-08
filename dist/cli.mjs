@@ -267,14 +267,14 @@ function providerModelIdentity(route, provider, groups = []) {
 }
 
 // src/shared/account-routing-policy.ts
-function subscriptionProvider(provider) {
+function usesSubscriptionQuota(provider) {
   return provider?.kind === "codex" || provider?.kind === "antigravity" || provider?.claudeSubscription === true;
 }
 function observedQuotaReservePercent(route, provider) {
-  return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+  return route.accountRouting?.reservePercent ?? (usesSubscriptionQuota(provider) ? 5 : 0);
 }
 function quotaReserveDenial(signal, route, provider) {
-  if (!subscriptionProvider(provider) || !signal.blocked || signal.source !== "observed" || signal.unit !== "percent" || signal.remaining === void 0) return;
+  if (!usesSubscriptionQuota(provider) || !signal.blocked || signal.source !== "observed" || signal.unit !== "percent" || signal.remaining === void 0) return;
   const reserve = observedQuotaReservePercent(route, provider);
   if (!reserve || signal.remaining > reserve) return;
   const remaining = signal.remaining.toLocaleString("it-IT", { maximumFractionDigits: 2 });
@@ -284,7 +284,7 @@ function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOvera
   const quota = account.quota;
   const observed = Date.parse(quota?.observedAt ?? "");
   const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
-  const subscription = subscriptionProvider(provider);
+  const subscription = usesSubscriptionQuota(provider);
   const reserve = observedQuotaReservePercent(route, provider);
   const manualReserve = route.accountRouting?.reservePercent ?? 0;
   const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source === "observed" ? reserve : manualReserve) });
@@ -317,7 +317,7 @@ function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOvera
   }
   if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
   const estimate = route.accountRouting?.estimate;
-  if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
+  if (!subscription && estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
     return amount(estimate.remainingPercent, "percent", "manual");
   return { source: "unknown", blocked: false };
 }

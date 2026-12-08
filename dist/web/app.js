@@ -1614,11 +1614,11 @@
   }
 
   // src/shared/account-routing-policy.ts
-  function subscriptionProvider(provider) {
+  function usesSubscriptionQuota(provider) {
     return provider?.kind === "codex" || provider?.kind === "antigravity" || provider?.claudeSubscription === true;
   }
   function observedQuotaReservePercent(route, provider) {
-    return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+    return route.accountRouting?.reservePercent ?? (usesSubscriptionQuota(provider) ? 5 : 0);
   }
   function quotaWindowLabel(window2, language) {
     const period = window2.windowMinutes === 300 ? language === "it" ? "5 ore" : "5 hours" : window2.windowMinutes === 10080 ? language === "it" ? "1 settimana" : "1 week" : void 0;
@@ -1631,7 +1631,7 @@
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
-    const subscription = subscriptionProvider(provider);
+    const subscription = usesSubscriptionQuota(provider);
     const reserve = observedQuotaReservePercent(route, provider);
     const manualReserve = route.accountRouting?.reservePercent ?? 0;
     const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source === "observed" ? reserve : manualReserve) });
@@ -1664,7 +1664,7 @@
     }
     if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
     const estimate = route.accountRouting?.estimate;
-    if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
+    if (!subscription && estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
       return amount(estimate.remainingPercent, "percent", "manual");
     return { source: "unknown", blocked: false };
   }
@@ -4103,8 +4103,8 @@
     feedback.setAttribute("role", "status");
     const modelLabel = field(t("Modello", "Model"), select);
     const intro = el("p", "fine-print", t(
-      "Il provider comunica la quota dell\u2019account. Puoi aggiungere una stima a scadenza per i modelli senza misure recenti. A parit\xE0 di quota, Auto preferisce la priorit\xE0 pi\xF9 alta.",
-      "The provider reports account quota. You can add an expiring estimate for models without recent measurements. When quotas match, Auto prefers higher priority."
+      "Per Codex, Claude e Antigravity contano le quote comunicate dalle CLI ufficiali. A parit\xE0 di quota, Auto preferisce la priorit\xE0 pi\xF9 alta.",
+      "Codex, Claude and Antigravity use the quotas reported by their official CLIs. When quotas match, Auto prefers higher priority."
     ));
     const saved = /* @__PURE__ */ new Map();
     function availableModels() {
@@ -4120,6 +4120,7 @@
     }
     function edit(route, account, provider, card) {
       const policy = route.accountRouting;
+      const subscription = usesSubscriptionQuota(provider);
       const form = el("form", "account-policy-editor");
       const priority = input("number", String(policy?.priority ?? 50), 0, 100);
       priority.required = true;
@@ -4143,7 +4144,9 @@
       form.append(
         field(t("Priorit\xE0 (0\u2013100)", "Priority (0\u2013100)"), priority),
         field(t("Riserva minima (%)", "Minimum reserve (%)"), reserve),
-        el("p", "fine-print", t("La connessione si ferma quando la quota percentuale disponibile raggiunge la riserva. La soglia si applica ai saldi espressi in percentuale.", "The connection pauses when its available quota reaches the reserve. The threshold applies to percentage balances.")),
+        el("p", "fine-print", t("Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.", "New requests pause when the available quota reaches the reserve."))
+      );
+      if (!subscription) form.append(
         field(t("Stima manuale residua (%)", "Manual estimate remaining (%)"), remaining),
         field(t("Valida fino a (ora locale)", "Valid until (local time)"), until)
       );
@@ -4166,7 +4169,7 @@
         error.replaceChildren();
         feedback.textContent = "";
         try {
-          const estimate = remaining.value ? { remainingPercent: Number(remaining.value), validUntil: existingUntil && existingUntil === until.value ? policy.estimate.validUntil : new Date(until.value).toISOString() } : null;
+          const estimate = subscription ? policy?.estimate ?? null : remaining.value ? { remainingPercent: Number(remaining.value), validUntil: existingUntil && existingUntil === until.value ? policy.estimate.validUntil : new Date(until.value).toISOString() } : null;
           const updated = await api.request("PATCH", "/api/models/" + encodeURIComponent(route.id) + "/account-routing", {
             priority: Number(priority.value),
             reservePercent: Number(reserve.value),
@@ -4213,7 +4216,7 @@
         const data = state(), account = data.accounts.find((a) => a.id === route.accountId);
         const card = el("article", "account-policy-card"), policy = route.accountRouting;
         card.append(el("h3", "", account.label + " \xB7 " + (provider?.label ?? route.providerId)));
-        const reported = routeQuotaSignal(account, { model: route.model }, Date.now(), { provider }), quota = account.quota;
+        const reported = routeQuotaSignal(account, route, Date.now(), { provider }), quota = account.quota;
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
         fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
@@ -4226,7 +4229,7 @@
           const units = counter.dimension === "remainingRequests" ? t("Richieste", "Requests") : counter.dimension === "remainingTokens" ? t("Token", "Tokens") : t("Token del progetto", "Project tokens");
           fact2(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : ""));
         }
-        fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
+        if (!usesSubscriptionQuota(provider)) fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
         fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + observedQuotaReservePercent(route, provider) + "%");
         card.append(facts);
         if (account.ownerId === data.user.id && data.user.role !== "viewer" && (!["codex", "antigravity"].includes(provider?.kind ?? "") || ["operator", "admin"].includes(data.user.role))) {
