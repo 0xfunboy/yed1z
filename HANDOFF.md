@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 17:09 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 17:17 Europe/Rome.**
+
+Il selettore Antigravity sceglie il modello direttamente quando ha un solo profilo utilizzabile o quando vale il profilo già fissato nella conversazione. La bozza resta nella stessa chat e il turno personale conserva la rotta scelta. Il collaudo pubblico ha alternato Qwen, Codex, Antigravity e di nuovo Qwen nello stesso thread, verificando il contesto assemblato per ciascun tentativo. Nel collaudo del turno Antigravity Google ha chiesto la verifica dell’account. Claude Pro continua ad aprire la sessione ufficiale. [Guida a selezione e routing](docs/GUIDA-PRODOTTO.md#routing)
+
+Superati 896 test, 58 scenari Chromium e la prova a pannello stretto in VS Code 1.146.0. Verificata la selezione sul sito pubblico e la risposta dell’API Qwen in JSON e streaming. Il runtime pubblico `88f229ed4768` corrisponde a `8e1a0ae34d5c`. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte usa **Reload Window**. [Evidenze](release/evidence/yed1z-model-only-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 17:09 Europe/Rome.**
 
 Il profilo Codex autorizzato completa la chat diretta con crediti extra consentiti. Google richiede ancora la verifica dell’account Antigravity e la chat mostra come completarla. Claude Code nella sessione personale mostra lo stato del login su VS Code e può ricevere la bozza tramite copia esplicita. **Rimuovi provider** presenta una conferma nel catalogo e in Account e connessioni e conserva lo storico. Le fonti del gateway pubblico e i lavori attivi sono protetti. [Guida a Codex](docs/GUIDA-PRODOTTO.md#login-codex) · [Guida a Claude](docs/GUIDA-PRODOTTO.md#login-claude) · [Guida alle connessioni](docs/GUIDA-PRODOTTO.md#account)
 

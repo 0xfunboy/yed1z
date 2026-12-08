@@ -1,0 +1,489 @@
+{
+  "revision": "8e1a0ae34d5c70d103a2c9224f0da0c6f181d3c8",
+  "sourceRevision": "09da0f344acaf7f0207178517025104d9eedeb80",
+  "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 896,
+    "pass": 896,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "ddf0795e8319bc436ff946652bc39f1d96eb2fe4853dfc9859a6b59be915be01",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "ce4a9999dbb0680017e1ff67747d90fe9b5540fc1057033e7d818be7e6300db6",
+      "style.css": "d959e9b37a8035bc96b200234a2031e9c99736abd13cd50aa98c7e4f44ed5847",
+      "index.html": "864293d39fecee6764576e1142cd861613bffe0b279b397023bb0f2639dd0825",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "picker": {
+      "clicked": 1,
+      "labelOnly": true,
+      "draftPreserved": true,
+      "profileDialog": false,
+      "pickerClosed": true,
+      "directChat": true,
+      "archivedRouteUnchanged": true,
+      "promptSubmitted": false
+    },
+    "panelWidth": 297,
+    "rendererErrors": []
+  },
+  "baselinePicker": {
+    "artifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "bootstrapArtifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "surface": "Public Chromium",
+    "errors": 0,
+    "persistedBrowserWrites": 0,
+    "checks": [
+      {
+        "width": 320,
+        "extraProfileDialog": true
+      },
+      {
+        "width": 1440,
+        "extraProfileDialog": true
+      }
+    ],
+    "observedProviderChat": "failed",
+    "appSha256": "433085c71697701739373f7592207d1a7a96006e2d4379e53c16dcfca48d750d",
+    "ok": true
+  },
+  "candidatePicker": {
+    "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "bootstrapArtifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "surface": "Candidate Chromium with live read-only bootstrap",
+    "errors": 0,
+    "persistedBrowserWrites": 0,
+    "checks": [
+      {
+        "width": 320,
+        "personalProfiles": 1,
+        "hydrogenOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      },
+      {
+        "width": 1440,
+        "personalProfiles": 1,
+        "hydrogenOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      }
+    ],
+    "observedProviderChat": "failed",
+    "appSha256": "ce4a9999dbb0680017e1ff67747d90fe9b5540fc1057033e7d818be7e6300db6",
+    "ok": true
+  },
+  "livePicker": {
+    "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "bootstrapArtifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "surface": "Public Chromium",
+    "errors": 0,
+    "persistedBrowserWrites": 0,
+    "checks": [
+      {
+        "width": 320,
+        "personalProfiles": 1,
+        "hydrogenOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      },
+      {
+        "width": 1440,
+        "personalProfiles": 1,
+        "hydrogenOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      }
+    ],
+    "observedProviderChat": "failed",
+    "appSha256": "ce4a9999dbb0680017e1ff67747d90fe9b5540fc1057033e7d818be7e6300db6",
+    "ok": true
+  },
+  "liveConversation": {
+    "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "turns": [
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "marker": true
+      },
+      {
+        "model": "gpt-6.1-sol",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "marker": true
+      },
+      {
+        "model": "gemini-4-hydrogen",
+        "run": "failed",
+        "reply": "error",
+        "code": "ANTIGRAVITY_VERIFICATION_REQUIRED",
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "marker": false
+      },
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "marker": true
+      }
+    ],
+    "publicQwen": {
+      "id": "qwen38-uncensored-gufo",
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "ok": true,
+    "cleaned": true
+  },
+  "previousQualification": {
+    "revision": "d4a1d1d491e5530a598e69e2774a4470f63aabb3",
+    "runtimeArtifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "evidenceDirectory": "release/evidence/yed1z-provider-controls-2026-12-08",
+    "vsixSha256": "f8dc26194ef556315e2dbaf213b423262ad3a6f38340a255e22c07e7eeac4952"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "ddf0795e8319bc436ff946652bc39f1d96eb2fe4853dfc9859a6b59be915be01"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-provider-repair/runtime/2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "previousDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-model-only/runtime/88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "artifactDigest": "88f229ed476897a3fef99b63839b85c8af56a0e6e0eb0ac13863f16ecce0db90",
+    "previousVsixSha256": "f8dc26194ef556315e2dbaf213b423262ad3a6f38340a255e22c07e7eeac4952",
+    "oldDropSha256": "35cf3293a4110ae5a3bcbac58eeafe6cda2d370e0d974e9ffde3810bd4824405",
+    "newDropSha256": "8b717e816181a0274214cecb56df380c4dda0d2b83b74d285282f035f4c1a144",
+    "vsixSha256": "ddf0795e8319bc436ff946652bc39f1d96eb2fe4853dfc9859a6b59be915be01",
+    "oldConfigSha256": "00a5629a8b7cf04ecc442a4ead8ed794d02e83941af0f9a7c0cba2a8e25ab60c",
+    "newConfigSha256": "00a5629a8b7cf04ecc442a4ead8ed794d02e83941af0f9a7c0cba2a8e25ab60c",
+    "deployedAt": "2026-12-08T17:17:24.691432+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "codexExtraCreditsEnabledProfiles": 1,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48103821369,
+    "headSha": "8e1a0ae34d5c70d103a2c9224f0da0c6f181d3c8",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48103821369"
+  },
+  "limits": [
+    "Personal Antigravity and Codex accounts are pinned for direct chat. A presentation group never grants automatic rotation or orchestration rights.",
+    "Claude Pro uses its own official session. The three cloud providers plus local inference have not all completed turns inside one YED1Z chat.",
+    "Live browser selection and draft staging made no persisted writes. The temporary conversation for generations was created and deleted separately.",
+    "The public Qwen JSON and SSE checks used an operator key. Cooper’s three existing credential bindings and both engine and bridge processes were preserved.",
+    "The public canary Antigravity turn preserved the assembled conversation context. The official runtime requested account verification before generating."
+  ]
+}
