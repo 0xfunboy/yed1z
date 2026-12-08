@@ -276,10 +276,10 @@ try {
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
             assert.ok((await strip.innerText()).includes(serverName));
             await layout(page,`server-workspace-chat-${language}-${width}`);
-            await page.locator('#close-team').click();
             const workspaceLink=strip.getByRole('button',{name:language==='en'?'Workspace and Git':'Workspace e Git',exact:true});
             await workspaceLink.focus();await page.keyboard.press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+            assert.equal(await page.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
             const workspaceAction=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
             await workspaceAction.focus();await page.keyboard.press('Enter');
             const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
