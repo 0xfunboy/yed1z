@@ -1,6 +1,12 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 01:07 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 01:19 Europe/Rome.**
+
+Aprendo una conversazione completata si leggono direttamente i messaggi. Il riquadro di contesto riunisce i dettagli dell’esecuzione, l’esportazione e il contesto dell’attività. Il sito pubblico usa il runtime `27d0b208`, revisione `657d6a0`. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**.
+
+Il backup privato `execution-context-20261208T011905-zqzgl6j3` conserva i file per il ripristino. [Verifiche e identità del runtime](release/evidence/omnirein-execution-context-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 01:07 Europe/Rome.**
 OMNIREIN è online su [yed1z.ai/control](https://yed1z.ai/control) con il runtime `a454d387` e la revisione `e6741da`.
 Dalla Home o dall’elenco delle conversazioni, la matita rinomina il progetto conservando ID e chat, anche durante una missione.
 I due pulsanti Home occupano l’intera larghezza della lista. All’apertura della chat la domanda compare una sola volta e al passaggio sui titoli la cronologia resta leggibile. Il logo PNG lascia trasparire il tema chiaro o scuro.

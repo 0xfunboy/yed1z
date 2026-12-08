@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T00:07:58.923992+00:00",
-  "revision": "e6741daa04c507cff40002a113d8825a01e2731d",
-  "qualificationRevision": "e6741daa04c507cff40002a113d8825a01e2731d",
-  "sourceRevision": "de707b90f246edbf3cc0498756e00f736e37ec61",
-  "sourceTree": "1875f18a2e19a67cebf014e5c78b8a657b35bb0e",
+  "generatedAt": "2026-12-08T00:19:10.134789+00:00",
+  "revision": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+  "qualificationRevision": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+  "sourceRevision": "019dc650c77849bdf095e71f384baba37cdd34ee",
+  "sourceTree": "d9d03915e007b8023a7d86cbb52f406a059e3c81",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+  "runtimeArtifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/omnirein-1.0.0-rc.6.vsix",
-  "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
-  "vsixBytes": 2137551,
+  "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+  "vsixBytes": 2137847,
   "runtimeTools": {
     "codex": {
       "package": "@openai/codex@0.172.0",
@@ -56,31 +56,27 @@
   },
   "validation": {
     "tests": {
-      "tests": 823,
-      "pass": 823,
+      "tests": 824,
+      "pass": 824,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
     },
-    "browserHarnessRevision": "afe2c23fc2268528f5e9fb647eb0310e1068ee7a",
     "chromium": 53,
-    "webLayoutViewports": 4,
-    "officialEditor": true,
     "editorVersion": "1.146.0",
-    "publicHomeViewports": 3,
     "productionVerified": true,
-    "detail": "release/evidence/omnirein-home-chat-2026-12-08/validation.json"
+    "detail": "release/evidence/omnirein-execution-context-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-omnirein/runtime/0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
-    "previousDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-home-chat/runtime/a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
-    "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
-    "previousVsixSha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
-    "oldDropSha256": "4c8158fb2a636715629191b4b84a8fd8aa7d652aeddce63de02a8a29f9850304",
-    "newDropSha256": "04ee7b3cee2a563a8b862a5f3ac02d3e92948d8c6a3c1a1939e76690e54b7ede",
-    "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
-    "deployedAt": "2026-12-08T01:07:58.923992+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-home-chat/runtime/a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "previousDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-execution-context/runtime/27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "previousVsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "oldDropSha256": "04ee7b3cee2a563a8b862a5f3ac02d3e92948d8c6a3c1a1939e76690e54b7ede",
+    "newDropSha256": "1b20a6af9d751ec34ea79f9c762ef1af3ca0a1a0ab7d22f743348435e97be59f",
+    "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "deployedAt": "2026-12-08T01:19:10.134789+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configUnchanged": true,
@@ -94,39 +90,37 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "e6741daa04c507cff40002a113d8825a01e2731d",
+    "head": "657d6a010b18574b7bd736a879c5833cbdbcff46",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/omnirein-home-chat-2026-12-08/validation.json"
+    "release/evidence/omnirein-execution-context-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/omnirein-home-chat-2026-12-08",
+  "evidenceDirectory": "release/evidence/omnirein-execution-context-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/omnirein-home-chat-2026-12-08/validation.json",
+  "verification": "release/evidence/omnirein-execution-context-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
     "historical": true,
-    "runtimeArtifactDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
-    "vsixSha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
-    "evidenceDirectory": "release/evidence/omnirein-2026-12-08",
-    "sourceBaseRevision": "6fbf59cc6f7c1e2505b44e2c176d346e34c42b00",
-    "applicationPatchSha256": "1af7f0c1c0c8ec54e1d571cbbebb4cb4dbd16e86fb3d6d48b335bdace41effe6"
+    "revision": "e6741daa04c507cff40002a113d8825a01e2731d",
+    "runtimeArtifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "evidenceDirectory": "release/evidence/omnirein-home-chat-2026-12-08"
   },
   "ci": {
-    "runtimeCommit": "e6741daa04c507cff40002a113d8825a01e2731d",
+    "runtimeCommit": "657d6a010b18574b7bd736a879c5833cbdbcff46",
     "conclusion": "success",
-    "databaseId": 47950819408,
-    "headSha": "e6741daa04c507cff40002a113d8825a01e2731d",
-    "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47950819408"
+    "databaseId": 47952568394,
+    "headSha": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47952568394"
   },
   "limits": [
-    "Web and editor interaction tests used fictional data and an isolated coordinator. Public Home verification used read-only indexes and submitted zero project writes.",
-    "Qwen catalogue, JSON and SSE used the owner credential. The three Cooper key bindings were checked separately."
+    "Interactive Web and editor checks used synthetic data. Public runtime checks compared deployed assets and health identity.",
+    "Public Qwen checks used the owner credential. The three Cooper bindings were checked separately."
   ],
   "priorArchive": {
     "historical": true,

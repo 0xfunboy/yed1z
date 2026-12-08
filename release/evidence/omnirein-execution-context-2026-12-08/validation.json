@@ -1,0 +1,394 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+  "sourceRevision": "019dc650c77849bdf095e71f384baba37cdd34ee",
+  "sourceTree": "d9d03915e007b8023a7d86cbb52f406a059e3c81",
+  "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "bytes": 2137847
+  },
+  "previousQualification": {
+    "historical": true,
+    "revision": "e6741daa04c507cff40002a113d8825a01e2731d",
+    "runtimeArtifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "evidenceDirectory": "release/evidence/omnirein-home-chat-2026-12-08"
+  },
+  "testSuite": {
+    "tests": 824,
+    "pass": 824,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 53,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "0c002c46e013e35517852c2d0ff32a22336c844dea5521e37d6de39a68116863",
+      "style.css": "f54afac4261f1bab2adfe45307de49eb6cae3ba8efe3dca3130f3d35aaad588f",
+      "index.html": "adc76b8154efc30162409241522dc471f10fb3f456f64f942ce79ce21fb8b1ee"
+    }
+  },
+  "interactionQA": {
+    "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "editorVersion": "1.146.0",
+    "chromiumVersion": "158.0.8127.0",
+    "ok": true,
+    "conditions": [
+      "Coordinator, project, conversation, messages and user are synthetic. No external provider or inference used.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "baseline": {
+      "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+      "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+      "observed": [
+        {
+          "surface": "desktop",
+          "width": 1440,
+          "emptyStatusHeight": 42,
+          "completedStatusHeight": 42,
+          "repeatedLabel": "Risposta ricevuta"
+        },
+        {
+          "surface": "mobile",
+          "width": 390,
+          "emptyStatusHeight": 34,
+          "completedStatusHeight": 34,
+          "repeatedLabel": "Risposta ricevuta"
+        },
+        {
+          "surface": "web-panel",
+          "width": 297,
+          "emptyStatusHeight": 34,
+          "completedStatusHeight": 34,
+          "repeatedLabel": "Risposta ricevuta"
+        },
+        {
+          "surface": "vscode",
+          "width": 297,
+          "emptyStatusHeight": 34,
+          "completedStatusHeight": 34,
+          "repeatedLabel": "Risposta ricevuta"
+        }
+      ]
+    },
+    "surfaces": [
+      {
+        "surface": "desktop",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "empty": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "completed": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "messageCount": 2,
+        "replyAttribution": "Qwen4 35B A3B Uncensored · Principale",
+        "replyStatus": "Risposta ricevuta",
+        "active": {
+          "visible": true,
+          "text": "Attività in esecuzione\nQwen4 35B A3B Uncensored",
+          "height": 42
+        },
+        "failed": {
+          "visible": true,
+          "text": "Serve un intervento\nQwen4 35B A3B Uncensored",
+          "height": 42
+        },
+        "contextDialog": "Stato del lavoro",
+        "openedByKeyboard": true,
+        "box": {
+          "width": 860,
+          "closedHeight": 40,
+          "expandedHeight": 146.390625,
+          "borderPx": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollOverflow": 0,
+          "summaryMidY": 109.0,
+          "iconMidYs": [
+            109.0,
+            109.0
+          ]
+        },
+        "exportedWebChat": {
+          "id": "conversazione-qa",
+          "messageCount": 2
+        },
+        "nativeSaveDialog": null
+      },
+      {
+        "surface": "mobile",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "empty": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "completed": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "messageCount": 2,
+        "replyAttribution": "Qwen4 35B A3B Uncensored · Principale",
+        "replyStatus": "Risposta ricevuta",
+        "active": {
+          "visible": true,
+          "text": "Attività in esecuzione\nQwen4 35B A3B Uncensored",
+          "height": 34
+        },
+        "failed": {
+          "visible": true,
+          "text": "Serve un intervento\nQwen4 35B A3B Uncensored",
+          "height": 34
+        },
+        "contextDialog": "Stato del lavoro",
+        "openedByKeyboard": true,
+        "box": {
+          "width": 362,
+          "closedHeight": 40,
+          "expandedHeight": 125.640625,
+          "borderPx": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollOverflow": 0,
+          "summaryMidY": 145.0,
+          "iconMidYs": [
+            145.0,
+            145.0
+          ]
+        },
+        "exportedWebChat": null,
+        "nativeSaveDialog": null
+      },
+      {
+        "surface": "web-panel",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "empty": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "completed": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "messageCount": 2,
+        "replyAttribution": "Qwen4 35B A3B Uncensored · Principale",
+        "replyStatus": "Risposta ricevuta",
+        "active": {
+          "visible": true,
+          "text": "Attività in esecuzione\nQwen4 35B A3B Uncensored",
+          "height": 45
+        },
+        "failed": {
+          "visible": true,
+          "text": "Serve un intervento\nQwen4 35B A3B Uncensored",
+          "height": 34
+        },
+        "contextDialog": "Stato del lavoro",
+        "openedByKeyboard": true,
+        "box": {
+          "width": 269,
+          "closedHeight": 40,
+          "expandedHeight": 125.640625,
+          "borderPx": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollOverflow": 0,
+          "summaryMidY": 145.0,
+          "iconMidYs": [
+            145.0,
+            145.0
+          ]
+        },
+        "exportedWebChat": null,
+        "nativeSaveDialog": null
+      },
+      {
+        "surface": "vscode",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "empty": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "completed": {
+          "visible": false,
+          "text": "",
+          "height": 0
+        },
+        "messageCount": 2,
+        "replyAttribution": "Qwen4 35B A3B Uncensored · Principale",
+        "replyStatus": "Risposta ricevuta",
+        "active": {
+          "visible": true,
+          "text": "Attività in esecuzione\nQwen4 35B A3B Uncensored",
+          "height": 45
+        },
+        "failed": {
+          "visible": true,
+          "text": "Serve un intervento\nQwen4 35B A3B Uncensored",
+          "height": 45
+        },
+        "contextDialog": "Stato del lavoro",
+        "openedByKeyboard": true,
+        "box": {
+          "width": 269,
+          "closedHeight": 40,
+          "expandedHeight": 194.640625,
+          "borderPx": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollOverflow": 0,
+          "summaryMidY": 145.0,
+          "iconMidYs": [
+            145.0,
+            145.0
+          ]
+        },
+        "exportedWebChat": null,
+        "nativeSaveDialog": true
+      }
+    ],
+    "webErrors": [],
+    "installedAssetHashes": {
+      "app.js": "0c002c46e013e35517852c2d0ff32a22336c844dea5521e37d6de39a68116863",
+      "style.css": "f54afac4261f1bab2adfe45307de49eb6cae3ba8efe3dca3130f3d35aaad588f",
+      "index.html": "adc76b8154efc30162409241522dc471f10fb3f456f64f942ce79ce21fb8b1ee",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "screenshots": {
+      "desktop-expanded.png": "be6c5e1f8a704090b917c27a32d6cb7497842d75590b692ee489cb3d703a5fd4",
+      "vscode-completed.png": "d0bc3efe01c4887b676b84945811d4429d8ffa49d42287d5335df803932096fb"
+    }
+  },
+  "publicReadback": {
+    "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "checkedAt": "2026-12-08T01:19:10.600769+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "adc76b8154efc30162409241522dc471f10fb3f456f64f942ce79ce21fb8b1ee",
+        "/assets/app.js?v=0c002c46e013e355": "0c002c46e013e35517852c2d0ff32a22336c844dea5521e37d6de39a68116863",
+        "/assets/style.css?v=f54afac4261f1bab": "f54afac4261f1bab2adfe45307de49eb6cae3ba8efe3dca3130f3d35aaad588f",
+        "/cockpit": "65c5eb27788f7d22ddffb9fb08e4de3e2243eca174d0ccfce27d38c35d8a8e82",
+        "/assets/cockpit.js?v=2f914c7a1bf9395c": "2f914c7a1bf9395ce43e109cf12153b89bbacf4f53ad162275becc94f6a0ba56",
+        "/": "7d1e4d2a3aecf77d30c7dfdab070446a50de794934d150b7ea2e863156644e99",
+        "/static/hud.js?v=459cee314460b0ae": "459cee314460b0ae8472b97b9b423cf71b62d74206203f6a5ad55b2c51c547a5",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "adc76b8154efc30162409241522dc471f10fb3f456f64f942ce79ce21fb8b1ee",
+        "/assets/app.js?v=0c002c46e013e355": "0c002c46e013e35517852c2d0ff32a22336c844dea5521e37d6de39a68116863",
+        "/assets/style.css?v=f54afac4261f1bab": "f54afac4261f1bab2adfe45307de49eb6cae3ba8efe3dca3130f3d35aaad588f",
+        "/cockpit": "65c5eb27788f7d22ddffb9fb08e4de3e2243eca174d0ccfce27d38c35d8a8e82",
+        "/assets/cockpit.js?v=2f914c7a1bf9395c": "2f914c7a1bf9395ce43e109cf12153b89bbacf4f53ad162275becc94f6a0ba56",
+        "/": "7d1e4d2a3aecf77d30c7dfdab070446a50de794934d150b7ea2e863156644e99",
+        "/static/hud.js?v=459cee314460b0ae": "459cee314460b0ae8472b97b9b423cf71b62d74206203f6a5ad55b2c51c547a5",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "screenshots": {
+    "desktop-expanded.png": "be6c5e1f8a704090b917c27a32d6cb7497842d75590b692ee489cb3d703a5fd4",
+    "vscode-completed.png": "d0bc3efe01c4887b676b84945811d4429d8ffa49d42287d5335df803932096fb"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-home-chat/runtime/a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "previousDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-execution-context/runtime/27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "previousVsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "oldDropSha256": "04ee7b3cee2a563a8b862a5f3ac02d3e92948d8c6a3c1a1939e76690e54b7ede",
+    "newDropSha256": "1b20a6af9d751ec34ea79f9c762ef1af3ca0a1a0ab7d22f743348435e97be59f",
+    "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "deployedAt": "2026-12-08T01:19:10.134789+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40"
+  },
+  "publicQwenWithOwnerCredential": {
+    "model": "qwen38-uncensored-gufo",
+    "catalogue": 200,
+    "checks": [
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 436
+      },
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 294
+      }
+    ]
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47952568394,
+    "headSha": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47952568394"
+  },
+  "rollbackBackup": "execution-context-20261208T011905-zqzgl6j3"
+}
