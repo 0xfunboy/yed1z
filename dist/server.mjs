@@ -11602,6 +11602,7 @@ function webSearchQuery(text2, selected) {
 // src/web-search.ts
 var maximumResponseBytes = 256 * 1024;
 var maximumSources = 5;
+var duckDuckGoEndpoint = "https://html.duckduckgo.com/html/";
 var commonWords2 = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
 agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
 doc docs documentazione documentation manual manuale official ufficiale ufficiali reference online`.split(/\s+/u));
@@ -11634,7 +11635,7 @@ function assertWebSearchArguments(argumentsJson) {
 }
 function searchConfiguration() {
   const token = process.env.BRAVE_SEARCH_API_KEY?.trim();
-  return { token, provider: token ? "Brave" : "Bing" };
+  return { token, provider: token ? "Brave" : "DuckDuckGo" };
 }
 function configuredWebSearchProvider() {
   return searchConfiguration().provider;
@@ -11669,12 +11670,37 @@ function source(title, link, excerpt) {
   } catch {
   }
 }
-function bingSources(xml) {
-  if (!/<rss(?:\s|>)/iu.test(xml)) throw new Error("Invalid search feed");
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/giu)].flatMap(([, item]) => {
-    const field = (tag) => new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "iu").exec(item)?.[1] ?? "";
-    const record3 = source(field("title"), field("link"), field("description"));
-    return record3 ? [record3] : [];
+function anchorAttribute(attributes, name) {
+  const value2 = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "iu").exec(attributes);
+  return value2?.[1] ?? value2?.[2];
+}
+function duckDuckGoResultUrl(href) {
+  const link = URL.parse(plainText(href), duckDuckGoEndpoint);
+  if (!link || link.username || link.password || link.port) return;
+  const wrapper = link.pathname === "/l/" || link.pathname === "/l";
+  if (link.origin === "https://duckduckgo.com" || link.origin === "https://html.duckduckgo.com")
+    return wrapper ? link.searchParams.get("uddg") ?? void 0 : void 0;
+  if (wrapper && link.searchParams.has("uddg")) return;
+  return link.href;
+}
+function duckDuckGoSources(html) {
+  if (/<(?:form|div)\b[^>]*\b(?:id|class)\s*=\s*["'](?:challenge-form|anomaly-modal)\b/iu.test(html))
+    throw new AppError(502, "WEB_SEARCH_UNAVAILABLE", "DuckDuckGo richiede una verifica per questa ricerca. Riprova pi\xF9 tardi.");
+  const titles = [];
+  const excerpts = /* @__PURE__ */ new Map();
+  for (const [, attributes, text2] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/giu)) {
+    const classes = anchorAttribute(attributes, "class")?.split(/\s+/u) ?? [];
+    const isTitle = classes.includes("result__a");
+    if (!isTitle && !classes.includes("result__snippet")) continue;
+    const href = anchorAttribute(attributes, "href");
+    const url2 = href && duckDuckGoResultUrl(href);
+    if (!url2) continue;
+    if (isTitle) titles.push({ url: url2, title: text2 });
+    else excerpts.set(url2, text2);
+  }
+  return titles.flatMap(({ url: url2, title }) => {
+    const item = source(title, url2, excerpts.get(url2) ?? "");
+    return item ? [item] : [];
   });
 }
 async function responseText2(response, subtype) {
@@ -11729,22 +11755,26 @@ async function searchWeb(query, signal) {
     if (sources.length) return { provider: "Documentation", observedAt: now(), query, sources };
   }
   const { token, provider } = searchConfiguration();
-  const endpoint5 = new URL(token ? "https://api.search.brave.com/res/v1/web/search" : "https://www.bing.com/search");
+  const endpoint5 = new URL(token ? "https://api.search.brave.com/res/v1/web/search" : duckDuckGoEndpoint);
   endpoint5.searchParams.set("q", topic ? `${topic} documentation` : query);
   if (token) endpoint5.searchParams.set("count", String(maximumSources));
-  else endpoint5.searchParams.set("format", "rss");
   try {
     const response = await fetch(endpoint5, {
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(8e3)]),
-      headers: token ? { Accept: "application/json", "X-Subscription-Token": token } : { Accept: "application/rss+xml, text/xml" }
+      headers: token ? { Accept: "application/json", "X-Subscription-Token": token } : { Accept: "text/html" }
     });
-    const raw = await responseText2(response, token ? /^application\/json\b/iu : /^(?:application\/(?:rss\+)?xml|text\/xml)\b/iu);
+    if (!token && response.status === 202) {
+      await response.body?.cancel().catch(() => {
+      });
+      throw new AppError(502, "WEB_SEARCH_UNAVAILABLE", "DuckDuckGo richiede una verifica per questa ricerca. Riprova pi\xF9 tardi.");
+    }
+    const raw = await responseText2(response, token ? /^application\/json\b/iu : /^text\/html\b/iu);
     const candidates2 = token ? (JSON.parse(raw).web?.results ?? []).flatMap((item) => {
       if (typeof item.title !== "string" || typeof item.url !== "string") return [];
       const result2 = source(item.title, item.url, typeof item.description === "string" ? item.description : "");
       return result2 ? [result2] : [];
-    }) : bingSources(raw);
+    }) : duckDuckGoSources(raw);
     const seen = /* @__PURE__ */ new Set();
     const sources = relevantSources(query, candidates2).filter((item) => {
       if (seen.has(item.url)) return false;
