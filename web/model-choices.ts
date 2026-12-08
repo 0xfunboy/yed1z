@@ -21,8 +21,8 @@ export interface ModelChoice {
 }
 
 export interface PickerModelChoice extends ModelChoice {
-    /** Presentation alternatives only. Personal entries must still be chosen
-     * explicitly and pinned; joining rows never creates a routing pool. */
+    /** Presentation alternatives only. Personal entries bind a concrete account
+     * when chosen; joining rows does not create a routing pool. */
     accessChoices: ModelChoice[];
 }
 

@@ -2419,7 +2419,7 @@ export class ControlRoom {
       ? (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
       : this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
     const automatic = this.automaticModel, modelLabel = this.q('#model-label'), modelPicker = this.q('#model-picker');
-    modelLabel.textContent = automatic ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
+    modelLabel.textContent = automatic ? this.t('Modello automatico') : route ? (this.routing.strategy === 'pinned' && provider?.kind !== 'antigravity' ? [route.label,this.account(route.accountId)?.label].filter(Boolean).join(' · ') : provider ? modelPresentation(route,provider).label : route.label) : this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello');
     modelPicker.title = modelLabel.textContent;
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
     const badge = modelPicker.querySelector<HTMLElement>('.inference-origin');
@@ -5143,9 +5143,9 @@ export class ControlRoom {
       const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
       selectionPending = true;
       void this.formAction(button,feedback,async () => {
-        if (accountId && !activate) {
+        if ((accountId || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) && !activate) {
           const route = this.route(model.id);
-          if (!route || route.accountId !== accountId || !route.enabled || route.archived || accountModelReason(route)) throw new Error(this.english ? 'This model is no longer available for this chat.' : 'Questo modello non è più disponibile per questa chat.');
+          if (!route || route.accountId !== (accountId ?? model.accountId) || !route.enabled || route.archived || accountModelReason(route)) throw new Error(this.english ? 'This model is no longer available for this chat.' : 'Questo modello non è più disponibile per questa chat.');
         }
         if (activate) {
           const route = this.route(model.id);
@@ -5226,8 +5226,8 @@ export class ControlRoom {
       const options = this.el('div','model-options'), feedback = this.el('p','form-error'); feedback.hidden = true; feedback.setAttribute('role','alert');
       for (const choice of choices) {
         const model=choice.model, personal=this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-        const blocked = compatibilityReason(model);
-        const recover = choice.archivedCatalogueEntry && !accountModelReason(model, true);
+        const blocked = personal ? accountModelReason(model, choice.archivedCatalogueEntry) : compatibilityReason(model);
+        const recover = choice.archivedCatalogueEntry && !blocked;
         const permitted=choice.compatible && (choice.eligibleAccounts>0 || recover) && !blocked;
         const button=this.el('button','model-option'); button.type='button';button.dataset.accessRouteId=model.id;button.disabled=!permitted;
         const text=this.el('span','model-choice-text');
@@ -5330,6 +5330,8 @@ export class ControlRoom {
         this.usableRoute(route,taskWrites,!task) || (!task && this.operator && this.includedCodex(this.provider(route.providerId)) &&
           this.account(route.accountId)?.ownerId === this.data!.user.id)));
       const selectedId = task?.routeId ?? this.routeId;
+      const pinnedRoute = this.routingOverrides.get(this.routingKey)?.strategy === 'pinned' ? this.route(this.routeId)
+        : this.conversation?.accountSelection === 'pinned' ? this.route(this.conversation.routeId) : undefined;
       const archivedPersonal = !task && this.operator ? source.filter(route => {
         const account = this.account(route.accountId);
         return route.archived && route.discoveryStatus === 'present' && account?.ownerId === this.data?.user.id
@@ -5382,10 +5384,16 @@ export class ControlRoom {
         if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value!));
         group.append(heading); list.append(group);
         for (const choice of items) {
-          const model = choice.model;
           const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
+          let directAntigravity: ModelChoice | undefined;
+          if (!task && !accountId && this.provider(choice.model.providerId)?.kind === 'antigravity') {
+            const active = personalChoices.filter(item=>!item.archivedCatalogueEntry && item.compatible && item.eligibleAccounts > 0 && !accountModelReason(item.model));
+            const preferred = pinnedRoute && personalChoices.find(item=>item.model.providerId === pinnedRoute.providerId && item.model.accountId === pinnedRoute.accountId);
+            directAntigravity = preferred ? active.find(item=>item === preferred) : active.length === 1 ? active[0] : undefined;
+          }
+          const model = directAntigravity?.model ?? choice.model;
           const codex = this.includedCodex(this.provider(model.providerId));
-          const needsAccessChoice=!task && !accountId && personalChoices.length>0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
+          const needsAccessChoice=!task && !accountId && !directAntigravity && personalChoices.length>0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
           const automaticChoices=choice.accessChoices.filter(item=>!personalChoices.includes(item));
           const selected = Boolean(selectedId && choice.ids.includes(selectedId));
           const option = this.el('button','model-option' + (selected ? ' selected' : ''));
@@ -5421,6 +5429,10 @@ export class ControlRoom {
             const current=personalChoices.find(item=>item.ids.includes(this.routeId));
             if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
             if(choice.busy)facts.push(this.t('Occupato'));
+          } else if (directAntigravity) {
+            facts.push(this.english ? 'Direct chat' : 'Chat diretta');
+            if (directAntigravity.busy) facts.push(this.t('Occupato'));
+            if (directAntigravity.queue) facts.push(this.t`${directAntigravity.queue} in coda`);
           } else {
             if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled
               ? (this.english ? 'Direct chat · extra credits allowed' : 'Chat diretta · crediti extra consentiti')

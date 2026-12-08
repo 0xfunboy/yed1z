@@ -144,6 +144,8 @@ Nel composer apri il selettore del modello. Cerca il modello per nome, controlla
 
 Puoi alternare modelli nella stessa conversazione. YED1Z ricompone il contesto per la finestra del modello scelto e conserva l’attribuzione delle risposte già ricevute. La selezione di un profilo personale Codex o Antigravity fissa quell’account per il nuovo turno. Quando passi a una rotta ordinaria, valgono le regole del progetto.
 
+Con Antigravity selezioni direttamente il modello se ha un solo profilo utilizzabile. Quando cambi modello, il selettore conserva il profilo fissato nella conversazione se offre anche quel modello. La scelta del profilo compare quando ci sono più identità possibili e manca una preferenza valida.
+
 Accanto a **Modalità** e **Approvazioni** compare **Ragionamento** quando il modello scelto espone livelli selezionabili. **Predefinito** usa il livello previsto dalla configurazione. Gli altri livelli dipendono dal modello e possono includere **Basso**, **Medio**, **Alto** ed **Extra alto**. La scelta vale per i prossimi invii sul modello selezionato e il coordinator può ancora scegliere un account autorizzato per lo stesso modello, se il profilo lo consente. La scelta si sincronizza con la bozza tra Web e VS Code. In modalità **Squadra** imposta il ragionamento della pianificazione. Gli altri ruoli mantengono le proprie impostazioni.
 
 | Strategia | Decisione del coordinator |

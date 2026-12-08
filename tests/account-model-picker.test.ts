@@ -264,21 +264,33 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.match(availableCodex.textContent!, /crediti extra consentiti/);
 });
 
-test('isolated Antigravity can be selected in a chat with no project folder', async t => {
-  const api = new AccountCatalogApi();
+for (const native of [false,true]) test(`one active Antigravity profile selects the model directly without a project folder in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new AccountCatalogApi(native);
   api.state.projects[0]!.targetId = undefined;
   api.state.projects[0]!.workspace = undefined;
   api.state.accounts.find(account => account.id === 'personal')!.nativeProfile = 'isolated';
-  Object.assign(api.state.models.find(model => model.id === 'agy-0')!, { enabled:true, archived:false });
+  const model = api.state.models.find(model => model.id === 'agy-0')!;
+  Object.assign(model, { enabled:true, archived:false });
+  api.state.accounts.push({...api.state.accounts.find(account=>account.id==='personal')!,id:'owner-archive'});
+  api.state.models.push({...model,id:'archived-hydrogen',accountId:'owner-archive',enabled:false,archived:true});
   const ui = await setup(t, api);
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Spiega il legame con la risposta precedente.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
   ui.click('#model-picker');
   ui.click('dialog[open] [data-route-id="agy-0"]');
-  const profile = ui.root.querySelector<HTMLButtonElement>('dialog[open].model-access-dialog [data-access-route-id="agy-0"]')!;
-  assert.equal(profile.disabled, false);
-  profile.click();
   await ui.flush();
-  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Hydrogen/i);
+  assert.equal(ui.root.querySelector('dialog[open].model-choice-dialog, dialog[open].model-access-dialog'),null);
+  assert.equal(input.value,'Spiega il legame con la risposta precedente.');
+  assert.equal(ui.root.querySelector('#model-label')!.textContent,'Gemini 4 Hydrogen');
   assert.equal(ui.root.querySelector<HTMLSelectElement>('#mode-select')!.value,'chat');
+  assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/') || call.path.endsWith('/login') || call.path.endsWith('/messages')),false);
+  ui.click('#send');
+  await ui.flush();
+  const turn = api.calls.find(call=>call.path === '/api/conversations/c1/messages');
+  assert.equal(turn?.body.routeId,'agy-0');
+  assert.equal(turn?.body.mode,'chat');
+  assert.deepEqual(turn?.body.routing,{strategy:'pinned',fallbackRouteIds:[],intentRouting:false});
 });
 
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {

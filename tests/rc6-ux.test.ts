@@ -241,6 +241,8 @@ test('model picker separates API access and groups the personal profiles of one 
   assert.deepEqual(state.projects[0]!.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200});
   click('[data-route-id="qwen"]');click('[data-access-route-id="hydrogen-personal-second"]');await flush();
   assert.equal(root.querySelectorAll('.model-choice-dialog,.model-access-dialog').length,0);
+  click('#model-picker');click('[data-route-id="hydrogen-personal-second"]');await flush();
+  assert.equal(root.querySelectorAll('.model-choice-dialog,.model-access-dialog').length,0,'An existing personal pin resolves the model without asking for the same profile again');
   const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
