@@ -110,5 +110,6 @@ export function localToolAnswer(value: string) {
     let text = '';
     const stream = localToolAnswerStream(chunk => { text += chunk; });
     stream.write(value);
-    return { text, ...stream.finish() };
+    const protocol = stream.finish();
+    return { text, ...protocol };
 }
