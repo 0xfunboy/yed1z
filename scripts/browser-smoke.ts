@@ -264,7 +264,20 @@ try {
             await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
             const executionContext=page.locator('#execution-context');
             assert.equal(await executionContext.evaluate((node:HTMLDetailsElement)=>node.open),false);
-            await executionContext.locator('summary').click();
+            const box = page.getByRole('group', {name: language === 'en' ? 'Execution context' : 'Contesto di esecuzione', exact: true});
+            const bounds = await box.boundingBox();
+            const summary = executionContext.locator('summary');
+            const label = await summary.boundingBox();
+            const exportAction = await box.locator('#export-conversation').boundingBox();
+            const contextAction = await box.locator('#context-info').boundingBox();
+            assert.ok(bounds && label && exportAction && contextAction);
+            assert.ok(await box.evaluate((node: HTMLElement) => parseFloat(getComputedStyle(node).borderTopWidth) > 0));
+            assert.ok(bounds.x < label.x && label.x + label.width <= exportAction.x && exportAction.x + exportAction.width <= contextAction.x);
+            assert.ok(contextAction.x + contextAction.width < bounds.x + bounds.width);
+            for (const action of [exportAction, contextAction]) {
+                assert.ok(Math.abs((action.y + action.height / 2) - (label.y + label.height / 2)) <= 1);
+            }
+            await summary.press('Enter');
             const strip=page.locator('#execution-location');await strip.waitFor({state:'visible'});
             assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
             assert.ok((await strip.innerText()).includes('SSH'));
@@ -313,12 +326,11 @@ try {
         const response = await responsePromise, run = await response.json();
         assert.equal(response.status(), 202); assert.equal(run.intent, 'service'); assert.equal(run.status, 'succeeded'); assert.equal(run.budget.callsUsed, 0);
         await page.waitForFunction(() => document.querySelector('#messages')?.textContent?.includes('come stai?'));
-        await page.locator('#activity-strip .activity-compact').waitFor();
-        assert.equal(await page.locator('#activity-strip .activity-flow').count(),0);
-        assert.equal(await page.locator('#activity-strip .activity-node.live').count(),0);
-        assert.ok((await page.locator('#activity-strip').boundingBox()).height <= 68);
+        await page.locator('#messages .message.assistant.service').last().getByRole('button', {name:/^(Risposta ricevuta|Reply received)$/}).waitFor();
+        await page.locator('#activity-strip').waitFor({state:'hidden'});
+        assert.equal(await page.locator('#activity-strip > *').count(),0);
         assert.equal(modelCalls, 0);
-        return { intent: run.intent, status: run.status, modelCalls, compactActivity:true, simulatedAgents:false };
+        return { intent: run.intent, status: run.status, modelCalls, completionInTranscript:true, historicalBanner:false };
     });
     await check('stream-preserves-earlier-reading-and-focus',async()=>{
         const stored=application!.store.require<Conversation>('conversation',conversation.id);

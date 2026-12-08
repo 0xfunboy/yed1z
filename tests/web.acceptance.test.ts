@@ -564,6 +564,40 @@ test('il flusso HUD distingue attesa e attività, gli impulsi arrivano dagli eve
   assert.equal(root.querySelector('#activity-strip [data-activity-node="knowledge"]')!.classList.contains('packet'), false);
 });
 
+test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il lavoro aperto o l’ultimo errore del thread', async t => {
+  const api = new FixtureApi();
+  const chat = api.state.conversations[0]!;
+  const { root, app, click, flush } = await setup(t, api);
+  const strip = root.querySelector<HTMLElement>('#activity-strip')!;
+  assert.equal(strip.hidden, true);
+  const completed: Run = {...runFixture('succeeded'), mode:'chat'};
+  chat.messages[1]!.runId = completed.id;
+  const historicalFailure = {...completed, id:'older', status:'failed' as const, createdAt:'2020-01-01T00:00:00Z'};
+  const other = {...runFixture('executing'), id:'elsewhere', conversationId:'c2'};
+  api.state.runs.push(completed, historicalFailure, other);
+  await app.refresh();
+  assert.equal(strip.hidden, true);
+  assert.equal(strip.childElementCount, 0);
+  const reply = root.querySelector<HTMLElement>('#messages .message.assistant')!;
+  assert.match(reply.textContent!, /Qwen/);
+  assert.equal(reply.querySelector('.message-activity')?.textContent, 'Risposta ricevuta');
+  click('#messages .message.assistant .message-activity'); await flush();
+  assert.equal(strip.hidden, true, 'Inspecting earlier work keeps its receipt in the message');
+  const current: Run = {...runFixture('queued'), id:'current', createdAt:'2099-01-01T00:00:00Z', phase:'Attesa modello · Strix'};
+  api.state.runs.push(current);
+  await app.refresh();
+  assert.equal(strip.hidden, false);
+  assert.equal(strip.querySelector<HTMLElement>('[data-activity-key]')?.dataset.activityKey, current.id);
+  assert.match(strip.textContent!, /Attesa modello · Strix/);
+  current.status = 'failed';
+  await app.refresh();
+  assert.match(strip.textContent!, /Serve un intervento/);
+  current.status = 'cancelled';
+  await app.refresh();
+  assert.equal(strip.hidden, true);
+  assert.equal(strip.childElementCount, 0);
+});
+
 test('l’aspetto sincronizza preferenze parziali e rispetta il movimento ridotto del sistema', async t => {
   const api = new FixtureApi();
   api.state.user.appearance = { theme: 'system' };

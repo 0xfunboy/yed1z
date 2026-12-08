@@ -31,7 +31,7 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
     return element;
   };
   const run = options.run;
-  const waiting = !!run?.phase.startsWith('Attesa modello') && !run.tasks.some(task => task.status === 'running');
+  const waiting = !!run && (run.status === 'queued' || working.has(run.status)) && run.phase.startsWith('Attesa modello') && !run.tasks.some(task => task.status === 'running');
   const active = !!run && working.has(run.status) && !waiting;
   const sources = new Set(run?.tasks.flatMap(task => task.context?.sources.filter(source => source.included).map(source => source.id) ?? []) ?? []);
   const memories = data.memories.filter(memory => memory.projectId === options.project?.id && memory.status === 'approved').length;

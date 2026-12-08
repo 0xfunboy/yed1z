@@ -729,8 +729,7 @@ export class ControlRoom {
     if (this.packetTimer) clearTimeout(this.packetTimer);
     this.packetTimer = setTimeout(() => { this.packetTimer = undefined; for (const node of this.root.querySelectorAll('.activity-node.packet')) node.classList.remove('packet'); }, 650);
   }
-  private createActivity(expanded = false): HTMLElement {
-    const run = this.currentRun;
+  private createActivity(run: Run | undefined, expanded = false): HTMLElement {
     const activityKey = run?.id ?? 'idle:' + this.projectId;
     return activityView(this.document, this.data!, { project: this.project, run, routeLabel: this.route(run?.routeId ?? this.routeId)?.label, expanded,
       detailsOpen: this.activityOpenRuns.has(activityKey), onDetailsToggle: open => { if (open) this.activityOpenRuns.add(activityKey); else this.activityOpenRuns.delete(activityKey); },
@@ -749,13 +748,23 @@ export class ControlRoom {
   private renderActivity(): void {
     if (!this.data) return;
     const host = this.q('#activity-strip'), focused = host.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
+    const runs = this.conversationRuns;
+    const openRuns = runs.filter(run => !closedRunStatuses.has(run.status));
+    const latest = runs[0];
+    const run = openRuns.find(item => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === 'failed' ? latest : undefined);
+    host.hidden = !run;
+    if (!run) {
+      host.replaceChildren();
+      if (focused) this.q('#execution-context-label').focus({preventScroll:true});
+      return;
+    }
     const destination = focused?.dataset.activityNode, toggle = focused?.hasAttribute('data-activity-toggle');
     const oldDetails = host.querySelector<HTMLDetailsElement>('.activity-disclosure');
-    const key = this.currentRun?.id ?? 'idle:' + this.projectId;
+    const key = run.id;
     if (oldDetails?.closest<HTMLElement>('[data-activity-key]')?.dataset.activityKey === key) {
       if (oldDetails.open) this.activityOpenRuns.add(key); else this.activityOpenRuns.delete(key);
     }
-    host.replaceChildren(this.createActivity());
+    host.replaceChildren(this.createActivity(run));
     if (toggle) host.querySelector<HTMLElement>('[data-activity-toggle]')?.focus({preventScroll:true});
     else if (destination) [...host.querySelectorAll<HTMLElement>('[data-activity-node]')].find(node=>node.dataset.activityNode===destination)?.focus({preventScroll:true});
   }
@@ -3184,7 +3193,7 @@ export class ControlRoom {
       else if (!this.api.native) { const link = this.el('a', 'button', label); link.href = path; link.prepend(this.icon('activity')); actions.append(link); }
     }
     page.append(actions);
-    page.append(this.createActivity(true));
+    page.append(this.createActivity(this.currentRun, true));
     if (this.data?.residency?.length) {
       const residency=this.el('section','card');
       residency.append(this.el('h3','',this.english?'Model and service residency':'Residenza di modelli e servizi'));
