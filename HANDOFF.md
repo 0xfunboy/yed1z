@@ -1,6 +1,14 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 13:01 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 13:26 Europe/Rome.**
+
+La configurazione attiva ammette Codex CLI, Antigravity CLI, Claude Code e inferenza locale. GemRouter è stato rimosso dalla configurazione, dal catalogo attivo e dal nuovo collegamento. Le conversazioni storiche conservano messaggi e provenienza. Un nuovo turno con una vecchia rotta GemRouter torna al modello automatico del progetto. Il runtime pubblico `5ea7c11219a6` corrisponde a `11375079e978`.
+
+Codex `funPRO` e Antigravity con profilo isolato risultano collegati. Claude Code 2.1.332 è installato su 01-EVO-X3. L'uso personale da terminale segue `claude auth login`. Per YED1Z si usa una chiave Claude Console e il test di generazione reale resta da fare con una chiave autorizzata. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md).
+
+La suite ha superato 851 test. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. L'alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell'operatore. Il backup privato del rollout conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-cli-sources-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 13:01 Europe/Rome.**
 
 Nella barra laterale scorrono gli elenchi. Intestazione, profilo, Aspetto ed Esci rimangono in aree proprie, anche in Git con molti repository e nelle finestre strette. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `bb0178b5efbd` corrisponde a `c4156dd70a59`.
 

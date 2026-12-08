@@ -81,7 +81,7 @@ La macchina che genera testo, quella che ospita il workspace e il target finale 
 <a id="connessioni"></a>
 ## Collegare un modello con il wizard
 
-Apri **Collega modello** nella barra principale oppure **Account e connessioni → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Nel selettore della chat cerca prima la fonte. **GemRouter**, **Antigravity** e gli altri provider cloud hanno sezioni distinte, anche quando offrono lo stesso modello. All’interno del provider, gli account autorizzati per lo stesso modello possono comparire su una sola riga.
+Apri **Collega modello** nella barra principale oppure **Account e connessioni → Collega un account**. Scegli il preset, completa l’accesso e seleziona una delle rotte restituite. Una rotta identifica modello, provider e account. Nel selettore della chat i modelli sono raggruppati per CLI o per macchina di inferenza locale. All’interno del provider, gli account autorizzati per lo stesso modello possono comparire su una sola riga.
 
 Per i modelli locali cerca il nome della macchina. Sotto **aireward-llm** trovi i modelli eseguiti dalla 3090 e il Qwen4 su CPU. **Dual Strix** contiene i modelli eseguiti dai due Strix insieme. Un modello che gira sul solo 01-EVO-X3 compare nella sezione di quel nodo. La scelta della fonte di inferenza conserva il workspace del progetto.
 
